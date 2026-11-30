@@ -37,6 +37,16 @@ test('Set-Wechsel darf kleiner sein, aber nicht leer', () => {
   assert.equal(compareBundles(bundle(), bundle({ set: 19, champions: {} })).length, 1);
 });
 
+test('Quellenwechsel im selben Set (MetaTFT → CDragon): kein Zahlenvergleich, aber nicht leer', () => {
+  const fromMetatft = bundle({ sourceKind: 'metatft', champions: many(181, () => ({})) });
+  assert.deepEqual(compareBundles(fromMetatft, bundle({ sourceKind: 'cdragon', champions: many(96, () => ({})) })), []);
+  // Fehlendes Feld zaehlt als CDragon (Bundles vor dem 30.11.2026).
+  assert.deepEqual(compareBundles(fromMetatft, bundle({ champions: many(96, () => ({})) })), []);
+  assert.equal(compareBundles(fromMetatft, bundle({ champions: {} })).length, 1);
+  // Gleiche Quelle: Vergleich wie immer.
+  assert.equal(compareBundles(bundle({ sourceKind: 'metatft' }), bundle({ sourceKind: 'metatft', champions: many(80, () => ({})) })).length, 1);
+});
+
 test('kaputtes Bundle zaehlt als leer', () => {
   assert.equal(bundleCounts(null).champions, 0);
   assert.ok(compareBundles(bundle(), {}).length > 0);

@@ -32,11 +32,15 @@ test('Sorten-Knoepfe zeigen dieselbe Sorte, nach der der Dienst zaehlt', () => {
 
 test('Embleme: nicht zweimal, nicht das eines eigenen Traits; alles andere frei', () => {
   const emblems = o.items.filter(i => i.bucket === 'emblem');
-  const traitNames = new Set(o.units.flatMap(u => u.traits));
-  for (const e of emblems) assert.ok(traitNames.has(e.name.replace(/ Emblem$/, '')), `${e.name} ohne Trait`);
-  const unit = o.units.find(u => emblems.some(e => u.traits.includes(e.name.replace(/ Emblem$/, ''))));
-  const own = emblems.find(e => unit.traits.includes(e.name.replace(/ Emblem$/, '')));
-  const foreign = emblems.find(e => !unit.traits.includes(e.name.replace(/ Emblem$/, '')));
+  // Ohne Gross/Klein und Leerzeichen, wie itemFitsUnit („IllBeats Emblem“ → „Illbeats“, Set 19).
+  const key = s => s.toLowerCase().replace(/\s+/g, '');
+  const of = e => key(e.name.replace(/ Emblem$/, ''));
+  const has = (u, e) => u.traits.some(t => key(t) === of(e));
+  const traitNames = new Set(o.units.flatMap(u => u.traits).map(key));
+  for (const e of emblems) assert.ok(traitNames.has(of(e)), `${e.name} ohne Trait`);
+  const unit = o.units.find(u => emblems.some(e => has(u, e)));
+  const own = emblems.find(e => has(unit, e));
+  const foreign = emblems.find(e => !has(unit, e));
   assert.equal(itemFitsUnit(o, unit.id, own.id, []), false, `${unit.name} + ${own.name}`);
   assert.equal(itemFitsUnit(o, unit.id, foreign.id, []), true, `${unit.name} + ${foreign.name}`);
   assert.equal(itemFitsUnit(o, unit.id, foreign.id, [foreign.id]), false, 'zweimal');

@@ -68,6 +68,11 @@ const DAMAGE_BY_SET: Record<number, Set<string>> = {
   ]),
 };
 
+// Set 19: dieselben 39 fertigen Items mit denselben Kennungen wie Set 18
+// (MetaTFT-Lookup TFTSet19 gegen tft-assets-18.json, geprueft 2026-11-30) —
+// bis eigene Volumen-Messungen vorliegen, gelten die Set-18-Buckets.
+DAMAGE_BY_SET[19] = DAMAGE_BY_SET[18];
+
 const DEFENSIVE_BY_SET: Record<number, Set<string>> = {
   17: new Set<string>([
     'TFT_Item_WarmogsArmor',
@@ -104,6 +109,7 @@ const DEFENSIVE_BY_SET: Record<number, Set<string>> = {
     'DA_EdgeOfNight',          // 11734 — dito
   ]),
 };
+DEFENSIVE_BY_SET[19] = DEFENSIVE_BY_SET[18];
 
 // Bewusst KEINEM Bucket zugeordnet (Set 18): DA_Quicksilver, DA_ThiefsGloves,
 // DA_TacticiansCape/Crown/Shield.

@@ -66,10 +66,10 @@ export function decideRefresh({ now, manual, listing, bundleStamp, notesHash, bu
  * Patchtag vorbei und CDragon traegt noch den Stand von davor? Dann helfen auch die
  * Korrekturen nur teilweise. Riot liefert am Patchtag bis ca. 09:40 UTC.
  */
-export function patchDayAlarm({ meta, livePatch, bundleStamp, now }) {
+export function patchDayAlarm({ meta, livePatch, bundleStamp, now, source = 'CDragon' }) {
   const start = Object.values(meta?.patchStarts ?? {}).find(s => s?.patch === livePatch);
   if (!start?.from_day || !bundleStamp) return null;
   if (now.getTime() < Date.parse(`${start.from_day}T12:00:00Z`)) return null;
   if (bundleStamp >= `${start.from_day}T00:00:00.000Z`) return null;
-  return `Patch ${livePatch} laeuft seit ${start.from_day}, die CDragon-Daten sind vom ${bundleStamp.slice(0, 10)}`;
+  return `Patch ${livePatch} laeuft seit ${start.from_day}, die ${source}-Daten sind vom ${bundleStamp.slice(0, 10)}`;
 }

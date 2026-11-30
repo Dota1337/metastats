@@ -50,7 +50,7 @@ function stored(over = {}) {
   };
 }
 
-function run(meta, { now, ddragon = '16.19.1', cd = CD18, extra = [] } = {}) {
+function run(meta, { now, ddragon = '16.19.1', cd = CD18, extra = [], mt = null, files = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'detect-tft-set-'));
   try {
     const file = join(dir, 'tft-set.json');
@@ -60,9 +60,13 @@ function run(meta, { now, ddragon = '16.19.1', cd = CD18, extra = [] } = {}) {
     if (before !== null) writeFileSync(file, before);
     writeFileSync(cdFile, JSON.stringify(cd));
     writeFileSync(outFile, '');
+    for (const [name, content] of Object.entries(files)) writeFileSync(join(dir, name), content);
+    const mtArgs = mt ? ['--metatft-file', join(dir, 'mt.json')] : [];
+    if (mt) writeFileSync(join(dir, 'mt.json'), JSON.stringify(mt));
     const env = { ...process.env, GITHUB_OUTPUT: outFile };
     delete env.SET_BUMP_ALLOWED_AFTER;
-    const args = [SCRIPT, '--set-file', file, '--cdragon-file', cdFile, '--now', now, '--ddragon-version', ddragon, ...extra];
+    delete env.SET_DETECT_FALLBACK;
+    const args = [SCRIPT, '--set-file', file, '--cdragon-file', cdFile, '--now', now, '--ddragon-version', ddragon, ...mtArgs, ...extra];
     const r = spawnSync(process.execPath, args, { cwd: dir, env, encoding: 'utf8' });
     let raw = null;
     try { raw = readFileSync(file, 'utf8'); } catch { /* keine Datei */ }
@@ -138,7 +142,7 @@ test('Set ohne Termin und ohne LoL-Anker: Abbruch statt geratenem Patch', () => 
   assert.match(r.stderr, /SET_LAUNCH_LOL/);
 });
 
-test('Set-Wechsel am Go-Live-Tag von 19.1: Historie neu, Override und B-Patches geraeumt', () => {
+test('Set-Wechsel am Go-Live-Tag von 19.1: Historie neu, Override geraeumt, alte B-Patches bleiben', () => {
   const r = run(stored({ patchOverride: '18.6b' }), { now: '2026-12-01T06:00:00Z', cd: CD19 });
   assert.equal(r.status, 0, r.stderr);
   const j = r.json;
@@ -148,7 +152,8 @@ test('Set-Wechsel am Go-Live-Tag von 19.1: Historie neu, Override und B-Patches 
   assert.equal(j.latestPatch, '19.1');
   assert.equal(j.lolPatch, null);
   assert.equal(j.patchOverride, null);
-  assert.deepEqual(j.patchCuts, []);
+  // Schnitte von Set 18 bleiben fuer alte Spiele (18.5c), keiner fuer Set 19.
+  assert.deepEqual(j.patchCuts, CUTS);
   assert.equal(j.detectedAt, '2026-12-01T06:00:00.000Z');
   assert.equal(j.setStartDate, '2026-12-01');
   assert.equal(j.setEndDate, null);
@@ -256,4 +261,60 @@ test('ohne gespeicherte Datei: neu angelegt, Patch aus ddragon', () => {
   assert.equal(r.json.lolPatch, '16.19');
   assert.deepEqual(r.json.history, []);
   assert.deepEqual(out(r, 'set-changed'), ['false']);
+});
+
+// --- Set ohne CommunityDragon (30.11.2026: Set 19, eigener TFT-Client) -----------
+const MT19 = (shop = 40, set = 'TFTSet19') => ({
+  _metadata: { set },
+  units: Array.from({ length: shop }, (_, i) => ({ apiName: `DA_U${i}19`, shopUnit: true, traits: ['X'] })),
+});
+
+test('MetaTFT belegt Set 19, CDragon kennt es nicht: Wechsel ab dem Gate-Tag', () => {
+  const r = run(stored(), { now: '2026-12-02T06:00:00Z', cd: CD18, mt: MT19() });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.json.setNumber, 19);
+  assert.equal(r.json.mutator, 'TFTSet19');
+  assert.equal(r.json.latestPatch, '19.1');
+  assert.deepEqual(out(r, 'set-changed'), ['true']);
+  assert.match(r.stdout, /Set 19 ohne CommunityDragon: MetaTFT-Beleg/);
+});
+
+test('MetaTFT-Beleg hebelt das Gate nicht aus', () => {
+  const r = run(stored(), { now: '2026-11-30T10:00:00Z', cd: CD18, mt: MT19() });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.json.setNumber, 18);
+  assert.deepEqual(out(r, 'set-bump-gated'), ['19']);
+});
+
+test('MetaTFT-Datei eines anderen Sets oder mit zu wenig Units: kein Beleg', () => {
+  for (const mt of [MT19(40, 'TFTSet18'), MT19(39)]) {
+    const r = run(stored(), { now: '2026-12-02T06:00:00Z', cd: CD18, mt });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.json.setNumber, 18);
+    assert.deepEqual(out(r, 'set-changed'), ['false']);
+  }
+});
+
+test('ohne Gate fuer Set 20 kein Beleg, auch wenn MetaTFT es zeigt', () => {
+  const meta = stored({ setNumber: 19, mutator: 'TFTSet19', setName: 'Prismatic Tour', patchCuts: [], latestPatch: '19.1' });
+  const r = run(meta, { now: '2026-12-10T10:00:00Z', cd: CD19, mt: MT19(40, 'TFTSet20') });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.json.setNumber, 19);
+});
+
+test('nach dem Wechsel: Set 19 bleibt, solange sein Bundle liegt — CDragon zeigt nur 18', () => {
+  const meta = stored({ setNumber: 19, mutator: 'TFTSet19', setName: 'Prismatic Tour', patchCuts: [], latestPatch: '19.1' });
+  const r = run(meta, { now: '2026-12-10T10:00:00Z', cd: CD18, files: { 'tft-assets-19.json': '{}' } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.json.setNumber, 19);
+  assert.deepEqual(out(r, 'set-changed'), ['false']);
+  assert.match(r.stdout, /Set 19 ohne CommunityDragon: Bundle vorhanden/);
+});
+
+test('nach dem Wechsel ohne Bundle und ohne Beleg: Abbruch wie bisher', () => {
+  const meta = stored({ setNumber: 19, mutator: 'TFTSet19', setName: 'Prismatic Tour', patchCuts: [], latestPatch: '19.1' });
+  const r = run(meta, { now: '2026-12-10T10:00:00Z', cd: CD18 });
+  assert.equal(r.status, 1);
+  assert.equal(r.raw, r.before);
+  assert.match(r.stderr, /hoechstens Set 18/);
 });

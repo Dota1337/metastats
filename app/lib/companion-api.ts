@@ -268,7 +268,8 @@ function isAugmentEntry(icon: string | null | undefined): boolean {
 export function toCompanionLookups(assets: TftAssetsBundle, opts: { plants?: boolean } = {}): CompanionLookups {
   const champions: CompanionLookups['champions'] = {};
   for (const [id, c] of Object.entries(assets.champions)) {
-    if (!c || !(c.cost >= 1 && c.cost <= 5) || !c.traits?.length) continue;
+    // Kosten 7: Unlock-Units in Set 19. Die App zeigt sie ohne Kostenfarbe (COST_CLASS).
+    if (!c || !((c.cost >= 1 && c.cost <= 5) || c.cost === 7) || !c.traits?.length) continue;
     champions[id] = {
       name: c.name,
       cost: c.cost,

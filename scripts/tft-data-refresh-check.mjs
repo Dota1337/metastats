@@ -42,7 +42,14 @@ const { run, reasons } = decideRefresh({
   previousConclusion: process.env.PREVIOUS_CONCLUSION || null,
   cdragonDown: Number(process.env.CDRAGON_DOWN) > 0,
 });
-const alarm = patchDayAlarm({ meta, livePatch, bundleStamp: bundle.sourceStamp ?? null, now }) ?? '';
+// Bundle aus der Ersatzquelle (Set ohne CommunityDragon): deren Stand zaehlt, sonst
+// meldete jeder Patchtag CDragons eingefrorenes Datum des alten Sets.
+const fromMetatft = bundle.sourceKind === 'metatft';
+const alarm = patchDayAlarm({
+  meta, livePatch, now,
+  bundleStamp: (fromMetatft ? bundle.fallbackGenerated : bundle.sourceStamp) ?? null,
+  source: fromMetatft ? 'MetaTFT' : 'CDragon',
+}) ?? '';
 
 console.log(`Patch ${livePatch}: ${run ? 'Lauf' : 'kein Lauf'} (${reasons.join(', ') || 'nichts Neues'})`);
 if (alarm) console.log(`ALARM ${alarm}`);

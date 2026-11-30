@@ -237,11 +237,13 @@ export function findTraitItemPool(
   if (!prefixMatch) return [];
   const [, setPrefix, traitTail] = prefixMatch;
   const itemPrefix = `${setPrefix}_Item_${traitTail}_`;
+  // Set 19: Synergie-Items heissen `<Synergie-Kennung>_…` (DA_Heavenscale19_HeavenlyPrayer).
+  const traitPrefix = `${traitApiName}_`;
   const pool: TraitItemPoolEntry[] = [];
   for (const [apiName, item] of Object.entries(itemsBundle)) {
-    if (!apiName.startsWith(itemPrefix)) continue;
+    if (!apiName.startsWith(itemPrefix) && !apiName.startsWith(traitPrefix)) continue;
     if (apiName.endsWith('_Radiant')) continue;          // skip radiant variants
-    if (/EmblemItem$/.test(apiName)) continue;           // skip trait emblem
+    if (/Emblem(Item)?$/.test(apiName)) continue;        // skip trait emblem
     pool.push({ apiName, name: item.name });
   }
   pool.sort((a, b) => a.name.localeCompare(b.name));

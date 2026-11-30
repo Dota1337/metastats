@@ -10,6 +10,7 @@ import 'server-only';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { CURRENT_SET } from '../current-set';
+import { SITE_URL } from '../site';
 import { lookupCompDetailSnapshot } from '../comp-detail-snapshot';
 import { detailCatalogFor } from '../tft-comp-catalog-resolver';
 import { DETAIL_MIN_GAMES } from '../snapshot-matrix';
@@ -76,7 +77,10 @@ type SnapComp = {
 function tileUrl(bundle: TftAssetsBundle | null, id: string): string | null {
   const c = bundle?.champions?.[id] as { tile?: string; icon?: string } | undefined;
   const p = c?.tile || c?.icon;
-  return bundle?.iconBase && p && !p.startsWith('/') ? bundle.iconBase + p : null;
+  if (!p) return null;
+  // Eigene Bilder (/tft-extra/…, Set 19 aus der Ersatzquelle) liegen auf der eigenen Seite.
+  if (p.startsWith('/')) return SITE_URL + p;
+  return bundle?.iconBase ? bundle.iconBase + p : null;
 }
 
 export async function compOgData(slug: string): Promise<CompOg | null> {

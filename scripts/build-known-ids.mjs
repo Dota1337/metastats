@@ -167,6 +167,10 @@ export function compNames(currentSet, bundles, warnings = []) {
       if (typeof t?.name === 'string' && t.name) traits[id] = t.name;
     }
     for (const [id, c] of Object.entries(bundle.champions || {})) {
+      // Kopien (aliasOf: weitere Match-Kennung derselben Unit, Set 18 TFT18_Akali,
+      // Set 19 44 Stueck) bewerben sich nicht um den Namen — sonst gewaenne bei
+      // gleichem Praefix die alphabetisch fruehere, nicht die Haupt-Kennung.
+      if (c?.aliasOf) continue;
       if (typeof c?.name === 'string' && c.name && Array.isArray(c.traits) && c.traits.length > 0) units[id] = c.name;
     }
     for (const [kind, map] of [['Traits', traits], ['Units', units]]) {

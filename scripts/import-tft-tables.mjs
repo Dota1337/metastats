@@ -51,7 +51,8 @@ function resolve(api) {
   const e = bundle.items?.[api] ?? bundle.champions?.[api] ?? bundle.augments?.[api];
   if (!e) { missing.push(api); return { name: api, icon: null }; }
   const icon = e.tile || e.icon;
-  const usable = typeof icon === 'string' && icon.startsWith('assets/') && !/missing-t\d/.test(icon);
+  // Eigene Bilder (/tft-extra/…) gibt es, wenn CommunityDragon das Set nicht fuehrt (Set 19).
+  const usable = typeof icon === 'string' && (icon.startsWith('assets/') || icon.startsWith('/tft-extra/')) && !/missing-t\d/.test(icon);
   return { name: e.name, icon: usable ? icon : null };
 }
 

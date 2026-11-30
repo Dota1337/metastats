@@ -295,12 +295,13 @@ if (activeItems.length > 0) {
 // Ausruestungs-Amboss zaehlten als Shop-Einheiten mit. Gemerkt hat es niemand,
 // weil kein Waechter darauf schaute. Genau das ist dieser Waechter.
 {
-  // POOL_RULE_V1 — Zaehlregel, spiegelbildlich zu app/lib/tft-shop-pool.ts.
+  // POOL_RULE_V2 — Zaehlregel, spiegelbildlich zu app/lib/tft-shop-pool.ts.
   // Aendert sich eine Seite, muss die andere mit. Der Marker unten prueft,
   // dass die TS-Seite noch existiert und denselben Regelstand traegt.
   const counts = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
   const seen = new Set();
   for (const [apiName, champ] of Object.entries(bundle.champions || {})) {
+    if (champ?.aliasOf || champ?.shop === false || champ?.unlock === true) continue;
     const cost = champ?.cost;
     if (typeof cost !== 'number' || cost < 1 || cost > 5) continue;
     if (!Array.isArray(champ?.traits) || champ.traits.length === 0) continue;
@@ -331,8 +332,8 @@ if (activeItems.length > 0) {
     : null;
   if (!poolLib) {
     fail('app/lib/tft-shop-pool.ts fehlt — die Einheiten-Zahl waere wieder handgetippt.');
-  } else if (!poolLib.includes('POOL_RULE_V1')) {
-    fail('app/lib/tft-shop-pool.ts traegt den Marker POOL_RULE_V1 nicht mehr — Zaehlregel auseinandergelaufen.');
+  } else if (!poolLib.includes('POOL_RULE_V2')) {
+    fail('app/lib/tft-shop-pool.ts traegt den Marker POOL_RULE_V2 nicht mehr — Zaehlregel auseinandergelaufen.');
   }
 
   const calcPath = 'app/tft/tools/odds/OddsCalculator.tsx';

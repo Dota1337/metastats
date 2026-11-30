@@ -59,10 +59,12 @@ test(`Set ${CURRENT}: Rundlauf fuer alle Trait×Carry-Paare, keine Mehrdeutigkei
       assert.equal(resolveReadable(name, REAL)?.familyKey, fk, `${fk} → ${name}`);
     }
   }
-  // Nur die Zwillings-Verlierer bleiben technisch.
-  const traits = Object.keys(raw.traits).length;
-  const units = Object.keys(raw.units).length;
-  assert.ok(named >= traits * (units - 2), `${named} von ${traits * units} Paaren lesbar`);
+  // Nur die Zwillings-Verlierer bleiben technisch (Set 18: 2, Set 19: 5 —
+  // Akali, Elise, Nidalee, Seraphine, Shyvana). Gleichnamige Traits fallen ganz weg.
+  const traitSlugs = Object.values(raw.traits).map(compSlugName);
+  const traits = traitSlugs.filter(s => traitSlugs.indexOf(s) === traitSlugs.lastIndexOf(s)).length;
+  const units = new Set(Object.values(raw.units).map(compSlugName)).size;
+  assert.ok(named >= traits * units, `${named} von ${traits * units} Paaren lesbar`);
 });
 
 test('Beispiel des Users und Zwillinge (Akali, Master Yi → DA_)', () => {

@@ -79,6 +79,8 @@ export interface TftItem {
   desc?: string;
   composition?: string[];
   tags?: string[];
+  /** Synergie-Kennungen eines Emblems (Set 19, fetch-tft-assets.mjs); sonst fehlt das Feld. */
+  traits?: string[];
 }
 export interface TftChampion {
   name: string;
@@ -563,7 +565,8 @@ export function tftPlayableChampions(
     .filter(([id, c]) => {
       if (!c?.name || c.aliasOf) return false;
       const cost = c.cost ?? 0;
-      if (cost < 1 || cost > 5) return false;
+      // 7: Unlock-Units mit eigener Kostenstufe (Set 19: Baron Nashor, Rakan, Smeech, Sona).
+      if ((cost < 1 || cost > 5) && cost !== 7) return false;
       if (!Array.isArray(c.traits) || c.traits.length === 0) return false;
       // Guertel und Hosentraeger: benannte Nicht-Einheiten, die in aelteren
       // Sets trotz Kosten und Merkmal im Verzeichnis standen.

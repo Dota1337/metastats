@@ -56,10 +56,21 @@ function traitNames(bundle: TftAssetsBundle): Set<string> {
 // Ein "Emblem" ohne passende Synergie im Bundle (Phantom Emblem, eine
 // Set-18-Mechanik) ist kein ausruestbares Emblem.
 export function emblemTraitOf(bundle: TftAssetsBundle | null, itemId: string): string | null {
-  const name = bundle?.items?.[itemId]?.name;
+  const item = bundle?.items?.[itemId];
+  const name = item?.name;
   if (!bundle || !name || !/ Emblem$/.test(name)) return null;
+  const names = traitNames(bundle);
+  // Synergie-Kennung am Item (`traits`, seit Set 19 im Bundle) schlaegt den Namen.
+  for (const id of item.traits ?? []) {
+    const n = (bundle.traits as Record<string, { name?: string }> | undefined)?.[id]?.name;
+    if (n && names.has(n)) return n;
+  }
   const trait = name.slice(0, -' Emblem'.length);
-  return traitNames(bundle).has(trait) ? trait : null;
+  if (names.has(trait)) return trait;
+  // Andere Schreibweise („IllBeats Emblem“ zu „Illbeats“, Set 19).
+  const key = trait.toLowerCase().replace(/\s+/g, '');
+  for (const n of names) if (n.toLowerCase().replace(/\s+/g, '') === key) return n;
+  return null;
 }
 
 // Anzeigenamen der eigenen Synergien einer Unit. Im Bundle stehen sie je nach

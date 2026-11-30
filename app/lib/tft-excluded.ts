@@ -19,6 +19,10 @@ const EXCLUDED_UNIT_PATTERN = /^tft\d+_(pve_|enemy_|.*minion$|.*follower$|.*fake
 // still be filtered. Lowercase comparison.
 const EXCLUDED_UNITS_LOWER: ReadonlySet<string> = new Set<string>([
   // kept for stable-id overrides only; the regex above covers the bulk.
+  // Set 19: Hoellen-Goetzen (Infernal Idol) — Brett-Objekte der Synergie, keine Units.
+  'da_3starpyke_infernalidol',
+  'da_demonvision19_infernalidol',
+  'tft19_demonvision_infernalidol',
 ]);
 
 const EXCLUDED_ITEMS_LOWER: ReadonlySet<string> = new Set([

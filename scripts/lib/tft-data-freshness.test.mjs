@@ -68,4 +68,6 @@ test('Patchtag-Alarm erst ab Mittag und nur bei altem Stand', () => {
   assert.equal(alarm('2026-11-04T12:00:00Z', '2026-11-04T08:00:00.000Z'), null);
   assert.equal(alarm('2026-11-04T12:00:00Z', null), null);
   assert.equal(patchDayAlarm({ meta: {}, livePatch: '18.6', bundleStamp: STAMP, now: new Date() }), null);
+  // Ersatzquelle nennt sich im Text.
+  assert.match(patchDayAlarm({ meta: META, livePatch: '18.6', bundleStamp: STAMP, now: new Date('2026-11-04T12:00:00Z'), source: 'MetaTFT' }), /MetaTFT-Daten/);
 });

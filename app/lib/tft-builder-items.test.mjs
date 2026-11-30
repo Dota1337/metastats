@@ -189,3 +189,20 @@ test('Aktuelles Bundle: jede Brettplatz-Regel im Text wird erkannt', () => {
 test('Rest-Liste zeigt auf Eintraege, die es im Set-18-Bundle wirklich gibt', () => {
   for (const id of RETIRED_ITEM_IDS) assert.ok(active.has(id), `${id} nicht mehr in active.items — Liste pruefen`);
 });
+
+test('Emblem Set 19: Synergie-Kennung am Item schlaegt den Namen, Schreibweise egal', () => {
+  const b = {
+    traits: { DA_IllBeats19: { name: 'Illbeats' }, DA_DemonVision19: { name: 'Rock' }, DA_KDA19: { name: 'K/DA' } },
+    champions: { DA_X19: { traits: ['Illbeats', 'Rock', 'K/DA'] } },
+    items: {
+      DA_IllBeats19_Emblem: { name: 'IllBeats Emblem' },
+      DA_DemonVision19_Emblem: { name: 'Demon Emblem', traits: ['DA_DemonVision19'] },
+      DA_KDA19_Emblem: { name: 'K/DA Emblem' },
+      DA_Phantom19_Emblem: { name: 'Phantom Emblem' },
+    },
+  };
+  assert.equal(emblemTraitOf(b, 'DA_IllBeats19_Emblem'), 'Illbeats');
+  assert.equal(emblemTraitOf(b, 'DA_DemonVision19_Emblem'), 'Rock');
+  assert.equal(emblemTraitOf(b, 'DA_KDA19_Emblem'), 'K/DA');
+  assert.equal(emblemTraitOf(b, 'DA_Phantom19_Emblem'), null);
+});

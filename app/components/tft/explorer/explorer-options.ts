@@ -91,7 +91,10 @@ export function itemFitsUnit(o: ExplorerOptions, unitId: string, itemId: string,
   const it = o.itemById.get(itemId);
   if (it?.bucket !== 'emblem') return true;
   if (carried.includes(itemId)) return false;
-  return !(o.unitById.get(unitId)?.traits ?? []).includes(it.name.replace(/ Emblem$/, ''));
+  // Ohne Gross/Klein und Leerzeichen: „IllBeats Emblem“ gehoert zu „Illbeats“ (Set 19).
+  const key = (s: string) => s.toLowerCase().replace(/\s+/g, '');
+  const trait = key(it.name.replace(/ Emblem$/, ''));
+  return !(o.unitById.get(unitId)?.traits ?? []).some(t => key(t) === trait);
 }
 
 // Doppelte Namen in der Auswahl (gemessen 19.10.2026: 38 von 169): Strahlende

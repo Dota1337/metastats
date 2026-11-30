@@ -19,8 +19,10 @@
 //   node scripts/detect-tft-set.mjs --dry-run
 //   node scripts/detect-tft-set.mjs --now 2026-10-07T06:00:00Z --ddragon-version 16.20.1 \
 //     --cdragon-file cd.json --set-file x.json        # Tests, ohne Netz
+//     [--metatft-file mt.json]                        # MetaTFT-Beleg fuer Sets ohne CDragon
 
 import { writeFileSync, readFileSync, existsSync, appendFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { request as httpsRequest } from 'node:https';
 import { lookup as dnsLookup } from 'node:dns';
 import { SET_LAUNCH_LOL, baseOf, lolPatchFor, patchForDay, startsFor, tftBaseFromLol } from './lib/tft-patch-day.mjs';
@@ -142,6 +144,53 @@ function bumpGate(set, stored) {
   return [first, fixed].filter(Boolean).sort().at(-1) ?? null;
 }
 
+// Beleg fuer ein Set ohne CommunityDragon (30.11.2026, Set 19). Zwei Faelle:
+// 1. Das naechste Set: MetaTFTs Lookup-Datei nennt sich TFTSet<N> und fuehrt ≥40
+//    Shop-Units mit Synergie — und es gibt ein Datums-Gate (SET_BUMP_EARLIEST oder
+//    Riots Terminplan). Ohne Gate kein Beleg: MetaTFT zeigt ein Set Wochen vor dem
+//    Start (Testserver), das waere ein ungegateter Sprung.
+// 2. Das gespeicherte Set: sein Bundle tft-assets-<N>.json liegt neben tft-set.json
+//    (aus der Ersatzquelle gebaut) oder MetaTFT belegt es. Sonst hielte die Pruefung
+//    „Sets laufen nie rueckwaerts“ jeden Lauf nach dem Wechsel an.
+// Notschalter SET_DETECT_FALLBACK=0. In Tests (--cdragon-file) nur mit --metatft-file.
+const METATFT_MIN_SHOP = 40;
+function metatftConfirms(json, n) {
+  if (json?._metadata?.set !== `TFTSet${n}`) return false;
+  const shop = (json.units || []).filter(u => u?.shopUnit && Array.isArray(u.traits) && u.traits.length > 0);
+  return shop.length >= METATFT_MIN_SHOP;
+}
+
+async function knownWithoutCdragon(stored, cdNumbers, offline) {
+  if (!stored?.setNumber || process.env.SET_DETECT_FALLBACK === '0') return [];
+  const mtFile = arg('--metatft-file');
+  const probe = async (n) => {
+    if (offline && !mtFile) return false;
+    try {
+      const json = mtFile ? JSON.parse(readFileSync(mtFile, 'utf8'))
+        : await fetchJSON(`https://data.metatft.com/lookups/TFTSet${n}_latest_en_us.json`);
+      return metatftConfirms(json, n);
+    } catch (e) {
+      console.warn(`      WARN MetaTFT-Beleg fuer Set ${n} nicht lesbar: ${e.message}`);
+      return false;
+    }
+  };
+  const out = [];
+  const cur = stored.setNumber;
+  if (!cdNumbers.has(cur)) {
+    const bundle = join(dirname(OUT), `tft-assets-${cur}.json`);
+    if (existsSync(bundle) || await probe(cur)) {
+      out.push({ number: cur, mutator: stored.mutator || `TFTSet${cur}` });
+      console.log(`      Set ${cur} ohne CommunityDragon: ${existsSync(bundle) ? 'Bundle vorhanden' : 'MetaTFT-Beleg'}`);
+    }
+  }
+  const next = cur + 1;
+  if (!cdNumbers.has(next) && bumpGate(next, stored) && await probe(next)) {
+    out.push({ number: next, mutator: `TFTSet${next}` });
+    console.log(`      Set ${next} ohne CommunityDragon: MetaTFT-Beleg (≥${METATFT_MIN_SHOP} Shop-Units)`);
+  }
+  return out;
+}
+
 // Basis-Patch ("18.3") fuer den Sammeltag. latestPatch wird bewusst NICHT als
 // Rueckfall gelesen: das Skript schriebe sonst seinen eigenen alten Wert fort.
 function currentBase(stored, setNumber, ddragonFresh, day) {
@@ -189,6 +238,10 @@ async function main() {
   // Pick the live set: highest "number" with a mutator that is exactly
   // "TFTSet<N>" — this filters out TURBO subsets and beta variants.
   const liveSets = setData.filter(s => /^TFTSet\d+$/.test(s.mutator || ''));
+  // Sets, die CDragon nicht fuehrt (Set 19: eigener TFT-Client, CDragon zeigt nur
+  // Set 18), gelten trotzdem als vorhanden — mit Beleg, und nur so, dass das
+  // Datums-Gate unten weiter greift (knownWithoutCdragon).
+  liveSets.push(...await knownWithoutCdragon(stored, new Set(liveSets.map(s => s.number)), !!cdFile));
   if (liveSets.length === 0) throw new Error('no live set found in CommunityDragon data');
   let live = [...liveSets].sort((a, b) => (b.number || 0) - (a.number || 0))[0];
   const cdragonNumber = live.number;
@@ -264,8 +317,11 @@ async function main() {
     history: stored?.history || [],
     setStartDate,
     setEndDate,
-    // B-Patch-Schnitte (scripts/detect-tft-bpatches.mjs) erhalten, bei Set-Wechsel leeren.
-    patchCuts: changed ? [] : (stored?.patchCuts || []),
+    // B-Patch-Schnitte (scripts/detect-tft-bpatches.mjs) erhalten. Beim Set-Wechsel
+    // bleiben die der alten Sets: alte Spiele tragen sonst 18.5 statt 18.5c
+    // (tftPatchForGame). Jeder Leser filtert nach Set (tft-patch-day.mjs readCuts,
+    // build-explorer-store.mjs, detect-tft-bpatches.mjs isOwnCut).
+    patchCuts: (stored?.patchCuts || []).filter(c => !changed || Number(c?.set) !== live.number),
   };
   if (changed && stored?.setNumber) {
     payload.history = [

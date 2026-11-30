@@ -42,6 +42,10 @@ export function compareBundles(prev, next, maxLoss = MAX_LOSS) {
   const out = [];
   if (!after.champions || !after.traits || !after['active.items']) out.push('Bundle ohne Units, Synergien oder Items');
   if (prev?.set !== next?.set) return out;
+  // Quellenwechsel im selben Set (MetaTFT ↔ CommunityDragon, fetch-tft-assets.mjs):
+  // andere Kennungs-Mengen, ein Zahlenvergleich hielte den Wechsel fuer immer auf.
+  // Die Mindestzahlen prueft der Bauer selbst (MIN_SHOP_UNITS, PLANNER_MIN).
+  if ((prev?.sourceKind ?? 'cdragon') !== (next?.sourceKind ?? 'cdragon')) return out;
   for (const [key, was] of Object.entries(before)) {
     if (after[key] < was * (1 - maxLoss)) out.push(`${key}: ${was} → ${after[key]}`);
   }

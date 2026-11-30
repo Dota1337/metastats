@@ -131,7 +131,7 @@ jobs:
         id: bundle
         if: steps.check.outputs.run == 'true'
         continue-on-error: true
-        run: node scripts/fetch-tft-assets.mjs --augment-icons --strict-locales
+        run: node scripts/fetch-tft-assets.mjs --augment-icons --extra-icons --strict-locales
 
       - name: Item-Texte
         id: itemtexts
@@ -170,7 +170,8 @@ jobs:
           # dem ersten passenden Stand) darf den Rest nicht mitreissen.
           for pattern in 'public/tft-assets*.json' 'public/tft-item-texts-*.json' 'public/tft-unit-info-*.json' \
                          'public/tft-unit-numbers-*.json' 'public/tft-augment-tiers-*.json' \
-                         'public/tft-augment-stages-*.json' 'public/tft-patch-notes-*.json' 'public/tft-extra/augments'; do
+                         'public/tft-augment-stages-*.json' 'public/tft-patch-notes-*.json' 'public/tft-extra/augments' \
+                         'public/tft-extra/units' 'public/tft-extra/traits' 'public/tft-extra/items'; do
             git add -- "$pattern" 2>/dev/null || true
           done
           if git diff --staged --quiet; then

@@ -40,6 +40,7 @@ import { fetchNotes } from './detect-tft-bpatches.mjs';
 import { livePatchOf, loadSetChanges, patchesUpTo, replaySeries } from './lib/tft-value-corrections.mjs';
 import { overlayNumbers, releasePatch, unitSeries } from './lib/tft-unit-numbers.mjs';
 import { writeJsonIfChanged } from './lib/write-if-changed.mjs';
+import { readAssigned } from './lib/tft-metatft-source.mjs';
 
 const LANGS = ['en', 'de', 'ko', 'zh', 'es', 'fr'];
 const CDRAGON_URL = 'https://raw.communitydragon.org/latest/cdragon/tft/en_us.json';
@@ -117,7 +118,10 @@ async function main() {
       const url = `https://ap.tft.tools/static/s${set}/${lang}.js`;
       const obj = extractAssigned(await (await get(url, 30_000)).text(), `s${set}Unitsi18n`);
       if (!obj) throw new Error(`${url} → s${set}Unitsi18n nicht gefunden`);
-      byLang[lang] = obj;
+      // Ohne Gross/Klein nachschlagen: tactics.tools schreibt Set 19 teils anders als
+      // Riot/MetaTFT (`DA_KaiSa19` statt `DA_Kaisa19`, gemessen 30.11.2026).
+      const lower = new Map(Object.entries(obj).map(([k, v]) => [k.toLowerCase(), v]));
+      byLang[lang] = new Proxy(obj, { get: (t, k) => (typeof k === 'string' && !(k in t) ? lower.get(k.toLowerCase()) : t[k]) });
     } catch (err) {
       if (lang === 'en') throw err;
       console.warn(`       ${lang}: uebersprungen (${err.message})`);
@@ -128,8 +132,19 @@ async function main() {
   const cd = await (await get(CDRAGON_URL, 180_000)).json();
   const setData = (cd.setData || []).find(s => s.number === set && (!bundle.mutator || s.mutator === bundle.mutator))
     ?? (cd.setData || []).find(s => s.number === set);
-  if (!setData) throw new Error(`CommunityDragon hat kein Set ${set}`);
-  const cdById = new Map((setData.champions || []).map(c => [c.apiName, c]));
+  let cdById;
+  if (setData) {
+    cdById = new Map((setData.champions || []).map(c => [c.apiName, c]));
+  } else {
+    // Set ohne CommunityDragon (Set 19, Bundle aus MetaTFT, fetch-tft-assets.mjs):
+    // Grundwerte aus tactics.tools data.js (hp, mana, armor … je Unit, ohne Krit).
+    // Schluessel dort teils anders gross geschrieben, deshalb ohne Gross/Klein.
+    console.log(`       CommunityDragon hat kein Set ${set} — Grundwerte von tactics.tools`);
+    const data = readAssigned(await (await get(`https://ap.tft.tools/static/s${set}/data.js`, 60_000)).text(), `data${set}`);
+    if (!data?.units) throw new Error(`weder CommunityDragon noch tactics.tools liefern Grundwerte fuer Set ${set}`);
+    const byLower = new Map(Object.entries(data.units).map(([k, v]) => [k.toLowerCase(), v]));
+    cdById = new Map(Object.keys(champs).map(id => [id, byLower.get(id.toLowerCase())]).filter(([, v]) => v));
+  }
 
   console.log('[3/4] Units zuordnen');
   const units = {};

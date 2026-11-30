@@ -21,13 +21,16 @@ interface BundleChampion {
   cost?: unknown;
   traits?: unknown;
   icon?: unknown;
+  aliasOf?: unknown;
+  shop?: unknown;
+  unlock?: unknown;
 }
 
-// POOL_RULE_V1 — Zaehlregel, spiegelbildlich in scripts/verify-classifications.mjs.
+// POOL_RULE_V2 — Zaehlregel, spiegelbildlich in scripts/verify-classifications.mjs.
 // Wird sie hier geaendert, muss sie dort mitgeaendert werden; der Marker
-// POOL_RULE_V1 haelt beide Stellen auffindbar und wird vom Pre-Push geprueft.
+// POOL_RULE_V2 haelt beide Stellen auffindbar und wird vom Pre-Push geprueft.
 //
-// Drei Bedingungen, jede mit einem Grund:
+// Bedingungen, jede mit einem Grund:
 //   1. cost 1-5          — Kostenstufe 6+ und 0 sind keine Shop-Einheiten.
 //   2. traits nicht leer — schliesst PvE-Monster, Trainingspuppe und Amboss
 //                          aus; die haben im Bundle eine cost, erscheinen
@@ -36,6 +39,10 @@ interface BundleChampion {
 //                          Eintraege (Set 18: zehn Lux-Varianten, alle mit
 //                          demselben Bild). Sie teilen sich EINE Tuete und
 //                          duerfen den Pool nicht verzehnfachen.
+//   4. (V2, Set 19) keine Kopie (`aliasOf`), nichts mit `shop: false` und keine
+//                          Unlock-Unit (`unlock`): die 32 Unlocks erscheinen nur
+//                          im Laden dessen, der ihre Aufgabe erfuellt hat. Bundles
+//                          ohne diese Felder (CommunityDragon, Set 18) zaehlen wie V1.
 export function deriveUniqueChampsPerCost(
   champions: Record<string, BundleChampion> | null | undefined,
 ): UniqueChampsPerCost {
@@ -43,6 +50,7 @@ export function deriveUniqueChampsPerCost(
   const seen = new Set<string>();
 
   for (const [apiName, champ] of Object.entries(champions || {})) {
+    if (champ?.aliasOf || champ?.shop === false || champ?.unlock === true) continue;
     const cost = champ?.cost;
     if (typeof cost !== 'number' || cost < 1 || cost > 5) continue;
     const traits = champ?.traits;

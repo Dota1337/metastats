@@ -32,6 +32,14 @@ export function placeholderDigit(icon) {
   return m ? m[1] : null;
 }
 
+/**
+ * Braucht das Augment ein eigenes Bild? Platzhalter ODER gar kein Bild — letzteres
+ * bei Augments aus der Ersatzquelle (tft-metatft-source.mjs), die CDragon nicht kennt.
+ */
+export function needsOwnIcon(icon) {
+  return !icon || placeholderDigit(icon) !== null;
+}
+
 /** Oeffentlicher Pfad des eigenen Bildes (so steht er im Bundle). */
 export function augmentExtraIconPath(set, apiName) {
   return `/tft-extra/augments/${set}/${apiName}.webp`;
@@ -59,7 +67,7 @@ export function augmentFamilyKey(name) {
 export function applyAugmentIconOverrides(augments, set, { exists = existsSync, root = 'public' } = {}) {
   let n = 0;
   for (const [id, a] of Object.entries(augments || {})) {
-    if (!a || placeholderDigit(a.icon) === null) continue;
+    if (!a || !needsOwnIcon(a.icon)) continue;
     if (!exists(augmentExtraIconFile(set, id, root))) continue;
     a.icon = augmentExtraIconPath(set, id);
     n++;
@@ -79,7 +87,7 @@ export async function fetchMissingAugmentIcons(augments, set, {
 } = {}) {
   const dir = `${root}/tft-extra/augments/${set}`;
   const want = Object.entries(augments || {})
-    .filter(([id, a]) => a && placeholderDigit(a.icon) !== null && !existsSync(augmentExtraIconFile(set, id, root)));
+    .filter(([id, a]) => a && needsOwnIcon(a.icon) && !existsSync(augmentExtraIconFile(set, id, root)));
   const result = { checked: want.length, written: [], failed: [], blocked: [] };
   if (want.length === 0) return result;
 

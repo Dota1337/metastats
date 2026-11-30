@@ -1,0 +1,180 @@
+/**
+ * Ersatzquelle fuer Sets ohne CommunityDragon (tft-metatft-source.mjs), mit kleinen
+ * Beispieldaten in der Form der echten Dateien (MetaTFT-Lookup, tactics.tools
+ * data.js / Sprachdatei). Jede Falle aus dem Kopf der Bibliothek hat einen Fall.
+ *
+ * Lauf: npm test
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildMetatftSet, cleanTiers, markUnlocks, parseTierRows, readAssigned, resolveCurveTags,
+  setPrefixOf, traitDescTemplate, unlockIdsOf,
+} from './tft-metatft-source.mjs';
+
+const SET = 19;
+const COSTS = [1, 2, 3, 4, 5];
+
+// 45 Shop-Units: apiName mit Set-Praefix, ausser Unit 0 (TFT19_-apiName, DA_-assetName).
+function fixture({ shop = 45, items = 55, augments = 110, unlocks = ['DA_Rakan19'], extraUnits = [] } = {}) {
+  const units = Array.from({ length: shop }, (_, i) => ({
+    apiName: i === 0 ? 'TFT19_Ahri' : `DA_Unit${i}19`,
+    assetNames: i === 0 ? ['DA_Ahri19'] : [],
+    name: i === 0 ? 'Ahri' : `Unit ${i}`,
+    cost: COSTS[i % 5], traits: ['Mosher'], shopUnit: true, code: (0x100 + i).toString(16),
+  }));
+  units.push(
+    // Unlock mit Kosten 7 und einer Wandel-Form <Unit>_<Synergie> (Sona).
+    { apiName: 'DA_Sona19', assetNames: ['DA_Sona19_KDA'], name: 'Sona', cost: 7, traits: ['Mosher'], shopUnit: true, code: 'aaa' },
+    { apiName: 'DA_Rakan19', assetNames: [], name: 'Rakan', cost: 7, traits: ['Mosher'], shopUnit: true, code: 'bbb' },
+    // Brett-Objekt ohne Laden.
+    { apiName: 'DA_Demonvision19_InfernalIdol', assetNames: ['TFT19_Demonvision_InfernalIdol'], name: 'Idol', cost: 0, traits: [], shopUnit: false },
+    ...extraUnits,
+  );
+  const en = {
+    _metadata: { set: `TFTSet${SET}`, release: '16.24', generated: '2026-11-30' },
+    units,
+    traits: [
+      // Stufen-Farben MetaTFT 1/3/4/5 → Bundle 1/3/5/6; kaputte Stufen fallen raus.
+      { apiName: 'DA_Mosher19', name: 'Mosher', units: [], effects: [
+        { minUnits: 2, maxUnits: 3, style: 1 }, { minUnits: 4, maxUnits: 5, style: 3 },
+        { minUnits: 6, maxUnits: 7, style: 4 }, { minUnits: 8, maxUnits: 25000, style: 5 },
+        { minUnits: 9, maxUnits: 3, style: 5 }, { minUnits: 0, maxUnits: 1, style: 1 },
+      ] },
+      // MetaTFT ohne Stufen (Platzhalter) → Stufen aus den Textzeilen.
+      { apiName: 'DA_KDA19', name: 'K/DA', units: [{ unit: 'DA_Sona19' }], effects: [{ minUnits: 0, maxUnits: 0, style: 1 }] },
+      { apiName: 'DA_Sona19_UniqueTrait', name: 'Maestro', units: [{ unit: 'DA_Sona19' }], effects: [{ minUnits: 1, maxUnits: 25000, style: 6 }] },
+    ],
+    items: Array.from({ length: items }, (_, i) => ({
+      apiName: i === 0 ? 'DA_KDA19_Emblem' : `DA_Item${i}`, name: i === 0 ? 'K/DA Emblem' : `Item ${i}`,
+      composition: i === 0 ? ['DA_Spatula', 'DA_Item1'] : [], tags: i === 1 ? ['Component'] : [],
+      associatedTraits: i === 0 ? ['DA_KDA19'] : [],
+    })),
+    augments: Array.from({ length: augments }, (_, i) => ({
+      apiName: `DA_Augment${i}`, name: `Aug ${i}`, rarity: ['Silver', 'Gold', 'Prismatic'][i % 3],
+    })),
+  };
+  const de = { ...en, units: en.units.map(u => ({ ...u, name: `${u.name} (de)` })) };
+  const ttEn = {
+    units: Object.fromEntries(units.map(u => [`${u.apiName}_desc`, `Faehigkeit ${u.name}`])),
+    traits: {
+      DA_Mosher19_desc: 'Moshers hit hard.<br><row>(2) 10%</row><row>(4) 20%</row><row>(6) 30%</row><row>(8) 50%</row>',
+      // tactics.tools schreibt die Kennung anders gross.
+      DA_Kda19_desc: 'K/DA stars.<br><row>(3) A</row><row>(5) B</row>',
+      DA_Sona19_UniqueTrait_desc: 'Sona plays a song.',
+    },
+    items: { DA_KDA19_Emblem_desc: 'The holder gains the K/DA trait.' },
+    augments: Object.fromEntries(en.augments.map(a => [`${a.apiName}_desc`, `Text ${a.name}`])),
+  };
+  return {
+    set: SET,
+    mt: { en, de },
+    tt: {
+      data: { units: Object.fromEntries(units.map(u => [u.apiName, { stats: { hp: 500 } }])), unlocks: Object.fromEntries(unlocks.map(u => [u, {}])) },
+      texts: { en: ttEn },
+    },
+  };
+}
+
+test('sauberer Stand: keine Fehler, Zaehlung, Haupt-Kennung mit Set-Praefix', () => {
+  const r = buildMetatftSet(fixture());
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.counts.shop, 47);
+  assert.equal(r.counts.unlocks, 1);
+  const byId = new Map(r.active.champions.map(c => [c.apiName, c]));
+  // TFT19_Ahri fuehrt DA_Ahri19 als assetName — DA_ hat das Set-Praefix der Traits.
+  assert.equal(byId.get('DA_Ahri19').aliasOf, undefined);
+  assert.equal(byId.get('TFT19_Ahri').aliasOf, 'DA_Ahri19');
+  assert.equal(r.plannerCodes.DA_Ahri19, '100');
+  assert.equal(r.plannerCodes.TFT19_Ahri, '100');
+  assert.equal(byId.get('DA_Rakan19').unlock, true);
+  assert.equal(byId.get('DA_Demonvision19_InfernalIdol').shop, false);
+});
+
+test('Wandel-Form <Unit>_<Synergie> bekommt die Synergie dazu', () => {
+  const r = buildMetatftSet(fixture());
+  const form = r.active.champions.find(c => c.apiName === 'DA_Sona19_KDA');
+  assert.equal(form.aliasOf, 'DA_Sona19');
+  assert.deepEqual(form.traits, ['Mosher', 'K/DA']);
+  assert.deepEqual(r.active.champions.find(c => c.apiName === 'DA_Sona19').traits, ['Mosher']);
+});
+
+test('Stufen: Farben umgerechnet, kaputte Stufen raus, Text als (@MinUnits@)-Vorlage', () => {
+  const r = buildMetatftSet(fixture());
+  const mosher = r.active.traits.find(t => t.apiName === 'DA_Mosher19');
+  assert.deepEqual(mosher.effects.map(t => [t.minUnits, t.style]), [[2, 1], [4, 3], [6, 5], [8, 6]]);
+  assert.equal(mosher.desc, 'Moshers hit hard. (@MinUnits@) 10% (@MinUnits@) 20% (@MinUnits@) 30% (@MinUnits@) 50%');
+  // MetaTFT ohne Stufen: aus den Textzeilen, Leiter Bronze → Silber.
+  const kda = r.active.traits.find(t => t.apiName === 'DA_KDA19');
+  assert.deepEqual(kda.effects.map(t => [t.minUnits, t.style]), [[3, 1], [5, 3]]);
+  assert.match(kda.desc, /^K\/DA stars\. \(@MinUnits@\) A \(@MinUnits@\) B$/);
+  // Unique ohne Zeilen: ganzer Text, kein Befund.
+  assert.equal(r.active.traits.find(t => t.apiName === 'DA_Sona19_UniqueTrait').desc, 'Sona plays a song.');
+  assert.ok(!r.warnings.some(w => w.includes('DA_Sona19_UniqueTrait')), r.warnings.join('\n'));
+});
+
+test('Items und Augments: Tags in CDragon-Woertern, Seltenheit als Stufe, Sprachen', () => {
+  const r = buildMetatftSet(fixture());
+  const emblem = r.items.find(i => i.apiName === 'DA_KDA19_Emblem');
+  assert.deepEqual(emblem.associatedTraits, ['DA_KDA19']);
+  assert.equal(emblem.desc, 'The holder gains the K/DA trait.');
+  assert.ok(r.items.find(i => i.apiName === 'DA_Item1').tags.includes('component'));
+  assert.deepEqual([r.augmentTiers.DA_Augment0, r.augmentTiers.DA_Augment1, r.augmentTiers.DA_Augment2], [1, 2, 3]);
+  assert.equal(r.localeSets.de[0].champions.find(c => c.apiName === 'DA_Rakan19').name, 'Rakan (de)');
+  // Fehlt die Sprache bei tactics.tools, bleibt der Text leer statt englisch.
+  assert.equal(r.localeItems.de.get('DA_KDA19_Emblem').desc, '');
+});
+
+test('Bilder: vorhandene eigene Datei gewinnt, fehlende stehen in iconFiles', () => {
+  const have = new Set(['/tft-extra/units/19/da_ahri19.png']);
+  const r = buildMetatftSet({ ...fixture(), exists: p => have.has(p) });
+  assert.equal(r.active.champions.find(c => c.apiName === 'DA_Ahri19').icon, '/tft-extra/units/19/da_ahri19.png');
+  assert.equal(r.active.champions.find(c => c.apiName === 'DA_Rakan19').icon, '');
+  const ahriMissing = r.iconFiles.find(f => f.id === 'DA_Ahri19');
+  assert.equal(ahriMissing, undefined);
+  const rakan = r.iconFiles.find(f => f.id === 'DA_Rakan19');
+  assert.deepEqual(rakan.urls, ['https://cdn.metatft.com/file/metatft/champions/da_rakan19.png']);
+  // Kopien bekommen kein eigenes Bild.
+  assert.ok(!r.iconFiles.some(f => f.id === 'TFT19_Ahri'));
+  // Augments: CommunityDragon-Bild vor eigenem, sonst MetaTFT.
+  const cd = new Map([['DA_Augment1', { icon: 'assets/maps/tft/icons/augments/hexcore/x.png' }]]);
+  const r2 = buildMetatftSet({ ...fixture(), cdItemsById: cd, exists: p => p === '/tft-extra/augments/19/da_augment2.png' });
+  assert.equal(r2.augments.get('DA_Augment1').icon, 'assets/maps/tft/icons/augments/hexcore/x.png');
+  assert.equal(r2.augments.get('DA_Augment2').icon, '/tft-extra/augments/19/da_augment2.png');
+  assert.equal(r2.augments.get('DA_Augment3').icon, '');
+  const aug = r2.iconFiles.filter(f => f.kind === 'augments').map(f => f.id);
+  assert.ok(aug.includes('DA_Augment3') && !aug.includes('DA_Augment1') && !aug.includes('DA_Augment2'));
+  assert.deepEqual(r2.iconFiles.find(f => f.id === 'DA_Augment3').urls, ['https://cdn.metatft.com/file/metatft/augments/da_augment3.png']);
+});
+
+test('harte Regeln: zu wenig Units/Items/Augments, falsches Set, Unlock ohne Unit, falsche Kosten', () => {
+  assert.match(buildMetatftSet(fixture({ shop: 30 })).errors.join('|'), /nur 32 Shop-Units/);
+  assert.match(buildMetatftSet(fixture({ items: 10 })).errors.join('|'), /nur 10 Items/);
+  assert.match(buildMetatftSet(fixture({ augments: 20 })).errors.join('|'), /nur 20 Augments/);
+  assert.match(buildMetatftSet({ ...fixture(), set: 20 }).errors.join('|'), /TFTSet19, erwartet TFTSet20/);
+  assert.match(buildMetatftSet(fixture({ unlocks: ['DA_Gibtsnicht19'] })).errors.join('|'), /Unlocks ohne Shop-Unit: da_gibtsnicht19/);
+  const bad = buildMetatftSet(fixture({ extraUnits: [{ apiName: 'DA_Odd19', name: 'Odd', cost: 6, traits: ['Mosher'], shopUnit: true, code: 'ccc' }] }));
+  assert.match(bad.errors.join('|'), /DA_Odd19: Kosten 6/);
+  const noCode = buildMetatftSet(fixture({ extraUnits: [{ apiName: 'DA_NoCode19', name: 'X', cost: 1, traits: ['Mosher'], shopUnit: true }] }));
+  assert.match(noCode.errors.join('|'), /DA_NoCode19: kein Planner-Code/);
+  assert.deepEqual(buildMetatftSet({ set: SET, mt: {}, tt: {} }).errors, ['MetaTFT en fehlt']);
+});
+
+test('Einzelteile: Praefix, Stufen, Zeilen, Platzhalter-Zahlen, Dateiformat, Unlocks', () => {
+  assert.equal(setPrefixOf([{ apiName: 'DA_A19' }, { apiName: 'DA_B19' }, { apiName: 'TFT19_C' }]), 'DA_');
+  assert.deepEqual(cleanTiers([{ minUnits: 7, maxUnits: 9, style: 6 }, { minUnits: 7, maxUnits: 25000, style: 9 }]),
+    { tiers: [{ minUnits: 7, maxUnits: 25000, style: 9, variables: {} }], unknownStyles: [9] });
+  // „(at 2)“ im Fliesstext ist keine Stufen-Zeile.
+  assert.deepEqual(parseTierRows('Gain 5 (at 2) mana.<row>(2) A</row>').rows, [{ n: 2, text: 'A' }]);
+  assert.equal(traitDescTemplate('X<row>(2) A</row>', [{ minUnits: 3 }]).matched, false);
+  assert.equal(resolveCurveTags('Deal <TFTCurveTable row="Dmg" format="percent"/> damage', { Dmg: [[1, 0.25], [2, 0.5]] }), 'Deal 25%/50% damage');
+  assert.equal(resolveCurveTags('Heal <TFTCurveTable row="Missing"/> HP', {}), null);
+  assert.deepEqual(readAssigned('window.data19=JSON.parse(`{"units":{"a":1}}`);', 'data19'), { units: { a: 1 } });
+  assert.deepEqual(readAssigned('window.s19Unitsi18n = {"a":"b}{"};', 's19Unitsi18n'), { a: 'b}{' });
+  const ids = unlockIdsOf({ unlocks: { DA_Rakan19: {} }, units: { DA_Sona19: { unlock: { x: 1 } }, DA_Ahri19: {} } });
+  assert.deepEqual([...ids].sort(), ['da_rakan19', 'da_sona19']);
+  const champs = { DA_Sona19: {}, DA_Sona19_KDA: { aliasOf: 'DA_Sona19' }, DA_Ahri19: {} };
+  assert.equal(markUnlocks(champs, ids), 1);
+  assert.equal(champs.DA_Sona19_KDA.unlock, true);
+  assert.equal(champs.DA_Ahri19.unlock, undefined);
+});

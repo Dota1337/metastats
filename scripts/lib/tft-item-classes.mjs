@@ -93,6 +93,11 @@ const DAMAGE_BY_SET = {
   ]),
 };
 
+// Set 19: dieselben 39 fertigen Items mit denselben Kennungen wie Set 18
+// (MetaTFT-Lookup TFTSet19 gegen tft-assets-18.json, geprueft 2026-11-30) —
+// bis eigene Volumen-Messungen vorliegen, gelten die Set-18-Buckets.
+DAMAGE_BY_SET[19] = DAMAGE_BY_SET[18];
+
 const DEFENSIVE_BY_SET = {
   17: new Set([
     // Pure tank HP/armor/MR items
@@ -143,6 +148,7 @@ const DEFENSIVE_BY_SET = {
     'DA_EdgeOfNight',          // 11734
   ]),
 };
+DEFENSIVE_BY_SET[19] = DEFENSIVE_BY_SET[18];
 
 // Bewusst KEINEM Bucket zugeordnet (Set 18): DA_Quicksilver (2851, liegt auf
 // genau einer Unit — ein Ein-Unit-Signal traegt keine Entscheidung),

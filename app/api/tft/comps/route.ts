@@ -64,7 +64,10 @@ export const maxDuration = 60;
 function setNumberFromClusterKey(key: string): number | null {
   const m = /^(?:TFT(\d+)|Set(\d+)|DA)_(?:(\d+)_)?/.exec(key);
   if (!m) return null;
-  const n = m[1] || m[2] || m[3];
+  // DA_Juggernaut18 / DA_OceanSong19: Set-Nummer am Ende der Synergie-Kennung. Ohne
+  // das hielte nach dem Wechsel jeder Set-18-Key fuer das neue Set (CURRENT_SET).
+  const tail = m[1] || m[2] || m[3] ? null : /^DA_(?:[A-Za-z]+_)*?[A-Za-z]+?(\d+)(?=[_@]|$)/.exec(key);
+  const n = m[1] || m[2] || m[3] || tail?.[1];
   return n ? Number(n) : CURRENT_SET;
 }
 

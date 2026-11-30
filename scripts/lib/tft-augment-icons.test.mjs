@@ -11,7 +11,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  placeholderDigit, augmentExtraIconPath, augmentFamilyKey,
+  placeholderDigit, needsOwnIcon, augmentExtraIconPath, augmentFamilyKey,
   applyAugmentIconOverrides, fetchMissingAugmentIcons,
 } from './tft-augment-icons.mjs';
 
@@ -37,6 +37,14 @@ test('Platzhalter-Ziffer nur bei missing-t<n>', () => {
   assert.equal(placeholderDigit('assets/maps/tft/icons/augments/hexcore/goldengamble_ii.tft_set13.png'), null);
   assert.equal(placeholderDigit('/tft-extra/augments/18/X.webp'), null);
   assert.equal(placeholderDigit(null), null);
+});
+
+test('eigenes Bild noetig: Platzhalter oder gar kein Bild (Ersatzquelle, Set 19)', () => {
+  assert.equal(needsOwnIcon(PH(1)), true);
+  assert.equal(needsOwnIcon(''), true);
+  assert.equal(needsOwnIcon(null), true);
+  assert.equal(needsOwnIcon('assets/maps/tft/icons/augments/hexcore/goldengamble_ii.tft_set13.png'), false);
+  assert.equal(needsOwnIcon('/tft-extra/augments/19/DA_X.webp'), false);
 });
 
 test('Familie: +/++ und I/II/III am Ende zaehlen nicht', () => {

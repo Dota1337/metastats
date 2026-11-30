@@ -16,9 +16,9 @@
  * frontend doesn't have to download CD's full 24 MB blob.
  */
 
-import { readFileSync, existsSync, readdirSync, realpathSync, appendFileSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, realpathSync, appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { request as httpsRequest } from 'node:https';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { lookup as dnsLookup } from 'node:dns';
 import { fileURLToPath } from 'node:url';
 import { loadCurrentSet } from './lib/current-set.mjs';
@@ -31,6 +31,7 @@ import { writeJsonIfChanged } from './lib/write-if-changed.mjs';
 import { isSourceDown } from './lib/source-down.mjs';
 import { cdragonHashToPath } from './lib/tft-image-paths.mjs';
 import { LISTING_URL, listingStamp, nextBundleStamp } from './lib/tft-data-freshness.mjs';
+import { buildMetatftSet, fetchMissingExtraIcons, loadMetatftSource, markUnlocks, readAssigned, tacticsToolsUrl, unlockIdsOf } from './lib/tft-metatft-source.mjs';
 
 const SOURCE_URL = 'https://raw.communitydragon.org/latest/cdragon/tft/en_us.json';
 // Testserver: traegt Aenderungen des laufenden Patches, die in `latest` noch fehlen
@@ -38,6 +39,10 @@ const SOURCE_URL = 'https://raw.communitydragon.org/latest/cdragon/tft/en_us.jso
 const PBE_URL = 'https://raw.communitydragon.org/pbe/cdragon/tft/en_us.json';
 const VERSION_URL = 'https://raw.communitydragon.org/latest/content-metadata.json';
 const STRICT_LOCALES = process.argv.includes('--strict-locales');
+// Ersatzquelle MetaTFT + tactics.tools, wenn CommunityDragon das gegatete Set nicht
+// fuehrt (scripts/lib/tft-metatft-source.mjs). Notschalter: TFT_ASSETS_FALLBACK=0.
+const FALLBACK_ENABLED = process.env.TFT_ASSETS_FALLBACK !== '0';
+const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36';
 const COMPANIONS_URL = 'https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/companions.json';
 // Team-Planner-Codes ("Plan Ahead"). Riot vergibt pro Unit und Set eine Zahl,
 // die im in-game Import-Code als 3-stellige Hex-Ziffer steht. Es gibt keine
@@ -183,24 +188,101 @@ function normalizeCompanionIcon(raw) {
   return raw.replace(/^\/lol-game-data\/assets\//i, '').toLowerCase();
 }
 
+// CommunityDragon fuehrt das Set vollstaendig: Set-Eintrag UND Planner-Codes. Nur dann
+// ist es die Quelle. Fuehrt es das Set ohne Planner-Codes (Teamplanner kommt bei Riot
+// oft spaeter), bliebe der Lauf sonst an PLANNER_MIN haengen — dauerhaft rot und ohne
+// Rueckweg zur Ersatzquelle.
+export function cdragonCovers(cd, teamplanner, set) {
+  const listed = (cd?.setData || []).some(s => s.number === set && /^TFTSet\d+$/.test(s.mutator || ''));
+  const codes = teamplanner?.[`TFTSet${set}`];
+  return listed && Array.isArray(codes) && codes.length >= PLANNER_MIN;
+}
+
+async function fetchText(url) {
+  const res = await fetch(url, { headers: { 'User-Agent': BROWSER_UA }, signal: AbortSignal.timeout(60_000) });
+  if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status} ${url}`), { status: res.status });
+  return res.text();
+}
+
+// Ersatzquelle laden und pruefen. Bricht mit Exit 1 ab, wenn die Daten die harten
+// Regeln verletzen (tft-metatft-source.mjs): dann bleibt das alte Bundle.
+async function buildFallback(set, cd) {
+  const { mt, tt, missing } = await loadMetatftSource(set, { fetchJson: fetchJSONRaw, fetchText });
+  for (const m of missing) {
+    if (STRICT_LOCALES) { console.error(`FATAL: ${m} — Bundle NICHT geschrieben.`); process.exit(1); }
+    console.warn(`       WARN ${m}`);
+  }
+  const cdItemsById = new Map((cd?.items || []).filter(it => it?.apiName).map(it => [it.apiName, it]));
+  const exists = p => existsSync(`public${p}`);
+  let fb = buildMetatftSet({ set, mt, tt, cdItemsById, exists });
+  // Bilder nur mit --extra-icons laden (Daten-Lauf, der public/tft-extra mit eincheckt).
+  if (process.argv.includes('--extra-icons') && fb.iconFiles.length) {
+    await fetchMissingExtraIcons(fb.iconFiles, {
+      write: (file, buf) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, buf); },
+    });
+    fb = buildMetatftSet({ set, mt, tt, cdItemsById, exists });
+  }
+  for (const w of fb.warnings) console.warn(`       WARN ${w}`);
+  if (fb.errors.length) {
+    for (const e of fb.errors) console.error(`FATAL: ${e}`);
+    console.error('       Ersatzquelle unbrauchbar — Bundle NICHT geschrieben.');
+    process.exit(1);
+  }
+  const c = fb.counts;
+  console.log(`       MetaTFT ${fb.release} (${fb.generated}): ${c.units} Units (${c.shop} im Shop, davon ${c.unlocks} Unlocks; ${c.aliases} weitere Kennungen), ${c.traits} Synergien, ${c.items} Items, ${c.augments} Augments, ${fb.iconFiles.length} Bilder fehlen`);
+  return { ...fb, ttData: tt.data };
+}
+
 async function main() {
+  // Welches Set gebaut wird, steht in public/tft-set.json (gegatet, detect-tft-set.mjs).
+  // Fuehrt CommunityDragon es nicht vollstaendig (Set 19: eigener TFT-Client, CDragon
+  // zeigt nur Set 18), kommen Units/Synergien/Items/Augments aus MetaTFT + tactics.tools.
+  // CDragon bleibt erste Wahl: fuehrt es das Set, nimmt der naechste Lauf wieder CDragon.
+  const gatedSet = loadCurrentSet();
+  const lastBundle = existsSync('public/tft-assets.json') ? JSON.parse(readFileSync('public/tft-assets.json', 'utf8')) : null;
+
   console.log('[1/4] Fetch CommunityDragon TFT data');
-  const cd = await fetchJSON(SOURCE_URL);
-  console.log('       items:', (cd.items || []).length, ' setData entries:', (cd.setData || []).length);
+  let cd = null;
+  let cdDown = null;
+  try { cd = await fetchJSON(SOURCE_URL); } catch (e) { if (!isSourceDown(e)) throw e; cdDown = e; }
+  if (cd) console.log('       items:', (cd.items || []).length, ' setData entries:', (cd.setData || []).length);
+
+  let teamplanner = null;
+  if (cd) {
+    console.log('[2.2/4] Fetch team-planner codes');
+    try { teamplanner = await fetchJSON(TEAMPLANNER_URL); } catch (e) { if (!isSourceDown(e)) throw e; cdDown = e; }
+  }
+  const useFallback = FALLBACK_ENABLED && typeof gatedSet === 'number' && !cdragonCovers(cd, teamplanner, gatedSet);
+  // CDragon weg: alte Daten behalten, ausser das Set braucht ohnehin die Ersatzquelle
+  // (erstes Bundle eines neuen Sets oder schon bisher aus MetaTFT gebaut).
+  if (cdDown && (!useFallback || (lastBundle?.set === gatedSet && (lastBundle.sourceKind ?? 'cdragon') === 'cdragon'))) {
+    exitSourceDown('Abruf', cdDown);
+  }
 
   console.log('[2/4] Fetch companion catalog (Chibis + Tacticians)');
-  const companions = await fetchJSON(COMPANIONS_URL);
-  console.log('       companions total:', companions.length);
+  let companions = null;
+  try {
+    companions = await fetchJSON(COMPANIONS_URL);
+    console.log('       companions total:', companions.length);
+  } catch (e) {
+    if (!useFallback || !isSourceDown(e) || !lastBundle) throw e;
+    console.warn(`       WARN companions: ${e.message} — Chibis und Tacticians aus dem letzten Bundle`);
+  }
 
-  console.log('[2.2/4] Fetch team-planner codes');
-  const teamplanner = await fetchJSON(TEAMPLANNER_URL);
-
+  const localeItems = {};
+  // setData je Sprache: Unit- und Synergie-Namen (applyLocalizedNames).
+  const localeSets = {};
+  let fallback = null;
+  if (useFallback) {
+    console.log(`[2.5/4] CommunityDragon fuehrt Set ${gatedSet} nicht vollstaendig${cdDown ? ' (nicht erreichbar)' : ''} — Ersatzquelle MetaTFT + tactics.tools`);
+    fallback = await buildFallback(gatedSet, cd);
+    Object.assign(localeItems, fallback.localeItems);
+    Object.assign(localeSets, fallback.localeSets);
+  } else {
   console.log('[2.5/4] Fetch non-English locales for augment text');
   // Parallel fetch all locales except en_us (already loaded as `cd`).
   // Each ~24MB; we only retain the items[].apiName → {name, desc} pairs.
-  const localeItems = { en: new Map((cd.items || []).map(it => [it.apiName, it])) };
-  // setData je Sprache: Unit- und Synergie-Namen (applyLocalizedNames).
-  const localeSets = {};
+  localeItems.en = new Map((cd.items || []).map(it => [it.apiName, it]));
   await Promise.all(LOCALES.filter(l => l.code !== 'en').map(async (l) => {
     try {
       const json = await fetchJSON(`https://raw.communitydragon.org/latest/cdragon/tft/${l.file}`);
@@ -217,11 +299,12 @@ async function main() {
       localeSets[l.code] = [];
     }
   }));
+  }
 
   console.log('[3/4] Pick active set + collect entries');
-  const active = pickActiveSet(cd.setData || []);
+  const active = useFallback ? fallback.active : pickActiveSet(cd.setData || []);
   if (!active) { console.error('No live set found'); process.exit(1); }
-  console.log(`       active set: ${active.number} (${active.mutator})`);
+  console.log(`       active set: ${active.number} (${active.mutator})${useFallback ? ' aus MetaTFT' : ''}`);
 
   // Zahlen nachziehen, bevor irgendein Text aufgeloest wird. Fallen Notes oder
   // latest aus, wird abgebrochen und das alte Bundle bleibt: sonst kaemen die
@@ -231,10 +314,14 @@ async function main() {
   const setMeta = JSON.parse(readFileSync('public/tft-set.json', 'utf8'));
   const livePatch = livePatchOf(setMeta, new Date().toISOString().slice(0, 10));
   const changes = await loadSetChanges(patchesUpTo(setMeta, livePatch), fetchNotes);
-  const lastBundle = existsSync('public/tft-assets.json') ? JSON.parse(readFileSync('public/tft-assets.json', 'utf8')) : null;
   let pbeSet;
   let pbeItems;
-  try {
+  // Ersatzquelle: Zahlen stehen schon aufgeloest in den tactics.tools-Texten, die
+  // Korrektur gegen CDragons Testserver entfaellt (sie vergleicht CDragon-Rohwerte).
+  if (useFallback) {
+    pbeSet = null;
+    pbeItems = [];
+  } else try {
     const pbe = await fetchJSON(PBE_URL);
     pbeSet = (pbe.setData || []).find(s => s.number === active.number && s.mutator === active.mutator) ?? null;
     pbeItems = pbe.items;
@@ -261,13 +348,19 @@ async function main() {
       for (const c of stand.dropped) console.warn(`       Ruecknahme in den Notes: ${c.id} ${c.key}${c.tier != null ? ` (${c.tier})` : ''} ${c.from} ⇒ ${c.to} entfaellt`);
     }
   }
-  const cdragonVersion = (await fetchJSON(VERSION_URL)).version || null;
+  const cdragonVersion = useFallback
+    ? await fetchJSON(VERSION_URL).then(j => j.version || null).catch(() => null)
+    : (await fetchJSON(VERSION_URL)).version || null;
   // Woran die naechste Runde erkennt, dass CDragon neu ist (tft-data-freshness.mjs).
   const previousStamp = lastBundle?.sourceStamp ?? null;
   const listing = await fetch(LISTING_URL, { signal: AbortSignal.timeout(30_000) }).then(r => (r.ok ? r.text() : '')).catch(() => '');
   const sourceStamp = nextBundleStamp({ listing: listingStamp(listing), previous: previousStamp, nowMs: Date.now() });
-  const fromNotes = correctFromNotes({ activeSet: active, pbeSet, items: cd.items, pbeItems, localeItems, changes });
-  const fromTable = applyValueTable({ traits: active.traits, items: cd.items, version: cdragonVersion });
+  const fromNotes = useFallback
+    ? { applied: [], unmatched: [] }
+    : correctFromNotes({ activeSet: active, pbeSet, items: cd.items, pbeItems, localeItems, changes });
+  const fromTable = useFallback
+    ? { applied: [], notes: [] }
+    : applyValueTable({ traits: active.traits, items: cd.items, version: cdragonVersion });
   for (const map of Object.values(localeItems)) {
     for (const c of fromTable.applied.filter(x => x.kind === 'item')) {
       const loc = map.get(c.id);
@@ -286,10 +379,17 @@ async function main() {
   // Items: keep all (cross-set items appear in matches), but keyed by apiName.
   // CD ships descs with @VAR@ placeholders and the values live in `effects` —
   // we resolve here so the frontend gets ready-to-render copy.
+  // Ersatzquelle: ihre Items ersetzen CDragons Eintraege gleicher Kennung (Werte des
+  // neuen Sets), CDragons uebrige Items bleiben fuer Spiele mit alten Kennungen.
+  const fallbackItemIds = new Set((fallback?.items || []).map(it => it.apiName));
+  const itemSource = useFallback
+    ? [...(cd?.items || []).filter(it => !fallbackItemIds.has(it.apiName)), ...fallback.items]
+    : (cd.items || []);
   const items = {};
-  for (const it of cd.items || []) {
+  for (const it of itemSource) {
     if (!it.apiName) continue;
     const rawDesc = stripHtml(it.desc || '');
+    const assoc = Array.isArray(it.associatedTraits) ? it.associatedTraits.filter(t => typeof t === 'string') : [];
     items[it.apiName] = {
       // Apostroph-Korrektur fuer zwei CDragon-Namen (tft-item-name-fixes.mjs)
       name: fixItemName(it.name || it.apiName),
@@ -297,6 +397,9 @@ async function main() {
       desc: resolveDescPlaceholders(rawDesc, it.effects),
       composition: it.composition || [],
       tags: it.tags || [],
+      // Synergie eines Emblems: der Name taugt nicht immer („IllBeats Emblem“ zu
+      // Synergie „Illbeats“, Set 19). Nur wenn befuellt.
+      ...(assoc.length ? { traits: assoc } : {}),
     };
   }
 
@@ -320,6 +423,10 @@ async function main() {
         name: c.ability.name || '',
         desc: stripHtml(c.ability.desc || ''),
       } : undefined,
+      // Nur aus der Ersatzquelle: Kopie einer Unit (weitere Match-Kennung) und ob
+      // sie im Laden steht. `unlock` setzt markUnlocks weiter unten fuer beide Quellen.
+      ...(c.aliasOf ? { aliasOf: c.aliasOf } : {}),
+      ...(typeof c.shop === 'boolean' ? { shop: c.shop } : {}),
     };
   }
 
@@ -334,7 +441,9 @@ async function main() {
   // Traits und Items derselben Quelle sind nicht betroffen und bleiben stehen.
   const CHAMPS_MIN = 40;
   const withTraits = Object.values(champions).filter(c => (c.traits || []).length > 0).length;
-  if (withTraits < CHAMPS_MIN) {
+  // Die Ersatzquelle hat ihre Mindestzahl schon geprueft (MIN_SHOP_UNITS); der
+  // Neuaufbau aus CDragon-Rohdateien kennt ihr Set ohnehin nicht.
+  if (withTraits < CHAMPS_MIN && !useFallback) {
     console.log(`[3.5/4] Champion-Block unvollstaendig (${withTraits} Units mit Traits) — baue aus Rohquellen`);
     const { buildChampionsFromRaw } = await import('./lib/tft-champions-raw.mjs');
     const { champions: rebuilt, stats } = await buildChampionsFromRaw(active.number, {
@@ -374,13 +483,36 @@ async function main() {
   }
   // Elderwood-Pflanzen (Set 18): tauchen auf Boards auf, CDragon liefert
   // weder Bild noch Namen. Bilder liegen lokal unter public/tft-extra/.
-  const EXTRA_UNITS = {
-    DA_Elderwood18_StonebarkTree: { name: 'Stonebark Tree', img: '/tft-extra/stonebark-tree.png' },
-    DA_Elderwood18_Lifeblossom: { name: 'Lifebloom', img: '/tft-extra/lifebloom.png' },
-    DA_Elderwood18_Protector: { name: 'Deepwood Protector', img: '/tft-extra/deepwood-protector.png' },
+  // Je Set: sonst stuenden die Pflanzen auch in jedem spaeteren Bundle.
+  const EXTRA_UNITS_BY_SET = {
+    18: {
+      DA_Elderwood18_StonebarkTree: { name: 'Stonebark Tree', img: '/tft-extra/stonebark-tree.png' },
+      DA_Elderwood18_Lifeblossom: { name: 'Lifebloom', img: '/tft-extra/lifebloom.png' },
+      DA_Elderwood18_Protector: { name: 'Deepwood Protector', img: '/tft-extra/deepwood-protector.png' },
+    },
   };
-  for (const [id, u] of Object.entries(EXTRA_UNITS)) {
+  for (const [id, u] of Object.entries(EXTRA_UNITS_BY_SET[active.number] ?? {})) {
     champions[id] = { name: u.name, icon: u.img, tile: u.img, cost: 0, traits: [] };
+  }
+
+  // Unlock-Units (Set 19: 32 von 94, erscheinen nur im eigenen Laden nach einer
+  // Aufgabe) laut tactics.tools — fuer beide Quellen, damit die Pool-Zaehlung
+  // (tft-shop-pool.ts) nach der Rueckkehr zu CDragon gleich bleibt. Faellt
+  // tactics.tools aus, gilt das Merkmal aus dem letzten Bundle desselben Sets.
+  {
+    let unlockIds = null;
+    try {
+      const data = useFallback ? null : readAssigned(await fetchText(tacticsToolsUrl(active.number, 'data')), `data${active.number}`);
+      unlockIds = unlockIdsOf(useFallback ? fallback.ttData : data);
+    } catch (e) {
+      if (lastBundle?.set === active.number) {
+        unlockIds = new Set(Object.entries(lastBundle.champions || {}).filter(([, c]) => c?.unlock).map(([id]) => id.toLowerCase()));
+        console.warn(`       WARN unlocks: tactics.tools nicht lesbar (${e.message}) — ${unlockIds.size} aus dem letzten Bundle`);
+      } else {
+        console.warn(`       WARN unlocks: tactics.tools nicht lesbar (${e.message}) — keine Unlock-Units markiert`);
+      }
+    }
+    if (unlockIds) console.log(`       unlocks: ${markUnlocks(champions, unlockIds)} Units nur nach Aufgabe im Laden`);
   }
 
   // Traits: only active set
@@ -437,6 +569,9 @@ async function main() {
       console.warn(`       WARN: ${path} missing — tier resolution will fall back to heuristics`);
     }
   } catch (e) { console.warn(`       WARN: tier-override read failed: ${e.message}`); }
+  // Ersatzquelle: MetaTFTs `rarity` (stimmt bei allen 345 gemeinsamen Augments mit
+  // tactics.tools ueberein, Set 19). Die tactics.tools-Datei gewinnt, wenn es sie gibt.
+  if (useFallback) tierOverride = { ...fallback.augmentTiers, ...tierOverride };
 
   // Augment icons come straight from CDragon (Riot's own artwork). We tried
   // tactics.tools' tier-tagged CDN as an overlay (2026-06-10) — turned out
@@ -453,9 +588,12 @@ async function main() {
 
   const augments = {};
   const itemsByName = new Map(items ? [] : []); // built below from cd.items
-  for (const it of cd.items || []) {
+  for (const it of itemSource) {
     if (it.apiName) itemsByName.set(it.apiName, it);
   }
+  // Augments der Ersatzquelle stehen NICHT in items{} (die App erkennt Augments dort
+  // am CDragon-Bildordner, companion-api.ts isAugmentEntry), nur hier.
+  for (const a of fallback?.augments?.values() ?? []) itemsByName.set(a.apiName, a);
   for (const augName of active.augments || []) {
     const apiName = typeof augName === 'string' ? augName : augName?.apiName;
     if (!apiName) continue;
@@ -512,6 +650,11 @@ async function main() {
       rarity: c.TFTRarity,
       itemId: c.itemId ?? 0,
     };
+  }
+  // Katalog nicht erreichbar (nur mit Ersatzquelle erlaubt, siehe oben): letzter Stand.
+  if (!companions) {
+    Object.assign(chibis, lastBundle?.chibis || {});
+    Object.assign(tacticians, lastBundle?.tacticians || {});
   }
 
   // Active items: Riot's setData[N].items is the pool that *could* drop in
@@ -626,7 +769,10 @@ async function main() {
   console.log(`       augment-icons: ${applyAugmentIconOverrides(augments, active.number)} Platzhalter durch eigene Bilder ersetzt`);
   console.log(`       items: ${Object.keys(items).length}  active.items: ${activeItems.length}  champions: ${Object.keys(champions).length}  traits: ${Object.keys(traits).length}  augments: ${Object.keys(augments).length}  active.augments: ${activeAugments.length}  chibis: ${Object.keys(chibis).length}  tacticians: ${Object.keys(tacticians).length}`);
 
-  const plannerCodes = buildPlannerCodes(teamplanner, active.number, champions);
+  // Ersatzquelle: MetaTFTs `code` (Set-18-Gegenprobe: 76/76 gleich CDragons Teamplanner).
+  const plannerCodes = useFallback
+    ? Object.fromEntries(Object.entries(fallback.plannerCodes).filter(([id]) => champions[id]))
+    : buildPlannerCodes(teamplanner, active.number, champions);
   if (Object.keys(plannerCodes).length < PLANNER_MIN) {
     // Harter Abbruch statt Payload ohne den Key: der Daily-Crawl faehrt diesen
     // Schritt mit continue-on-error, ein stilles Bundle ohne plannerCodes wuerde
@@ -645,7 +791,13 @@ async function main() {
     setName: gatedSetName(active) || active.name,
     mutator: active.mutator,
     fetchedAt: new Date().toISOString(),
-    source: 'CommunityDragon (cdragon/tft/en_us.json + companions.json)',
+    source: useFallback
+      ? `MetaTFT (data.metatft.com/lookups, ${fallback.release}) + tactics.tools (Texte, Unlocks) — CommunityDragon fuehrt Set ${active.number} nicht`
+      : 'CommunityDragon (cdragon/tft/en_us.json + companions.json)',
+    // Woher Units/Synergien/Items stammen. Wechselt sie im selben Set, vergleicht
+    // check-tft-bundle-shrink.mjs die Zahlen nicht (andere Kennungs-Menge).
+    sourceKind: useFallback ? 'metatft' : 'cdragon',
+    ...(useFallback ? { fallbackRelease: fallback.release, fallbackGenerated: fallback.generated } : {}),
     cdragonVersion,
     sourceStamp,
     notesHash,

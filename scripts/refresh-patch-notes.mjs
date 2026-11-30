@@ -43,6 +43,8 @@ import { lookup } from 'node:dns';
 import { readFileSync, existsSync } from 'node:fs';
 import { livePatchOf } from './lib/tft-value-corrections.mjs';
 import { writeJsonIfChanged } from './lib/write-if-changed.mjs';
+import { loadCurrentSet } from './lib/current-set.mjs';
+import { bundleSetMismatch } from './lib/augment-source-guard.mjs';
 
 function lookupIPv4(host) {
   return new Promise((res, rej) => lookup(host, { family: 4 }, (e, a) => e ? rej(e) : res(a)));
@@ -211,6 +213,8 @@ async function main() {
   // Default: nur aktueller Patch aus tft-set.json
   const arg = process.argv[2];
   const live = JSON.parse(readFileSync('public/tft-assets.json', 'utf8'));
+  const notThisBundle = bundleSetMismatch(live.set, loadCurrentSet());
+  if (notThisBundle) { console.log(`UEBERGANGEN: ${notThisBundle}`); return; }
   const setNumber = live.set;
   let patches;
   if (arg === '--bootstrap') {

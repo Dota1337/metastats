@@ -61,7 +61,7 @@ test('fremde Units fallen weg, solange sie unter 5 % bleiben', () => {
 
 test('Set-Gatter: zu viele Beobachtungen auf fremden Units → Abbruch', () => {
   const { champions, raw } = setup({
-    extraRows: [{ unit: 'TFT17_Alt', position: 'cell_3', win_rate: 0.5, count: MIN_UNITS * PER_UNIT }],
+    extraRows: [{ unit: 'TFT16_Alt', position: 'cell_3', win_rate: 0.5, count: MIN_UNITS * PER_UNIT }],
   });
   assert.throws(() => buildCells(raw, { champions, set: SET, now: NOW }), /Units des Sets/);
 });
@@ -83,8 +83,37 @@ test('naechstes Set: zaehlt nicht im Set-Gatter und kommt nie in die Ausgabe', (
   assert.equal(out.total, MIN_UNITS * PER_UNIT);
 });
 
-test('aeltere Sets, Ids ohne Nummer und uebernaechstes Set zaehlen weiter gegen das Gatter', () => {
-  for (const unit of ['TFT17_Alt', 'DA_3StarPyke_InfernalIdol', 'DA_TrainingDummy', 'DA_18_Akali_AP', 'DA_Mech20_X']) {
+test('voriges Set: zaehlt nicht im Set-Gatter und kommt nie in die Ausgabe', () => {
+  // Nach dem Wechsel auf Set 19 traegt MetaTFTs Fenster tagelang Set-18-Units.
+  const ids = ['TFT17_Alt', 'DA_17_Ahri', 'DA_Ahri17'];
+  const each = Math.round(share(0.3) / ids.length);
+  const { champions, raw } = setup({
+    extraRows: ids.map((unit) => ({ unit, position: 'cell_3', win_rate: 0.5, count: each })),
+  });
+  const out = buildCells(raw, { champions, set: SET, now: NOW });
+  assert.equal(out.stats.setSharePermille, 1000);
+  assert.equal(out.stats.prevSetPermille, 300);
+  assert.ok(!out.units.some((u) => ids.includes(u.id)));
+});
+
+test('erste Datei eines Sets: unter 50 % eigene Beobachtungen → Abbruch, mit Vorlauf nicht', () => {
+  for (const unit of ['DA_Ahri19', 'TFT17_Alt']) {
+    const { champions, raw } = setup({
+      extraRows: [{ unit, position: 'cell_3', win_rate: 0.5, count: share(0.55) }],
+    });
+    assert.throws(() => buildCells(raw, { champions, set: SET, now: NOW }), /erste Datei fuer Set 18: nur 45\.0 %/, unit);
+    const out = buildCells(raw, { champions, set: SET, now: NOW, previousTotal: MIN_UNITS * PER_UNIT });
+    assert.equal(out.total, MIN_UNITS * PER_UNIT, unit);
+  }
+  // Knapp ueber der Grenze geht auch die erste Datei durch.
+  const { champions, raw } = setup({
+    extraRows: [{ unit: 'DA_Ahri19', position: 'cell_3', win_rate: 0.5, count: share(0.49) }],
+  });
+  assert.equal(buildCells(raw, { champions, set: SET, now: NOW }).total, MIN_UNITS * PER_UNIT);
+});
+
+test('weiter zurueckliegende Sets, Ids ohne Nummer und uebernaechstes Set zaehlen weiter gegen das Gatter', () => {
+  for (const unit of ['TFT16_Alt', 'DA_3StarPyke_InfernalIdol', 'DA_TrainingDummy', 'DA_18_Akali_AP', 'DA_Mech20_X']) {
     const { champions, raw } = setup({
       extraRows: [{ unit, position: 'cell_3', win_rate: 0.5, count: share(0.06) }],
     });

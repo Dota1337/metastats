@@ -168,7 +168,7 @@ function forSet(bySet, setNumber) {
   // Kein stiller Fallback auf ein einzelnes Set: das war genau der Bug beim
   // Set-18-Bump (Set-17-IDs gegen Set-18-Daten → null Carry-Kandidaten). Die
   // Vereinigung haelt bestehende Sets am Leben; dass ein NEUES Set fehlt,
-  // meldet scripts/verify-classifications.mjs mit Exit-Code.
+  // meldet scripts/check-drift.mjs (c3) als Warnung.
   return unionOf(bySet);
 }
 

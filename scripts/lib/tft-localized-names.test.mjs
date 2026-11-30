@@ -189,16 +189,24 @@ test('Synergie-Werte: Kommawerte, zwei Symbole, keine Stufen', () => {
   assert.equal(renderTraitDesc(eclipse).generalDesc, 'After 8 seconds');
 });
 
-test('Echtes Bundle: jeder Wert im Synergie-Text wird gefunden, Stichproben stimmen', () => {
+const traitText = t => { const r = renderTraitDesc(t); return [r.generalDesc ?? '', ...r.tiers.map(x => x.text)].join(' | '); };
+
+test('Echtes Bundle: jeder Wert im Synergie-Text wird gefunden', () => {
   const a = JSON.parse(readFileSync(new URL('../../public/tft-assets.json', import.meta.url), 'utf8'));
-  const byName = n => Object.values(a.traits).find(t => t.name === n);
-  const all = t => { const r = renderTraitDesc(t); return [r.generalDesc ?? '', ...r.tiers.map(x => x.text)].join(' | '); };
   for (const t of Object.values(a.traits)) {
-    assert.ok(!all(t).includes('@'), `${t.name}: ${all(t)}`);
+    assert.ok(!traitText(t).includes('@'), `${t.name}: ${traitText(t)}`);
     // Ein verlorener Wert laesst „gain  Health" oder „every  seconds" zurueck, nach dem
     // Zusammenziehen also ein Prozentzeichen ohne Zahl.
-    assert.ok(!/(^|\s)%/.test(all(t)), `${t.name}: ${all(t)}`);
+    assert.ok(!/(^|\s)%/.test(traitText(t)), `${t.name}: ${traitText(t)}`);
   }
+});
+
+// Stichproben gegen die feste Set-18-Datei, nicht das laufende Bundle: nach dem
+// Wechsel auf Set 19 gibt es diese Synergien dort nicht mehr.
+test('Set-18-Bundle: Stichproben der Synergie-Texte stimmen', () => {
+  const a = JSON.parse(readFileSync(new URL('../../public/tft-assets-18.json', import.meta.url), 'utf8'));
+  const byName = n => Object.values(a.traits).find(t => t.name === n);
+  const all = traitText;
   assert.match(all(byName('Thornmaiden')), /5% Durability, increased to 10% if 6 or more/);
   assert.match(all(byName('Elderwood')), /gain 200 Health/);
   assert.match(all(byName('Juggernaut')), /4% Durability or 20% Durability/);
@@ -234,7 +242,8 @@ test('Tabellen-Namen: Kennungen aus allen Tiefen, Kopien, Coven, ohne Bundle lee
 });
 
 test('Tabellen-Namen: echte Datei findet uebersetzte Eintraege', () => {
-  const a = JSON.parse(readFileSync(new URL('../../public/tft-assets.json', import.meta.url), 'utf8'));
+  // Feste Paarung Set 18: Tabelle und Bundle muessen zum selben Set gehoeren.
+  const a = JSON.parse(readFileSync(new URL('../../public/tft-assets-18.json', import.meta.url), 'utf8'));
   const loot = JSON.parse(readFileSync(new URL('../../public/tft-loot-tables-18.json', import.meta.url), 'utf8'));
   const { byApi, coven } = lootTableNames(loot, a, loot.coven.name);
   assert.ok(Object.keys(byApi).length >= 20, `nur ${Object.keys(byApi).length}`);

@@ -66,6 +66,8 @@ import {
 } from './lib/daily-crawl-cursor.mjs';
 import { decideDay, buildAfterLoop, catalogFileBody, catalogCollectOn } from './lib/comp-catalog-day.mjs';
 import { createCatalogStore, unitCheckForSet } from './lib/comp-catalog-store.mjs';
+import { loadCurrentSet } from './lib/current-set.mjs';
+import { waitForBundle, BUNDLE_WAIT_MS } from './lib/tft-bundle-ready.mjs';
 
 const args = process.argv.slice(2);
 const arg = (k) => {
@@ -541,6 +543,26 @@ async function main() {
   // trotzdem (ein B-Patch kann nach dem Sammeln angekuendigt worden sein).
   if (todo.length === 0) console.log(`=== ${targetDay} already complete — nothing to crawl ===`);
   else console.log(`    regions to crawl: ${todo.join(',')}`);
+
+  // Set-Wechsel: ohne Bundle des Sets klassifizieren die Kinder still mit leerer
+  // Kosten-Map, und der Tag gilt trotzdem als erledigt (scripts/lib/tft-bundle-ready.mjs).
+  // Deshalb warten, bis der Deploy die Datei bringt; sonst ohne Fehlversuch enden —
+  // der Cursor ist gesaet, --resume-gaps (Waechter) holt den Tag nach.
+  if (todo.length > 0) {
+    const root = resolve(__dirname, '..');
+    const bundleSet = label.error ? Number(loadCurrentSet(root)) : Number(label.set);
+    if (Number.isInteger(bundleSet) && bundleSet > 0) {
+      const ready = await waitForBundle(root, bundleSet, {
+        log: (why, min) => { if (min % 10 === 0) console.log(`    [bundle] ${why} — warte (${min} min)`); },
+      });
+      if (!ready.ok) {
+        console.error(`[bundle] ${ready.why} — nach ${BUNDLE_WAIT_MS / 3_600_000} h aufgegeben, kein Fehlversuch; `
+          + '--resume-gaps holt den Tag nach');
+        process.exit(1);
+      }
+      console.log(`    bundle: tft-assets-${bundleSet}.json, ${ready.champions} Units`);
+    }
+  }
 
   const catalogDay = todo.length > 0 ? await prepareCatalogDay(targetDay, label, cursor) : null;
   const childArgs = region => ['scripts/collect-tft-allranks.mjs', '--region', region, '--no-json', '--day', targetDay,

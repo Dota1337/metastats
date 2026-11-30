@@ -13,7 +13,6 @@
 
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { CURRENT_SET } from './current-set';
 
 export type CostTier = 1 | 2 | 3 | 4 | 5;
 export type UniqueChampsPerCost = Record<CostTier, number>;
@@ -62,12 +61,23 @@ export function deriveUniqueChampsPerCost(
   return counts;
 }
 
-/** Liest das Bundle des laufenden Sets und leitet die Zahlen ab. Nur serverseitig. */
-export function readUniqueChampsPerCost(set: number = CURRENT_SET): UniqueChampsPerCost {
-  const path = resolve(process.cwd(), `public/tft-assets-${set}.json`);
+/**
+ * Liest das ausgelieferte Bundle und leitet die Zahlen ab. Nur serverseitig.
+ *
+ * Bewusst public/tft-assets.json und nicht tft-assets-${CURRENT_SET}.json: nach
+ * einem Set-Wechsel steht tft-set.json fuer kurze Zeit schon auf dem neuen Set,
+ * bevor dessen Bundle eingecheckt ist. Der Per-Set-Pfad liess den Build dann an
+ * dieser (statischen) Seite scheitern. Die ausgelieferte Datei gibt es immer, und
+ * sie ist dieselbe, die der Browser laedt und gegen die
+ * scripts/verify-classifications.mjs die Zaehlregel prueft.
+ */
+export function readUniqueChampsPerCost(): UniqueChampsPerCost {
+  const path = resolve(process.cwd(), 'public/tft-assets.json');
   const bundle = JSON.parse(readFileSync(path, 'utf8')) as {
+    set?: unknown;
     champions?: Record<string, BundleChampion>;
   };
+  const set = bundle.set;
   const counts = deriveUniqueChampsPerCost(bundle.champions);
 
   // Build-Zeit-Fehler statt stillschweigend falscher Wahrscheinlichkeiten:

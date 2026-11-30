@@ -144,7 +144,7 @@ test('Set-Wechsel am Go-Live-Tag von 19.1: Historie neu, Override und B-Patches 
   const j = r.json;
   assert.equal(j.setNumber, 19);
   assert.equal(j.mutator, 'TFTSet19');
-  assert.equal(j.setName, 'Set 19');
+  assert.equal(j.setName, 'Prismatic Tour');
   assert.equal(j.latestPatch, '19.1');
   assert.equal(j.lolPatch, null);
   assert.equal(j.patchOverride, null);

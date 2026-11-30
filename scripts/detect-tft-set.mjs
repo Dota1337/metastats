@@ -50,6 +50,10 @@ const SET_NAMES = {
   // "Enchanted Wilds" (game/en_us/data/menu/en_us/tft.stringtable.json,
   // gelesen 2026-08-26). Gegenstelle: crawl-tft-tournaments.mjs TFT_SET_NAMES.
   18: 'Enchanted Wilds',
+  // Riots Uebersicht „TFT Set 19 Prismatic Tour Overview“
+  // (teamfighttactics.leagueoflegends.com/en-us/news/media/tft-set-19-prismatic-tour-overview,
+  // gelesen 2026-11-30). CDragons Stringtable fuehrte Set 19 da noch nicht.
+  19: 'Prismatic Tour',
 };
 
 // Fruehester Sammeltag (YYYY-MM-DD), ab dem ein Bump auf das jeweilige Set

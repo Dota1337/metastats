@@ -26,11 +26,30 @@ name: TFT Patch-Erkennung daily
 # Aeltere Tage nach einem neuen Schnitt nachziehen macht die Box selbst
 # (relabel-tft-bpatch.mjs --auto am Ende der Tagessammlung); von Hand:
 #   node scripts/relabel-tft-bpatch.mjs
+#
+# Set-Wechsel (seit 30.11.2026, Set-19-Vorbereitung): Neben dem Tageslauf
+# (02:17 UTC, voller Lauf) gibt es Zusatz-Laeufe alle 3 h. Sie arbeiten nur,
+# solange ein Set-Wechsel ueberfaellig ist — Riots Terminplan nennt ein hoeheres
+# Set mit Start VOR dem laufenden Sammeltag, tft-set.json steht noch auf dem
+# alten. Grund: detect-tft-set wechselt nur, wenn CDragon das Set schon fuehrt;
+# kommt CDragon nach 02:17 UTC, rutschte der Wechsel sonst um 24 h. Sonst endet
+# jeder Zusatz-Lauf im gate nach Sekunden (kein Commit, kein Deploy). Der
+# frueheste Wechsel bleibt der Tageslauf (Sammeltag = Starttag).
+# Die Box stoesst die Zusatz-Zeile mit only_if_set_due=true an
+# (scripts/gh-dispatch-due.mjs); ein Handstart ohne Eingabe laeuft voll.
+# Nach einem Wechsel stoesst der Lauf tft-data-refresh.yml an, damit das Bundle
+# des neuen Sets nicht erst um :40 kommt.
 
 on:
   schedule:
     - cron: '17 2 * * *'
-  workflow_dispatch: {}
+    - cron: '17 5,8,11,14,17,20,23 * * *'
+  workflow_dispatch:
+    inputs:
+      only_if_set_due:
+        description: 'Nur laufen, wenn ein Set-Wechsel ueberfaellig ist (Zusatz-Lauf)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -51,19 +70,47 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: read
+      contents: read
     outputs:
       run: ${{ steps.g.outputs.run }}
     steps:
       - id: g
         env:
           GH_TOKEN: ${{ github.token }}
-          WINDOW_MIN: '1200'
+          SCHEDULE: ${{ github.event.schedule }}
+          ONLY_IF_DUE: ${{ inputs.only_if_set_due }}
         run: |
           run=true
+          extra=false
+          [ "$ONLY_IF_DUE" = true ] && extra=true
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then
-            since=$(date -u -d "-$WINDOW_MIN min" +%Y-%m-%dT%H:%M:%SZ)
-            n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow tft-bpatch-detect.yml --event workflow_dispatch --created ">=$since" --json databaseId -q length || echo 0)
-            if [ "${n:-0}" -gt 0 ]; then run=false; fi
+            # Stunden der cron-Zeile, die diesen Lauf ausgeloest hat.
+            hours=$(echo "$SCHEDULE" | awk '{print $2}' | tr ',' ' ')
+            [ "$hours" = 2 ] || extra=true
+            # Termin dieses Laufs: juengstes hh:17 der Zeile, das schon vorbei ist.
+            now=$(date -u +%s); slot=0
+            for d in today yesterday; do for h in $hours; do
+              t=$(date -u -d "$d $h:17" +%s)
+              if [ "$t" -le "$now" ] && [ "$t" -gt "$slot" ]; then slot=$t; fi
+            done; done
+            # Hat der Server diesen Termin schon angestossen (bis 30 min danach)? Dann kein Doppel-Lauf.
+            from=$(date -u -d "@$((slot - 120))" +%Y-%m-%dT%H:%M:%SZ)
+            to=$(date -u -d "@$((slot + 1800))" +%Y-%m-%dT%H:%M:%SZ)
+            n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow tft-bpatch-detect.yml --event workflow_dispatch --created "$from..$to" --json databaseId -q length || echo 0)
+            if [ "${n:-0}" -gt 0 ]; then run=false; echo "Termin $from schon vom Server angestossen"; fi
+          fi
+          # Zusatz-Lauf nur bei ueberfaelligem Set-Wechsel (Kopfkommentar).
+          # Sammeltag = jetzt - 5 h, wie currentWindowDay (app/lib/tft-crawl-window.mjs).
+          if [ "$run" = true ] && [ "$extra" = true ]; then
+            day=$(date -u -d '-5 hours' +%F)
+            due=$(gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/public/tft-set.json?ref=main" \
+                  --jq ".setNumber as \$s | [.patchStarts[]? | select(.set > \$s and .from_day < \"$day\")] | length") || due=""
+            if [ "${due:-0}" -gt 0 ] 2>/dev/null; then
+              echo "Set-Wechsel ueberfaellig (Sammeltag $day) — Zusatz-Lauf"
+            else
+              echo "Kein ueberfaelliger Set-Wechsel (Sammeltag $day, Befund '${due}') — Zusatz-Lauf entfaellt"
+              run=false
+            fi
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
           echo "Lauf noetig: $run"
@@ -99,9 +146,16 @@ jobs:
         continue-on-error: true
         run: |
           set +e
+          setof() { node -p "require('./public/tft-set.json').setNumber" 2>/dev/null; }
+          before=$(setof)
           node scripts/detect-tft-set.mjs 2>&1 | tee "$RUNNER_TEMP/tftset.log"
           code=${PIPESTATUS[0]}
+          after=$(setof)
           echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ -n "$after" ] && [ "$after" != "$before" ]; then
+            echo "Set-Wechsel $before -> $after"
+            echo "set_changed=true" >> "$GITHUB_OUTPUT"
+          fi
           exit $code
 
       - name: B-Patches aus den Riot-Notes lesen
@@ -166,6 +220,23 @@ jobs:
             sleep 10
           done
           echo "Deploy-Anstoss nach 3 Versuchen fehlgeschlagen"
+          exit 1
+
+      # Nach einem Set-Wechsel sofort das Bundle des neuen Sets bauen lassen, statt
+      # auf den naechsten :40-Lauf zu warten. Der Daten-Lauf stoesst danach selbst den
+      # Box-Deploy an (Schritt „Box-Deploy bei neuem Set“ in tft-data-refresh.yml).
+      - name: Daten-Lauf anstossen
+        id: refresh
+        if: ${{ !cancelled() && steps.tftset.outputs.set_changed == 'true' && steps.commit.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in 1 2 3; do
+            if gh workflow run tft-data-refresh.yml --ref main; then echo "tft-data-refresh angestossen"; exit 0; fi
+            echo "Anstoss-Versuch $attempt fehlgeschlagen, neuer Versuch ..."
+            sleep 10
+          done
+          echo "Anstoss von tft-data-refresh nach 3 Versuchen fehlgeschlagen"
           exit 1
 
       - name: Auswertung

@@ -242,15 +242,24 @@ async function main() {
     // Testserver aus (CDragon pbe 522 seit 12.11.2026): die Notes-Korrekturen des
     // letzten Bundles weiterverwenden statt abzubrechen (pbeFromCorrections). Ohne
     // passendes letztes Bundle bleibt es beim Abbruch, sonst fielen sie still weg.
-    if (!Array.isArray(lastBundle?.corrections) || lastBundle.set !== active.number || lastBundle.mutator !== active.mutator) {
+    // Ausnahme Set-Wechsel (30.11.2026): das letzte Bundle gehoert zum alten Set,
+    // seine Korrekturen gelten im neuen ohnehin nicht. Ein Abbruch hielte nur das
+    // ERSTE Bundle des neuen Sets auf, solange pbe ausfaellt — also ohne Korrekturen
+    // weiter; die erste Mid-Patch-Liste kommt, sobald pbe zurueck ist.
+    if (lastBundle && lastBundle.set !== active.number) {
+      pbeSet = null;
+      pbeItems = [];
+      console.log(`::warning::CDragon-Testserver nicht erreichbar (${e.message}) — Set-Wechsel ${lastBundle.set} → ${active.number}, erstes Bundle ohne Notes-Korrekturen`);
+    } else if (!Array.isArray(lastBundle?.corrections) || lastBundle.mutator !== active.mutator) {
       console.error(`FAIL: Testserver nicht erreichbar (${e.message}), kein passendes letztes Bundle mit Korrekturen — Bundle NICHT geschrieben.`);
       process.exit(1);
+    } else {
+      const stand = pbeFromCorrections(lastBundle.corrections, { activeSet: active, items: cd.items, changes, previousTraits: lastBundle.traits });
+      pbeSet = stand.pbeSet;
+      pbeItems = stand.pbeItems;
+      console.log(`::warning::CDragon-Testserver nicht erreichbar (${e.message}) — Korrekturen aus dem letzten Bundle weiterverwendet, neue Mid-Patch-Werte fehlen bis er zurueck ist`);
+      for (const c of stand.dropped) console.warn(`       Ruecknahme in den Notes: ${c.id} ${c.key}${c.tier != null ? ` (${c.tier})` : ''} ${c.from} ⇒ ${c.to} entfaellt`);
     }
-    const stand = pbeFromCorrections(lastBundle.corrections, { activeSet: active, items: cd.items, changes, previousTraits: lastBundle.traits });
-    pbeSet = stand.pbeSet;
-    pbeItems = stand.pbeItems;
-    console.log(`::warning::CDragon-Testserver nicht erreichbar (${e.message}) — Korrekturen aus dem letzten Bundle weiterverwendet, neue Mid-Patch-Werte fehlen bis er zurueck ist`);
-    for (const c of stand.dropped) console.warn(`       Ruecknahme in den Notes: ${c.id} ${c.key}${c.tier != null ? ` (${c.tier})` : ''} ${c.from} ⇒ ${c.to} entfaellt`);
   }
   const cdragonVersion = (await fetchJSON(VERSION_URL)).version || null;
   // Woran die naechste Runde erkennt, dass CDragon neu ist (tft-data-freshness.mjs).

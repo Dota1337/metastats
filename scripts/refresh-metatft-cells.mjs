@@ -59,7 +59,8 @@ async function main() {
 
   const { units, total, sourceUpdated, stats } = buildCells(raw, { champions, set: Number(set), previousTotal });
   console.log(`  ${stats.rows} Zeilen, ${stats.invalid} ungültig, ${(stats.setSharePermille / 10).toFixed(1)} % auf Set-${set}-Units`
-    + ` (${(stats.nextSetPermille / 10).toFixed(1)} % aus Set ${Number(set) + 1} nicht gezählt)`);
+    + ` (${(stats.nextSetPermille / 10).toFixed(1)} % aus Set ${Number(set) + 1} und`
+    + ` ${(stats.prevSetPermille / 10).toFixed(1)} % aus Set ${Number(set) - 1} nicht gezählt)`);
   console.log(`  ${units.length} Units, ${total} Beobachtungen (zuvor ${previousTotal || '–'}), Quelle ${sourceUpdated}`);
 
   const payload = {

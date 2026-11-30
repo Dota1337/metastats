@@ -13,8 +13,9 @@
 //     Formvarianten, die nicht im Bundle stehen (DA_18_Akali_AP, ≤0,1 % der Unit).
 //     Uebernommen wird nur, was exakt in tft-assets-{set}.json#champions steht.
 //   - Vor einem Set-Start auch das naechste Set (24.11.2026: 15,3 % auf
-//     DA_Ahri19, DA_19_Ahri, DA_OceanSong19_Bongos …). Diese Units zaehlen im
-//     Set-Gatter nicht mit (siehe idSetNumber), in die Ausgabe kamen sie nie.
+//     DA_Ahri19, DA_19_Ahri, DA_OceanSong19_Bongos …), nach dem Start noch Tage
+//     lang das vorige. Beide Nachbar-Sets zaehlen im Set-Gatter nicht mit (siehe
+//     idSetNumber), in die Ausgabe kamen sie nie.
 //   - Feldnummer: cell_N → Index N-1 = row*7+col, Reihe 0 hinten, wie
 //     comp_details (refresh-metatft-comps.mjs) und BuilderClient.
 
@@ -27,6 +28,14 @@ export const TOP4_MIN_OBS = 2000;
 // Gatter: bei Verstoss bleibt die alte Datei liegen.
 export const MAX_INVALID_SHARE = 0.05;
 export const MIN_SET_SHARE = 0.95;
+// Nur fuer die ERSTE Datei eines Sets (kein Vorlauf, previousTotal 0): Anteil der
+// Set-Units an ALLEN gueltigen Beobachtungen. Vor und kurz nach einem Wechsel
+// mischt MetaTFT Testserver-Daten des neuen Sets bei (30.11.2026 laut
+// data-skeptic ~28 %); ohne diese Untergrenze entstuende die erste Set-19-Datei
+// allein daraus und waere danach Massstab fuer das Rueckgangs-Gatter (MAX_DROP).
+// Nicht dauerhaft: der Testserver-Anteil im laufenden Set waechst vor jedem
+// Start und haette sonst das alte Set blockiert.
+export const MIN_FIRST_SHARE = 0.5;
 export const MIN_UNITS = 60;
 export const MAX_DROP = 0.3;
 export const MAX_SOURCE_AGE_DAYS = 3;
@@ -52,11 +61,13 @@ export function idSetNumber(id) {
 }
 
 /**
- * Units des NAECHSTEN Sets (Nummer = set + 1, ausserhalb des Bundles) zaehlen im
- * Set-Gatter nicht mit — Daten eines anderen Sets gehoeren nicht in dieses, und
- * sie liessen das Gatter vor jedem Set-Start scheitern (22.–24.11.2026).
- * Aeltere Sets und Ids ohne Nummer bleiben im Nenner, das Gatter wird damit eher
- * strenger. Was im Bundle steht, zaehlt immer zum eigenen Set.
+ * Units der NACHBAR-Sets (Nummer = set + 1 oder set − 1, ausserhalb des Bundles)
+ * zaehlen im Set-Gatter nicht mit — Daten eines anderen Sets gehoeren nicht in
+ * dieses, und sie liessen das Gatter vor jedem Set-Start (22.–24.11.2026) und
+ * nach jedem Wechsel tagelang scheitern (MetaTFTs mitlaufendes Fenster).
+ * Weiter zurueckliegende Sets und Ids ohne Nummer bleiben im Nenner. Was im
+ * Bundle steht, zaehlt immer zum eigenen Set. Die erste Datei eines Sets braucht
+ * zusaetzlich MIN_FIRST_SHARE.
  *
  * @param {unknown} raw  Antwort von tft-stat-api/positions
  * @param {{ champions: Record<string, unknown>, set: number, previousTotal?: number, now?: number }} opts
@@ -83,6 +94,7 @@ export function buildCells(raw, { champions, set, previousTotal = 0, now = Date.
   let validObs = 0;
   let setObs = 0;
   let nextSetObs = 0;
+  let prevSetObs = 0;
   for (const r of rows) {
     const m = CELL_RE.exec(String(r?.position ?? ''));
     const cell = m ? Number(m[1]) - 1 : -1;
@@ -95,7 +107,9 @@ export function buildCells(raw, { champions, set, previousTotal = 0, now = Date.
     }
     validObs += count;
     if (!Object.hasOwn(champions, r.unit)) {
-      if (idSetNumber(r.unit) === set + 1) nextSetObs += count;
+      const idSet = idSetNumber(r.unit);
+      if (idSet === set + 1) nextSetObs += count;
+      else if (idSet === set - 1) prevSetObs += count;
       continue;
     }
     setObs += count;
@@ -110,12 +124,18 @@ export function buildCells(raw, { champions, set, previousTotal = 0, now = Date.
   if (invalid / rows.length > MAX_INVALID_SHARE) {
     throw new Error(`${invalid} von ${rows.length} Zeilen ungueltig (max ${MAX_INVALID_SHARE * 100} %)`);
   }
-  const counted = validObs - nextSetObs;
+  const counted = validObs - nextSetObs - prevSetObs;
   const setShare = counted > 0 ? setObs / counted : 0;
   const nextShare = validObs ? nextSetObs / validObs : 0;
+  const prevShare = validObs ? prevSetObs / validObs : 0;
   if (setShare < MIN_SET_SHARE) {
     throw new Error(`nur ${(setShare * 100).toFixed(1)} % der Beobachtungen auf Units des Sets (min ${MIN_SET_SHARE * 100} %, `
-      + `ohne ${(nextShare * 100).toFixed(1)} % aus Set ${set + 1})`);
+      + `ohne ${(nextShare * 100).toFixed(1)} % aus Set ${set + 1} und ${(prevShare * 100).toFixed(1)} % aus Set ${set - 1})`);
+  }
+  const ownShare = validObs ? setObs / validObs : 0;
+  if (!(previousTotal > 0) && ownShare < MIN_FIRST_SHARE) {
+    throw new Error(`erste Datei fuer Set ${set}: nur ${(ownShare * 100).toFixed(1)} % aller Beobachtungen auf Units des Sets `
+      + `(min ${MIN_FIRST_SHARE * 100} %) — Quelle noch im Wechsel`);
   }
   if (byUnit.size < MIN_UNITS) throw new Error(`nur ${byUnit.size} Units mit Daten (min ${MIN_UNITS})`);
   if (previousTotal > 0 && setObs < previousTotal * (1 - MAX_DROP)) {
@@ -147,6 +167,7 @@ export function buildCells(raw, { champions, set, previousTotal = 0, now = Date.
       rows: rows.length, invalid, units: units.length,
       setSharePermille: Math.round(setShare * 1000),
       nextSetPermille: Math.round(nextShare * 1000),
+      prevSetPermille: Math.round(prevShare * 1000),
     },
   };
 }

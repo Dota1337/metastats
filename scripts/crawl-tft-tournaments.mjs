@@ -144,6 +144,7 @@ export const TFT_SET_NAMES = {
   16: 'Lore & Legends',
   17: 'Space Gods',
   18: 'Enchanted Wilds',
+  19: 'Prismatic Tour',
 };
 const SET_OPTS = { setNames: TFT_SET_NAMES };
 

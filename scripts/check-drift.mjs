@@ -6,6 +6,7 @@
 
 import { ACTIVE_REGIONS } from './lib/active-regions.mjs';
 import { scheduleProblems, startsFor } from './lib/tft-patch-day.mjs';
+import { CLASSIFIED_SETS } from './lib/tft-item-classes.mjs';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 
 const norm = (arr) => [...new Set(arr)].sort().join(',');
@@ -172,9 +173,15 @@ function read(path) {
 //      folgte frueher ungegatet der CDragon-Datenlage und sprang Tage zu
 //      frueh (gefixt in fetch-tft-assets.mjs:pickActiveSet). Divergieren sie
 //      je wieder, ist genau dieser Fix kaputt.
-//   c) die set-nummerierten Datenfiles existieren fuers aktuelle Set. Ohne
-//      tft-assets-{set}.json liefert loadCostMap eine leere Cost-Map und der
-//      Carry-Swap wird still zum No-Op.
+//   c) tft-assets-{set}.json existiert fuers aktuelle Set. Ohne sie liefert
+//      loadCostMap eine leere Cost-Map und der Carry-Swap wird still zum No-Op.
+//      MetaTFT-Comps, Loot-Tabellen und Wisps sind seit 30.11.2026 keine
+//      Pflicht mehr: Loot/Wisps entstehen nur von Hand, MetaTFT stellt erst
+//      Tage nach einem Set-Start um. Als Pflicht blockierten sie nach jedem
+//      Wechsel jeden Push und jeden Daten-Commit; fehlen sie, bleiben die
+//      Seiten nur leer. Gemeldet werden sie weiter von der Familien-Warnung (e),
+//      MetaTFT zusaetzlich vom Vertrag metatft-comps/datei-frische.
+//   c3) Warnung, wenn das laufende Set keine Item-Klassen-Liste hat.
 //   d) (entfallen 12.11.2026) SET_LAUNCH_LOL ist optional: ab Set 19 patchen
 //      TFT und LoL nicht mehr am selben Tag, ein Anker waere geraten. Der
 //      Schutz ist der Terminplan aus d2.
@@ -225,13 +232,21 @@ function read(path) {
       setDrift++;
     }
 
-    // c) Datenfiles fuers aktuelle Set.
-    for (const f of [`public/tft-assets-${currentSet}.json`, `public/tft-metatft-comps-${currentSet}.json`, `public/tft-loot-tables-${currentSet}.json`, `public/tft-wisps-${currentSet}.json`]) {
-      if (!existsSync(f)) {
-        console.error(`✗ DRIFT: ${f} fehlt fuer Set ${currentSet}`);
-        console.error('    → ohne diese Datei klassifiziert der Lesepfad still gegen eine leere Map.');
-        setDrift++;
-      }
+    // c) Asset-Bundle fuers aktuelle Set.
+    const bundleFile = `public/tft-assets-${currentSet}.json`;
+    if (!existsSync(bundleFile)) {
+      console.error(`✗ DRIFT: ${bundleFile} fehlt fuer Set ${currentSet}`);
+      console.error('    → ohne diese Datei klassifiziert der Lesepfad still gegen eine leere Map.');
+      setDrift++;
+    }
+
+    // c3) Item-Klassen-Liste fuers laufende Set. Fehlt sie, rechnet die
+    //     Carry-Erkennung mit den Listen der Vorsets — so lief der Set-18-Wechsel
+    //     still ins Leere. Nur Warnung: die Liste laesst sich erst aus echten
+    //     Daten des neuen Sets bauen.
+    if (!CLASSIFIED_SETS.includes(currentSet)) {
+      console.warn(`⚠ Set ${currentSet} ohne Item-Klassen-Liste (scripts/lib/tft-item-classes.mjs + app/lib/tft-item-classes.ts)`);
+      console.warn('    → Carry-Erkennung nutzt bis dahin die Listen der Vorsets.');
     }
 
     // c2) Jedes selbst ausgelieferte Bild (Wisps, eigene Icons der Loot-Tabellen,

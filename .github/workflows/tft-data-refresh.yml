@@ -17,10 +17,13 @@ on:
     - cron: '40 2,5,8,11,14,17,20,23 * * *'
   workflow_dispatch:
 
+# actions: write fuer den Box-Deploy-Anstoss nach einem Set-Wechsel. Auf
+# Workflow-Ebene, weil `permissions` am Job alle nicht genannten Rechte auf none
+# setzte (contents fuer den Push, issues fuer die Auswertung).
 permissions:
   contents: write
   issues: write
-  actions: read
+  actions: write
 
 # Dieselbe Gruppe wie tft-weekly-crawl.yml und tft-daily-crawl.yml: alle drei
 # schreiben public/, gleichzeitig wuerden sie sich beim Push gegenseitig stoeren.
@@ -186,6 +189,37 @@ jobs:
             sleep 10
           done
           [ -n "$pushed" ] || { echo "Push nach 3 Versuchen fehlgeschlagen"; exit 1; }
+
+      # Set-Wechsel: das Bundle des neuen Sets muss auf die Box, bevor der
+      # Tagessammler damit sortiert. Bot-Commits starten deploy-hetzner nicht, und
+      # public/tft-assets*.json ist kein Deploy-Pfad. Zustandsbasiert statt „Set hat
+      # sich gerade geaendert“: fehlt tft-assets-<set>.json im zuletzt erfolgreich
+      # deployten Stand, wird angestossen — so holt jeder spaetere Lauf einen
+      # verlorenen Anstoss nach. Im normalen Betrieb hat die Box die Datei: kein Deploy.
+      - name: Box-Deploy bei neuem Set
+        id: deploy
+        if: steps.commit.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set=$(gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/public/tft-set.json?ref=main" \
+                  --jq .setNumber) || set=""
+          [ -n "$set" ] && [ "$set" != null ] || { echo "Set aus main nicht lesbar — kein Deploy"; exit 0; }
+          has() { gh api "repos/$GITHUB_REPOSITORY/contents/public/tft-assets-$set.json?ref=$1" --silent 2>/dev/null; }
+          has main || { echo "tft-assets-$set.json noch nicht auf main — kein Deploy"; exit 0; }
+          last=$(gh run list --workflow deploy-hetzner.yml --branch main --status success --limit 1 \
+                   --json headSha --jq '.[0].headSha // ""' 2>/dev/null) || last=""
+          if [ -n "$last" ] && has "$last"; then
+            echo "Box hat tft-assets-$set.json (Deploy ${last:0:7}) — kein Deploy"
+            exit 0
+          fi
+          for attempt in 1 2 3; do
+            if gh workflow run deploy-hetzner.yml --ref main; then echo "Deploy angestossen: Box ohne tft-assets-$set.json (${last:0:7})"; exit 0; fi
+            echo "Anstoss-Versuch $attempt fehlgeschlagen, neuer Versuch ..."
+            sleep 10
+          done
+          echo "Deploy-Anstoss nach 3 Versuchen fehlgeschlagen"
+          exit 1
 
       - name: Veraltete Zahlen suchen
         id: melder

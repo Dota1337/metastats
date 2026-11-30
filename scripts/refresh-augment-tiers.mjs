@@ -14,6 +14,8 @@ import { request } from 'node:https';
 import { lookup } from 'node:dns';
 import { readFileSync } from 'node:fs';
 import { writeJsonIfChanged } from './lib/write-if-changed.mjs';
+import { loadCurrentSet } from './lib/current-set.mjs';
+import { bundleSetMismatch, sourceSetMismatch } from './lib/augment-source-guard.mjs';
 
 function lookupIPv4(host) {
   return new Promise((res, rej) => lookup(host, { family: 4 }, (e, a) => e ? rej(e) : res(a)));
@@ -91,6 +93,8 @@ async function main() {
 
   console.log('[2/3] Cross-reference with local TFT asset bundle');
   const live = JSON.parse(readFileSync('public/tft-assets.json', 'utf8'));
+  const notThisBundle = bundleSetMismatch(live.set, loadCurrentSet());
+  if (notThisBundle) { console.log(`       UEBERGANGEN: ${notThisBundle}`); return; }
   const riotByName = new Map();
   for (const [apiName, a] of Object.entries(live.augments)) {
     const norm = (a.name || '').toLowerCase().trim();
@@ -110,6 +114,11 @@ async function main() {
   }
   console.log(`       pinned: ${Object.keys(override).length} augments`);
   console.log(`       unmatched: silver=${unmatched[1].length} gold=${unmatched[2].length} prismatic=${unmatched[3].length}`);
+  const otherSet = sourceSetMismatch(
+    unmatched[1].length + unmatched[2].length + unmatched[3].length,
+    silver.length + gold.length + prismatic.length,
+  );
+  if (otherSet) { console.log(`       UEBERGANGEN: ${otherSet}`); return; }
 
   console.log('[3/3] Write public/tft-augment-tiers-' + live.set + '.json');
   const out = {

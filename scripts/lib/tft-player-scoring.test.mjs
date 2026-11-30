@@ -22,6 +22,10 @@ const ctx = contextFrom(BUNDLE, META, SET);
 const PATCHES = ctx.patchOrder;
 const P_NOW = PATCHES[PATCHES.length - 1];
 const P_PREV = PATCHES[PATCHES.length - 2];
+// Spieltag im laufenden Set (Start seines letzten Patches), nicht fest getippt:
+// ein festes Datum faellt nach jedem Set-Wechsel aus dem Terminplan (Set 19, 30.11.2026).
+const SET_DAY = (META.patchStarts || []).filter((s) => s.set === SET).at(-1)?.from_day;
+const SET_DAY_MS = Date.parse(`${SET_DAY}T12:00:00Z`);
 
 test('Mittelrang bei Gleichstand, Interpolation dazwischen', () => {
   const d = quantiles([...Array(30).fill(0), ...Array.from({ length: 70 }, (_, i) => i + 1)]);
@@ -42,7 +46,7 @@ test('Kontext: Stufen-Rang aus dem Bundle, Einzel-Traits zaehlen nicht', () => {
 
 test('Merkmale: Brettstaerke, Trait-Punkte, Thief\'s Gloves, unbekannte Units', () => {
   const g = {
-    matchId: 'EUW1_1', region: 'euw1', gameMs: Date.UTC(2026, 9, 20, 12), placement: 3, level: 8, lastRound: 30,
+    matchId: 'EUW1_1', region: 'euw1', gameMs: SET_DAY_MS, placement: 3, level: 8, lastRound: 30,
     goldLeft: 2, damage: 0, elims: 0,
     units: [
       { id: 'U4', star: 2, items: ['DA_Item_A', 'DA_Item_B', 'DA_Component_Sword'] },

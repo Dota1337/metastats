@@ -1065,7 +1065,8 @@
       "file": "tft-bpatch-detect.yml",
       "name": "TFT Patch-Erkennung daily",
       "schedule": [
-        "17 2 * * *"
+        "17 2 * * *",
+        "17 5,8,11,14,17,20,23 * * *"
       ],
       "scripts": [
         "scripts/relabel-tft-bpatch.mjs",

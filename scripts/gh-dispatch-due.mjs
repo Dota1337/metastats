@@ -32,8 +32,12 @@ const LOOKBACK_MIN = 6;
 // eigenen Modus hat (Donnerstags-Refresh der Bilder-Kopie).
 export const DISPATCH = {
   'tft-data-refresh.yml': {},
-  // Zusatz-Zeile: arbeitet nur bei ueberfaelligem Set-Wechsel (Kopf von tft-bpatch-detect.yml).
-  'tft-bpatch-detect.yml': { '17 5,8,11,14,17,20,23 * * *': { only_if_set_due: true } },
+  // Zusatz-Zeilen: arbeiten nur bei faelligem Set-Wechsel (Kopf von tft-bpatch-detect.yml);
+  // 04:17 UTC ist der zweite Versuch am Starttag selbst.
+  'tft-bpatch-detect.yml': {
+    '17 4 * * *': { set_start_due: true },
+    '17 5,8,11,14,17,20,23 * * *': { only_if_set_due: true },
+  },
   'metatft-comps-daily.yml': {},
   'tft-icon-mirror.yml': { '40 3 * * 4': { refresh: true } },
   'tft-player-cache-prewarm.yml': {},

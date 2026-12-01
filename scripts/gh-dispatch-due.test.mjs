@@ -18,6 +18,16 @@ test('jede Workflow-Datei hat lesbare cron-Zeilen', () => {
   }
 });
 
+test('jede Eingabe eines Anstosses ist im Workflow erklaert', () => {
+  for (const [file, inputsByCron] of Object.entries(DISPATCH)) {
+    const yml = readFileSync(join(ROOT, '.github', 'workflows', file), 'utf8');
+    for (const inputs of Object.values(inputsByCron)) {
+      for (const k of Object.keys(inputs)) assert.match(yml, new RegExp(`^\\s+${k}:\\s*$`, 'm'), `${file}: Eingabe ${k} fehlt unter workflow_dispatch.inputs`);
+    }
+  }
+  assert.deepEqual(DISPATCH['tft-bpatch-detect.yml']['17 4 * * *'], { set_start_due: true });
+});
+
 test('Listen, Stunden, Wochentag', () => {
   const e = '40 2,5,8,11,14,17,20,23 * * *';
   assert.equal(cronMatches(e, at('2026-11-08T05:40:00Z')), true);

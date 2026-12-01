@@ -48,6 +48,15 @@ test('offener CDragon-Ausfall: naechster Versuch auch nach gruenem Ausfall-Lauf'
     { run: true, reasons: ['CommunityDragon zuletzt nicht erreichbar'] });
 });
 
+test('MetaTFT neu: nur bei anderem Stempel, unbekannt ist kein Grund', () => {
+  const g = '2026-12-01T09:41:07.660Z';
+  assert.deepEqual(decideRefresh({ ...base, metatft: g, bundleMetatft: g, now: SUNDAY }), { run: false, reasons: [] });
+  assert.deepEqual(decideRefresh({ ...base, metatft: '2026-12-02T03:00:00.000Z', bundleMetatft: g, now: SUNDAY }),
+    { run: true, reasons: ['MetaTFT neu (2026-12-02T03:00:00.000Z)'] });
+  assert.equal(decideRefresh({ ...base, metatft: null, bundleMetatft: g, now: SUNDAY }).run, false);
+  assert.equal(decideRefresh({ ...base, metatft: g, bundleMetatft: null, now: SUNDAY }).run, true, 'Bundle ohne Stempel holt nach');
+});
+
 test('Quelle nicht erreichbar ist kein Grund', () => {
   assert.equal(decideRefresh({ ...base, listing: null, notesHash: null, now: SUNDAY }).run, false);
 });

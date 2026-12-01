@@ -9,6 +9,7 @@
 import { appendFileSync, readFileSync } from 'node:fs';
 import { fetchNotes } from './detect-tft-bpatches.mjs';
 import { LISTING_URL, decideRefresh, listingStamp, patchDayAlarm } from './lib/tft-data-freshness.mjs';
+import { metatftLookupUrl } from './lib/tft-metatft-source.mjs';
 import { changesFingerprint, livePatchOf, loadSetChanges, patchesUpTo } from './lib/tft-value-corrections.mjs';
 
 async function attempt(label, fn) {
@@ -31,6 +32,14 @@ const listing = await attempt('Listing', async () => {
   return listingStamp(await res.text());
 });
 const notesHash = await attempt('Notes', async () => changesFingerprint(await loadSetChanges(patchesUpTo(meta, livePatch), fetchNotes)));
+// Bundle aus der Ersatzquelle (Set ohne CommunityDragon): deren Stand zaehlt, sonst
+// meldete jeder Patchtag CDragons eingefrorenes Datum des alten Sets.
+const fromMetatft = bundle.sourceKind === 'metatft';
+const metatft = fromMetatft && Number.isInteger(bundle.set) ? await attempt('MetaTFT', async () => {
+  const res = await fetch(metatftLookupUrl(bundle.set, 'en'), { signal: AbortSignal.timeout(60_000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json())?._metadata?.generated ?? null;
+}) : null;
 
 const { run, reasons } = decideRefresh({
   now,
@@ -41,10 +50,9 @@ const { run, reasons } = decideRefresh({
   bundleNotesHash: bundle.notesHash ?? null,
   previousConclusion: process.env.PREVIOUS_CONCLUSION || null,
   cdragonDown: Number(process.env.CDRAGON_DOWN) > 0,
+  metatft,
+  bundleMetatft: fromMetatft ? bundle.fallbackGenerated ?? null : null,
 });
-// Bundle aus der Ersatzquelle (Set ohne CommunityDragon): deren Stand zaehlt, sonst
-// meldete jeder Patchtag CDragons eingefrorenes Datum des alten Sets.
-const fromMetatft = bundle.sourceKind === 'metatft';
 const alarm = patchDayAlarm({
   meta, livePatch, now,
   bundleStamp: (fromMetatft ? bundle.fallbackGenerated : bundle.sourceStamp) ?? null,

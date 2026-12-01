@@ -48,7 +48,7 @@ function inDailySlot(now) {
 }
 
 /** Soll diese Runde laufen? Rueckgabe: { run, reasons }. */
-export function decideRefresh({ now, manual, listing, bundleStamp, notesHash, bundleNotesHash, previousConclusion, cdragonDown = false }) {
+export function decideRefresh({ now, manual, listing, bundleStamp, notesHash, bundleNotesHash, previousConclusion, cdragonDown = false, metatft = null, bundleMetatft = null }) {
   if (manual) return { run: true, reasons: ['von Hand gestartet'] };
   if (inWeeklyWindow(now)) return { run: false, reasons: ['Wochen-Crawl laeuft'] };
   const reasons = [];
@@ -58,6 +58,9 @@ export function decideRefresh({ now, manual, listing, bundleStamp, notesHash, bu
   if (cdragonDown) reasons.push('CommunityDragon zuletzt nicht erreichbar');
   if (listing && listing !== bundleStamp && settled(listing, now.getTime())) reasons.push(`CDragon neu (${listing})`);
   if (notesHash && notesHash !== bundleNotesHash) reasons.push('Riots Notes geaendert');
+  // Bundle aus der Ersatzquelle (Set ohne CDragon): MetaTFTs Stempel `_metadata.generated`
+  // kippt nur mit einem neuen Spielstand (gemessen 01.12.2026: Set 18 seit 14.11. gleich).
+  if (metatft && metatft !== bundleMetatft) reasons.push(`MetaTFT neu (${metatft})`);
   if (inDailySlot(now)) reasons.push('Tageslauf');
   return { run: reasons.length > 0, reasons };
 }

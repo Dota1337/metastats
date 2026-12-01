@@ -39,15 +39,25 @@ name: TFT Patch-Erkennung daily
 # (scripts/gh-dispatch-due.mjs); ein Handstart ohne Eingabe laeuft voll.
 # Nach einem Wechsel stoesst der Lauf tft-data-refresh.yml an, damit das Bundle
 # des neuen Sets nicht erst um :40 kommt.
+# Zweiter Versuch am Starttag (seit 01.12.2026): 04:17 UTC mit set_start_due=true.
+# Er zaehlt den Starttag selbst mit (from_day <= Sammeltag), denn um 04:17 UTC ist
+# der Sammeltag noch der Starttag; die Zusatz-Laeufe (from_day < Sammeltag) griffen
+# erst um 05:17 UTC. Scheitert der Wechsel um 02:17 UTC (Quelle noch nicht fertig),
+# steht das neue Set so trotzdem vor der Tagessammlung um 05:45 UTC.
 
 on:
   schedule:
     - cron: '17 2 * * *'
+    - cron: '17 4 * * *'
     - cron: '17 5,8,11,14,17,20,23 * * *'
   workflow_dispatch:
     inputs:
       only_if_set_due:
         description: 'Nur laufen, wenn ein Set-Wechsel ueberfaellig ist (Zusatz-Lauf)'
+        type: boolean
+        default: false
+      set_start_due:
+        description: 'Nur laufen, wenn ein Set-Wechsel heute oder frueher faellig ist (zweiter Versuch am Starttag)'
         type: boolean
         default: false
 
@@ -79,14 +89,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SCHEDULE: ${{ github.event.schedule }}
           ONLY_IF_DUE: ${{ inputs.only_if_set_due }}
+          START_DUE: ${{ inputs.set_start_due }}
         run: |
           run=true
-          extra=false
-          [ "$ONLY_IF_DUE" = true ] && extra=true
+          # full = Tageslauf · extra = Zusatz-Lauf (from_day < Sammeltag) · start = zweiter Versuch am Starttag (<=)
+          mode=full
+          [ "$ONLY_IF_DUE" = true ] && mode=extra
+          [ "$START_DUE" = true ] && mode=start
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then
             # Stunden der cron-Zeile, die diesen Lauf ausgeloest hat.
             hours=$(echo "$SCHEDULE" | awk '{print $2}' | tr ',' ' ')
-            [ "$hours" = 2 ] || extra=true
+            case "$hours" in 2) mode=full ;; 4) mode=start ;; *) mode=extra ;; esac
             # Termin dieses Laufs: juengstes hh:17 der Zeile, das schon vorbei ist.
             now=$(date -u +%s); slot=0
             for d in today yesterday; do for h in $hours; do
@@ -101,14 +114,15 @@ jobs:
           fi
           # Zusatz-Lauf nur bei ueberfaelligem Set-Wechsel (Kopfkommentar).
           # Sammeltag = jetzt - 5 h, wie currentWindowDay (app/lib/tft-crawl-window.mjs).
-          if [ "$run" = true ] && [ "$extra" = true ]; then
+          if [ "$run" = true ] && [ "$mode" != full ]; then
             day=$(date -u -d '-5 hours' +%F)
+            op='<'; [ "$mode" = start ] && op='<='
             due=$(gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/public/tft-set.json?ref=main" \
-                  --jq ".setNumber as \$s | [.patchStarts[]? | select(.set > \$s and .from_day < \"$day\")] | length") || due=""
+                  --jq ".setNumber as \$s | [.patchStarts[]? | select(.set > \$s and .from_day $op \"$day\")] | length") || due=""
             if [ "${due:-0}" -gt 0 ] 2>/dev/null; then
-              echo "Set-Wechsel ueberfaellig (Sammeltag $day) — Zusatz-Lauf"
+              echo "Set-Wechsel faellig (Sammeltag $day, from_day $op Sammeltag) — Lauf ($mode)"
             else
-              echo "Kein ueberfaelliger Set-Wechsel (Sammeltag $day, Befund '${due}') — Zusatz-Lauf entfaellt"
+              echo "Kein faelliger Set-Wechsel (Sammeltag $day, from_day $op Sammeltag, Befund '${due}') — Lauf ($mode) entfaellt"
               run=false
             fi
           fi

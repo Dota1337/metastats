@@ -734,6 +734,7 @@
         "app/tft/player/[slug]/TftPlayerClient.tsx",
         "app/tft/traits/[name]/TraitDetailClient.tsx",
         "app/tft/units/[id]/UnitDetailClient.tsx",
+        "app/tft/unlocks/UnlocksClient.tsx",
         "scripts/lib/revalidate-edge.mjs",
         "scripts/probe-aggregator-readiness.mjs",
         "scripts/publish-snapshot-bundle.mjs",
@@ -1488,6 +1489,7 @@
         "app/tft/traits/[name]/TraitDetailClient.tsx",
         "app/tft/units/UnitsClient.tsx",
         "app/tft/units/[id]/UnitDetailClient.tsx",
+        "app/tft/unlocks/UnlocksClient.tsx",
         "scripts/lib/revalidate-edge.mjs",
         "scripts/probe-aggregator-readiness.mjs"
       ]

@@ -50,6 +50,11 @@ export const RESERVED = {
   // `Conflicts=` neben dem Marktwert-Snapshot her — deshalb eine kleine feste
   // Decke statt des Batch-Budgets. Wie prewarm nicht im Batch abgezogen.
   ladder: 15,
+  // 3-Stunden-Stuecke des TFT-Tagessammlers (collect-tft-slice.mjs, Teil 3,
+  // 01.12.2026). Laufen tagsueber neben dem Marktwert-Lauf, ohne Conflicts=,
+  // je Weltregion hoechstens ein Kind gleichzeitig. Wie ladder nicht im
+  // Batch-Budget abgezogen. Anheben ueber TFT_SLICE_RIOT_CAP in der Box-Env.
+  slice: 20,
 };
 
 const SAFETY = 0.9;
@@ -120,7 +125,7 @@ export function batchBudget(cluster) {
 /**
  * Fertiges Options-Objekt für `createRiotClient`.
  *
- * @param {'batch'|'refresh-api'|'companion-backfill'|'prewarm'|'ladder'} consumer
+ * @param {'batch'|'refresh-api'|'companion-backfill'|'prewarm'|'ladder'|'slice'} consumer
  * @param {string} [cluster] Regional-Route — nur für 'batch' relevant.
  */
 export function riotWindowFor(consumer, cluster) {

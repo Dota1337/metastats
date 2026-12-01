@@ -1,0 +1,13 @@
+[Unit]
+Description=metastats TFT-Stuecke des laufenden Tages alle 3 Stunden
+
+[Timer]
+# Alle 3 Stunden ab 02:05 UTC, ohne 05:05 (dann beginnt der Nachtlauf, 05:45).
+# Ein Stueck nach 04:15 UTC startet nicht (Tag endet um 05:00). Laeuft der
+# Nachtlauf noch, ist die Sperre belegt und das Stueck ein No-Op.
+OnCalendar=*-*-* 02,08,11,14,17,20,23:05:00 UTC
+Persistent=false
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,56 @@
+[Unit]
+Description=metastats TFT-Tagessammler in 3-Stunden-Stuecken (laufender Tag, Teil 3)
+Wants=network-online.target
+After=network-online.target
+# Kein Conflicts=: Ein Stueck teilt die Sperre /run/lock/metastats-daily-crawl.lock
+# mit Nachtlauf, Nachholen und Backfill (belegt -> No-Op). Der Nachtlauf meldet
+# sich mit <lock>.want an, das Stueck bricht dann binnen Sekunden ab, die Ablage
+# bleibt. Riot: eigene kleine Decke 'slice' je Weltregion
+# (scripts/lib/riot-limits.mjs), laeuft neben dem Marktwert-Lauf her wie die
+# Rangliste. Schalter TFT_SLICES=off|shadow|on in /etc/metastats-crawler/env
+# (Standard off = der Lauf endet sofort). Kein Start ab 04:15 UTC.
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/metastats-crawler
+EnvironmentFile=/etc/metastats-crawler/env
+# Das erste Stueck des Tages holt alle Spieler und kann lange dauern; die Sperre
+# und .want regeln den Vorrang, nicht ein Zeitlimit.
+TimeoutStartSec=infinity
+# SIGTERM: das Kind schreibt nichts mehr, die Ablage bleibt.
+TimeoutStopSec=120
+ExecStart=/usr/bin/node scripts/crawl-allranks-all-regions.mjs --mode slice
+StandardOutput=journal
+StandardError=journal
+Nice=10
+IOSchedulingClass=best-effort
+
+# --- BEGIN metastats-hardening-floor ---
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# --- END metastats-hardening-floor ---
+# Ausnahmen dieser Unit (stehen bewusst NACH dem Boden — systemd nimmt
+# bei Nicht-Listen-Direktiven die letzte Zuweisung):
+#   Sperre + Schreib-Sperre in /run/lock; Ablage der Spiele (scripts/lib/tft-match-store.mjs).
+#   "-": fehlt der Ordner, startet die Unit trotzdem (das Stueck legt ihn nicht an).
+ReadWritePaths=/run/lock -/mnt/HC_Volume_105869432/metastats-tft-slices
+
+[Install]
+WantedBy=multi-user.target

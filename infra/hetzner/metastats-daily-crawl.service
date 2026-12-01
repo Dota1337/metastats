@@ -91,7 +91,8 @@ SystemCallErrorNumber=EPERM
 # Ausnahmen dieser Unit (stehen bewusst NACH dem Boden — systemd nimmt
 # bei Nicht-Listen-Direktiven die letzte Zuweisung):
 #   Tages-Cursor (lib/daily-crawl-cursor.mjs) + Advisory-Lock. Cursor-Schreibfehler wird geschluckt -> ohne das hier laeuft der Crawl still ins Leere.
-ReadWritePaths=/etc/metastats-crawler /run/lock
+#   Ablage der 3-Stunden-Stuecke (TFT_DETAIL_STORE, final-order.json), "-" = darf fehlen.
+ReadWritePaths=/etc/metastats-crawler /run/lock -/mnt/HC_Volume_105869432/metastats-tft-slices
 
 [Install]
 WantedBy=multi-user.target

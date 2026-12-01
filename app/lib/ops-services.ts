@@ -46,6 +46,8 @@ export const OPS_SERVICES: Record<string, OpsService> = {
 
   'metastats-daily-crawl.service': { kind: 'oneshot', maxAgeMs: CRAWL_CHAIN, text:
     'Der Tageslauf. Holt die Partien aller Raenge in allen 15 aktiven Regionen und schreibt daraus die Tageswerte fuer Comps, Units, Items und Traits. Dauert rund 15 Stunden. Am Ende stoesst er die Vorab-Seiten, den Data-Explorer-Speicher, die Nachhol-Pruefung und den Marktwert-Lauf an.' },
+  'metastats-tft-slice.service': { kind: 'oneshot', maxAgeMs: 10 * H, text:
+    'Sammelt den laufenden Tag alle 3 Stunden nach, damit die Listen auch den heutigen Tag zeigen. Fragt nur Spieler ab, die seit dem letzten Mal gespielt haben, und legt die Partien auf der Box ab; der Tageslauf nutzt sie und ersetzt den Teilstand. Waehrend der Tageslauf laeuft, setzt er aus. Schalter TFT_SLICES (aus, Probe ohne Schreiben, an).' },
   'metastats-daily-crawl-resume.service': { kind: 'event', text:
     'Nachhol-Lauf. Holt nur die Regionen nach, die im Tageslauf fehlen, und setzt am gespeicherten Stand fort. Wird von den Waechtern gestartet, nicht nach Zeitplan.' },
   'metastats-daily-crawl-catchup.service': { kind: 'oneshot', maxAgeMs: CRAWL_CHAIN, text:

@@ -97,6 +97,7 @@ crawl_running() {
            metastats-daily-crawl.service \
            metastats-daily-crawl-resume.service \
            metastats-daily-crawl-catchup.service \
+           metastats-tft-slice.service \
            metastats-marketvalue-snapshot.service \
            metastats-tft-pro-fullsync.service \
            metastats-snapshot-publisher.service \

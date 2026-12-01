@@ -45,6 +45,24 @@ export const DAILY_TABLES = [
   'tft_daily_comp_matchups',
   'tft_daily_comp_classic',
   'tft_daily_comp_classic_bucket',
+  'tft_daily_slice_meta',
+];
+
+// Tabellen mit run_id (0101 + 0124). Aus ihnen raeumt der Writer die Zeilen
+// frueherer Stuecke (3-Stunden-Laeufe) per run_id weg — auch dann, wenn ein
+// Stueck noch unter einem anderen Set-Namen geschrieben hat (Set-Wechsel-Tag).
+export const RUN_ID_TABLES = [
+  'tft_daily_comp_stats',
+  'tft_daily_comp_pairs',
+  'tft_daily_comp_outcome',
+  'tft_daily_comp_classic',
+  'tft_daily_comp_classic_bucket',
+  'tft_daily_unit_stats',
+  'tft_daily_item_stats',
+  'tft_daily_trait_stats',
+  'tft_daily_trait_unitcount_stats',
+  'tft_daily_unit_top_items',
+  'tft_daily_unit_builds',
 ];
 
 // Schattenzaehlung (0101): 40 Tage — reicht fuer den laengsten Patch plus den
@@ -189,6 +207,73 @@ function staleFilter({ region, day, setNumber, runId, buckets }) {
   return f;
 }
 
+/**
+ * Stuecke (0124) eines Region×Tags: je run_id der Set-Name, unter dem es
+ * geschrieben hat. Leere Liste = keine Stueck-Zeilen. Wirft bei Fehlern.
+ * @returns {Promise<Array<{ runId: string, setNumber: number }>>}
+ */
+export async function sliceRunsFor({ region, day }) {
+  if (!SUPA_KEY) throw new Error('SUPABASE_SERVICE_ROLE_KEY missing');
+  const qs = new URLSearchParams({ select: 'run_id,set_number', region: `eq.${region}`, day: `eq.${day}` });
+  const res = await fetch(`${SUPA_URL}/rest/v1/tft_daily_slice_meta?${qs}`, {
+    headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`slice_meta HTTP ${res.status}`);
+  return distinctSliceRuns(await res.json());
+}
+
+/** Zeilen aus slice_meta → eindeutige { runId, setNumber } (je run_id ein Set). */
+export function distinctSliceRuns(rows) {
+  const out = new Map();
+  for (const r of rows || []) {
+    if (!r?.run_id || out.has(r.run_id)) continue;
+    out.set(r.run_id, { runId: r.run_id, setNumber: Number(r.set_number) });
+  }
+  return [...out.values()];
+}
+
+/**
+ * Loesch-Auftraege fuer die Zeilen frueherer Stuecke (rein, fuer Tests):
+ * je run_id ≠ keepRunId alle RUN_ID_TABLES; dazu die Duelle frueherer Sets
+ * (die raeumt der Writer sonst nur fuer das eigene Set, writeCompMatchups).
+ */
+export function sliceCleanupPlan({ region, day, runs, keepRunId = null, keepSet = null }) {
+  const jobs = [];
+  for (const r of runs || []) {
+    if (!r?.runId || r.runId === keepRunId) continue;
+    for (const table of RUN_ID_TABLES) {
+      jobs.push({ table, filters: { region: `eq.${region}`, day: `eq.${day}`, set_number: `eq.${r.setNumber}`, run_id: `eq.${r.runId}` } });
+    }
+  }
+  const otherSets = [...new Set((runs || []).map(r => r.setNumber))].filter(s => Number.isFinite(s) && s !== keepSet);
+  for (const s of otherSets) {
+    jobs.push({ table: 'tft_daily_comp_matchups', filters: { region: `eq.${region}`, day: `eq.${day}`, set_number: `eq.${s}` } });
+  }
+  return jobs;
+}
+
+async function removeSliceRuns({ region, day, runs, keepRunId, keepSet, log }) {
+  const jobs = sliceCleanupPlan({ region, day, runs, keepRunId, keepSet });
+  for (const j of jobs) await deleteRows(j.table, j.filters, log);
+  if (jobs.length) log(`  [supabase] Stueck-Zeilen geraeumt: ${jobs.length} Loeschauftraege`);
+}
+
+/**
+ * Alle Stueck-Zeilen eines Region×Tags weg (Region aufgegeben, Nachtlauf ohne
+ * Spiele): Zeilen der Stuecke + slice_meta. Ohne Stuecke nichts. Wirft bei Fehlern.
+ * @returns {Promise<number>} Zahl der geraeumten Stuecke
+ */
+export async function clearSliceDay({ region, day, log = console.log }) {
+  if (!SUPA_KEY) return 0;
+  const runs = await sliceRunsFor({ region, day });
+  if (runs.length === 0) return 0;
+  await removeSliceRuns({ region, day, runs, keepRunId: null, keepSet: null, log });
+  await deleteRows('tft_daily_slice_meta', { region: `eq.${region}`, day: `eq.${day}` }, log);
+  log(`  [supabase] ${region} ${day}: ${runs.length} Stueck(e) entfernt`);
+  return runs.length;
+}
+
 /** Hat Region×Tag×Set einen Katalog-Marker (Comp-Zeilen je Brett zugeordnet)? */
 export async function dayHasCatalogMarker({ region, day, setNumber }) {
   if (!SUPA_KEY) throw new Error('SUPABASE_SERVICE_ROLE_KEY missing');
@@ -210,6 +295,8 @@ export async function dayHasCatalogMarker({ region, day, setNumber }) {
  * @param {object} opts.payload       finalize() output from tft-build-aggregator
  * @param {number | null} [opts.catalogId] Katalog, mit dem die Comp-Zeilen je Brett zugeordnet wurden (0101)
  * @param {boolean} [opts.partial]   Teilzahlen nach SIGTERM: Zeilen frueherer Laeufe bleiben stehen
+ * @param {boolean} [opts.provisional] Stueck (0124): Teilstand des laufenden Tages — schreibt
+ *   tft_daily_slice_meta statt tft_daily_crawl_meta, keine Schattenzaehlung, keine Duelle
  * @param {string} [opts.runId]
  * @param {(msg: string) => void} [opts.log]
  */
@@ -217,20 +304,44 @@ export async function writeTftStatsToSupabase(opts) {
   const { region, day, patch, setNumber, payload, log = console.log } = opts;
   const catalogId = opts.catalogId ?? null;
   const partial = opts.partial === true;
+  const provisional = opts.provisional === true;
   const runId = opts.runId ?? randomUUID();
   if (!SUPA_KEY) {
     log('  [supabase] SUPABASE_SERVICE_ROLE_KEY missing, skipping DB write');
-    return;
+    return { written: false, reason: 'no-key' };
   }
   if (!patch || setNumber == null) {
     log('  [supabase] patch/setNumber missing, skipping DB write');
-    return;
+    return { written: false, reason: 'no-label' };
+  }
+  if (provisional && (partial || catalogId)) {
+    throw new Error('Stueck: partial/catalogId nicht erlaubt');
+  }
+
+  // Stuecke dieses Region×Tags, VOR dem Schreiben gelesen: der Lauf raeumt
+  // ihre Zeilen am Ende weg (0124). Ein Stueck ohne diesen Ueberblick schreibt
+  // nicht; der Nachtlauf schreibt trotzdem (Tabelle fehlt = es gab nie Stuecke).
+  let prevSlices = [];
+  try {
+    prevSlices = await sliceRunsFor({ region, day });
+  } catch (e) {
+    if (provisional) throw e;
+    log(`  [supabase] slice_meta nicht lesbar (${e.message}) — ohne Stueck-Abgleich weiter`);
+  }
+  // Abbruch (SIGTERM) auf einem Tag mit Stuecken: Teilzahlen des Nachtlaufs
+  // neben Stueck-Zeilen waeren ein Mischstand, der als voller Tag zaehlt.
+  // Nichts schreiben — der Cursor bleibt offen, der naechste Lauf schreibt ganz.
+  if (partial && prevSlices.length > 0) {
+    log(`  [supabase] Abbruch auf einem Tag mit ${prevSlices.length} Stueck(en) — nichts geschrieben`);
+    return { written: false, reason: 'partial-on-slices' };
   }
 
   const baseRow = { region, patch, set_number: setNumber, day };
 
-  // 1) Crawl meta — one row per bucket
+  // 1) Crawl meta — one row per bucket. Ein Stueck schreibt stattdessen ganz am
+  // Ende tft_daily_slice_meta (0124): crawl_meta heisst fuer alle Leser „voller Tag“.
   const metaRows = [];
+  const sliceAt = new Date().toISOString();
   for (const bucket of PERSIST_BUCKETS) {
     const participants = payload.participantsByBucket?.[bucket] || 0;
     if (participants === 0) continue;
@@ -246,9 +357,11 @@ export async function writeTftStatsToSupabase(opts) {
       ...(catalogId ? {} : { catalog_id: null }),
     });
   }
-  log(`  [supabase] crawl_meta: ${metaRows.length} rows`);
-  await upsertRows('tft_daily_crawl_meta', metaRows, 'region,bucket,day,set_number');
-  if (!catalogId) {
+  if (!provisional) {
+    log(`  [supabase] crawl_meta: ${metaRows.length} rows`);
+    await upsertRows('tft_daily_crawl_meta', metaRows, 'region,bucket,day,set_number');
+  }
+  if (!catalogId && !provisional) {
     await patchRows('tft_daily_crawl_meta',
       { region: `eq.${region}`, day: `eq.${day}`, set_number: `eq.${setNumber}`, catalog_id: 'not.is.null' }, { catalog_id: null }, log);
   }
@@ -257,7 +370,9 @@ export async function writeTftStatsToSupabase(opts) {
   // zusammengelegt. Der Katalog wird nur aus ihr gebaut. Mit Katalog fatal —
   // ohne Schatten waeren die zugeordneten Comp-Zeilen die einzige Spur des Tags,
   // und die duerfen nie als klassische Familien zaehlen.
-  try {
+  // Stuecke schreiben 1b/1c nicht: kein Leser auf der Seite, der Katalog liest
+  // nur abgeschlossene Tage, und der Nachtlauf schreibt sie ganz.
+  if (!provisional) try {
     const shadowRows = (payload.compClassic || []).map(r => ({
       ...baseRow, family_key: r.family, games: r.games, sum_placement: r.sumPlacement, top4: r.top4,
       units: r.units, top4_by_level: r.top4ByLevel, run_id: runId,
@@ -277,7 +392,7 @@ export async function writeTftStatsToSupabase(opts) {
   // 1c) Klassische Cluster je Rang (0107), an klassischen UND Katalog-Tagen —
   // Spur fuer kuenftige Wechsel der Zaehlart. Noch kein Leser, deshalb nie
   // fatal. Aufraeumen per run_id wie die Schattenzaehlung, 40 Tage aufbewahrt.
-  try {
+  if (!provisional) try {
     const bucketRows = (payload.compClassicBucket || []).map(r => ({
       ...baseRow, bucket: r.bucket, cluster_key: r.clusterKey, games: r.games, sum_placement: r.sumPlacement,
       top4: r.top4, top1: r.top1, run_id: runId,
@@ -302,12 +417,18 @@ export async function writeTftStatsToSupabase(opts) {
       unitRows.push({
         ...baseRow, bucket, character_id: cid,
         games: b.games, sum_placement: b.sumPlacement, top4: b.top4, top1: b.top1 ?? 0,
+        run_id: runId,
       });
     }
   }
   log(`  [supabase] unit_stats: ${unitRows.length} rows`);
   await upsertRows('tft_daily_unit_stats', unitRows,
     'region,bucket,patch,set_number,day,character_id');
+  // 0124: Zeilen frueherer Laeufe (andere run_id) weg — wie bei den Comps.
+  const cleanStale = !partial;
+  if (cleanStale && unitRows.length > 0) {
+    await deleteRows('tft_daily_unit_stats', staleFilter({ region, day, setNumber, runId, buckets: PERSIST_BUCKETS }), log);
+  }
 
   // 3) Items (with topUsers jsonb)
   const itemRows = [];
@@ -320,12 +441,16 @@ export async function writeTftStatsToSupabase(opts) {
         games: b.games, sum_placement: b.sumPlacement, top4: b.top4,
         top1: b.top1 ?? 0,
         top_users: b.topUsers || [],
+        run_id: runId,
       });
     }
   }
   log(`  [supabase] item_stats: ${itemRows.length} rows`);
   await upsertRows('tft_daily_item_stats', itemRows,
     'region,bucket,patch,set_number,day,api_name');
+  if (cleanStale && itemRows.length > 0) {
+    await deleteRows('tft_daily_item_stats', staleFilter({ region, day, setNumber, runId, buckets: PERSIST_BUCKETS }), log);
+  }
 
   // 4) Augments: Schreibweg am 08.11.2026 entfernt. Riots Match-V1 liefert seit
   // Juni 2026 keine Augments mehr, es kamen nur noch 0 Zeilen an. Die Tabelle
@@ -343,6 +468,7 @@ export async function writeTftStatsToSupabase(opts) {
         traitRows.push({
           ...baseRow, bucket, name, activation,
           games: b.games, sum_placement: b.sumPlacement, top4: b.top4,
+          run_id: runId,
         });
       }
     }
@@ -350,6 +476,9 @@ export async function writeTftStatsToSupabase(opts) {
   log(`  [supabase] trait_stats: ${traitRows.length} rows`);
   await upsertRows('tft_daily_trait_stats', traitRows,
     'region,bucket,patch,set_number,day,name,activation');
+  if (cleanStale && traitRows.length > 0) {
+    await deleteRows('tft_daily_trait_stats', staleFilter({ region, day, setNumber, runId, buckets: PERSIST_BUCKETS }), log);
+  }
 
   // 5b) Traits by actual unit count (overcapping signal — migration 0025)
   const traitUcRows = [];
@@ -363,6 +492,7 @@ export async function writeTftStatsToSupabase(opts) {
         traitUcRows.push({
           ...baseRow, bucket, name, num_units: numUnits,
           games: b.games, sum_placement: b.sumPlacement, top4: b.top4,
+          run_id: runId,
         });
       }
     }
@@ -370,6 +500,9 @@ export async function writeTftStatsToSupabase(opts) {
   log(`  [supabase] trait_unitcount_stats: ${traitUcRows.length} rows`);
   await upsertRows('tft_daily_trait_unitcount_stats', traitUcRows,
     'region,bucket,patch,set_number,day,name,num_units');
+  if (cleanStale && traitUcRows.length > 0) {
+    await deleteRows('tft_daily_trait_unitcount_stats', staleFilter({ region, day, setNumber, runId, buckets: PERSIST_BUCKETS }), log);
+  }
 
   // 6) Comps — with jsonb typical_units / augments / carry items
   const compRows = [];
@@ -438,12 +571,15 @@ export async function writeTftStatsToSupabase(opts) {
       for (const bucket of PERSIST_BUCKETS) {
         const b = buckets[bucket];
         if (!b || !b.games || !Array.isArray(b.persistTopItems) || b.persistTopItems.length === 0) continue;
-        topItemRows.push({ ...baseRow, bucket, character_id: cid, items: b.persistTopItems });
+        topItemRows.push({ ...baseRow, bucket, character_id: cid, items: b.persistTopItems, run_id: runId });
       }
     }
     log(`  [supabase] unit_top_items: ${topItemRows.length} rows`);
     await upsertRows('tft_daily_unit_top_items', topItemRows,
       'region,bucket,patch,set_number,day,character_id', log);
+    if (cleanStale && topItemRows.length > 0) {
+      await deleteRows('tft_daily_unit_top_items', staleFilter({ region, day, setNumber, runId, buckets: PERSIST_BUCKETS }), log);
+    }
   } catch (e) {
     log(`  [supabase] unit_top_items FAILED (non-fatal): ${e.message}`);
   }
@@ -463,6 +599,7 @@ export async function writeTftStatsToSupabase(opts) {
           ...baseRow, bucket, character_id: cid,
           stars: pb.stars, sets: pb.sets,
           items_by_tier: pb.itemsByTier, sets_by_tier: pb.setsByTier, slots_by_tier: pb.slotsByTier,
+          run_id: runId,
         });
       }
     }
@@ -471,6 +608,9 @@ export async function writeTftStatsToSupabase(opts) {
     log(`  [supabase] unit_builds: ${buildRows.length} rows`);
     await upsertRows('tft_daily_unit_builds', buildRows,
       'region,bucket,patch,set_number,day,character_id', log, UNIT_BUILDS_BATCH);
+    if (cleanStale && buildRows.length > 0) {
+      await deleteRows('tft_daily_unit_builds', staleFilter({ region, day, setNumber, runId, buckets: PERSIST_BUCKETS }), log);
+    }
   } catch (e) {
     log(`  [supabase] unit_builds FAILED (non-fatal): ${e.message}`);
   }
@@ -548,7 +688,9 @@ export async function writeTftStatsToSupabase(opts) {
   // 10) Comp-Duelle je Familie und Rang (migration 0092). Abgefangen wie
   // Block 8/9: ein Fehler kostet nur die Duelle dieses Tages, der Vertrag
   // daily-crawl/comp-matchups meldet ihn.
-  try {
+  // Stuecke schreiben keine Duelle (bis 188k Zeilen je Region und Tag); die
+  // Duell-Summe des Tages baut der Nachtlauf.
+  if (!provisional) try {
     await writeCompMatchups({ region, day, patch, setNumber, compMatchups: payload.compMatchups, log });
   } catch (e) {
     log(`  [supabase] comp_matchups FAILED (non-fatal): ${e.message}`);
@@ -562,7 +704,24 @@ export async function writeTftStatsToSupabase(opts) {
     log(`  [supabase] crawl_meta: Katalog ${catalogId} gesetzt`);
   }
 
-  log(`  [supabase] write complete for ${region} ${day}`);
+  // 12) Stuecke (0124). Ein Stueck setzt seinen Teilstand ZULETZT (erst dann
+  // zeigt die Seite den Tag) und raeumt danach Zeilen frueherer Stuecke weg.
+  // Der Nachtlauf raeumt alle Stueck-Zeilen und den Teilstand des Tages.
+  // Fehler hier sind fatal: stehen gebliebene Stueck-Zeilen verfaelschen den Tag.
+  if (provisional) {
+    const sliceRows = metaRows.map(({ catalog_id: _c, finished_at: _f, ...r }) => ({ ...r, slice_at: sliceAt, run_id: runId }));
+    log(`  [supabase] slice_meta: ${sliceRows.length} rows`);
+    await upsertRows('tft_daily_slice_meta', sliceRows, 'region,bucket,day', log);
+    await deleteRows('tft_daily_slice_meta', { region: `eq.${region}`, day: `eq.${day}`, run_id: `neq.${runId}` }, log);
+    await removeSliceRuns({ region, day, runs: prevSlices, keepRunId: runId, keepSet: setNumber, log });
+  } else if (prevSlices.length > 0) {
+    await removeSliceRuns({ region, day, runs: prevSlices, keepRunId: runId, keepSet: setNumber, log });
+    await deleteRows('tft_daily_slice_meta', { region: `eq.${region}`, day: `eq.${day}` }, log);
+    log(`  [supabase] ${prevSlices.length} Stueck(e) durch den vollen Tag ersetzt`);
+  }
+
+  log(`  [supabase] write complete for ${region} ${day}${provisional ? ' (Stueck)' : ''}`);
+  return { written: true, runId };
 }
 
 /**

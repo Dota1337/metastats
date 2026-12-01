@@ -765,6 +765,26 @@
       "interval": [],
       "activates": "metastats-tft-pro-validator.service",
       "persistent": true
+    },
+    {
+      "name": "metastats-tft-slice.service",
+      "kind": "service",
+      "description": "metastats TFT-Tagessammler in 3-Stunden-Stuecken (laufender Tag, Teil 3)",
+      "scripts": [
+        "scripts/crawl-allranks-all-regions.mjs"
+      ]
+    },
+    {
+      "name": "metastats-tft-slice.timer",
+      "kind": "timer",
+      "description": "metastats TFT-Stuecke des laufenden Tages alle 3 Stunden",
+      "scripts": [],
+      "onCalendar": [
+        "*-*-* 02,08,11,14,17,20,23:05:00 UTC"
+      ],
+      "interval": [],
+      "activates": "metastats-tft-slice.service",
+      "persistent": false
     }
   ],
   "timers": [
@@ -965,6 +985,13 @@
       "activates": "metastats-tft-pro-validator.service",
       "onCalendar": [
         "*-*-* 02:00:00 UTC"
+      ]
+    },
+    {
+      "timer": "metastats-tft-slice.timer",
+      "activates": "metastats-tft-slice.service",
+      "onCalendar": [
+        "*-*-* 02,08,11,14,17,20,23:05:00 UTC"
       ]
     }
   ],
@@ -1314,6 +1341,11 @@
     {
       "from": "scripts/crawl-allranks-all-regions.mjs",
       "to": "scripts/collect-tft-allranks.mjs",
+      "via": "spawn"
+    },
+    {
+      "from": "scripts/crawl-allranks-all-regions.mjs",
+      "to": "scripts/collect-tft-slice.mjs",
       "via": "spawn"
     },
     {

@@ -30,8 +30,20 @@
  * ab dieser Patch-Familie (catalogCollectOn), COMP_CATALOG_BUILD=0 baut keine
  * Versionen.
  *
+ * 3-Stunden-Stuecke (Teil 3, 01.12.2026): `--mode slice` sammelt den LAUFENDEN
+ * Sammeltag D als Teilstand (scripts/collect-tft-slice.mjs), je Weltregion eine
+ * Spur. Schalter TFT_SLICES=off|shadow|on (Box-Env, Standard off; shadow =
+ * nur Ablage, nichts nach Supabase), TFT_SLICES_UNTIL. Gleiche Sperre wie der
+ * Nachtlauf; der Nachtlauf (auto/resume-gaps) meldet sich mit `<lock>.want`
+ * und wartet bis zu 30 min, das Stueck bricht dann ab (Ablage bleibt).
+ * Nachtlauf-Schalter: DAILY_CRAWL_LANES=1 (Spuren je Weltregion),
+ * TFT_CRAWL_CONCURRENCY=N (parallele Riot-Anfragen je Region),
+ * TFT_DETAIL_STORE=1 (Ablage der Stuecke als Zwischenspeicher). Alle Standard aus.
+ * Eine aufgegebene Region verliert ihre Stueck-Zeilen (clearSliceDay).
+ *
  * Usage:
  *   node scripts/crawl-allranks-all-regions.mjs                  # all regions, mode=auto (last finished day: D-1 after 05:00 UTC)
+ *   node scripts/crawl-allranks-all-regions.mjs --mode slice     # 3-Stunden-Stueck des laufenden Tages (TFT_SLICES)
  *   node scripts/crawl-allranks-all-regions.mjs --resume-gaps    # oldest incomplete day in last K (watchdog)
  *   node scripts/crawl-allranks-all-regions.mjs --mode today     # rolling current-day (not cursor-tracked)
  *   node scripts/crawl-allranks-all-regions.mjs --day 2026-05-15 # backfill a specific day (waits for lock)
@@ -47,13 +59,15 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { revalidateEdge, finishRevalidateRun, STATS_EDGE_PATHS } from './lib/revalidate-edge.mjs';
 import { ACTIVE_REGIONS } from './lib/active-regions.mjs';
-import { resolveDailyTargetDay } from './lib/tft-crawl-window.mjs';
-import { tryAcquire, blockAcquire, releaseLock } from './lib/advisory-lock.mjs';
+import { resolveDailyTargetDay, currentWindowDay } from './lib/tft-crawl-window.mjs';
+import { tryAcquire, blockAcquire, releaseLock, announceWant, clearWant, wantPending } from './lib/advisory-lock.mjs';
 import { assertContracts } from './lib/contracts.mjs';
 import { supabasePgUrl } from './lib/pg-url.mjs';
 import { crawlPatch } from './lib/tft-patch-day.mjs';
 import { STATUS_FILE, defaultStateDir } from './lib/tft-patch-relabel.mjs';
-import { DAILY_TABLES, matchupKeepFrom } from './lib/tft-supabase-writer.mjs';
+import { DAILY_TABLES, matchupKeepFrom, clearSliceDay } from './lib/tft-supabase-writer.mjs';
+import { laneGroups, runLanes, lanesOn, crawlConcurrency, sliceSwitch, sliceTooLate } from './lib/tft-crawl-lanes.mjs';
+import { storeRoot, pruneStore, prevDay } from './lib/tft-match-store.mjs';
 import {
   EXPLORER_UNIT, LOCK_OWNER_ENV, PUBLISHER_UNIT, RELABEL_TIMEOUT_MS,
   dailyCrawlLockPath, maintenanceTables, readRelabelStatus, relabelChildArgs,
@@ -67,7 +81,7 @@ import {
 import { decideDay, buildAfterLoop, catalogFileBody, catalogCollectOn } from './lib/comp-catalog-day.mjs';
 import { createCatalogStore, unitCheckForSet } from './lib/comp-catalog-store.mjs';
 import { loadCurrentSet } from './lib/current-set.mjs';
-import { waitForBundle, BUNDLE_WAIT_MS } from './lib/tft-bundle-ready.mjs';
+import { waitForBundle, bundleReady, BUNDLE_WAIT_MS } from './lib/tft-bundle-ready.mjs';
 
 const args = process.argv.slice(2);
 const arg = (k) => {
@@ -97,7 +111,15 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const LOCK_PATH = dailyCrawlLockPath(process.env);
 let lockHeld = false;
-process.on('exit', () => { if (lockHeld) releaseLock(LOCK_PATH); });
+process.on('exit', () => { if (lockHeld) releaseLock(LOCK_PATH); clearWant(LOCK_PATH); });
+
+// Teil 3: Spuren + Schreib-Sperre fuer parallele Regionen.
+const LANES = lanesOn(process.env);
+const WRITE_LOCK = process.env.TFT_WRITE_LOCK || (LOCK_PATH.startsWith('/run/lock/') ? '/run/lock/metastats-tft-write.lock' : '.tft-write.lock');
+const childEnv = () => ({ ...process.env, TFT_WRITE_LOCK: WRITE_LOCK });
+// Wie lange der Nachtlauf auf ein laufendes Stueck wartet (es bricht nach der
+// Meldung binnen Sekunden ab; die 30 min decken auch einen Backfill ab).
+const WANT_WAIT_MS = 30 * 60_000;
 process.on('SIGTERM', () => process.exit(143));
 
 // systemd-Zustand einer Unit, null ohne systemctl (nicht auf der Box).
@@ -167,7 +189,12 @@ const VACUUM_TOTAL_BUDGET_MS = 6 * 60_000; // wall-clock cap across all tables
 // concurrent anti-wraparound autovacuum does NOT auto-cancel, so without
 // lock_timeout a manual VACUUM could hold the Riot-bucket lock forever waiting
 // on the ShareUpdateExclusiveLock. NEVER throws.
-async function runMaintenanceVacuum() {
+// Stuecke (Teil 3) raeumen nur die Tagestabellen auf, die sie selbst schreiben —
+// Namen und Marktwert-Tabelle bleiben dem Nachtlauf (7 Stuecke am Tag).
+const SLICE_VACUUM_TABLES = MAINTENANCE_TABLES.filter((t) => DAILY_TABLES.includes(t)
+  && !['tft_daily_comp_classic', 'tft_daily_comp_classic_bucket', 'tft_daily_comp_matchups', 'tft_daily_crawl_meta'].includes(t));
+
+async function runMaintenanceVacuum(tables = MAINTENANCE_TABLES) {
   // supabasePgUrl nimmt nur eine URL, die wirklich auf Supabase zeigt (auf der
   // Box zeigt DATABASE_URL auf die Hetzner-PG), und kodiert das Passwort.
   let dbUrl;
@@ -188,7 +215,7 @@ async function runMaintenanceVacuum() {
     await client.query('SET statement_timeout = 240000');
     await client.query('SET lock_timeout = 10000');
     const started = Date.now();
-    for (const table of MAINTENANCE_TABLES) {
+    for (const table of tables) {
       if (Date.now() - started > VACUUM_TOTAL_BUDGET_MS) {
         console.log(`    [vacuum] budget ${VACUUM_TOTAL_BUDGET_MS / 1000}s exceeded — skipping remaining tables`);
         break;
@@ -458,15 +485,92 @@ async function runTodayMode() {
   if (failed > 0 && failed >= Math.ceil(regions.length / 2)) process.exit(1);
 }
 
+// Nachtlauf (auto / resume-gaps) trifft eine belegte Sperre: Vorfahrt anmelden
+// und warten. Ein Stueck bricht nach der Meldung ab; ein anderer Nachtlauf oder
+// Backfill haelt die Sperre laenger — nach WANT_WAIT_MS bleibt es beim No-Op
+// wie bisher (Cursor wird unten gesaet, --resume-gaps holt nach).
+async function waitWithPriority() {
+  if (MODE !== 'auto' || DAY_OVERRIDE) return false;
+  // Der Waechter startet --resume-gaps mehrmals am Tag, meist ohne Luecke —
+  // dann kein laufendes Stueck abbrechen (Auswahl unter der Sperre bleibt).
+  if (RESUME_GAPS && !selectGapDay(new Date())) return false;
+  announceWant(LOCK_PATH);
+  console.log('[lock] Sperre belegt — Vorfahrt angemeldet, warte bis zu 30 min');
+  const got = await blockAcquire(LOCK_PATH, {
+    timeoutMs: WANT_WAIT_MS,
+    onWait: (s) => { if (s > 0 && s % 300 < 5) console.log(`    warte auf die Sperre (${s}s)…`); },
+  });
+  clearWant(LOCK_PATH);
+  if (got) console.log('[lock] Sperre frei — weiter');
+  return got;
+}
+
+// ── 3-Stunden-Stueck (Teil 3) ───────────────────────────────────────────────
+async function runSliceMode() {
+  const now = new Date();
+  const day = currentWindowDay(now);
+  const sw = sliceSwitch(process.env, day);
+  if (sw.mode === 'off') { console.log(`=== slice: aus (${sw.reason}) ===`); return; }
+  if (sliceTooLate(now)) { console.log(`=== slice: Sammeltag ${day} endet in < 45 min — kein Stueck ===`); return; }
+  if (!tryAcquire(LOCK_PATH)) { console.log('=== slice: Sperre belegt (Nachtlauf/Backfill/Stueck) — No-Op ==='); return; }
+  lockHeld = true;
+  if (wantPending(LOCK_PATH)) { console.log('=== slice: der Nachtlauf wartet — kein Stueck ==='); return; }
+
+  const t0 = Date.now();
+  const label = await crawlLabelFor(day);
+  for (const w of label.warnings) console.log(`    [patch] ${w}`);
+  if (label.error) { console.error(`=== slice: ${label.error} — kein Stueck ===`); return; }
+  const root = resolve(__dirname, '..');
+  const ready = bundleReady(root, Number(label.set));
+  if (!ready.ok) { console.error(`=== slice: ${ready.why} — kein Stueck ===`); return; }
+  try {
+    const removed = pruneStore(storeRoot(), [day, prevDay(day)]);
+    if (removed.length) console.log(`    [store] alte Tage entfernt: ${removed.join(',')}`);
+  } catch (err) {
+    console.error(`    [store] Aufraeumen fehlgeschlagen: ${err.message}`);
+  }
+
+  const shadow = sw.mode === 'shadow';
+  const minArgs = catalogCollectFor(label.patch).on ? ['--min-comp-games', '3'] : [];
+  const list = regionFilter ? regions : ACTIVE_REGIONS;
+  const lanes = laneGroups(list);
+  console.log(`=== slice ${day} (${sw.mode}) — set ${label.set}, ${label.patch} — ${lanes.map((l) => `${l.route}=${l.regions.join('+')}`).join(' | ')} ===`);
+
+  let done = 0, failed = 0, yielded = false;
+  await runLanes(lanes, async (region) => {
+    console.log(`\n[${region}] Stueck start`);
+    try {
+      const res = await runChild('node', ['scripts/collect-tft-slice.mjs', '--region', region, '--day', day,
+        '--set', String(label.set), '--patch', label.patch, ...minArgs, ...(shadow ? ['--no-supabase'] : [])],
+      region, { env: childEnv() });
+      console.log(`[${region}] Stueck fertig in ${res.elapsed}s`);
+      done++;
+    } catch (err) {
+      console.error(`[${region}] Stueck FAILED: ${err.message}`);
+      failed++;
+    }
+  }, { shouldStop: () => { if (wantPending(LOCK_PATH)) yielded = true; return yielded; } });
+  // Die Kinder brechen bei .want selbst ab und enden mit Exit 0 — hier zaehlen.
+  if (wantPending(LOCK_PATH)) yielded = true;
+
+  console.log(`\n=== slice ${day} fertig in ${((Date.now() - t0) / 60_000).toFixed(1)} min — ${done} Regionen, ${failed} Fehler${yielded ? ', dem Nachtlauf gewichen' : ''} ===`);
+  if (shadow || done === 0 || yielded) return;
+  await runMaintenanceVacuum(SLICE_VACUUM_TABLES);
+  releaseLock(LOCK_PATH);
+  lockHeld = false;
+  await triggerPublisher(`slice ${day}: ${done} Regionen`);
+}
+
 async function main() {
   if (VACUUM_ONLY) { await runMaintenanceVacuum(); return; }
+  if (MODE === 'slice') return runSliceMode();
   if (!RESUMABLE) return runTodayMode();
 
   // 1) Acquire the shared Riot-bucket lock.
   if (BLOCK_LOCK) {
     const got = await blockAcquire(LOCK_PATH, { onWait: (s) => console.log(`    waiting for daily-crawl lock (${s}s)…`) });
     if (!got) { console.error('[lock] timed out (30 min) waiting for the daily-crawl lock — aborting backfill'); process.exit(1); }
-  } else if (!tryAcquire(LOCK_PATH)) {
+  } else if (!tryAcquire(LOCK_PATH) && !(await waitWithPriority())) {
     // Spur hinterlassen, BEVOR wir aussteigen. Bis 2026-09-01 stand hier ein
     // nacktes `return`: der Lauf verliess main(), ohne den Zieltag ueberhaupt
     // aufgeloest zu haben — kein Cursor, kein Eintrag, Exit 0. Genau so ist der
@@ -565,33 +669,42 @@ async function main() {
   }
 
   const catalogDay = todo.length > 0 ? await prepareCatalogDay(targetDay, label, cursor) : null;
+  const concurrency = crawlConcurrency(process.env);
   const childArgs = region => ['scripts/collect-tft-allranks.mjs', '--region', region, '--no-json', '--day', targetDay,
-    ...labelArgs, ...(catalogDay?.args ?? [])];
+    ...labelArgs, ...(catalogDay?.args ?? []),
+    ...(concurrency ? ['--concurrency', String(concurrency)] : []),
+    ...(process.env.TFT_DETAIL_STORE === '1' ? ['--detail-store'] : [])];
+  if (concurrency || process.env.TFT_DETAIL_STORE === '1') {
+    console.log(`    Kinder: ${concurrency ?? 1} parallele Anfragen, Ablage ${process.env.TFT_DETAIL_STORE === '1' ? 'an' : 'aus'}`);
+  }
 
   let done = 0, failed = 0;
   let catalogRetries = 0;
-  for (const region of todo) {
+  let stopLoop = false;
+  const crawlRegion = async (region) => {
     console.log(`\n[${region}] start`);
     try {
       let res;
       try {
-        res = await runChild('node', childArgs(region), region);
+        res = await runChild('node', childArgs(region), region, { env: childEnv() });
       } catch (err) {
         // Exit 3 = Katalog-Datei abgelehnt (kein Versuch): einmal neu schreiben
         // und wiederholen; beim zweiten Mal Schleife beenden, catchup holt nach.
         if (err.exitCode !== 3 || !catalogDay?.file) throw err;
         if (catalogRetries++ > 0) {
           console.error(`[${region}] Katalog-Datei erneut abgelehnt — Schleife endet ohne Fehlversuch`);
-          break;
+          stopLoop = true;
+          return;
         }
         console.error(`[${region}] Katalog-Datei abgelehnt — neu geschrieben, einmal wiederholt`);
         writeCatalogFile(catalogDay.file, catalogDay.body);
         try {
-          res = await runChild('node', childArgs(region), region);
+          res = await runChild('node', childArgs(region), region, { env: childEnv() });
         } catch (err2) {
           if (err2.exitCode === 3) {
             console.error(`[${region}] Katalog-Datei erneut abgelehnt — Schleife endet ohne Fehlversuch`);
-            break;
+            stopLoop = true;
+            return;
           }
           throw err2;
         }
@@ -604,6 +717,25 @@ async function main() {
       console.error(`[${region}] FAILED: ${err.message}`);
       failed++;
       recordAttempt(cursor, region); // ++ attempts; settled after MAX_ATTEMPTS
+      // Aufgegeben: Stueck-Zeilen der Region duerfen nicht als Tageswert stehen
+      // bleiben (logic-flow-critic 01.12.2026). Ohne Stuecke ein Lesezugriff.
+      if (isSettled(cursor, region, DEFAULT_MAX_ATTEMPTS)) {
+        try {
+          await clearSliceDay({ region, day: targetDay, log: (m) => console.log(`[${region}]${m}`) });
+        } catch (e) {
+          console.error(`[${region}] Stueck-Zeilen nicht geraeumt: ${e.message}`);
+        }
+      }
+    }
+  };
+  if (LANES && todo.length > 1) {
+    const lanes = laneGroups(todo);
+    console.log(`    Spuren: ${lanes.map((l) => `${l.route}=${l.regions.join('+')}`).join(' | ')}`);
+    await runLanes(lanes, crawlRegion, { shouldStop: () => stopLoop });
+  } else {
+    for (const region of todo) {
+      if (stopLoop) break;
+      await crawlRegion(region);
     }
   }
 

@@ -20,6 +20,16 @@
  * --set/--patch, so a tft-set.json deploy mid-run can't split the regions.
  * Without a usable label the run aborts before the first Riot call.
  *
+ * Tempo + Ablage (Teil 3, 3-Stunden-Stuecke, alles per Schalter, Standard aus):
+ *   --concurrency N   bis zu N Riot-Anfragen gleichzeitig; verarbeitet wird
+ *                     trotzdem in der alten Reihenfolge (scripts/lib/ordered-pool.mjs)
+ *   --detail-store    Spiele zuerst in der Ablage der Stuecke suchen und neu
+ *                     geholte dort ablegen (scripts/lib/tft-match-store.mjs) —
+ *                     gleiche Tageszahlen, weniger Riot-Abrufe
+ *   TFT_WRITE_LOCK=<datei>  Supabase-Schreiben nacheinander, wenn mehrere
+ *                     Regionen parallel laufen (Spuren im Treiber)
+ * Findet der Nachtlauf keine Spiele, raeumt er die Stueck-Zeilen des Tages weg.
+ *
  * Comp-Katalog (Phase 2): mit --catalog <datei> ordnet der Lauf jedes Brett
  * seiner Katalog-Comp zu (statt klassisch nach dem staerksten Trait). Passt die
  * Datei nicht zu Tag/Set/Patch/Pruefsumme → Exit 3, nichts geschrieben; der
@@ -40,6 +50,11 @@ import { writeTftStatsToSupabase } from './lib/tft-supabase-writer.mjs';
 import { computeWindow } from './lib/tft-crawl-window.mjs';
 import { crawlPatch, isDay } from './lib/tft-patch-day.mjs';
 import { checkCatalogFile } from './lib/comp-catalog-day.mjs';
+import { createDiscovery, DEFAULT_SAMPLE_SIZES, buildMatchOrder } from './lib/tft-allranks-discovery.mjs';
+import { mapPool, orderedPool } from './lib/ordered-pool.mjs';
+import { openMatchStore, storeRoot } from './lib/tft-match-store.mjs';
+import { blockAcquire, releaseLock } from './lib/advisory-lock.mjs';
+import { clearSliceDay } from './lib/tft-supabase-writer.mjs';
 
 const args = process.argv.slice(2);
 const arg = (k, def) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : def; };
@@ -89,13 +104,20 @@ process.on('SIGTERM', () => {
 // Iron is intentionally skipped — too few games per day for meaningful
 // per-region stats below Bronze.
 const SAMPLE_SIZES = {
-  BRONZE:      Number(arg('--max-bronze',      '150')),
-  SILVER:      Number(arg('--max-silver',      '200')),
-  GOLD:        Number(arg('--max-gold',        '250')),
-  PLATINUM:    Number(arg('--max-platinum',    '300')),
-  EMERALD:     Number(arg('--max-emerald',     '400')),
-  DIAMOND:     Number(arg('--max-diamond',    '1000')),
+  BRONZE:      Number(arg('--max-bronze',      String(DEFAULT_SAMPLE_SIZES.BRONZE))),
+  SILVER:      Number(arg('--max-silver',      String(DEFAULT_SAMPLE_SIZES.SILVER))),
+  GOLD:        Number(arg('--max-gold',        String(DEFAULT_SAMPLE_SIZES.GOLD))),
+  PLATINUM:    Number(arg('--max-platinum',    String(DEFAULT_SAMPLE_SIZES.PLATINUM))),
+  EMERALD:     Number(arg('--max-emerald',     String(DEFAULT_SAMPLE_SIZES.EMERALD))),
+  DIAMOND:     Number(arg('--max-diamond',     String(DEFAULT_SAMPLE_SIZES.DIAMOND))),
 };
+const CONCURRENCY_RAW = flagValue('--concurrency');
+const CONCURRENCY = CONCURRENCY_RAW === undefined ? 1 : Number(CONCURRENCY_RAW);
+if (!Number.isInteger(CONCURRENCY) || CONCURRENCY < 1 || CONCURRENCY > 32) {
+  console.error(`Invalid --concurrency '${CONCURRENCY_RAW}', expected 1..32`);
+  process.exit(1);
+}
+const DETAIL_STORE = hasFlag('--detail-store');
 import { getRegionalRouting } from './lib/regional-routing.mjs';
 const REGIONAL = getRegionalRouting(REGION);
 
@@ -209,64 +231,8 @@ const riot = createRiotClient({
 });
 const rl = url => riot.fetchJson(url, { safe: true });
 
-async function fetchApex(tier) {
-  const data = await rl(`https://${REGION}.api.riotgames.com/tft/league/v1/${tier}`);
-  if (!data || data._status) return [];
-  return (data.entries || []).map(e => ({ puuid: e.puuid, lp: e.leaguePoints, tier: tier.toUpperCase(), division: e.rank || 'I' }));
-}
-
-async function fetchEntries(tier, division, page) {
-  const data = await rl(`https://${REGION}.api.riotgames.com/tft/league/v1/entries/${tier}/${division}?page=${page}`);
-  if (!data || data._status) return [];
-  return (data || []).map(e => ({ puuid: e.puuid, lp: e.leaguePoints, tier, division: e.rank || division }));
-}
-
-// Sample the top N players of a tier by walking divisions I -> IV across page=1.
-// Riot returns 200 entries / page; the first page of division I is essentially
-// "the strongest of that tier". For rough representativeness this is enough —
-// we're not trying to enumerate every Iron player.
-async function sampleTier(tier, target) {
-  const divs = ['I', 'II', 'III', 'IV'];
-  const perDiv = Math.ceil(target / divs.length);
-  const out = [];
-  for (const div of divs) {
-    let page = 1;
-    while (out.filter(e => e.tier === tier).length < (out.length + perDiv) && page <= 3) {
-      const batch = await fetchEntries(tier, div, page);
-      if (batch.length === 0) break;
-      for (const e of batch) {
-        if (e.puuid && !out.some(x => x.puuid === e.puuid)) out.push(e);
-        if (out.length >= target) return out.slice(0, target);
-      }
-      page++;
-    }
-    if (out.length >= target) break;
-  }
-  return out.slice(0, target);
-}
-
-async function discoverPlayers() {
-  const all = [];
-  console.log('[discovery] Apex tiers');
-  for (const tier of ['challenger','grandmaster','master']) {
-    const entries = await fetchApex(tier);
-    console.log(`  ${tier}: ${entries.length}`);
-    all.push(...entries);
-  }
-  for (const tier of ['DIAMOND','EMERALD','PLATINUM','GOLD','SILVER','BRONZE','IRON']) {
-    const target = SAMPLE_SIZES[tier];
-    if (!target) continue;
-    console.log(`[discovery] ${tier} target=${target}`);
-    const sample = await sampleTier(tier, target);
-    console.log(`  ${tier}: ${sample.length}`);
-    all.push(...sample);
-  }
-  return all;
-}
-
-function tierBucketOf(tier) {
-  return (tier || '').toLowerCase();
-}
+// Spieler-Auswahl: gemeinsam mit den 3-Stunden-Stuecken (gleiche Raenge, gleiche Stichproben).
+const { discoverPlayers } = createDiscovery({ rl, region: REGION, sampleSizes: SAMPLE_SIZES });
 
 // Page through match-ids for a single player, restricted to the configured
 // 24h window. Stops when Riot returns fewer than `count` ids (no more pages)
@@ -348,6 +314,23 @@ async function writePlayerNames(names, seeds) {
   }
 }
 
+// Laufen mehrere Regionen gleichzeitig (Spuren im Treiber), schreibt immer nur
+// eine nach Supabase (perf-critic 01.12.2026). Ohne TFT_WRITE_LOCK wie bisher.
+async function withWriteLock(fn) {
+  const lockPath = process.env.TFT_WRITE_LOCK;
+  if (!lockPath) return fn();
+  const t0 = Date.now();
+  const got = await blockAcquire(lockPath, { timeoutMs: 45 * 60_000, pollMs: 2_000 });
+  const waited = Math.round((Date.now() - t0) / 1000);
+  if (!got) console.log(`[supabase] Schreib-Sperre nach ${waited}s nicht frei — schreibe trotzdem`);
+  else if (waited > 2) console.log(`[supabase] ${waited}s auf die Schreib-Sperre gewartet`);
+  try {
+    return await fn();
+  } finally {
+    if (got) releaseLock(lockPath);
+  }
+}
+
 async function main() {
   console.log(`=== TFT Crawler ${REGION} (regional ${REGIONAL}) — set ${CURRENT_SET}, patch ${PATCH} ===`);
   console.log(`[window] ${WINDOW.startTime.toISOString()} → ${WINDOW.endTime.toISOString()}  (day=${DAY})`);
@@ -362,30 +345,31 @@ async function main() {
   const uniquePlayers = Object.values(playersByPuuid);
   console.log(`\n[1/3] ${uniquePlayers.length} unique players (after dedup)\n`);
 
-  // Step 2: fetch match IDs per player, restricted to the 24h window
-  console.log('[2/3] Fetching match IDs in window');
-  const allMatchIds = new Set();
-  const matchTier = {};   // matchId -> tierBucket of the source player (first one wins)
+  // Step 2: fetch match IDs per player, restricted to the 24h window.
+  // Bis zu CONCURRENCY Spieler gleichzeitig; zusammengefuehrt wird danach in
+  // Spieler-Reihenfolge (erstes Auftreten zaehlt, Rang des ersten Finders) —
+  // dieselbe Liste wie mit einer Anfrage nach der anderen.
+  console.log(`[2/3] Fetching match IDs in window${CONCURRENCY > 1 ? ` (${CONCURRENCY} parallel)` : ''}`);
   let i = 0;
   let totalCalls = 0;
-  for (const p of uniquePlayers) {
-    if (aborting) {
-      console.log(`  [signal] stopping ID discovery at ${i}/${uniquePlayers.length} — proceeding with ${allMatchIds.size} match ids`);
-      break;
-    }
-    i++;
+  let seenIds = 0;
+  const { results: idLists, done: idDone } = await mapPool(uniquePlayers, CONCURRENCY, async (p) => {
     const ids = await fetchMatchIdsForPlayer(p.puuid);
+    i++;
     totalCalls += Math.max(1, Math.ceil(ids.length / 100));
-    for (const id of ids) {
-      if (!allMatchIds.has(id)) {
-        allMatchIds.add(id);
-        matchTier[id] = tierBucketOf(p.tier);
-      }
-    }
+    seenIds += ids.length;
     if (i % 100 === 0 || i === uniquePlayers.length) {
-      console.log(`  ${i}/${uniquePlayers.length} players (${allMatchIds.size} unique match ids, ${totalCalls} ids-calls)`);
+      console.log(`  ${i}/${uniquePlayers.length} players (${seenIds} match ids incl. duplicates, ${totalCalls} ids-calls)`);
     }
+    return ids;
+  }, { shouldStop: () => aborting });
+  const { order: orderedIds, tierOf } = buildMatchOrder(uniquePlayers, (_p, k) => (idDone[k] ? idLists[k] : null));
+  const allMatchIds = new Set(orderedIds);
+  const matchTier = Object.fromEntries(tierOf);   // matchId -> tierBucket of the source player (first one wins)
+  if (aborting) {
+    console.log(`  [signal] stopping ID discovery at ${idDone.filter(Boolean).length}/${uniquePlayers.length} — proceeding with ${allMatchIds.size} match ids`);
   }
+  console.log(`  ${allMatchIds.size} unique match ids`);
 
   // Step 3: fetch match details + aggregate. Every match of the window goes
   // into one aggregate under the window day's label (PATCH, see header).
@@ -396,19 +380,57 @@ async function main() {
   const namesByPuuid = new Map(); // puuid -> { game_name, tag_line, t } — neuester Name je Spieler
   let totalSkipped = 0;
   const ids = [...allMatchIds];
-  for (let j = 0; j < ids.length; j++) {
-    if (aborting) {
-      console.log(`  [signal] stopping aggregation at ${j}/${ids.length} — writing partial aggregates`);
-      break;
+  // Ablage der Stuecke (Teil 3): ein Spiel, das ein Stueck schon geholt hat,
+  // kommt von der Platte statt von Riot. Fehler der Ablage kosten nur Tempo.
+  let store = null;
+  let storeHits = 0;
+  let storePuts = 0;
+  let storeBroken = false;
+  if (DETAIL_STORE) {
+    try {
+      store = openMatchStore(storeRoot(), DAY, REGION);
+      console.log(`  [store] ${store.dir}: ${store.size()} Spiele abgelegt`);
+    } catch (err) {
+      console.log(`  [store] nicht nutzbar (${err.message}) — alles von Riot`);
     }
-    const id = ids[j];
+  }
+  const fetchDetail = async (id) => {
+    const cached = store?.get(id);
+    if (cached) { storeHits++; return cached; }
     const raw = await rl(`https://${REGIONAL}.api.riotgames.com/tft/match/v1/matches/${id}`);
-    if (!raw || raw._status) { totalSkipped++; continue; }
-    agg ??= emptyAggregate();
-    aggregateMatch(raw, agg, { tierBucket: matchTier[id], currentSet: CURRENT_SET, proPuuids, catalog: CATALOG?.catalog ?? null });
-    collectNames(raw, namesByPuuid);
+    if (store && !storeBroken && raw && !raw._status) {
+      try { if (store.put(id, raw)) storePuts++; } catch (err) {
+        storeBroken = true;
+        console.log(`  [store] Schreiben fehlgeschlagen (${err.message}) — ab jetzt ohne Ablage`);
+      }
+    }
+    return raw;
+  };
+  const { consumed, stopped } = await orderedPool(ids, { concurrency: CONCURRENCY, shouldStop: () => aborting }, fetchDetail, (raw, id, j) => {
+    if (!raw || raw._status) { totalSkipped++; }
+    else {
+      agg ??= emptyAggregate();
+      aggregateMatch(raw, agg, { tierBucket: matchTier[id], currentSet: CURRENT_SET, proPuuids, catalog: CATALOG?.catalog ?? null });
+      collectNames(raw, namesByPuuid);
+    }
     if ((j + 1) % 100 === 0 || j === ids.length - 1) {
-      console.log(`  ${j+1}/${ids.length} (${agg.matchesAnalyzed} aggregated, ${totalSkipped} skipped)`);
+      console.log(`  ${j+1}/${ids.length} (${agg?.matchesAnalyzed ?? 0} aggregated, ${totalSkipped} skipped)`);
+    }
+  });
+  if (stopped) {
+    console.log(`  [signal] stopping aggregation at ${consumed}/${ids.length} — writing partial aggregates`);
+  }
+  if (store) {
+    console.log(`  [store] ${storeHits}/${consumed} aus der Ablage, ${storePuts} neu abgelegt`);
+    if (!aborting && !storeBroken) {
+      try {
+        store.writeJson('final-order.json', {
+          set: CURRENT_SET, patch: PATCH, players: uniquePlayers.length, at: new Date().toISOString(),
+          order: ids, tiers: ids.map(id => matchTier[id]), hits: storeHits, puts: storePuts, skipped: totalSkipped,
+        });
+      } catch (err) {
+        console.log(`  [store] final-order.json nicht geschrieben: ${err.message}`);
+      }
     }
   }
 
@@ -444,7 +466,7 @@ async function main() {
 
     if (!SKIP_SUPABASE) {
       console.log(`\n[supabase] writing ${REGION} day=${DAY} patch=${PATCH} set=${CURRENT_SET} (${payload.matchesAnalyzed} matches)`);
-      await writeTftStatsToSupabase({
+      await withWriteLock(() => writeTftStatsToSupabase({
         region: REGION,
         day: DAY,
         patch: PATCH,
@@ -452,7 +474,15 @@ async function main() {
         payload,
         catalogId: CATALOG?.catalogId ?? null,
         partial: aborting,
-      });
+      }));
+    }
+  } else if (!SKIP_SUPABASE && !aborting) {
+    // Keine Spiele im vollen Tag: Stueck-Zeilen des Tages duerfen nicht als
+    // Tageswert stehen bleiben (logic-flow-critic 01.12.2026).
+    try {
+      await clearSliceDay({ region: REGION, day: DAY });
+    } catch (err) {
+      console.log(`[supabase] Stueck-Zeilen nicht geraeumt: ${err.message}`);
     }
   }
 

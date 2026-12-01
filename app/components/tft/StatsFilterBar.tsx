@@ -5,6 +5,7 @@ import { tftPatchLabel } from '../../lib/tft-patch-label';
 import { patchFamily, previousPatchOf } from '../../lib/snapshot-matrix';
 import { patchDeltaOptions } from '../../lib/tft-patch-delta';
 import type { Filters, PatchInfo } from '../../lib/tft-filters';
+import { usePartialAsOf, usePartialTime } from '../../lib/usePartialAsOf';
 
 // Region / bucket option lists kept in sync with tft-supabase-reader.ts.
 // If you add a region or bucket group there, mirror it here.
@@ -75,6 +76,9 @@ interface Props {
   // false: kein Δ-Feld (Meta Pulse — die Seite IST der Vergleich, und die
   // Uebersicht der Comps zeigt ihn immer).
   showDelta?: boolean;
+  // Stand des Teiltags der Listen-Antwort (filters.partialAt): dann steht
+  // „Stand HH:MM" neben dem Zeitraum. Ohne Teiltag nichts.
+  partialAt?: string | null;
 }
 
 // Welcher Patch zur Auswahl gehoert (current / previous / konkrete Nummer).
@@ -134,13 +138,16 @@ export function RankOptions() {
   );
 }
 
-export function DayOptions() {
+// note: Zusatz am gewaehlten Eintrag (Items-Leiste ohne sichtbare Beschriftung:
+// Uhrzeit des Teiltags).
+export function DayOptions({ selected, note }: { selected?: number; note?: string | null } = {}) {
   const { t } = useI18n();
   return (
     <>
       {DAYS_OPTIONS.map(n => (
         <option key={n} value={String(n)}>
           {n === 1 ? t('tft.filter.dayOne') : t('tft.filter.dayN').replace('{n}', String(n))}
+          {note && n === selected ? ` · ${note}` : ''}
         </option>
       ))}
     </>
@@ -160,8 +167,10 @@ export function RegionOptions() {
   );
 }
 
-export default function StatsFilterBar({ filters, patches, dataEnd = null, onChange, lead, showDelta = true }: Props) {
+export default function StatsFilterBar({ filters, patches, dataEnd = null, onChange, lead, showDelta = true, partialAt = null }: Props) {
   const { t } = useI18n();
+  const asOf = usePartialAsOf(partialAt);
+  const asOfShort = usePartialTime(partialAt);
 
   // Δ-Vergleich „vs Vorpatch" (User 18.10.2026): direkt neben dem Patch-Feld,
   // ganzer gewaehlter Patch gegen den ganzen Vorpatch. Ohne Vorpatch im selben
@@ -217,6 +226,8 @@ export default function StatsFilterBar({ filters, patches, dataEnd = null, onCha
 
         <FilterSelect
           label={t('tft.filter.days')}
+          note={asOf}
+          noteShort={asOfShort}
           value={String(filters.days)}
           onChange={v => onChange({ ...filters, days: Number(v) })}
         >
@@ -247,9 +258,13 @@ export default function StatsFilterBar({ filters, patches, dataEnd = null, onCha
 }
 
 function FilterSelect({
-  label, value, onChange, children, highlight = false,
+  label, value, onChange, children, highlight = false, note = null, noteShort = null,
 }: {
   label: string;
+  // Zusatz hinter der Beschriftung („Stand HH:MM"); schmal nur die Uhrzeit,
+  // damit die Beschriftung einzeilig bleibt.
+  note?: string | null;
+  noteShort?: string | null;
   value: string;
   onChange: (v: string) => void;
   children: React.ReactNode;
@@ -260,7 +275,16 @@ function FilterSelect({
 }) {
   return (
     <div>
-      <div className={`text-[10px] uppercase tracking-widest mb-1 ${highlight ? 'text-[#c39bff]' : 'text-fg-muted'}`}>{label}</div>
+      <div className={`text-[10px] uppercase tracking-widest mb-1 ${highlight ? 'text-[#c39bff]' : 'text-fg-muted'}`}>
+        {label}
+        {note && (
+          <span className="normal-case tracking-normal">
+            {' · '}
+            <span className="lg:hidden">{noteShort ?? note}</span>
+            <span className="hidden lg:inline">{note}</span>
+          </span>
+        )}
+      </div>
       <select
         value={value}
         onChange={e => onChange(e.target.value)}

@@ -11,7 +11,7 @@ import { TFT_RANK_GROUPS, tftStatsBucket } from './rank-groups';
 import {
   PATCH_MIN_GAMES, establishedPatches, listWindowDays,
   META_PULSE_COMPLETE_LOOKBACK_DAYS, META_PULSE_COMPLETE_SETTLE_MS, previousPatchOf, type CrawlMetaDayRow,
-  fullDayComplete, dataWindow, addDays, transitionDataPatch, patchFilterCoversWindow,
+  fullDayComplete, dataWindow, addDays, transitionDataPatch, patchFilterCoversWindow, partialDayFor,
 } from './snapshot-matrix';
 import { loadManifestWindow, peekManifestCurrent, type ManifestWindow } from './snapshot-lookup';
 import { parseBoundedInt, parsePatch } from './query-params';
@@ -105,6 +105,19 @@ export interface ResolvedFilters {
   // Globaler Endtag E. Der Client haengt ihn als &end= an Folgeabfragen
   // derselben Seite (Varianten, genaue Ansicht, Brett, Tageskurve).
   dataEnd: string | null;
+  // Teiltag (Plan Teil 3, Schalter TFT_PARTIAL_DAY=1): das Fenster endet am
+  // laufenden Tag D = E + 1 (endDay = D), partialAt = Stand des juengsten
+  // Stuecks. Fehlen ganz, wenn das Fenster keinen Teiltag enthaelt — so bleibt
+  // jede Antwort ohne Schalter Byte fuer Byte wie bisher.
+  partialThrough?: string;
+  partialAt?: string;
+}
+
+/** Teiltag-Felder fuer `filters` einer Antwort; leer ohne Teiltag. */
+export function partialFields(
+  f: Pick<ResolvedFilters, 'partialThrough' | 'partialAt'>,
+): { partialThrough?: string; partialAt?: string } {
+  return f.partialThrough && f.partialAt ? { partialThrough: f.partialThrough, partialAt: f.partialAt } : {};
 }
 
 /**
@@ -451,7 +464,14 @@ export async function resolveFilters(
   // Volle Tage: ohne Patch-Filter zaehlt fuer die Patch-Tag-Ausnahme der
   // aktuelle Daten-Patch (patchRow = patches[0] bzw. der gepinnte).
   const dataEnd = await dataEndP;
-  const win = dataEnd ? dataWindow({ dataEnd, requestedDays, patchFilter, patch: patchRow }) : null;
+  // Teiltag D: Besucher aus dem Manifest, der Publisher aus &pend=/&pat=.
+  const partial = dataEnd ? partialDayOf({ dataEnd, publisher, searchParams, manifest }) : null;
+  const win = dataEnd
+    ? dataWindow({ dataEnd, requestedDays, patchFilter, patch: patchRow, partialEnd: partial?.partialThrough })
+    : null;
+  // Nur nennen, wenn das Fenster den Teiltag wirklich enthaelt (beendeter
+  // Patch und Patch-Tag-Ausnahme enden frueher).
+  const shown = partial && win?.endDay === partial.partialThrough ? partial : null;
   const patchFilterNoop = patchFilterCoversWindow({
     patchFilter, endDay: win?.endDay ?? null, requestedDays, patches,
   });
@@ -463,7 +483,49 @@ export async function resolveFilters(
     startDay: win?.startDay ?? null,
     endDay: win?.endDay ?? null,
     dataEnd,
+    ...(shown ? { partialThrough: shown.partialThrough, partialAt: shown.partialAt } : {}),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Teiltag (Plan Teil 3, 01.12.2026): „N Tage" = N volle Tage bis E plus der
+// laufende Tag D, den die 3-Stunden-Stuecke in die Tagestabellen schreiben
+// (tft_daily_slice_meta, nie crawl_meta). Schalter TFT_PARTIAL_DAY=1 auf
+// Vercel UND auf der Box (Publisher, Vorab-Rechnung); ohne ihn bleibt alles
+// wie bisher. Besucher nehmen D aus dem Manifest (wie E), damit Vorrat und
+// Live-Abfragen dasselbe Fenster rechnen; der Publisher reicht D und den Stand
+// als &pend=/&pat= an seine Abrufe (nur mit seiner Kopfzeile angenommen).
+export function partialDayEnabled(): boolean {
+  return process.env.TFT_PARTIAL_DAY === '1';
+}
+
+// Stand eines Stuecks: hoechstens 2 Tage alt, hoechstens 5 min in der Zukunft.
+function validInstant(s: string | null | undefined): string | null {
+  if (!s || s.length > 40) return null;
+  const t = Date.parse(s);
+  if (!Number.isFinite(t)) return null;
+  const now = Date.now();
+  if (t > now + 5 * 60_000 || t < now - 2 * 86_400_000) return null;
+  return new Date(t).toISOString();
+}
+
+export function partialDayOf(o: {
+  dataEnd: string;
+  publisher: boolean;
+  searchParams: URLSearchParams;
+  manifest: ManifestWindow | null;
+}): { partialThrough: string; partialAt: string } | null {
+  if (!partialDayEnabled() || !fullDayWindowEnabled()) return null;
+  if (o.publisher) {
+    const d = partialDayFor(o.dataEnd, validDay(o.searchParams.get('pend')));
+    const at = validInstant(o.searchParams.get('pat'));
+    return d && at ? { partialThrough: d, partialAt: at } : null;
+  }
+  const m = o.manifest;
+  if (!m || !manifestFresh(m)) return null;
+  const d = partialDayFor(o.dataEnd, validDay(m.partialThrough));
+  const at = validInstant(m.partialAt);
+  return d && at ? { partialThrough: d, partialAt: at } : null;
 }
 
 // ---------------------------------------------------------------------------

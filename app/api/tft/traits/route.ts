@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { resolveFilters, callRpc, getAvailablePatches, rpcWindowArgs, type ResolvedFilters } from '../../../lib/tft-supabase-reader';
+import { resolveFilters, callRpc, getAvailablePatches, partialFields, rpcWindowArgs, type ResolvedFilters } from '../../../lib/tft-supabase-reader';
 import { cachedJson, cacheControlForPatches, maybeRedirectByPatchAlias, DEGRADED_CACHE_CONTROL } from '../../../lib/api-cache';
 import { lookupSnapshot, isSnapshotPublisher } from '../../../lib/snapshot-lookup';
 import { lookupFallbackSnapshot, FALLBACK_HEADER, type FallbackFilters } from '../../../lib/snapshot-fallback';
@@ -88,6 +88,7 @@ export async function GET(request: NextRequest) {
         startDay: filters.startDay,
         endDay: filters.endDay,
         dataEnd: filters.dataEnd,
+        ...partialFields(filters),
       },
       patches,
       traits,

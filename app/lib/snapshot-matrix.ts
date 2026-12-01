@@ -381,12 +381,20 @@ export interface DataWindow {
  *  - Start = Ende - N + 1, mit Patch-Filter nie vor dem Patch-Start.
  * `patch` ist die Zeile des gefilterten Patches bzw. ohne Filter die des
  * angezeigten aktuellen Patches (nur fuer die Ausnahme).
+ *
+ * Teiltag (Plan Teil 3, 01.12.2026, Schalter TFT_PARTIAL_DAY): mit
+ * `partialEnd` = E + 1 (Tag D der 3-Stunden-Stuecke, tft_daily_slice_meta)
+ * heisst „N Tage" N volle Tage bis E plus den laufenden Tag D: Start bleibt
+ * E - N + 1, das Ende rueckt auf D. Nur wenn das Fenster sonst genau an E
+ * endet (beendeter Patch und Patch-Tag-Ausnahme bleiben, wie sie sind), und
+ * nur fuer D = E + 1 — liegt eine Luecke dazwischen, gilt der Teiltag nicht.
  */
 export function dataWindow(o: {
   dataEnd: string;
   requestedDays: number;
   patchFilter: string | null;
   patch: { first_day: string; last_day: string } | null | undefined;
+  partialEnd?: string | null;
 }): DataWindow {
   const n = Math.max(1, Math.floor(o.requestedDays) || 1);
   const e = dayNum(o.dataEnd);
@@ -398,7 +406,44 @@ export function dataWindow(o: {
   else if (known && o.patchFilter != null && last < e) end = last;
   let start = end - n + 1;
   if (known && o.patchFilter != null && first > start) start = first;
+  if (end === e && partialDayFor(o.dataEnd, o.partialEnd)) end = e + 1;
   return { startDay: numDay(start), endDay: numDay(end), days: end - start + 1 };
+}
+
+/**
+ * Teiltag D zum Endtag E: D nur, wenn D genau E + 1 ist, sonst null. Eine
+ * Quelle fuer Route, Vorab-Rechnung und Publisher.
+ */
+export function partialDayFor(dataEnd: string | null | undefined, partialEnd: string | null | undefined): string | null {
+  if (!dataEnd || !partialEnd) return null;
+  const e = dayNum(dataEnd);
+  const d = dayNum(partialEnd);
+  if (!Number.isFinite(e) || !Number.isFinite(d) || d !== e + 1) return null;
+  return numDay(d);
+}
+
+/**
+ * Teiltag aus den Zeilen von tft_daily_slice_meta (day, slice_at, region,
+ * set_number): der neueste Tag D > E mit D = E + 1, dazu der juengste
+ * slice_at dieses Tages („Stand HH:MM“). Nur Zeilen der gewuenschten Regionen
+ * und des Sets. null = kein Teiltag.
+ */
+export function pickPartialDay(
+  rows: ReadonlyArray<{ day: string; slice_at: string | null; region?: string; set_number?: number | string | null }>,
+  o: { dataEnd: string | null | undefined; regions?: ReadonlyArray<string>; setNumber?: number | null },
+): { partialThrough: string; partialAt: string } | null {
+  if (!o.dataEnd || !Number.isFinite(dayNum(o.dataEnd))) return null;
+  const want = addDays(o.dataEnd, 1);
+  const wanted = o.regions ? new Set(o.regions) : null;
+  let at = NaN;
+  for (const r of rows) {
+    if (String(r.day).slice(0, 10) !== want) continue;
+    if (wanted && r.region != null && !wanted.has(r.region)) continue;
+    if (o.setNumber != null && r.set_number != null && Number(r.set_number) !== Number(o.setNumber)) continue;
+    const t = r.slice_at ? Date.parse(r.slice_at) : NaN;
+    if (Number.isFinite(t) && (!Number.isFinite(at) || t > at)) at = t;
+  }
+  return Number.isFinite(at) ? { partialThrough: want, partialAt: new Date(at).toISOString() } : null;
 }
 
 /**
@@ -627,6 +672,8 @@ export function compPrecomputeJobs(o: {
   today: Date;
   // Globaler Endtag (vom Publisher gepinnt). null/fehlend = altes Fenster.
   dataEnd?: string | null;
+  // Teiltag D = E + 1 (TFT_PARTIAL_DAY, dataWindow). null/fehlend = volle Tage.
+  partialEnd?: string | null;
   // Nur diese Kombinationen (Region-Gruppen, precomputeCovers). Greift VOR dem
   // Zusammenlegen gleicher Fenster, damit keine Stufe durch eine ausgefilterte
   // kleinere verloren geht.
@@ -657,7 +704,7 @@ export function compPrecomputeJobs(o: {
         if (o.dataEnd) {
           // Ohne Filter gilt fuer die Patch-Tag-Ausnahme der angezeigte Patch p[0].
           const row = c.patchFilter ? { first_day: c.startDay, last_day: c.endDay ?? latestDay } : p[0];
-          const w = dataWindow({ dataEnd: o.dataEnd, requestedDays, patchFilter: c.patchFilter, patch: row });
+          const w = dataWindow({ dataEnd: o.dataEnd, requestedDays, patchFilter: c.patchFilter, patch: row, partialEnd: o.partialEnd });
           days = w.days;
           dataStart = w.startDay;
           windowEnd = w.endDay;

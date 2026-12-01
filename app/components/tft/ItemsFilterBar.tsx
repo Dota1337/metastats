@@ -10,6 +10,7 @@ import { ITEM_KINDS, toggleItemKind, type ItemKind, type ItemSortBy } from '../.
 import type { Filters, PatchInfo } from '../../lib/tft-filters';
 import { tftPatchLabel } from '../../lib/tft-patch-label';
 import { DayOptions, displayPatchOf, PatchOptions, RankOptions, RegionOptions } from './StatsFilterBar';
+import { usePartialTime } from '../../lib/usePartialAsOf';
 
 const KIND_LABEL: Record<ItemKind, TranslationKey> = {
   standard: 'tft.item.kind.items',
@@ -48,7 +49,7 @@ function Select({ label, value, onChange, children, className = '' }: {
 }
 
 export default function ItemsFilterBar({
-  filters, patches, onChange, search, onSearch, type, onType, sort, onSort, trendingAvailable,
+  filters, patches, onChange, search, onSearch, type, onType, sort, onSort, trendingAvailable, partialAt = null,
 }: {
   filters: Filters;
   patches: PatchInfo[];
@@ -61,8 +62,13 @@ export default function ItemsFilterBar({
   onSort: (v: ItemSortBy) => void;
   // Vorpatch-Vergleich vorhanden: dann gibt es auch die Sortierung danach.
   trendingAvailable: boolean;
+  // Stand des Teiltags (filters.partialAt): Uhrzeit am gewaehlten Zeitraum. Die
+  // Leiste hat keine sichtbare Beschriftung; „Stand HH:MM" passt in kein Feld
+  // (gemessen 1440 px: 150 px Platz, ES/FR 180–185 px), die Uhrzeit allein ja.
+  partialAt?: string | null;
 }) {
   const { t } = useI18n();
+  const asOf = usePartialTime(partialAt);
   const shownPatch = displayPatchOf(filters, patches);
   // „Alle" leert die Auswahl, jede Art schaltet einzeln an und aus.
   const kindButtons: { key: string; pressed: boolean; next: readonly ItemKind[]; label: string }[] = [
@@ -103,7 +109,7 @@ export default function ItemsFilterBar({
         <RankOptions />
       </Select>
       <Select label={t('tft.filter.days')} value={String(filters.days)} onChange={v => onChange({ ...filters, days: Number(v) })}>
-        <DayOptions />
+        <DayOptions selected={filters.days} note={asOf} />
       </Select>
       <Select label={t('tft.filter.region')} value={filters.region} onChange={v => onChange({ ...filters, region: v })}>
         <RegionOptions />

@@ -38,7 +38,7 @@ export default function UnlocksClient({ initialFilters, initial }: {
   initial: StatsInitial<UnitRow> | null;
 }) {
   const { t, lang, withLang } = useI18n();
-  const { filters, setFilters, rows: units, hasData, patches, dataEnd, loading, awaitingStored, assets } =
+  const { filters, setFilters, rows: units, hasData, patches, dataEnd, partialAt, loading, awaitingStored, assets } =
     useTftStatsList<UnitRow>({ endpoint: '/api/tft/units', field: 'units', initialFilters, initial });
   const [costFilter, setCostFilter] = useState<number | null>(null);
   const [traitFilter, setTraitFilter] = useState<string | null>(null);
@@ -116,7 +116,7 @@ export default function UnlocksClient({ initialFilters, initial }: {
       <TftHero pageTitle={t('nav.unlocks')} patch={patches[0]?.patch} />
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 pt-2 pb-6">
         {/* Ohne Δ-Spalte: die Seite vergleicht nicht mit dem Vorpatch. */}
-        <StatsFilterBar filters={filters} patches={patches} dataEnd={dataEnd} onChange={setFilters} showDelta={false} />
+        <StatsFilterBar filters={filters} patches={patches} dataEnd={dataEnd} partialAt={partialAt} onChange={setFilters} showDelta={false} />
 
         <div className="flex flex-wrap gap-1 mb-4 items-center">
           <button

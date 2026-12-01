@@ -52,7 +52,7 @@ export default function TraitsClient({ initialFilters, initial }: {
   const { t, lang } = useI18n();
   // Laden, Startdaten, gespeicherte Filter: gemeinsam mit Units/Items. Die
   // Liste zeigt keine Tier-Buchstaben → keine Grenzen laden.
-  const { filters, setFilters, rows, hasData, patches, dataEnd, loading, awaitingStored, assets } =
+  const { filters, setFilters, rows, hasData, patches, dataEnd, partialAt, loading, awaitingStored, assets } =
     useTftStatsList<TraitRow>({ endpoint: '/api/tft/traits', field: 'traits', initialFilters, initial });
   // Vergleich „vs Vorpatch" (User 18.10.2026): eigene Abfrage, die Liste bleibt
   // dieselbe. Ohne Vorpatch-Paar (Set-Start, zu junger Patch) keine Spalte.
@@ -114,7 +114,7 @@ export default function TraitsClient({ initialFilters, initial }: {
       <Nav active="traits" />
       <TftHero pageTitle={t('nav.traits')} patch={currentPatchLabel} />
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 pt-2 pb-6">
-        <StatsFilterBar filters={filters} patches={patches} dataEnd={dataEnd} onChange={setFilters} />
+        <StatsFilterBar filters={filters} patches={patches} dataEnd={dataEnd} partialAt={partialAt} onChange={setFilters} />
 
         <div className="mb-3">
           <input

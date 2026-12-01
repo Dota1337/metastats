@@ -21,6 +21,7 @@ import {
   META_PULSE_VELOCITY_MIN_GAMES,
   META_PULSE_VELOCITY_SHIFTS,
   metaPulseVelocityWindow,
+  patchDiffWindowArgs,
   previousPatchOf,
   type MetaPulseVelocityRow,
 } from '../../../lib/snapshot-matrix';
@@ -172,10 +173,14 @@ export async function GET(request: NextRequest) {
       if (pre) { snapshotHits++; return pre; }
       // Klassische Seite eines gemischten Patches: nur Zeilen ab 8 Spielen (0107).
       const minRow = compMinRowGames(compAssign, daysOf(p.patch));
+      // Genau der Patch bis zu seinem letzten Tag aus crawl_meta, wie die Box
+      // (publish-meta-pulse-diffs.mjs, patchDiffWindowArgs). Ohne p_end_day
+      // zaehlte die Funktion bis heute und nahme den Teiltag der 3-Stunden-
+      // Stuecke mit (Plan Teil 3).
       return callRpc<CompStatsRow[]>('get_tft_comp_stats_for_diff', {
         p_regions: filters.regions,
         p_buckets: buckets,
-        p_days: days,
+        ...(patchDiffWindowArgs(p) ?? { p_days: days }),
         p_patch: p.patch,
         p_set: setNumber,
         p_min_games: META_PULSE_DIFF_MIN_GAMES,

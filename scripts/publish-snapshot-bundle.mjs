@@ -42,6 +42,14 @@
 //   SNAPSHOT_MANIFEST_URL   Existing manifest (read for merge-base + patch pin).
 //                           Im MERGE-Modus PFLICHT (siehe --allow-empty-base).
 //   PUBLISH_LOCK_PATH       Override the cross-invocation lockfile path.
+//   TFT_PARTIAL_DAY=1       Teiltag (Plan Teil 3): Listen „N volle Tage bis E +
+//                           laufender Tag D" (D aus tft_daily_slice_meta, ueber
+//                           die Vorab-Rechnung). Manifest bekommt fullThrough /
+//                           partialThrough / partialAt, danach wird der Edge-Cache
+//                           (Tag tft-api) geleert. Gleiches E und D wie der
+//                           Vorlauf → Teil-Lauf: nur aktueller Patch × alle
+//                           Regionen, der Rest bleibt stehen.
+//   PUBLISH_PARTIAL_AUTO=0  Teil-Lauf aus, jeder Lauf mit Teiltag ist voll.
 
 import { put } from '@vercel/blob';
 import pg from 'pg';
@@ -53,7 +61,8 @@ import {
 } from './lib/comps-detail-stock.mjs';
 import { openSync, closeSync, writeSync, readFileSync, existsSync, unlinkSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { isIsoDay, readDataEndHandoff } from './lib/data-end-handoff.mjs';
+import { isIsoDay, readDataEndHandoff, readPartialDayHandoff } from './lib/data-end-handoff.mjs';
+import { revalidateEdge } from './lib/revalidate-edge.mjs';
 
 // Single-Source-of-Truth: TS-Datei app/lib/snapshot-matrix.ts wird via
 // `npm run build:snapshot-matrix` (Multi-Review 2026-06-25 Option C) zu
@@ -70,6 +79,9 @@ import {
   DETAIL_BUCKETS,
   DETAIL_MIN_GAMES,
   DETAIL_TOP_N,
+  addDays,
+  dataWindow,
+  pickPartialDay,
 } from '../app/lib/snapshot-matrix.generated.mjs';
 import { assertPublisherAccepted, publisherHeaders, PUBLISHER_TOKEN_ENV } from '../app/lib/snapshot-publisher.mjs';
 
@@ -272,6 +284,71 @@ let DATA_END = null;
 // — Rueckfall, wenn weder --end noch die Uebergabe der Vorab-Rechnung da ist.
 let _apiDataEnd = null;
 
+// Teiltag D (Plan Teil 3, TFT_PARTIAL_DAY=1): { partialThrough, partialAt }
+// oder null. Geht als &pend=/&pat= an jede Permutation (die Routen nehmen es
+// nur mit der Publisher-Kopfzeile an) und ins Manifest.
+let PARTIAL = null;
+// Teil-Lauf nach einem 3-Stunden-Stueck (decidePartialRun).
+let PARTIAL_RUN = false;
+
+/**
+ * Teiltag fuer diesen Lauf. Quelle wie beim Endtag: Teil-Lauf von Hand
+ * (MERGE) → der der Basis; sonst die Uebergabe der Vorab-Rechnung, wenn E von
+ * dort kam (gleiche Fenster wie ihre Listen); sonst die DB. Nur D = E + 1.
+ */
+export function pinPartialDay({ env = process.env, dataEnd, endSource = null, mergeMode = MERGE_MODE, mergeBase = null, handoff, dbPartial = null } = {}) {
+  if (env.TFT_PARTIAL_DAY !== '1' || env.FULL_DAY_WINDOW === '0' || !isIsoDay(dataEnd)) return { partial: null, source: 'off' };
+  const next = addDays(dataEnd, 1);
+  const validAt = (s) => typeof s === 'string' && Number.isFinite(Date.parse(s));
+  if (mergeMode) {
+    const ok = mergeBase?.dataThrough === dataEnd && mergeBase?.partialThrough === next && validAt(mergeBase?.partialAt);
+    return { partial: ok ? { partialThrough: next, partialAt: mergeBase.partialAt } : null, source: 'manifest' };
+  }
+  if (endSource === 'precompute' && handoff !== undefined) {
+    const ok = handoff && handoff.dataEnd === dataEnd && handoff.partialThrough === next && validAt(handoff.partialAt);
+    return { partial: ok ? { partialThrough: next, partialAt: handoff.partialAt } : null, source: 'precompute' };
+  }
+  const ok = dbPartial && dbPartial.partialThrough === next && validAt(dbPartial.partialAt);
+  return { partial: ok ? { partialThrough: next, partialAt: dbPartial.partialAt } : null, source: 'db' };
+}
+
+// Teil-Lauf: hoechstens so alte Basis (ein Tag + Puffer).
+export const PARTIAL_RUN_MAX_BASE_AGE_MS = 26 * 3600 * 1000;
+
+/**
+ * Teil-Lauf statt Voll-Lauf (Plan Teil 3: „voll nur bei Fensterwechsel"):
+ * nur mit Teiltag, ohne Hand-Schalter, und nur wenn das bestehende Manifest
+ * frisch ist und genau dieselben Tage hat (E und D gleich, nur der Stand von
+ * D ist neuer) und dieselben Patches. Dann aendert sich nur D, und nur der
+ * aktuelle Patch × alle Regionen wird neu abgelegt; alles andere bleibt.
+ */
+export function decidePartialRun({ env = process.env, flagged = false, base, dataEnd, partial, patches, now = Date.now() } = {}) {
+  if (env.TFT_PARTIAL_DAY !== '1' || env.PUBLISH_PARTIAL_AUTO === '0') return false;
+  if (flagged || !partial || !base || !isIsoDay(dataEnd)) return false;
+  const built = Date.parse(base.builtAt);
+  if (!Number.isFinite(built) || now - built > PARTIAL_RUN_MAX_BASE_AGE_MS || built > now + 60_000) return false;
+  if (!base.entries || typeof base.entries !== 'object' || Object.keys(base.entries).length === 0) return false;
+  if (base.dataThrough !== dataEnd || (base.fullThrough ?? base.dataThrough) !== dataEnd) return false;
+  if (base.partialThrough !== partial.partialThrough) return false;
+  if (!patches?.current || base.patches?.current !== patches.current) return false;
+  if ((base.patches?.previous ?? null) !== (patches.previous ?? null)) return false;
+  return true;
+}
+
+/** Permutationen eines Teil-Laufs: aktueller Patch, alle Regionen. */
+export function isPartialRunPerm(perm) {
+  return perm?.patch === 'current' && perm?.region === 'all';
+}
+
+/** Teiltag-Felder des Manifests; leer ohne Teiltag. */
+export function manifestPartialFields({ mergeMode, base, dataEnd, partial }) {
+  if (mergeMode) {
+    if (!base?.partialThrough) return {};
+    return { fullThrough: base.fullThrough ?? base.dataThrough ?? null, partialThrough: base.partialThrough, partialAt: base.partialAt ?? null };
+  }
+  return partial && dataEnd ? { fullThrough: dataEnd, partialThrough: partial.partialThrough, partialAt: partial.partialAt } : {};
+}
+
 export function pinDataEnd({ env = process.env, endArg = END_ARG, mergeMode = MERGE_MODE, mergeBase = null, handoff, apiDataEnd = null } = {}) {
   if (env.FULL_DAY_WINDOW === '0') return { end: null, source: 'off' };
   if (endArg) return { end: endArg, source: '--end' };
@@ -293,8 +370,15 @@ function buildUrl(apiPath, p) {
   });
   if (p.minGames > 0) qs.set('minGames', String(p.minGames));
   if (DATA_END) qs.set('end', DATA_END);
+  setPartialParams(qs);
   qs.set('_pub', RUN_ID);
   return `${BASE}${apiPath}?${qs.toString()}`;
+}
+
+function setPartialParams(qs) {
+  if (!DATA_END || !PARTIAL) return;
+  qs.set('pend', PARTIAL.partialThrough);
+  qs.set('pat', PARTIAL.partialAt);
 }
 
 function ownApiHeaders(url) {
@@ -389,6 +473,9 @@ async function loadDbFingerprints() {
     for (const info of rows) {
       const fp = patchFingerprint(info);
       if (fp && info.patch) out[info.patch] = fp;
+      if (info.patch && info.first_day && info.last_day) {
+        _patchRows[info.patch] = { first_day: String(info.first_day).slice(0, 10), last_day: String(info.last_day).slice(0, 10) };
+      }
     }
     console.log(`[${ts()}] Patch-Fingerabdruecke aus der DB: ${JSON.stringify(out)}`);
     return out;
@@ -435,6 +522,45 @@ async function resolvePatches() {
   return _patchInfo;
 }
 let _patchFingerprints = {};
+// Erster/letzter Tag je Patch (dieselbe Abfrage) — fuer den Fenster-Vergleich
+// der Wiederverwendung.
+const _patchRows = {};
+
+// Teiltag aus der DB, wenn keine Uebergabe der Vorab-Rechnung da ist. Fehler
+// oder Tabelle fehlt → null (kein Teiltag, Lauf wie bisher).
+async function loadPartialDayFromDb(dataEnd) {
+  const url = process.env.SUPABASE_DB_URL || process.env.DATABASE_URL;
+  if (!url || !isIsoDay(dataEnd)) return null;
+  const client = new pg.Client({
+    connectionString: encodePasswordInPgUrl(url),
+    ssl: { rejectUnauthorized: false },
+    statement_timeout: 30_000,
+    connectionTimeoutMillis: 20_000,
+  });
+  try {
+    await client.connect();
+    const { rows } = await client.query(
+      `select region, set_number, day::text as day, slice_at
+         from tft_daily_slice_meta
+        where day = $1::date`,
+      [addDays(dataEnd, 1)],
+    );
+    const meta = rows.map(r => ({
+      region: r.region, set_number: r.set_number, day: r.day,
+      slice_at: r.slice_at ? new Date(r.slice_at).toISOString() : null,
+    }));
+    // Erst hier geladen: current-set liest beim Import die Set-Datei und bricht
+    // ohne sie ab — ohne Schalter soll der Publisher sie nicht brauchen.
+    const { ACTIVE_REGIONS } = await import('./lib/active-regions.mjs');
+    const { CURRENT_SET } = await import('./lib/current-set.mjs');
+    return pickPartialDay(meta, { dataEnd, regions: ACTIVE_REGIONS, setNumber: CURRENT_SET });
+  } catch (err) {
+    console.log(`[${ts()}] Teiltag nicht lesbar (${err?.message || err}) — ohne Teiltag`);
+    return null;
+  } finally {
+    await client.end().catch(() => {});
+  }
+}
 
 // --- Wiederverwendung beendeter Patches (2026-10-02) ----------------------
 // Der Vorpatch aendert sich nicht mehr: sein Zeitfenster haengt am Patch-Ende,
@@ -458,7 +584,7 @@ export function patchFingerprint(info) {
   return `${info.first_day}|${info.last_day}|${Number(info.total_matches)}`;
 }
 
-export function reusableEntry({ alias, key, patches, fingerprints, oldManifest, baseEntries, now, relabeledAt }) {
+export function reusableEntry({ alias, key, patches, fingerprints, oldManifest, baseEntries, now, relabeledAt, expectWindow = null }) {
   if (alias !== 'previous') return null;
   const prev = patches?.previous;
   if (!prev || !patches.current || !oldManifest) return null;
@@ -471,7 +597,19 @@ export function reusableEntry({ alias, key, patches, fingerprints, oldManifest, 
   if (!Number.isFinite(built) || now - built > REUSE_MAX_AGE_MS || built > now + 60_000) return null;
   const relabeled = Date.parse(relabeledAt?.[prev]);
   if (Number.isFinite(relabeled) && relabeled >= built) return null;
+  // Fenster (Plan Teil 3): traegt der Eintrag Start- und Endtag, muessen beide
+  // zum heutigen Fenster passen. Eintraege von vor der Umstellung haben keine
+  // Felder — fuer sie bleibt der Fingerabdruck (erster/letzter Tag) die Pruefung.
+  if (expectWindow && entry.startDay && entry.endDay
+    && (entry.startDay !== expectWindow.startDay || entry.endDay !== expectWindow.endDay)) return null;
   return entry;
+}
+
+/** Fenster eines Vorpatch-Eintrags zum heutigen Endtag (null = unbekannt). */
+export function reuseWindowFor({ dataEnd, partialEnd = null, requestedDays, patch, row }) {
+  if (!isIsoDay(dataEnd) || !row?.first_day || !row?.last_day || !patch) return null;
+  const w = dataWindow({ dataEnd, requestedDays, patchFilter: patch, patch: row, partialEnd });
+  return { startDay: w.startDay, endDay: w.endDay };
 }
 
 /** Alias -> konkreter Patch. Muss identisch sein zu dem, was der Key kodiert. */
@@ -541,7 +679,17 @@ async function publishPermutation(endpoint, apiPath, perm, patches) {
     uploadMs,
     url: blob.url,
     builtAt: ts(),
+    window: entryWindow(perm, payload),
   };
+}
+
+// Start- und Endtag eines Vorpatch-Stands fuers Manifest (nur 'previous' wird
+// wiederverwendet, nur dort lohnt das Feld).
+function entryWindow(perm, payload) {
+  if (perm?.patch !== 'previous') return null;
+  const s = payload?.filters?.startDay;
+  const e = payload?.filters?.endDay;
+  return isIsoDay(s) && isIsoDay(e) ? { startDay: s, endDay: e } : null;
 }
 
 // retry: zweiter Versuch eines lueckenhaften Stands — eigener Edge-Cache-
@@ -564,6 +712,7 @@ async function publishDetailPermutation(perm, patches, { retry = false } = {}) {
   });
   if (perm.minGames > 0) qs.set('minGames', String(perm.minGames));
   if (DATA_END) qs.set('end', DATA_END);
+  setPartialParams(qs);
   qs.set('_pub', retry ? `${RUN_ID}-r2` : RUN_ID);
   const url = `${BASE}/api/tft/comps?${qs.toString()}`;
   const t0 = Date.now();
@@ -698,6 +847,8 @@ async function main() {
   // zero side effects rather than clobbering the manifest.
   let baseEntries = {};
   let reuseManifest = null;
+  // Bestehendes Manifest im Voll-Lauf (Basis fuer den Teil-Lauf-Entscheid).
+  let replaceBase = null;
   let relabeledAt = {};
   if (MERGE_MODE) {
     const base = await loadOldManifest();
@@ -740,6 +891,7 @@ async function main() {
       : {};
     console.log(`[${ts()}] manifest-mode=REPLACE (full run) — stale keys pruned, ${Object.keys(baseEntries).length} entries als Carry-Over-Basis fuer Fehlschlaege`);
     if (!_oldManifestFetchFailed && base) reuseManifest = base;
+    if (!_oldManifestFetchFailed && base) replaceBase = base;
     if (reuseManifest) {
       try {
         relabeledAt = readChangedMarker(defaultStateDir())?.patches ?? {};
@@ -753,9 +905,13 @@ async function main() {
   const tryReuse = (endpoint, perm) => {
     if (!reuseManifest || !perm || perm.patch !== 'previous' || !patches.previous) return null;
     const key = snapshotKey(endpoint, { ...perm, patch: patches.previous });
+    const expectWindow = reuseWindowFor({
+      dataEnd: DATA_END, partialEnd: PARTIAL?.partialThrough ?? null,
+      requestedDays: perm.days, patch: patches.previous, row: _patchRows[patches.previous],
+    });
     const entry = reusableEntry({
       alias: perm.patch, key, patches, fingerprints: _patchFingerprints,
-      oldManifest: reuseManifest, baseEntries, now: Date.now(), relabeledAt,
+      oldManifest: reuseManifest, baseEntries, now: Date.now(), relabeledAt, expectWindow,
     });
     return entry ? { reused: true, key, entry } : null;
   };
@@ -772,6 +928,29 @@ async function main() {
   });
   DATA_END = pinned.end;
   console.log(`[${ts()}] Endtag: ${DATA_END ?? '— (kein Pin, Routen bestimmen ihn selbst)'} (Quelle: ${pinned.source})`);
+
+  // Teiltag (TFT_PARTIAL_DAY=1): ohne Schalter bleibt PARTIAL null und der
+  // Lauf wie bisher.
+  if (process.env.TFT_PARTIAL_DAY === '1' && DATA_END) {
+    const handoffPartial = readPartialDayHandoff();
+    const fromHandoff = pinned.source === 'precompute' && handoffPartial !== undefined;
+    const pinnedPartial = pinPartialDay({
+      dataEnd: DATA_END,
+      endSource: pinned.source,
+      mergeBase: MERGE_MODE ? await loadOldManifest() : null,
+      handoff: handoffPartial,
+      dbPartial: !MERGE_MODE && !fromHandoff ? await loadPartialDayFromDb(DATA_END) : null,
+    });
+    PARTIAL = pinnedPartial.partial;
+    console.log(`[${ts()}] Teiltag: ${PARTIAL ? `${PARTIAL.partialThrough} (Stand ${PARTIAL.partialAt})` : '—'} (Quelle: ${pinnedPartial.source})`);
+    PARTIAL_RUN = !MERGE_MODE && decidePartialRun({
+      flagged: Boolean(ENDPOINT_FILTER || LISTING_ONLY || MANIFEST_MODE_OVERRIDE || END_ARG),
+      base: replaceBase, dataEnd: DATA_END, partial: PARTIAL, patches,
+    });
+    if (PARTIAL_RUN) {
+      console.log(`[${ts()}] manifest-mode=TEIL-LAUF — gleiche Tage wie der Vorlauf (E ${DATA_END}, D ${PARTIAL.partialThrough}), nur aktueller Patch × alle Regionen, ${Object.keys(baseEntries).length} Eintraege bleiben`);
+    }
+  }
 
   const manifestEntries = {};
   // Pro-Endpoint-Abdeckung: ein Gesamt-Fehlerquotient allein kann verbergen,
@@ -802,12 +981,13 @@ async function main() {
     if (ENDPOINT_FILTER && endpoint !== ENDPOINT_FILTER) continue;
     // comps-detail wird separat behandelt (Top-N-Slugs aus Listing-Phase).
     if (endpoint === 'comps-detail') continue;
-    if (spec.permutations.length === 0) continue;
+    const perms = PARTIAL_RUN ? spec.permutations.filter(isPartialRunPerm) : spec.permutations;
+    if (perms.length === 0) continue;
     const t0 = Date.now();
-    console.log(`[${ts()}] === ${endpoint}: ${spec.permutations.length} permutations ===`);
+    console.log(`[${ts()}] === ${endpoint}: ${perms.length} permutations ===`);
 
     const results = await processWithConcurrency(
-      spec.permutations,
+      perms,
       async (perm) => tryReuse(endpoint, perm) ?? publishPermutation(endpoint, spec.apiPath, perm, patches),
       CONCURRENCY,
     );
@@ -815,7 +995,7 @@ async function main() {
     let endpointOk = 0;
     for (let i = 0; i < results.length; i++) {
       const r = results[i];
-      const p = spec.permutations[i];
+      const p = perms[i];
       if (r?.reused) {
         manifestEntries[r.key] = r.entry;
         totalReused++;
@@ -851,12 +1031,13 @@ async function main() {
           url: r.url,
           bytes: r.bytes,
           builtAt: r.builtAt,
+          ...(r.window ?? {}),
         };
       }
     }
     const dt = ((Date.now() - t0) / 1000).toFixed(1);
-    endpointStats[endpoint] = { ok: endpointOk, total: spec.permutations.length };
-    console.log(`[${ts()}] ${endpoint}: ${endpointOk}/${spec.permutations.length} ok in ${dt}s`);
+    endpointStats[endpoint] = { ok: endpointOk, total: perms.length };
+    console.log(`[${ts()}] ${endpoint}: ${endpointOk}/${perms.length} ok in ${dt}s`);
   }
 
   // Phase 2: Comp-Detail-Vorrat je Familie der Standardliste (SEO-Plan
@@ -885,6 +1066,7 @@ async function main() {
           for (const region of DETAIL_REGIONS) {
             for (const days of DETAIL_DAYS) {
               for (const bucket of DETAIL_BUCKETS) {
+                if (PARTIAL_RUN && !isPartialRunPerm({ patch, region })) continue;
                 detailPerms.push({
                   patch, region, days, bucket,
                   // Fix: NICHT compsMinGames(days). Der Detail-Key kodiert
@@ -987,7 +1169,10 @@ async function main() {
     .filter(([, s]) => s.total > 0 && s.ok === 0)
     .map(([name]) => name);
 
-  if (!DRY_RUN && !MERGE_MODE) {
+  // Teil-Lauf behaelt die Basis wie MERGE — die Abbruch-Guards des Voll-Laufs
+  // gelten nicht.
+  const keepBase = MERGE_MODE || PARTIAL_RUN;
+  if (!DRY_RUN && !keepBase) {
     if (Object.keys(manifestEntries).length === 0) {
       console.error(`[${ts()}] ABORT: REPLACE-Lauf hat 0 Entries erzeugt — Manifest NICHT geschrieben.`);
       console.error(`[${ts()}]        Der bestehende Manifest-Stand bleibt unveraendert erhalten.`);
@@ -1005,7 +1190,7 @@ async function main() {
   // Manifest schreiben — single source of truth für den Lookup-Pfad.
   // MERGE_MODE: published keys overlay the preserved base (new wins key-genau).
   // REPLACE: only this run's keys -> prunes stale keys.
-  const finalEntries = MERGE_MODE ? { ...baseEntries, ...manifestEntries } : manifestEntries;
+  const finalEntries = keepBase ? { ...baseEntries, ...manifestEntries } : manifestEntries;
   const manifest = {
     version: 'v1',
     builtAt: ts(),
@@ -1013,7 +1198,11 @@ async function main() {
     // Fingerabdruecke fuer die Wiederverwendung im naechsten Lauf. Ein
     // Teil-Lauf hat die Patches auf die Basis gepinnt und uebernimmt deren
     // Abdruecke, damit sie zu den uebernommenen Eintraegen passen.
-    fingerprints: MERGE_MODE ? ((await loadOldManifest())?.fingerprints ?? {}) : _patchFingerprints,
+    // Teil-Lauf: die Vorpatch-Eintraege bleiben die der Basis, also auch deren
+    // Abdruecke (sonst gaelte ein veralteter Eintrag im naechsten Lauf als frisch).
+    fingerprints: MERGE_MODE
+      ? ((await loadOldManifest())?.fingerprints ?? {})
+      : (PARTIAL_RUN ? (replaceBase?.fingerprints ?? {}) : _patchFingerprints),
     // Woher die Detail-Ziele kamen: families (Regel der Liste), fallback (alte
     // Auswahl, Familien-Route ausgefallen), carried (keine Ziele, Vorlauf
     // weitergetragen). Der Vertrag erwartet families. Lief die Welle nicht,
@@ -1024,10 +1213,18 @@ async function main() {
     // hoechstens 50 h alt ist). Nur der Voll-Lauf setzt ihn; ein Teil-Lauf
     // behaelt den der Basis, deren Staende er ja weitertraegt.
     dataThrough: MERGE_MODE ? ((await loadOldManifest())?.dataThrough ?? null) : DATA_END,
+    // Teiltag (TFT_PARTIAL_DAY): fullThrough = E, partialThrough = D,
+    // partialAt = Stand des juengsten Stuecks. Ohne Teiltag fehlen die Felder.
+    ...manifestPartialFields({
+      mergeMode: MERGE_MODE,
+      base: MERGE_MODE ? await loadOldManifest() : null,
+      dataEnd: DATA_END,
+      partial: PARTIAL,
+    }),
     entries: finalEntries,
   };
   const manifestBody = JSON.stringify(manifest);
-  const entryCountMsg = MERGE_MODE
+  const entryCountMsg = keepBase
     ? `${Object.keys(finalEntries).length} entries (merged: ${Object.keys(baseEntries).length} base + ${Object.keys(manifestEntries).length} new)`
     : `${Object.keys(finalEntries).length} entries (full replace, davon ${totalCarried} carry-over aus dem Vorlauf)`;
   if (!DRY_RUN) {
@@ -1042,6 +1239,12 @@ async function main() {
     });
     console.log(`[${ts()}] Manifest: ${manifestBlob.url} (${Buffer.byteLength(manifestBody)} B, ${entryCountMsg})`);
     console.log(`[${ts()}] >>> Set SNAPSHOT_MANIFEST_URL=${manifestBlob.url} in Vercel + .env.local <<<`);
+    // Edge-Cache erst NACH dem Manifest leeren (Plan Teil 3): sonst rechnete
+    // die erste neue Anfrage noch gegen das alte Manifest und bliebe stehen.
+    // Nur mit Teiltag — ohne ihn wie bisher (6 h Edge-Frische).
+    if (process.env.TFT_PARTIAL_DAY === '1') {
+      await revalidateEdge([], ['tft-api'], { label: 'publisher' });
+    }
   } else {
     console.log(`[${ts()}] DRY-RUN: manifest would contain ${entryCountMsg} (${Buffer.byteLength(manifestBody)} B)`);
   }

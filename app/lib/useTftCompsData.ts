@@ -46,6 +46,7 @@ import {
   type AdvancedFilters,
 } from './tft-comp-adv-filters';
 import { attachPatchDeltas, buildCompFamilies, currentSetFamilies, dataEndOf, TOP_FAMILY_LIMIT, topFamilyKeys, type CompApiRow, type CompSortBy } from './tft-comp-families';
+import { partialAtOf } from './useTftStatsList';
 import { usePatchDelta } from './usePatchDelta';
 import type { PatchDeltaStart } from './tft-patch-delta';
 
@@ -60,6 +61,8 @@ interface Loaded {
   minGames: number | null;
   partial: boolean;
   dataEnd: string | null;
+  // Stand des Teiltags (filters.partialAt, nur mit TFT_PARTIAL_DAY).
+  partialAt: string | null;
 }
 
 
@@ -105,6 +108,7 @@ export function useTftCompsData({ initialFilters, initial = null, wantFull = fal
   const [patches, setPatches] = useState<PatchInfo[]>(() => initial?.payload.patches ?? []);
   const [minGames, setMinGames] = useState<number | null>(() => initial?.payload.minGames ?? null);
   const [dataEnd, setDataEnd] = useState<string | null>(() => dataEndOf(initial?.payload.filters));
+  const [partialAt, setPartialAt] = useState<string | null>(() => partialAtOf(initial?.payload.filters));
   const [assets, setAssets] = useState<TftAssetsBundle | null>(() => initial?.assets ?? null);
   // Ohne Startdaten startet der erste Abruf sofort nach dem Mount.
   const [loading, setLoading] = useState(!initial);
@@ -151,6 +155,7 @@ export function useTftCompsData({ initialFilters, initial = null, wantFull = fal
           minGames: initial.payload.minGames ?? null,
           partial: !!initial.partial,
           dataEnd: dataEndOf(initial.payload.filters),
+          partialAt: partialAtOf(initial.payload.filters),
         });
       }
       const mount = resolveMountFilters(initialFilters, params);
@@ -217,6 +222,7 @@ export function useTftCompsData({ initialFilters, initial = null, wantFull = fal
       setPatches(known.patches);
       setMinGames(known.minGames);
       setDataEnd(known.dataEnd);
+      setPartialAt(known.partialAt);
       setPartial(known.partial);
       setLoading(false);
       setAwaitingStored(false);
@@ -271,6 +277,7 @@ export function useTftCompsData({ initialFilters, initial = null, wantFull = fal
             minGames: typeof d.minGames === 'number' ? d.minGames : null,
             partial: false,
             dataEnd: dataEndOf(d.filters),
+            partialAt: partialAtOf(d.filters),
           };
           if (d.hasData && next.comps.length) remember(servedKey, next);
           shownKey.current = servedKey;
@@ -284,6 +291,7 @@ export function useTftCompsData({ initialFilters, initial = null, wantFull = fal
           setPatches(next.patches);
           setMinGames(next.minGames);
           setDataEnd(next.dataEnd);
+          setPartialAt(next.partialAt);
           setPartial(false);
           setLoading(false);
           setAwaitingStored(false);
@@ -372,7 +380,7 @@ export function useTftCompsData({ initialFilters, initial = null, wantFull = fal
     adv, setAdv,
     sortBy, chooseSort,
     comps, advCounts, hasData, patches, minGames, assets, loading,
-    error, retry, dataEnd,
+    error, retry, dataEnd, partialAt,
     // Vergleichs-Spalte bzw. Pfeile (null = aus).
     deltaView,
     // Teildaten: Zaehler ueber alle Comps waeren falsch. Auf Teildaten mit

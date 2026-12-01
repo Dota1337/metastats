@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { resolveFilters } from '../../../../lib/tft-supabase-reader';
+import { partialFields, resolveFilters } from '../../../../lib/tft-supabase-reader';
 import { STATS_CACHE_CONTROL, cacheControlForPatches, maybeRedirectByPatchAlias, cacheHeaders } from '../../../../lib/api-cache';
 import { getAvailablePatches } from '../../../../lib/tft-supabase-reader';
 import { parseClusterKey } from '../../../../lib/tft-cluster';
@@ -246,6 +246,7 @@ export async function GET(request: NextRequest) {
           startDay: filters.startDay,
           endDay: filters.endDay,
           dataEnd: filters.dataEnd,
+          ...partialFields(filters),
         },
       },
       { headers: cacheHeaders(cacheControl) },

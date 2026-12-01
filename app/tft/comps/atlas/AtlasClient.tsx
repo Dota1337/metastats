@@ -56,7 +56,7 @@ export default function AtlasClient({ initialFilters, initial, initialDelta = nu
   const {
     filters, handleFiltersChange, sortBy, chooseSort,
     hasData, patches, assets, loading, currentPatchLabel, error, retry,
-    currentSetFamilies, topFamilyKeys, awaitingStored, awaitingFull, deltaView,
+    currentSetFamilies, topFamilyKeys, awaitingStored, awaitingFull, deltaView, partialAt,
   } = useTftCompsData({ initialFilters, initial, deltaAlways: true, initialDelta, extraQuery: group === 'tier' ? '&group=tier' : '' });
 
   // Dieselben 40 Familien wie die Liste, in der gewaehlten Sortierung —
@@ -110,6 +110,7 @@ export default function AtlasClient({ initialFilters, initial, initialDelta = nu
           onChange={handleFiltersChange}
           lead={<CompsTabs active="overview" filters={filters} />}
           showDelta={false}
+          partialAt={partialAt}
         />
 
         <div className="flex items-center justify-between gap-2 mb-3 -mt-1 text-xs flex-wrap">

@@ -36,6 +36,12 @@ interface SnapshotManifest {
   // Endtag, mit dem der Publisher gerechnet hat (volle Tage, 15.10.2026).
   // Fehlt bei Manifesten von vor der Umstellung.
   dataThrough?: string | null;
+  // Teiltag (TFT_PARTIAL_DAY, Plan Teil 3): fullThrough = E (wie dataThrough),
+  // partialThrough = laufender Tag D = E + 1, partialAt = juengstes Stueck von
+  // D. Nur gesetzt, wenn der Publisher mit Teiltag gerechnet hat.
+  fullThrough?: string | null;
+  partialThrough?: string | null;
+  partialAt?: string | null;
   entries: Record<string, ManifestEntry>;
 }
 
@@ -85,13 +91,22 @@ export interface ManifestWindow {
   // Patch, unter dem der Publisher `current` abgelegt hat (Daten-Pin in der
   // Uebergangszeit, resolveFilters).
   current: string | null;
+  // Teiltag D und Stand seines juengsten Stuecks (nur mit TFT_PARTIAL_DAY).
+  partialThrough?: string | null;
+  partialAt?: string | null;
 }
 
 /** Bauzeit, Endtag und Patch des Manifests fuer Endtag und Daten-Patch der Besucher. */
 export async function loadManifestWindow(): Promise<ManifestWindow | null> {
   const m = await loadManifest();
   if (!m) return null;
-  return { builtAt: m.builtAt ?? null, dataThrough: m.dataThrough ?? null, current: m.patches?.current ?? null };
+  return {
+    builtAt: m.builtAt ?? null,
+    dataThrough: m.dataThrough ?? null,
+    current: m.patches?.current ?? null,
+    partialThrough: m.partialThrough ?? null,
+    partialAt: m.partialAt ?? null,
+  };
 }
 
 /** `current` des zuletzt geladenen Manifests, ohne Abruf (null = keins geladen). */

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { normalizeBucket, bucketParticipants } from '../../../lib/tft-stats-loader';
-import { resolveFilters, callRpc, getAvailablePatches, rpcWindowArgs, type ResolvedFilters } from '../../../lib/tft-supabase-reader';
+import { resolveFilters, callRpc, getAvailablePatches, partialFields, rpcWindowArgs, type ResolvedFilters } from '../../../lib/tft-supabase-reader';
 import { isExcludedUnit } from '../../../lib/tft-excluded';
 import { coreFromListRow, unitDetailBody, type Blocks, type DetailCore, type UnitBuildsRaw } from '../../../lib/tft-detail-payload';
 import { unitBuildsFor } from '../../../lib/tft-detail-builds';
@@ -276,6 +276,7 @@ export async function GET(request: NextRequest) {
         startDay: filters.startDay,
         endDay: filters.endDay,
         dataEnd: filters.dataEnd,
+        ...partialFields(filters),
       },
       patches,
       units,

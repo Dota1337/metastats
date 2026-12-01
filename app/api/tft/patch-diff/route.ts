@@ -195,12 +195,16 @@ async function fetchEntityRows(
 ): Promise<PatchDiffRow[]> {
   const info = typeof patch === 'string' ? null : patch;
   const win = info ? patchDiffWindowArgs(info) : null;
+  // Patch ohne Zeile in der Patch-Liste (Rueckfall): die alten 30 Tage, aber
+  // nur bis zum letzten vollen Tag — ohne p_end_day zaehlte die Funktion bis
+  // heute und naehme den Teiltag der 3-Stunden-Stuecke mit (Plan Teil 3).
+  const fallbackEnd = win ? null : await resolveDataEnd(null).catch(() => null);
   // Klassische Seite eines gemischten Patches: nur Zeilen ab 8 Spielen (0107).
   const minRow = entity === 'comp' && comp?.days ? compMinRowGames(comp.assign, comp.days) : null;
   const rows = await LIVE_RPC[entity]({
     p_regions: regions,
     p_buckets: buckets,
-    ...(win ?? { p_days: PATCH_DIFF_P_DAYS }),
+    ...(win ?? (fallbackEnd ? { p_days: PATCH_DIFF_P_DAYS, p_end_day: fallbackEnd } : { p_days: PATCH_DIFF_P_DAYS })),
     p_patch: info ? info.patch : patch,
     p_set: setNumber,
     ...(entity === 'comp' && comp ? { p_assign: comp.assign } : {}),

@@ -57,7 +57,7 @@ export default function ItemsClient({ initialFilters, initial, initialItem = nul
   // Hier statt im Fenster: am Handy schliesst man es vor jedem Item-Wechsel.
   const [holderSort, setHolderSort] = useState<HolderSort>('delta');
 
-  const { filters, setFilters, rows: items, hasData, patches, dataEnd, loading, awaitingStored, assets } =
+  const { filters, setFilters, rows: items, hasData, patches, dataEnd, partialAt, loading, awaitingStored, assets } =
     useTftStatsList<ItemRow>({
       endpoint: '/api/tft/items',
       field: 'items',
@@ -192,6 +192,7 @@ export default function ItemsClient({ initialFilters, initial, initialItem = nul
           sort={effectiveSort}
           onSort={setSort}
           trendingAvailable={trendingAvailable}
+          partialAt={partialAt}
         />
 
         {/* Steht immer im HTML: das Vorab-Skript blendet es ueber das <style>

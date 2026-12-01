@@ -10,6 +10,7 @@ import {
   callRpc,
   getAvailablePatches,
   mergeJsonbCountArrays,
+  partialFields,
   rpcWindowArgs,
   type ResolvedFilters,
 } from '../../../lib/tft-supabase-reader';
@@ -298,6 +299,7 @@ export async function GET(request: NextRequest) {
         startDay: filters.startDay,
         endDay: filters.endDay,
         dataEnd: filters.dataEnd,
+        ...partialFields(filters),
       },
       patches,
       items,

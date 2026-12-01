@@ -43,6 +43,7 @@ interface Loaded<Row> {
   rows: Row[];
   patches: PatchInfo[];
   dataEnd: string | null;
+  partialAt: string | null;
 }
 
 // Letzter voller Tag der Antwort (filters.dataEnd) fuer den Δ-Vergleich —
@@ -50,6 +51,12 @@ interface Loaded<Row> {
 function dataEndOf(filters: unknown): string | null {
   const v = (filters as { dataEnd?: unknown } | null | undefined)?.dataEnd;
   return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+}
+
+// Stand des Teiltags der Antwort (filters.partialAt, nur mit TFT_PARTIAL_DAY).
+export function partialAtOf(filters: unknown): string | null {
+  const v = (filters as { partialAt?: unknown } | null | undefined)?.partialAt;
+  return typeof v === 'string' && Number.isFinite(Date.parse(v)) ? v : null;
 }
 
 export function useTftStatsList<Row>({ endpoint, field, initialFilters, initial, extraQuery = '' }: {
@@ -71,6 +78,7 @@ export function useTftStatsList<Row>({ endpoint, field, initialFilters, initial,
   const [hasData, setHasData] = useState<boolean | null>(() => (initial ? true : null));
   const [patches, setPatches] = useState<PatchInfo[]>(() => initial?.payload.patches ?? []);
   const [dataEnd, setDataEnd] = useState<string | null>(() => dataEndOf(initial?.payload.filters));
+  const [partialAt, setPartialAt] = useState<string | null>(() => partialAtOf(initial?.payload.filters));
   const [assets, setAssets] = useState<TftAssetsBundle | null>(() => initial?.assets ?? null);
   // Ohne Startdaten startet der erste Abruf sofort nach dem Mount.
   const [loading, setLoading] = useState(!initial);
@@ -92,7 +100,7 @@ export function useTftStatsList<Row>({ endpoint, field, initialFilters, initial,
   // localStorage — resolveMountFilters). Weichen sie von denen der
   // Server-Ansicht ab, laden wir. Danach entscheidet React allein.
   useLayoutEffect(() => {
-    if (initial) loaded.current.set(filtersDataKey(initialFilters), { rows: initial.payload.rows, patches: initial.payload.patches, dataEnd: dataEndOf(initial.payload.filters) });
+    if (initial) loaded.current.set(filtersDataKey(initialFilters), { rows: initial.payload.rows, patches: initial.payload.patches, dataEnd: dataEndOf(initial.payload.filters), partialAt: partialAtOf(initial.payload.filters) });
     const mount = resolveMountFilters(initialFilters, new URLSearchParams(window.location.search));
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Absicht: Adresse und localStorage gibt es erst im Browser, Angleich vor dem ersten Zeichnen
     if (mount.change) setFilters(mount.filters);
@@ -131,6 +139,7 @@ export function useTftStatsList<Row>({ endpoint, field, initialFilters, initial,
       setRows(known.rows);
       setPatches(known.patches);
       setDataEnd(known.dataEnd);
+      setPartialAt(known.partialAt);
     }
     if (known || key === shownKey.current) {
       setLoading(false);
@@ -153,7 +162,8 @@ export function useTftStatsList<Row>({ endpoint, field, initialFilters, initial,
         const nextRows: Row[] = d[field] || [];
         const nextPatches: PatchInfo[] = d.patches || [];
         const nextDataEnd = dataEndOf(d.filters);
-        if (d.hasData && nextRows.length) loaded.current.set(servedKey, { rows: nextRows, patches: nextPatches, dataEnd: nextDataEnd });
+        const nextPartialAt = partialAtOf(d.filters);
+        if (d.hasData && nextRows.length) loaded.current.set(servedKey, { rows: nextRows, patches: nextPatches, dataEnd: nextDataEnd, partialAt: nextPartialAt });
         // Rang, den der Server tatsaechlich benutzt hat, in den Filter spiegeln
         // (nur solange der User keinen eigenen gewaehlt hat).
         adoptServerBucket(d.filters?.bucket, filters, setFilters);
@@ -161,6 +171,7 @@ export function useTftStatsList<Row>({ endpoint, field, initialFilters, initial,
         setRows(nextRows);
         setPatches(nextPatches);
         setDataEnd(nextDataEnd);
+        setPartialAt(nextPartialAt);
         setLoading(false);
         setAwaitingStored(false);
       })
@@ -176,5 +187,5 @@ export function useTftStatsList<Row>({ endpoint, field, initialFilters, initial,
     return () => { cancelled = true; clearTimeout(timer); ctrl.abort(); };
   }, [filters, hydrated, pathname, endpoint, field]);
 
-  return { filters, setFilters, rows, hasData, patches, dataEnd, loading, awaitingStored, assets };
+  return { filters, setFilters, rows, hasData, patches, dataEnd, partialAt, loading, awaitingStored, assets };
 }

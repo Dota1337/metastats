@@ -47,6 +47,7 @@ import {
   previousPatchOf,
   listKey,
   fullDayComplete,
+  pickPartialDay,
   addDays,
   COMP_PRECOMPUTE_MIN_GAMES,
   META_PULSE_COMPLETE_LOOKBACK_DAYS,
@@ -192,6 +193,34 @@ async function pinDataEnd(runStart) {
   }
 }
 
+// Teiltag D = E + 1 (Plan Teil 3, Schalter TFT_PARTIAL_DAY=1 in der Box-Env):
+// die 3-Stunden-Stuecke schreiben den laufenden Tag in die Tagestabellen und
+// melden ihn NUR in tft_daily_slice_meta (nie crawl_meta). Dann rechnet die
+// Vorab-Rechnung die Listen „N volle Tage bis E + D" (dataWindow) und reicht
+// D samt Stand an den Publisher derselben Unit. null = kein Teiltag (Schalter
+// aus, kein Stueck fuer E + 1, Tabelle fehlt oder nicht lesbar).
+async function readPartialDay(dataEnd) {
+  if (process.env.TFT_PARTIAL_DAY !== '1' || !dataEnd) return null;
+  try {
+    const { rows } = await client.query(
+      `select region, set_number, day::text as day, slice_at
+         from tft_daily_slice_meta
+        where day = $1::date`,
+      [addDays(dataEnd, 1)],
+    );
+    const meta = rows.map(r => ({
+      region: r.region,
+      set_number: r.set_number,
+      day: r.day,
+      slice_at: r.slice_at ? new Date(r.slice_at).toISOString() : null,
+    }));
+    return pickPartialDay(meta, { dataEnd, regions: ACTIVE_REGIONS, setNumber: CURRENT_SET });
+  } catch (e) {
+    console.error(`[precompute] tft_daily_slice_meta nicht lesbar, ohne Teiltag: ${e.message}`);
+    return null;
+  }
+}
+
 async function main() {
   const runStart = new Date();
   await client.connect();
@@ -205,10 +234,12 @@ async function main() {
   }
   const latestDay = patches[0].last_day;
   const dataEnd = await pinDataEnd(runStart);
+  const partial = await readPartialDay(dataEnd);
+  const partialEnd = partial?.partialThrough ?? null;
   // Auch bei Teil-Laeufen (nicht bei --dry-run): der Publisher nimmt denselben Tag.
-  if (!DRY) writeDataEndHandoff(dataEnd);
+  if (!DRY) writeDataEndHandoff(dataEnd, undefined, partial);
   const onlyPatch = j => !ONLY || (ONLY === 'current' ? j.patchKey === '' : j.patchKey === ONLY);
-  const base = { patches, setNumber: CURRENT_SET, today: runStart, dataEnd };
+  const base = { patches, setNumber: CURRENT_SET, today: runStart, dataEnd, partialEnd };
   const allJobs = compPrecomputeJobs(base).filter(onlyPatch);
   const want = k => !KINDS_ARG || KINDS_ARG.has(k);
   const itemsOn = process.env.PRECOMPUTE_ITEMS !== '0';
@@ -235,7 +266,8 @@ async function main() {
   const prevPatch = previousPatchOf(patches, patches[0].patch);
   const prevIdx = prevPatch ? patches.indexOf(prevPatch) : patches.length;
   const skippedPatches = patches.slice(1, prevIdx).map(p => p.patch);
-  console.log(`[precompute] set ${CURRENT_SET}, letzter Tag ${latestDay}, Endtag ${dataEnd ?? '— (altes Fenster)'}, ${work.length} Abfragen`
+  console.log(`[precompute] set ${CURRENT_SET}, letzter Tag ${latestDay}, Endtag ${dataEnd ?? '— (altes Fenster)'}`
+    + `${partial ? `, Teiltag ${partial.partialThrough} (Stand ${partial.partialAt})` : ''}, ${work.length} Abfragen`
     + ` (Patches: ${[patches[0].patch, prevPatch?.patch].filter(Boolean).join(', ')}`
     + `${skippedPatches.length ? `; uebersprungen, zu kurz: ${skippedPatches.join(', ')}` : ''})`);
   if (DRY) {
@@ -297,7 +329,11 @@ async function main() {
       const ended = Boolean(j.patchFilter && endedPatches.has(j.patchFilter));
       const fingerprint = ended ? patchMatches : (j.patchFilter ? patchMatches : allMatches);
       const writerActive = ended ? false : statsWriterActive();
-      if (!ended && !FORCE && !writerActive && fingerprint != null) {
+      // Fenster mit Teiltag: jedes Stueck aendert D, ohne crawl_meta oder die
+      // Spielzahl der Patch-Liste zu beruehren — der Fingerabdruck merkte es
+      // nicht. Deshalb nie bestaetigen, immer neu rechnen.
+      const partialWindow = partialEnd != null && j.windowEnd === partialEnd;
+      if (!ended && !FORCE && !writerActive && !partialWindow && fingerprint != null) {
         const u = await client.query(
           `update ${K.table}
               set computed_at = now()
@@ -317,7 +353,7 @@ async function main() {
         }
       }
       // Waehrend ein Writer laeuft, gerechnete Zeilen nie bestaetigbar machen.
-      const storedMatches = ended ? patchMatches : (writerActive ? null : fingerprint);
+      const storedMatches = ended ? patchMatches : (writerActive || partialWindow ? null : fingerprint);
       await client.query('begin');
       // Nur genau dieses Fenster ersetzen: die Vortags-Generation (anderes
       // window_end, bei Patch-Fenstern evtl. gleiches data_start) bleibt stehen.

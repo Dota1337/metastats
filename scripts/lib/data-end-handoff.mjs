@@ -21,11 +21,20 @@ export function isIsoDay(s) {
   return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === s;
 }
 
-/** Schreibt E (oder null = altes Fenster) atomar. Fehler nur melden. */
-export function writeDataEndHandoff(dataEnd, path = DATA_END_HANDOFF_PATH) {
+/**
+ * Schreibt E (oder null = altes Fenster) atomar. Fehler nur melden.
+ * `partial` (Teiltag, TFT_PARTIAL_DAY): { partialThrough: D, partialAt } —
+ * nur mitgeschrieben, wenn gesetzt; ohne bleibt die Datei wie bisher.
+ */
+export function writeDataEndHandoff(dataEnd, path = DATA_END_HANDOFF_PATH, partial = null) {
   try {
     const tmp = `${path}.${process.pid}`;
-    writeFileSync(tmp, JSON.stringify({ dataEnd: isIsoDay(dataEnd) ? dataEnd : null, at: new Date().toISOString() }));
+    const body = { dataEnd: isIsoDay(dataEnd) ? dataEnd : null, at: new Date().toISOString() };
+    if (body.dataEnd && partial && isIsoDay(partial.partialThrough) && Number.isFinite(Date.parse(partial.partialAt))) {
+      body.partialThrough = partial.partialThrough;
+      body.partialAt = new Date(Date.parse(partial.partialAt)).toISOString();
+    }
+    writeFileSync(tmp, JSON.stringify(body));
     renameSync(tmp, path);
     return true;
   } catch (err) {
@@ -45,4 +54,19 @@ export function readDataEndHandoff(path = DATA_END_HANDOFF_PATH, now = Date.now(
   if (!Number.isFinite(at) || now - at > MAX_AGE_MS || at > now + 60_000) return undefined;
   if (raw.dataEnd === null) return null;
   return isIsoDay(raw.dataEnd) ? raw.dataEnd : undefined;
+}
+
+/**
+ * Teiltag der Vorab-Rechnung: undefined = keine frische Uebergabe (selbst
+ * bestimmen); null = die Vorab-Rechnung lief ohne Teiltag; sonst
+ * { partialThrough, partialAt }. Gilt nur zusammen mit ihrem dataEnd.
+ */
+export function readPartialDayHandoff(path = DATA_END_HANDOFF_PATH, now = Date.now()) {
+  let raw;
+  try { raw = JSON.parse(readFileSync(path, 'utf8')); } catch { return undefined; }
+  const at = Date.parse(raw?.at);
+  if (!Number.isFinite(at) || now - at > MAX_AGE_MS || at > now + 60_000) return undefined;
+  if (!isIsoDay(raw.dataEnd)) return raw.dataEnd === null ? null : undefined;
+  if (!isIsoDay(raw.partialThrough) || !Number.isFinite(Date.parse(raw.partialAt))) return null;
+  return { dataEnd: raw.dataEnd, partialThrough: raw.partialThrough, partialAt: raw.partialAt };
 }

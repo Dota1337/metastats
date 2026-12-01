@@ -46,7 +46,7 @@ export default function CompsClient({ initialFilters, initial }: {
     filters, handleFiltersChange, adv, setAdv, sortBy, chooseSort,
     advCounts, hasData, patches, assets, loading, error, retry,
     currentPatchLabel, families, currentSetFamilies, topFamilyKeys,
-    partial, awaitingStored, awaitingFull, dataEnd, deltaView,
+    partial, awaitingStored, awaitingFull, dataEnd, partialAt, deltaView,
   } = useTftCompsData({ initialFilters, initial, wantFull });
 
   // Compare-Selection State (für /tft/comps/compare User-Flow): bis zu 2 Slugs
@@ -81,6 +81,7 @@ export default function CompsClient({ initialFilters, initial }: {
           filters={filters}
           patches={patches}
           dataEnd={dataEnd}
+          partialAt={partialAt}
           onChange={handleFiltersChange}
           lead={<CompsTabs active="list" filters={filters} />}
         />

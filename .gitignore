@@ -82,3 +82,4 @@ next-env.d.ts
 /app/lib/seo/known-ids.generated.json
 # Namenstabelle der lesbaren Comp-Adressen, gleicher Erzeuger, gleicher Grund.
 /app/lib/tft-comp-names.generated.json
+/app/lib/tft-unlocks.generated.json

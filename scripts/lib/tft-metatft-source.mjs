@@ -228,6 +228,82 @@ export function markUnlocks(champions, ids) {
   return n;
 }
 
+/**
+ * Freischalt-Bedingungen je Haupt-Unit (Set 19: 32 Unlock-Units) aus den
+ * MetaTFT-Lookups. Riot liefert in Match-V1 nichts dazu; das hier ist Spielinhalt
+ * (Text + Mindeststufe), keine Statistik.
+ *
+ * - `level`: `unlock.levelRequired` (zweite Voraussetzung neben der Bedingung),
+ *   sonst null — nie aus dem Text geraten (Rakan nennt „Level 8+“ nur im Text).
+ * - `texts[lang]`: eine Zeile je Bedingung; eine Sprache mit anderer Zeilenzahl
+ *   als Englisch faellt weg (die Seite nimmt dann Englisch).
+ * - `keys`: Synergien, die eine Bedingung per `<img id="Icon.X"/>` nennt, als
+ *   Trait-Kennung — erst ueber den Namen der Kennung, sonst ueber das Bild
+ *   (Classical = DA_Virtuosos19, Bild ..._Virtuoso). Ohne eindeutigen Treffer keine.
+ * - `ttUnits`: tactics.tools-Texte (en), nur zum Gegenpruefen der Zahlen
+ *   (01.12.2026: Thresh 275 s bei MetaTFT, 250 s bei tactics.tools) → Warnung.
+ */
+export function unlockInfoOf(mt, { ttUnits = null } = {}) {
+  const warnings = [];
+  const info = {};
+  const en = mt?.en;
+  if (!en || !Array.isArray(en.units) || !Array.isArray(en.traits)) return { info, warnings: ['MetaTFT en fehlt'] };
+  const prefix = setPrefixOf(en.traits);
+  const mainOf = u => (u.apiName?.startsWith(prefix) ? u.apiName : (u.assetNames || []).find(n => n.startsWith(prefix)) ?? u.apiName);
+  const norm = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const shared = en.traits.filter(t => t?.apiName && !/Trait$/.test(t.apiName));
+  const core = t => norm(t.apiName.replace(/^[A-Za-z]+_/, '').replace(/\d+.*$/, ''));
+  const fileCore = t => norm(String(t.icon ?? '').split('/').pop().replace(/\.[a-z]+$/i, '').replace(/^T_TraitIcon_\d+_/i, ''));
+  const keyOf = (iconId) => {
+    const x = norm(iconId);
+    let hits = shared.filter(t => core(t) === x);
+    if (hits.length !== 1) hits = shared.filter(t => fileCore(t) === x);
+    return hits.length === 1 ? hits[0].apiName : null;
+  };
+  const clean = s => String(s ?? '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+  const byLang = {};
+  for (const lang of SOURCE_LANGS) {
+    const list = mt?.[lang]?.units;
+    if (Array.isArray(list)) byLang[lang] = new Map(list.filter(u => u?.apiName).map(u => [u.apiName, u]));
+  }
+  const tt = ttUnits ? lowerIndex(ttUnits) : null;
+  const numbers = s => (s.match(/\d+(?:[.,]\d+)?/g) || []).join(',');
+
+  for (const u of en.units) {
+    const conds = u?.unlock?.conditions;
+    if (!Array.isArray(conds) || !conds.length) continue;
+    const main = mainOf(u);
+    const enTexts = conds.map(c => clean(c?.text ?? c?.description));
+    if (enTexts.some(t => !t)) { warnings.push(`Unlock ${main}: Bedingung ohne Text`); continue; }
+    if (conds.some(c => /<|\{/.test(String(c?.text ?? '')))) warnings.push(`Unlock ${main}: Platzhalter im Text entfernt`);
+    const texts = { en: enTexts };
+    for (const lang of SOURCE_LANGS) {
+      if (lang === 'en') continue;
+      const lc = byLang[lang]?.get(u.apiName)?.unlock?.conditions;
+      const lt = Array.isArray(lc) ? lc.map(c => clean(c?.text)) : [];
+      if (lt.length === enTexts.length && lt.every(Boolean)) texts[lang] = lt;
+      else warnings.push(`Unlock ${main}: ${lang} fehlt oder passt nicht (${lt.length}/${enTexts.length} Zeilen)`);
+    }
+    const keys = [];
+    for (const c of conds) {
+      for (const m of String(c?.description ?? '').matchAll(/<img id="Icon\.([^"]+)"/g)) {
+        const k = keyOf(m[1]);
+        if (!k) warnings.push(`Unlock ${main}: Synergie-Bild ${m[1]} ohne eindeutige Synergie`);
+        else if (!keys.includes(k)) keys.push(k);
+      }
+    }
+    if (tt) {
+      enTexts.forEach((t, i) => {
+        const other = [u.apiName, main].map(id => tt.get(`${String(id).toLowerCase()}_unlock_${i}`)).find(Boolean);
+        if (other && numbers(clean(other)) !== numbers(t)) warnings.push(`Unlock ${main}: Zahlen weichen ab — MetaTFT „${t}“, tactics.tools „${clean(other)}“`);
+      });
+    }
+    const lvl = Number(u.unlock.levelRequired);
+    info[main] = { level: Number.isInteger(lvl) && lvl > 0 ? lvl : null, texts, keys };
+  }
+  return { info, warnings };
+}
+
 const textOf = (index, key) => {
   const v = index?.get(String(key).toLowerCase());
   return typeof v === 'string' && v.trim() ? v : null;

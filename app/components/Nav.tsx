@@ -6,6 +6,7 @@ import { useI18n, LANGUAGES } from '../lib/i18n';
 import { detectGameFromPath, lolHome, TFT_HOME } from '../lib/games';
 import { stripLangPrefix } from '../lib/lang-path';
 import { TFT_PROS_ENABLED, TFT_WHAT_TO_BUILD_ENABLED } from '../lib/feature-flags';
+import { TFT_UNLOCKS_ACTIVE, UNLOCKS_PATH } from '../lib/tft-unlocks';
 import { useAuth } from '../lib/auth-context';
 import { getDdragonVersion } from '../lib/ddragon-version';
 import DdragonImg from './DdragonImg';
@@ -44,6 +45,8 @@ const TFT_META_LINKS = [
   // Detailseiten ueber `base`.
   { href: TFT_HOME, label: 'nav.comps', base: '/tft/comps' },
   { href: '/tft/units', label: 'nav.units' },
+  // Nur in Sets mit Unlock-Units (Merker beim Bauen, app/lib/tft-unlocks.ts).
+  ...(TFT_UNLOCKS_ACTIVE ? [{ href: UNLOCKS_PATH, label: 'nav.unlocks' }] as const : []),
   { href: '/tft/items', label: 'nav.items' },
   { href: '/tft/augments', label: 'nav.augments' },
   { href: '/tft/tools/tables', label: 'nav.tables', base: '/tft/tools/tables' },

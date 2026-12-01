@@ -93,6 +93,25 @@ export interface TftChampion {
   // Kopie einer anderen Einheit fuer abweichende Riot-Kennungen
   // (scripts/fetch-tft-assets.mjs, CHAMPION_ALIASES).
   aliasOf?: string;
+  // Set 19: steht erst nach einer Aufgabe im eigenen Laden (tactics.tools).
+  // tft-shop-pool.ts und verify-classifications pruefen `=== true`.
+  unlock?: boolean;
+  // Freischalt-Bedingung aus MetaTFT, nur an der Haupt-Kennung (fetch-tft-assets.mjs).
+  unlockInfo?: TftUnlockInfo;
+}
+export interface TftUnlockInfo {
+  // Mindeststufe (zweite Voraussetzung), nur aus MetaTFTs Feld; sonst null.
+  level: number | null;
+  // Eine Zeile je Bedingung; ohne Bindewort zeigen (Baron = alle, Rakan ungeklaert).
+  texts: Partial<Record<Lang, string[]>>;
+  // Synergien, die eine Bedingung nennt (Trait-Kennungen).
+  keys: string[];
+}
+
+/** Bedingungen in der Sprache der Seite, sonst Englisch. */
+export function tftUnlockTexts(ch: TftChampion | null | undefined, lang: Lang): string[] {
+  const t = ch?.unlockInfo?.texts;
+  return t?.[lang] ?? t?.en ?? [];
 }
 export interface TftTraitTier {
   minUnits: number;
@@ -199,7 +218,17 @@ export function tftAssetsForLang(bundle: TftAssetsBundle, lang: Lang): TftAssets
     }
     return out;
   };
-  return { ...bundle, items: trim(bundle.items), champions: trim(bundle.champions), traits: trim(bundle.traits) };
+  const champions = trim(bundle.champions);
+  // Freischalt-Bedingungen: Sprache der Seite + Englisch als Rueckfall.
+  for (const [id, c] of Object.entries(champions)) {
+    const ui = c.unlockInfo;
+    if (!ui?.texts) continue;
+    const texts: Partial<Record<Lang, string[]>> = {};
+    if (ui.texts[lang]) texts[lang] = ui.texts[lang];
+    if (ui.texts.en) texts.en = ui.texts.en;
+    champions[id] = { ...c, unlockInfo: { ...ui, texts } };
+  }
+  return { ...bundle, items: trim(bundle.items), champions, traits: trim(bundle.traits) };
 }
 
 let cached: Promise<TftAssetsBundle | null> | null = null;

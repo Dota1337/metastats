@@ -21,6 +21,7 @@ import { createServerClient } from '@supabase/ssr';
 import { INTERNAL_COOKIE, verifyCookieValue, internalDashboardEnabled } from './app/lib/internal-auth';
 import { securityHeaderRecord } from './app/lib/security-headers';
 import { isUnknownDetailPath } from './app/lib/seo/not-found-gate';
+import { TFT_UNLOCKS_ACTIVE, isUnlocksPath } from './app/lib/tft-unlocks';
 import { championGate, championIdFromPath } from './app/lib/seo/champion-gate';
 import { legacyTftPlayerSlug } from './app/lib/og/slugs';
 import {
@@ -162,6 +163,10 @@ export async function middleware(req: NextRequest, event: NextFetchEvent) {
     if (comp.status === 308) headers['Cache-Control'] = 'public, max-age=86400';
     return NextResponse.redirect(url, { status: comp.status, headers });
   }
+
+  // --- Unlock-Seite nur in Sets mit Unlock-Units (app/lib/tft-unlocks.ts) ---
+  // app/loading.tsx wuerde ein notFound() der Seite als 200 ausliefern.
+  if (!TFT_UNLOCKS_ACTIVE && isUnlocksPath(path)) return notFound(req, lang);
 
   // --- Erfundene Detail-Adressen → echte 404 ----------------------------
   // Vor dem Supabase-Teil: kein getUser-Roundtrip fuer Muell-Adressen. Der

@@ -31,7 +31,7 @@ import { writeJsonIfChanged } from './lib/write-if-changed.mjs';
 import { isSourceDown } from './lib/source-down.mjs';
 import { cdragonHashToPath } from './lib/tft-image-paths.mjs';
 import { LISTING_URL, listingStamp, nextBundleStamp } from './lib/tft-data-freshness.mjs';
-import { buildMetatftSet, fetchMissingExtraIcons, loadMetatftSource, markUnlocks, readAssigned, tacticsToolsUrl, unlockIdsOf } from './lib/tft-metatft-source.mjs';
+import { SOURCE_LANGS, buildMetatftSet, fetchMissingExtraIcons, loadMetatftSource, markUnlocks, metatftLookupUrl, readAssigned, tacticsToolsUrl, unlockIdsOf, unlockInfoOf } from './lib/tft-metatft-source.mjs';
 
 const SOURCE_URL = 'https://raw.communitydragon.org/latest/cdragon/tft/en_us.json';
 // Testserver: traegt Aenderungen des laufenden Patches, die in `latest` noch fehlen
@@ -230,7 +230,7 @@ async function buildFallback(set, cd) {
   }
   const c = fb.counts;
   console.log(`       MetaTFT ${fb.release} (${fb.generated}): ${c.units} Units (${c.shop} im Shop, davon ${c.unlocks} Unlocks; ${c.aliases} weitere Kennungen), ${c.traits} Synergien, ${c.items} Items, ${c.augments} Augments, ${fb.iconFiles.length} Bilder fehlen`);
-  return { ...fb, ttData: tt.data };
+  return { ...fb, ttData: tt.data, mt, ttUnitsEn: tt.texts?.en?.units ?? null };
 }
 
 async function main() {
@@ -513,6 +513,49 @@ async function main() {
       }
     }
     if (unlockIds) console.log(`       unlocks: ${markUnlocks(champions, unlockIds)} Units nur nach Aufgabe im Laden`);
+  }
+
+  // Freischalt-Bedingungen (Text je Sprache, Mindeststufe, Synergie-Bezug) fuer die
+  // Seite /tft/unlocks. Nur MetaTFT fuehrt sie in allen 6 Sprachen. Ersatzquelle: schon
+  // geladen; CDragon-Weg: frisch holen. Faellt MetaTFT aus, gelten die aus dem letzten
+  // Bundle desselben Sets. `unlock` selbst bleibt true (tft-shop-pool.ts, verify).
+  {
+    const mains = Object.entries(champions).filter(([, c]) => c?.unlock === true && !c.aliasOf).map(([id]) => id);
+    if (mains.length) {
+      const byLower = new Map(mains.map(id => [id.toLowerCase(), id]));
+      let info = null;
+      try {
+        let mt = useFallback ? fallback.mt : null;
+        if (!mt) {
+          mt = {};
+          await Promise.all(SOURCE_LANGS.map(async (lang) => {
+            try { mt[lang] = await fetchJSONRaw(metatftLookupUrl(active.number, lang)); }
+            catch (e) { if (lang === 'en') throw e; console.warn(`       WARN unlock-texte: MetaTFT ${lang}: ${e.message}`); }
+          }));
+        }
+        const res = unlockInfoOf(mt, { ttUnits: useFallback ? fallback.ttUnitsEn : null });
+        for (const w of res.warnings) console.warn(`       WARN unlock-texte: ${w}`);
+        if (!Object.keys(res.info).length) throw new Error(res.warnings[0] ?? 'keine Bedingungen gefunden');
+        info = res.info;
+      } catch (e) {
+        if (lastBundle?.set === active.number) {
+          info = Object.fromEntries(Object.entries(lastBundle.champions || {}).filter(([, c]) => c?.unlockInfo).map(([id, c]) => [id, c.unlockInfo]));
+          console.warn(`       WARN unlock-texte: MetaTFT nicht lesbar (${e.message}) — ${Object.keys(info).length} aus dem letzten Bundle`);
+        } else {
+          console.warn(`       WARN unlock-texte: MetaTFT nicht lesbar (${e.message}) — keine Bedingungen`);
+        }
+      }
+      let n = 0;
+      for (const [id, ui] of Object.entries(info || {})) {
+        const main = byLower.get(id.toLowerCase());
+        if (!main) { console.warn(`       WARN unlock-texte: ${id} hat Bedingungen, ist aber keine Unlock-Unit`); continue; }
+        champions[main].unlockInfo = ui;
+        n++;
+      }
+      const without = mains.filter(id => !champions[id].unlockInfo);
+      if (without.length) console.warn(`       WARN unlock-texte: ohne Bedingung: ${without.join(', ')}`);
+      console.log(`       unlock-texte: ${n}/${mains.length} Units`);
+    }
   }
 
   // Traits: only active set

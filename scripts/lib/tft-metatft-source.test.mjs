@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildMetatftSet, cleanTiers, markUnlocks, parseTierRows, readAssigned, resolveCurveTags,
-  setPrefixOf, traitDescTemplate, unlockIdsOf,
+  setPrefixOf, traitDescTemplate, unlockIdsOf, unlockInfoOf,
 } from './tft-metatft-source.mjs';
 
 const SET = 19;
@@ -177,4 +177,38 @@ test('Einzelteile: Praefix, Stufen, Zeilen, Platzhalter-Zahlen, Dateiformat, Unl
   assert.equal(markUnlocks(champs, ids), 1);
   assert.equal(champs.DA_Sona19_KDA.unlock, true);
   assert.equal(champs.DA_Ahri19.unlock, undefined);
+});
+
+test('Unlock-Bedingungen: Stufe nur aus dem Feld, Sprachen, Synergie-Bezug, Zahlen-Abgleich', () => {
+  const traits = [
+    { apiName: 'DA_Virtuosos19', name: 'Classical', icon: 'ASSETS/T_TraitIcon_19_Virtuoso.tex' },
+    { apiName: 'DA_KDA19', name: 'K/DA', icon: 'ASSETS/T_TraitIcon_19_KDA.tex' },
+    // Eigene Synergie einer Unit zaehlt nie als Bezug.
+    { apiName: 'DA_Sona19_UniqueTrait', name: 'Producer', icon: 'ASSETS/T_TraitIcon_19_KDA.tex' },
+  ];
+  const unit = (apiName, unlock, extra = {}) => ({ apiName, assetNames: [], name: apiName, cost: 7, shopUnit: true, unlock, ...extra });
+  const en = { traits, units: [
+    unit('DA_Thresh19', { conditions: [{ text: 'Enemies spend 275 seconds Captivated by Classical.', description: 'Enemies spend <TFTCurveTable row="S"/> seconds Captivated by <img id="Icon.Virtuoso"/> Classical.' }] }),
+    unit('DA_Rakan19', { conditions: [{ text: 'Win 4 combats in a row at Level 8+', description: 'Win' }, { text: 'Lose 3 combats in a row at Level 8+', description: 'Lose' }] }),
+    unit('DA_Sona19', { levelRequired: 10, conditions: [{ text: 'K/DA champions are inspired 20 times.', description: '<img id="Icon.KDA"/> K/DA <img id="Icon.Unknown"/>' }] }),
+    unit('DA_Ahri19', undefined),
+  ] };
+  const loc = (u, texts) => ({ ...u, unlock: u.unlock && { ...u.unlock, conditions: u.unlock.conditions.map((c, i) => ({ ...c, text: texts[i] })) } });
+  const zh = { traits, units: [loc(en.units[0], ['敌人因【古典乐】而【沉醉】275秒。']), loc(en.units[1], ['在8级及以上连续赢得4场战斗']), loc(en.units[2], ['x']), en.units[3]] };
+  const { info, warnings } = unlockInfoOf({ en, zh }, { ttUnits: { DA_Thresh19_unlock_0: 'Enemies spend 250 seconds Captivated by Classical.', DA_Rakan19_unlock_0: 'Win 4 combats in a row at Level 8+' } });
+  assert.deepEqual(Object.keys(info).sort(), ['DA_Rakan19', 'DA_Sona19', 'DA_Thresh19']);
+  // Rakans „Level 8+“ steht nur im Text: keine Stufe erfinden.
+  assert.equal(info.DA_Rakan19.level, null);
+  assert.equal(info.DA_Sona19.level, 10);
+  assert.equal(info.DA_Rakan19.texts.en.length, 2);
+  // zh mit 1 statt 2 Zeilen faellt weg, Hervorhebungen bleiben.
+  assert.equal(info.DA_Rakan19.texts.zh, undefined);
+  assert.deepEqual(info.DA_Thresh19.texts.zh, ['敌人因【古典乐】而【沉醉】275秒。']);
+  // Classical ueber das Bild, K/DA ueber den Namen, die Unique-Synergie nie.
+  assert.deepEqual(info.DA_Thresh19.keys, ['DA_Virtuosos19']);
+  assert.deepEqual(info.DA_Sona19.keys, ['DA_KDA19']);
+  assert.ok(warnings.some(w => /Thresh19.*275.*250/.test(w)));
+  assert.ok(warnings.some(w => /Icon|Unknown/.test(w)));
+  assert.ok(!warnings.some(w => /Rakan19: Zahlen/.test(w)));
+  assert.deepEqual(unlockInfoOf({}).info, {});
 });

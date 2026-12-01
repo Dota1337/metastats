@@ -199,6 +199,14 @@ export const PAGE_COPY = {
     ['Tier list de unidades de TFT {set} – stats y mejores ítems', 'Todas las unidades de Teamfight Tactics con tier, mejores ítems, posición media, pickrate, tasa de top 4 y winrate, filtrables por coste, sinergia, parche, rango y región.'],
     ['Tier list des unités TFT {set} – stats et meilleurs objets', 'Toutes les unités Teamfight Tactics avec tier, meilleurs objets, placement moyen, pickrate, taux de top 4 et winrate, filtrables par coût, synergie, patch, rang et région.'],
   ),
+  'tft.unlocks': six(
+    ['TFT Unlocks {set} – Bedingungen & Stats', 'Alle freischaltbaren Teamfight-Tactics-Units mit Freischalt-Bedingung, Mindeststufe, Ø-Platzierung, Top-4-Rate, Pickrate und den Comps, in denen sie gespielt werden.'],
+    ['TFT Unlocks {set} – Conditions & Stats', 'Every unlockable Teamfight Tactics unit with its unlock condition, required level, average placement, top 4 rate, pick rate and the comps it is played in.'],
+    ['TFT 해금 유닛 {set} – 조건 & 통계', '모든 해금 유닛의 해금 조건, 필요 레벨, 평균 순위, 4등 안 비율, 픽률과 함께 쓰이는 조합.'],
+    ['云顶之弈解锁单位 {set} – 条件与数据', '所有可解锁的云顶之弈单位：解锁条件、所需等级、平均名次、前四率、选取率以及常用阵容。'],
+    ['Desbloqueos de TFT {set} – condiciones y stats', 'Todas las unidades desbloqueables de Teamfight Tactics con su condición, nivel necesario, posición media, tasa de top 4, pickrate y las comps en las que se juegan.'],
+    ['Déblocages TFT {set} – conditions et stats', 'Toutes les unités à débloquer de Teamfight Tactics avec leur condition, le niveau requis, le placement moyen, le taux de top 4, le pickrate et les compos où elles sont jouées.'],
+  ),
   'tft.unit': six(
     ['{name} – TFT Unit Build, Items & Stats', '{name} in Teamfight Tactics: beste Item-Builds nach Sternstufe, Ø-Platzierung, Top-4- und Winrate, Verlauf über die letzten Patches und Comps mit {name}.'],
     ['{name} – TFT Unit Build, Items & Stats', '{name} in Teamfight Tactics: best item builds by star level, average placement, top 4 and win rate, trend over recent patches and comps with {name}.'],

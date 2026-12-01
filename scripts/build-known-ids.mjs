@@ -28,6 +28,9 @@ const DST = resolve(ROOT, 'app/lib/seo/known-ids.generated.json');
 // ist dafuer zu gross. Nur Rohdaten (Kennung → Anzeigename); Schreibweise,
 // Zwillinge und Rundlauf regelt allein das TS-Modul.
 const DST_NAMES = resolve(ROOT, 'app/lib/tft-comp-names.generated.json');
+// Merker fuer /tft/unlocks (app/lib/tft-unlocks.ts): Unlock-Units des laufenden Sets
+// mit Freischalt-Bedingung. 0 = Menue-Eintrag weg, Seite 404, nicht in der Sitemap.
+const DST_UNLOCKS = resolve(ROOT, 'app/lib/tft-unlocks.generated.json');
 // Erstes Set mit lesbaren Adressen. Aeltere Sets bekamen nie welche — Set 17
 // haette 8 Traits namens „Stargazer".
 export const FIRST_READABLE_SET = 18;
@@ -136,8 +139,13 @@ export function buildKnownIds() {
   }
 
   const sorted = s => [...s].sort();
+  const current = Number.isInteger(currentSet) ? bundles[currentSet] : null;
   return {
     names: compNames(currentSet, bundles, warnings),
+    unlocks: {
+      set: current ? currentSet : null,
+      count: Object.values(current?.champions || {}).filter(c => c?.unlock === true && !c.aliasOf && c.unlockInfo).length,
+    },
     data: {
       currentSet: Number.isInteger(currentSet) ? currentSet : null,
       sets: Object.keys(bundles).map(Number),
@@ -228,10 +236,12 @@ const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(imp
 if (isMain) {
   let data = EMPTY;
   let names = { currentSet: null, sets: {} };
+  let unlocks = { set: null, count: 0 };
   try {
     const built = buildKnownIds();
     data = built.data;
     names = built.names;
+    unlocks = built.unlocks;
     for (const w of built.warnings) console.warn(`[build-known-ids] Warnung: ${w}`);
   } catch (e) {
     console.warn(`[build-known-ids] Warnung: ${e.message} — leere Liste, die 404-Pruefung laesst alles durch`);
@@ -260,5 +270,11 @@ if (isMain) {
     console.log(`[build-known-ids] Comp-Namen: ${counts || 'leer'}`);
   } catch (e) {
     console.warn(`[build-known-ids] Warnung: ${DST_NAMES} nicht schreibbar: ${e.message}`);
+  }
+  try {
+    writeFileSync(DST_UNLOCKS, JSON.stringify(unlocks) + '\n');
+    console.log(`[build-known-ids] Unlock-Units: ${unlocks.count} (Set ${unlocks.set ?? '–'})`);
+  } catch (e) {
+    console.warn(`[build-known-ids] Warnung: ${DST_UNLOCKS} nicht schreibbar: ${e.message}`);
   }
 }

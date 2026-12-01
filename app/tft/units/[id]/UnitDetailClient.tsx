@@ -8,7 +8,7 @@ import { detailFiltersFrom, detailKey } from '../../../lib/tft-detail-filters';
 import type { UnitDetailInitial } from '../../../lib/seo/detail-data';
 import EmptyData from '../../../components/tft/EmptyData';
 import { useI18n } from '../../../lib/i18n';
-import { loadTftAssets, tftIconUrl, tftChampionTileUrl, tftLabel, tftTraitDisplayName, tftTraitLabelByName, type TftAssetsBundle } from '../../../lib/tft-cdragon';
+import { loadTftAssets, tftIconUrl, tftChampionTileUrl, tftLabel, tftTraitDisplayName, tftTraitLabelByName, tftUnlockTexts, type TftAssetsBundle } from '../../../lib/tft-cdragon';
 import { traitPath } from '../../../lib/tft-trait-path';
 import { buildExplorerUrl } from '../../../lib/tft-explorer-url';
 import { dataEndOf, unitListFamilies, type CompApiRow } from '../../../lib/tft-comp-families';
@@ -18,7 +18,7 @@ import CompFamilyRow from '../../../components/tft/CompFamilyRow';
 import CompFamilyListHeader from '../../../components/tft/CompFamilyListHeader';
 import UnitAbilityCard from '../../../components/tft/unit/UnitAbilityCard';
 import UnitBuilds from '../../../components/tft/unit/UnitBuilds';
-import { ItemSlotsCard, StarDistCard, TimelineCard, type TimelinePoint } from '../../../components/tft/unit/UnitSideCards';
+import { ItemSlotsCard, SideCard, StarDistCard, TimelineCard, type TimelinePoint } from '../../../components/tft/unit/UnitSideCards';
 import { UNIT_DEFAULT_FILTERS, useUnitExplorer, type UnitExplorerFilters } from '../../../components/tft/unit/useUnitExplorer';
 
 type SlotEntry = { item: string; count: number };
@@ -139,6 +139,10 @@ export default function TftUnitDetailPage({ initial, info: initialInfo }: { init
   const families = useMemo(() => (comps ? unitListFamilies(comps.rows, assets, id) : []), [comps, assets, id]);
   const splash = tftIconUrl(assets, champ?.icon);
   const tile = tftChampionTileUrl(assets, champ);
+  // Unlock-Unit (Set 19): Bedingung steht an der Haupt-Kennung, Formen (Sona) zeigen sie mit.
+  const unlockOwner = champ?.aliasOf ? assets?.champions[champ.aliasOf] : champ;
+  const unlockConditions = tftUnlockTexts(unlockOwner, lang);
+  const unlockLevel = unlockOwner?.unlockInfo?.level ?? null;
 
   return (
     <main className="min-h-screen bg-surface-page">
@@ -223,6 +227,20 @@ export default function TftUnitDetailPage({ initial, info: initialInfo }: { init
 
         <div className="grid grid-cols-1 lg:grid-cols-[20rem_minmax(0,1fr)] gap-4 items-start">
           <aside className="space-y-4 order-2 lg:order-1">
+            {unlockConditions.length > 0 && (
+              <SideCard
+                title={t('tft.unlocks.unlock')}
+                aside={unlockLevel != null ? (
+                  <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold text-accent bg-accent-a15 border border-accent-a50 whitespace-nowrap">
+                    {t('tft.unlocks.level').replace('{n}', String(unlockLevel))}
+                  </span>
+                ) : null}
+              >
+                <ul className="space-y-1 text-[13px] leading-snug text-fg-primary">
+                  {unlockConditions.map((c, i) => <li key={i}>{c}</li>)}
+                </ul>
+              </SideCard>
+            )}
             <UnitAbilityCard unitId={id} info={info} assets={assets} />
             <StarDistCard
               unitId={id}

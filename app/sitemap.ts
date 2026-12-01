@@ -13,6 +13,7 @@ import { resolveDefaultBucket } from './lib/tft-supabase-reader';
 import { getLatestDdragonVersion } from './lib/ddragon-version-server';
 import { LANGS, langAlternates, langPathsEnabled, withLangPrefix } from './lib/lang-path';
 import { lolHome, TFT_HOME } from './lib/games';
+import { TFT_UNLOCKS_ACTIVE, UNLOCKS_PATH } from './lib/tft-unlocks';
 
 // Die Route ist dynamisch (das Snapshot-Manifest wird mit cache: 'no-store'
 // gelesen, snapshot-lookup.ts), ein `revalidate` griffe nicht. Deshalb merkt
@@ -50,6 +51,7 @@ const STATIC_ROUTES: Entry[] = [
   { path: '/tft/leaderboard', priority: 0.9, changeFrequency: 'hourly' },
   { path: '/tft/marktwert', priority: 0.8, changeFrequency: 'hourly' },
   { path: '/tft/units', priority: 0.8, changeFrequency: 'daily' },
+  ...(TFT_UNLOCKS_ACTIVE ? [{ path: UNLOCKS_PATH, priority: 0.7, changeFrequency: 'daily' } as Entry] : []),
   { path: '/tft/items', priority: 0.8, changeFrequency: 'daily' },
   { path: '/tft/traits', priority: 0.8, changeFrequency: 'daily' },
   { path: '/tft/augments', priority: 0.7, changeFrequency: 'daily' },

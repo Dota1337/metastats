@@ -48,8 +48,7 @@ SystemCallErrorNumber=EPERM
 # --- END metastats-hardening-floor ---
 # Ausnahmen dieser Unit (stehen bewusst NACH dem Boden — systemd nimmt
 # bei Nicht-Listen-Direktiven die letzte Zuweisung):
-#   Sperre + Schreib-Sperre in /run/lock; Ablage der Spiele (scripts/lib/tft-match-store.mjs).
-#   "-": fehlt der Ordner, startet die Unit trotzdem (das Stueck legt ihn nicht an).
+#   Tages-Sperre + Schreib-Sperre in /run/lock (sonst EROFS beim Anlegen); Ablage der Spiele (lib/tft-match-store.mjs), "-" = darf fehlen, das Stueck legt den Ordner nicht an.
 ReadWritePaths=/run/lock -/mnt/HC_Volume_105869432/metastats-tft-slices
 
 [Install]

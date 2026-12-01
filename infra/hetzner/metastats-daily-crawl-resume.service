@@ -53,6 +53,5 @@ SystemCallErrorNumber=EPERM
 # --- END metastats-hardening-floor ---
 # Ausnahmen dieser Unit (stehen bewusst NACH dem Boden — systemd nimmt
 # bei Nicht-Listen-Direktiven die letzte Zuweisung):
-#   Gleiches Script wie daily-crawl, nur --resume-gaps.
-#   Ablage der 3-Stunden-Stuecke wie daily-crawl ("-" = darf fehlen).
+#   Gleiches Script wie daily-crawl, nur --resume-gaps (Ablage der Stuecke wie dort, "-" = darf fehlen).
 ReadWritePaths=/etc/metastats-crawler /run/lock -/mnt/HC_Volume_105869432/metastats-tft-slices

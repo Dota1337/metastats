@@ -40,12 +40,16 @@ const END = '# --- END metastats-hardening-floor ---';
  */
 const EXCEPTIONS = {
   'metastats-daily-crawl.service': [
-    ['ReadWritePaths=/etc/metastats-crawler /run/lock',
-      'Tages-Cursor (lib/daily-crawl-cursor.mjs) + Advisory-Lock. Cursor-Schreibfehler wird geschluckt -> ohne das hier laeuft der Crawl still ins Leere.'],
+    ['ReadWritePaths=/etc/metastats-crawler /run/lock -/mnt/HC_Volume_105869432/metastats-tft-slices',
+      'Tages-Cursor (lib/daily-crawl-cursor.mjs) + Advisory-Lock. Cursor-Schreibfehler wird geschluckt -> ohne das hier laeuft der Crawl still ins Leere. Dazu die Ablage der 3-Stunden-Stuecke (TFT_DETAIL_STORE, final-order.json), "-" = darf fehlen.'],
   ],
   'metastats-daily-crawl-resume.service': [
-    ['ReadWritePaths=/etc/metastats-crawler /run/lock',
-      'Gleiches Script wie daily-crawl, nur --resume-gaps.'],
+    ['ReadWritePaths=/etc/metastats-crawler /run/lock -/mnt/HC_Volume_105869432/metastats-tft-slices',
+      'Gleiches Script wie daily-crawl, nur --resume-gaps (Ablage der Stuecke wie dort, "-" = darf fehlen).'],
+  ],
+  'metastats-tft-slice.service': [
+    ['ReadWritePaths=/run/lock -/mnt/HC_Volume_105869432/metastats-tft-slices',
+      'Tages-Sperre + Schreib-Sperre in /run/lock (sonst EROFS beim Anlegen); Ablage der Spiele (lib/tft-match-store.mjs), "-" = darf fehlen, das Stueck legt den Ordner nicht an.'],
   ],
   'metastats-crawler.service': [
     ['ReadWritePaths=/etc/metastats-crawler',

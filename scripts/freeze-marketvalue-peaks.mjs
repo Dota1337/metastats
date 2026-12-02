@@ -294,7 +294,9 @@ const pool = new pg.Pool({
   // 10 min je Abfrage per SET nach dem Verbinden — die pg-Option
   // statement_timeout verwirft der Supabase-Pooler, dann galten 2 min und der
   // Lauf scheiterte jedes ~3. Mal (Journal 07.–12.11.2026), siehe pg-url.mjs.
-  ...pgStatementTimeout(600_000),
+  // Das ganze Set (--full, Nachlauf in --auto) bekommt 40 min: gemessen 02.12.2026
+  // sonst 6 min, nach grossen Kopien (Supabase-Platte gedrosselt) ueber 10.
+  ...pgStatementTimeout(FULL || AUTO ? 2_400_000 : 600_000),
 });
 // Ruhende Verbindungen, die der Server kappt (z. B. DB-Neustart), reissen sonst den Prozess.
 pool.on('error', (e) => console.error(`DB-Verbindung verworfen: ${e.message}`));

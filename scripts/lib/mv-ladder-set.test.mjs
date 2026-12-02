@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { regionLadderSet, playerLadderSet, ladderSetFromDb, LADDER_MIN_PAIRS } from './mv-ladder-set.mjs';
+import { regionLadderSet, playerLadderSet, ladderSetFromDb, skipRegionRun, LADDER_MIN_PAIRS } from './mv-ladder-set.mjs';
 
 const mk = (n, lastSet, prev, now) => {
   const players = [];
@@ -114,4 +114,22 @@ test('Rangliste: leere Liste fragt die DB nicht, DB-Fehler wird geworfen', async
   assert.equal((await ladderSetFromDb(db, { ...euw, entries: new Map() })).reason, 'empty');
   assert.equal(db.calls.length, 0);
   await assert.rejects(ladderSetFromDb(fakeDb({ fail: true }), { ...euw, entries: fresh(5, 1) }), /DB weg/);
+});
+
+test('leere Rangliste nach dem Reset: Region wird uebersprungen, altes Set bleibt', () => {
+  const old = mk(30, 18, 300, null);
+  const r = regionLadderSet({ currentSet: 19, players: old.players, entries: new Map(), entriesLoaded: false });
+  assert.equal(skipRegionRun({ regionSet: r.set, currentSet: 19, entryCount: 0 }), true);
+});
+
+test('Region laeuft im alten Set weiter (Eintraege da): nicht ueberspringen', () => {
+  const { players, entries } = mk(50, 18, 300, 322);
+  const r = regionLadderSet({ currentSet: 19, players, entries, entriesLoaded: true });
+  assert.equal(skipRegionRun({ regionSet: r.set, currentSet: 19, entryCount: entries.size }), false);
+});
+
+test('Region schon im neuen Set, Listen ausgefallen: nicht ueberspringen (wie bisher)', () => {
+  const players = [{ puuid: 'x', lastSet: 19, gamesPlayed: 3 }];
+  const r = regionLadderSet({ currentSet: 19, players, entries: new Map(), entriesLoaded: false });
+  assert.equal(skipRegionRun({ regionSet: r.set, currentSet: 19, entryCount: 0 }), false);
 });

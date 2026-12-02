@@ -55,6 +55,19 @@ export function regionLadderSet({ currentSet, players, entries, entriesLoaded })
 }
 
 /**
+ * Darf der naechtliche Lauf diese Region anfassen? Nein, wenn kein einziger
+ * Liga-Eintrag da ist (Rangliste zurueckgesetzt und noch leer, oder Abruf
+ * gescheitert) und die Region noch keinen Wert im neuen Set hat: er wuerde
+ * sonst den alten Rang unter heutigem Datum noch einmal als altes Set
+ * schreiben — und die staerksten Spieler als "nicht bewertet" markieren, weil
+ * eine leere Liste als vollstaendig geladen gilt (Pruefung 02.12.2026).
+ * @param {{ regionSet: number, currentSet: number, entryCount: number }} o
+ */
+export function skipRegionRun({ regionSet, currentSet, entryCount }) {
+  return Number(entryCount) === 0 && Number(regionSet) !== Number(currentSet);
+}
+
+/**
  * Set eines einzelnen Spielers (Aktualisieren-Knopf).
  * @param {{ currentSet: number, lastSet?: number|null, lastGames?: number|null, games?: number|null }} o
  *   lastSet/lastGames: letzter bewerteter Snapshot; games: frisches wins + losses.

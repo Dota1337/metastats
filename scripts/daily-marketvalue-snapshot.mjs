@@ -104,7 +104,7 @@ import { shouldPersistPopulation } from './lib/tft-mv-population-guard.mjs';
 import { ACTIVE_REGIONS } from './lib/active-regions.mjs';
 import { loadSetStartDate, daysSinceSetStart } from './lib/current-set.mjs';
 import { fetchD2PlusEntriesDetailed, splitByActivity, rankChallengers } from './lib/tft-league-entries.mjs';
-import { regionLadderSet } from './lib/mv-ladder-set.mjs';
+import { regionLadderSet, skipRegionRun } from './lib/mv-ladder-set.mjs';
 import { assertContracts } from './lib/contracts.mjs';
 import { formatTimings, resetTimings, timingEnabled } from './lib/perf-timing.mjs';
 import { parseStopAt, msUntilUtc } from './lib/stop-at.mjs';
@@ -947,6 +947,14 @@ async function processRegion(region) {
     console.log(`  [set] ${region}: Rangliste laeuft noch im alten Set (${ladderSet.continuing}/${ladderSet.pairs} zaehlen weiter, ${ladderSet.reason}) → Marktwert bleibt Set ${regionSet}`);
   } else if (ladderSet.pairs > 0) {
     console.log(`  [set] ${region}: Set ${regionSet} (${ladderSet.continuing}/${ladderSet.pairs} zaehlen weiter, ${ladderSet.reason})`);
+  }
+
+  if (skipRegionRun({ regionSet, currentSet: fileSet, entryCount: entries.size })) {
+    // Geladen und leer = Rangliste zurueckgesetzt: kein Fehler. Nicht geladen =
+    // Ausfall: der Resume-Puffer bleibt, der naechste Lauf versucht es neu.
+    const reset = Boolean(loaded) && Object.values(loaded).every(Boolean);
+    console.log(`  [set] ${region}: ${reset ? 'Rangliste zurueckgesetzt und noch leer' : 'Ranglisten nicht geladen'} → uebersprungen, Werte aus Set ${regionSet} bleiben unveraendert`);
+    return { region, players: players.length, snapshots: 0, failed: 0, degraded: !reset };
   }
 
   // Tabellenplatz frisch aus der Challenger-Liste, die oben ohnehin geholt

@@ -36,7 +36,7 @@ const SHADOW_UNITS = 20;
 import { damageCarryItemsForSet, defensiveItemsForSet } from './tft-item-classes.mjs';
 import { classifyComp as classifyCompUnified } from './tft-classify-comp.mjs';
 import { familyKeyFromCluster } from './companion-positions.mjs';
-import { assignBoard, compClusterKey, isPerfect, keyCarryOf, perfectEvaluable } from '../../app/lib/tft-comp-catalog.mjs';
+import { assignAny, compClusterKey, isPerfect, keyCarryOf, perfectEvaluable } from '../../app/lib/tft-comp-catalog.mjs';
 
 // Fertige Items fuer persistTopItems (DB-Tabelle tft_daily_unit_top_items,
 // Item-Reihe auf /tft/units). Raus: Bauteile, Embleme, Thief's Gloves und
@@ -261,6 +261,8 @@ export function emptyAggregate() {
     participantsByBucket: new Map(), // bucket -> count (matches × 8). Exact denominator
                                      //   for pickRate; bypasses minCompGames filter
                                      //   that byComp roll-ups would impose.
+    restBoards: new Map(), // bucket -> unfertige Bretter, ueber die Rest-Regel zugeordnet (nur mit Katalog)
+    noCompBoards: new Map(), // bucket -> Bretter ohne einen Core-Treffer (nur mit Katalog)
     matchesAnalyzed: 0,
     matchesSkipped: 0,
   };
@@ -390,12 +392,15 @@ function classifyComp(participant, opts = {}) {
 // Comp-Zeile eines Bretts ueber den Katalog (Phase 2): Schluessel
 // `<Comp-Trait>@<Stufe auf dem Brett>_<Namens-Carry>`, Carry-Stern und
 // Carry-Items vom Namens-Carry (bei Doppel-Units die Kopie mit den meisten
-// Items). Ohne Comp → null, das Brett bekommt keine Zeile.
+// Items). Unfertige Bretter (frueh ausgeschieden) gehen ueber die Rest-Regel an
+// die Comp mit den meisten Core-Units (User 02.12.2026) und zaehlen in derselben
+// Zeile. Ohne einen Core-Treffer → null, das Brett bekommt keine Zeile.
 function catalogRowOf(participant, catalog) {
   const units = new Set();
   for (const u of participant.units || []) if (isPlayableUnitId(u.character_id)) units.add(u.character_id);
-  const comp = assignBoard(units, catalog);
-  if (!comp) return null;
+  const hit = assignAny(units, catalog);
+  if (!hit) return null;
+  const { comp, rest } = hit;
   const carry = keyCarryOf(comp);
   let carryItems = [];
   for (const u of participant.units || []) {
@@ -403,7 +408,7 @@ function catalogRowOf(participant, catalog) {
     const items = (u.itemNames || u.items || []).filter(Boolean);
     if (items.length > carryItems.length) carryItems = items;
   }
-  return { clusterKey: compClusterKey(comp, participant.traits), countKey: comp.key, carryUnit: carry, carryItems: [...carryItems].sort(), comp };
+  return { clusterKey: compClusterKey(comp, participant.traits), countKey: comp.key, carryUnit: carry, carryItems: [...carryItems].sort(), comp, rest };
 }
 
 // Zwei Bretter derselben Comp: klassisch gleicher Schluessel, mit Katalog
@@ -489,6 +494,13 @@ export function aggregateMatch(rawMatch, agg, opts) {
   // die Schattenzaehlung (aus ihr wird der naechste Katalog gebaut).
   const catalog = opts.catalog ?? null;
   const rowClass = catalog ? participants.map(p => catalogRowOf(p, catalog)) : compClass;
+  if (catalog) {
+    for (const c of rowClass) {
+      if (c && !c.rest) continue;
+      const m = c ? agg.restBoards : agg.noCompBoards;
+      for (const bucket of buckets) m.set(bucket, (m.get(bucket) || 0) + 1);
+    }
+  }
 
   if (agg.classic && SHADOW_BUCKETS.has(tierBucket)) addClassicShadow(agg.classic, participants, compClass);
   // Klassische Cluster je Rang (0107), an klassischen UND Katalog-Tagen:
@@ -717,7 +729,8 @@ export function aggregateMatch(rawMatch, agg, opts) {
       // aus der Outcome-Tabelle raus.
       const outcomeInput = placement >= 1 && placement <= 8 ? readOutcomeInput(p) : null;
       // Perfekt getroffen: null = nicht bewertbar (klassisch oder Comp ohne
-      // Reroll-Satz und Zielstufe), sonst true/false.
+      // Reroll-Satz und Zielstufe), sonst true/false. Ein unfertiges Brett ist
+      // nie perfekt, zaehlt aber als bewertetes Spiel.
       let perfect = null;
       if (rowInfo.comp && perfectEvaluable(rowInfo.comp)) {
         const stars = new Map();
@@ -725,7 +738,7 @@ export function aggregateMatch(rawMatch, agg, opts) {
           if (!isPlayableUnitId(u.character_id)) continue;
           stars.set(u.character_id, Math.max(stars.get(u.character_id) || 0, Number(u.tier ?? 0)));
         }
-        perfect = isPerfect(stars, Number(p.level ?? 0), rowInfo.comp);
+        perfect = !rowInfo.rest && isPerfect(stars, Number(p.level ?? 0), rowInfo.comp);
       }
       for (const bucket of buckets) {
         const cb = getOrCreate(compBuckets, bucket, newCompBucket);
@@ -1207,6 +1220,14 @@ export function persistExtras(b) {
     .sort(byGamesThenKey);
 }
 
+// Mindestspiele beim Speichern. Jedes Spiel zaehlt (User 02.12.2026): eine
+// Mindestzahl entscheidet nur ueber die ANZEIGE, nie ueber eine Summe. Gilt fuer
+// Nachtlauf, Stuecke, Nachzaehlen und den Vergleich der Stuecke gemeinsam.
+export const SAVE_MIN_GAMES = Object.freeze({ minUnitGames: 1, minItemGames: 1, minAugmentGames: 1 });
+// Comp-Zeilen: mit Katalog ab dem ersten Spiel. Klassisch ab 3 — ab 1 waeren es
+// rund dreimal so viele Zeilen, und klassische Tage werden nachgezaehlt.
+export const compMinGames = catalog => (catalog ? 1 : 3);
+
 export function finalize(agg, opts = {}) {
   const minUnitGames = opts.minUnitGames ?? 5;
   const minItemGames = opts.minItemGames ?? 5;
@@ -1242,6 +1263,9 @@ export function finalize(agg, opts = {}) {
     matchesAnalyzed: agg.matchesAnalyzed,
     matchesSkipped: agg.matchesSkipped,
     participantsByBucket,
+    // Unfertige Bretter je Rang (Rest-Regel) und Bretter ohne Comp; leer ohne Katalog.
+    restBoards: Object.fromEntries(agg.restBoards || []),
+    noCompBoards: Object.fromEntries(agg.noCompBoards || []),
     byUnit: {},
     byItem: {},
     byAugment: {},
@@ -1449,7 +1473,11 @@ export function finalize(agg, opts = {}) {
       // Slots — die zusätzlichen Tail-Units (5-18) füttern die Flex-Sektion
       // der Detail-Page (Schwelle dort 10 % / n≥20, Auswertung in route.ts).
       // Slice-Erhöhung kostet ~+1 KB JSONB pro Row, vernachlässigbar.
-      const minCo = Math.max(3, Math.floor(b.games * 0.15));
+      // Kleine Zeilen (< 20 Spiele) schreiben jede Unit ab dem ersten Spiel: die
+      // Leser summieren viele solcher Zeilen zu einer Comp, mit der Untergrenze 3
+      // fehlten deren Units in der Summe, ihre Spiele aber nicht.
+      const minUnitRow = b.games < 20 ? 1 : 3;
+      const minCo = Math.max(minUnitRow, Math.floor(b.games * 0.15));
       const typicalUnits = [...b.typicalUnits.entries()]
         .filter(([cid, e]) => (e.count || 0) >= minCo || cid === carryFromKey || cid === secondaryFromKey)
         .sort((a, b) => (b[1].count || 0) - (a[1].count || 0))
@@ -1493,7 +1521,7 @@ export function finalize(agg, opts = {}) {
       // Frontend trennt via Pickrate-Threshold. Keine Schema-Migration nötig.
       const coreIds = new Set(typicalUnits.map(u => u.characterId));
       const flexExtras = [...b.typicalUnits.entries()]
-        .filter(([cid, e]) => !coreIds.has(cid) && isPlayableUnitId(cid) && (e.count || 0) >= 3)
+        .filter(([cid, e]) => !coreIds.has(cid) && isPlayableUnitId(cid) && (e.count || 0) >= minUnitRow)
         .sort((a, b) => (b[1].count || 0) - (a[1].count || 0))
         .slice(0, 9)
         .map(([cid, e]) => {

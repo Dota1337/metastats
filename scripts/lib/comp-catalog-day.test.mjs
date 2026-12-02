@@ -7,15 +7,15 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decideDay, buildAfterLoop, catalogFileBody, checkCatalogFile, catalogCollectOn, WARMUP_DAYS } from './comp-catalog-day.mjs';
-import { catalogHash, CATALOG_RULES } from '../../app/lib/tft-comp-catalog.mjs';
+import { decideDay, buildAfterLoop, catalogDayRule, catalogFileBody, checkCatalogFile, catalogCollectOn, WARMUP_DAYS } from './comp-catalog-day.mjs';
+import { aliasMap, catalogHash, CATALOG_RULES } from '../../app/lib/tft-comp-catalog.mjs';
 import { familiesFromInputRows, patchFamily } from './comp-catalog-store.mjs';
 
 const isUnit = () => true;
 const fam = (key, games, ids) => ({ fam: key, games, sumPlacement: games * 4, units: Object.fromEntries(ids.map(id => [id, { g: games, s3: 0 }])), top4ByLevel: { 8: Math.round(games / 2) } });
 const FAMS = [fam('T__a', 5000, ['a', 'b', 'c', 'd']), fam('U__e', 4000, ['e', 'f', 'g', 'h'])];
 
-function memStore({ days = [], versions = [], families = FAMS, later = false, fail = false, failLoad = false } = {}) {
+function memStore({ days = [], versions = [], families = FAMS, later = false, fail = false, failLoad = false, used = [] } = {}) {
   const st = { inserted: [], versions: [...versions] };
   const guard = () => { if (fail) throw new Error('db down'); };
   st.patchDays = async (set, family) => { guard(); return days.filter(d => patchFamily(d.patch) === family); };
@@ -26,6 +26,7 @@ function memStore({ days = [], versions = [], families = FAMS, later = false, fa
     if (failLoad) throw new Error('canceling statement due to statement timeout');
     return { families, totalGames: families.reduce((s, f) => s + f.games, 0) };
   };
+  st.usedComps = async () => { guard(); return used; };
   st.version = async (set, family, day) => st.versions.find(v => v.family === family && v.day === day && v.scope === 'day') ?? null;
   st.latestVersion = async (set, { family = null, beforeDay, inclusive = false }) => st.versions
     .filter(v => (!family || v.family === family) && (inclusive ? v.day <= beforeDay : v.day < beforeDay))
@@ -65,6 +66,73 @@ test('Schalter je Patch: COLLECT=1 immer, FROM_PATCH ab der Familie, ungueltig/l
   for (const bad of ['24.10.2026', '2026-10-24', '18', '18.5b', 'v18.5']) {
     assert.deepEqual(on({ fromPatch: bad }, '18.5'), { on: false, reason: 'from-patch-invalid' }, bad);
   }
+});
+
+// User 02.12.2026: neue Patches ohne ungenaue Anlauftage.
+const prevPatch = (extra = {}) => ver(40, '2026-10-20', { family: '18.4', patch: '18.4', ...extra });
+const decide18_5 = (day, store) => decideDay({ day, set: 18, patch: '18.5', switchOn: true, store, isUnit, log: () => {} });
+
+test('Anlauftag: Katalog der vorigen Patch-Familie, in jeder der drei Nacht dieselbe Version', async () => {
+  for (const n of [0, 1, 2]) {
+    const store = memStore({ days: days185(n), versions: [prevPatch(), ver(41, '2026-10-21'), ver(42, '2026-10-22')] });
+    const d = await decide18_5(`2026-10-${21 + n}`, store);
+    assert.deepEqual([d.mode, d.reason, d.catalogId, d.hash], ['catalog', 'warmup-prev', 40, 'h40'], `Tag ${n + 1}`);
+    assert.equal(store.inserted.length, 0);
+  }
+});
+
+test('Anlauftag ohne brauchbare vorige Version (Set-Start, andere Regeln, Patch-Version, leer) → klassisch', async () => {
+  const cases = {
+    'erster Patch des Sets': [],
+    'andere Regeln': [prevPatch({ catalog: { version: 'alt', comps: [{ key: 'T__a' }] } })],
+    'Patch-Version': [prevPatch({ scope: 'patch' })],
+    'ohne Comps': [prevPatch({ catalog: { version: CATALOG_RULES.version, comps: [] } })],
+    'gleiche Familie': [prevPatch({ family: '18.5', patch: '18.5' })],
+  };
+  for (const [name, versions] of Object.entries(cases)) {
+    const d = await decide18_5('2026-10-22', memStore({ days: days185(1), versions }));
+    assert.deepEqual([d.mode, d.reason], ['classic', 'warmup'], name);
+  }
+  assert.equal((await decide18_5('2026-10-22', memStore({ days: days185(1), versions: [prevPatch()], fail: true }))).mode, 'classic');
+});
+
+test('catalogDayRule: dieselbe Regel fuer Treiber und Vertrag', () => {
+  const prev = { scope: 'day', family: '18.4', rulesVersion: CATALOG_RULES.version };
+  assert.equal(catalogDayRule({ family: '18.5', priorDays: WARMUP_DAYS }), 'catalog');
+  assert.equal(catalogDayRule({ family: '18.5', priorDays: 0, prev }), 'warmup-prev');
+  assert.equal(catalogDayRule({ family: '18.5', priorDays: 2 }), 'warmup');
+  assert.equal(catalogDayRule({ family: '18.4', priorDays: 2, prev }), 'warmup');
+});
+
+test('Nach einem Anlauftag entsteht der neue Katalog und traegt die Namen des alten weiter', async () => {
+  const used = [
+    { key: 'Q__x', core: ['x', 'y', 'z', 'w'], reroll: ['x'], carries: ['x'], targetLevel: 7 },
+    { key: 'R__a', core: ['a', 'b', 'c', 'x'], reroll: [], carries: ['a'], targetLevel: 8 },
+  ];
+  const store = memStore({ days: days185(2), used });
+  const r = await buildAfterLoop({ day: '2026-10-22', set: 18, patch: '18.5', decision: { mode: 'catalog', reason: 'warmup-prev' }, store, isUnit });
+  assert.equal(r.built, true);
+  const alias = aliasMap(store.inserted[0].catalog);
+  assert.equal(alias.get('Q__x'), 'Q__x', 'ohne Wirt: eigene Comp');
+  assert.equal(alias.get('R__a'), 'T__a', 'Core passt: zur neuen Comp');
+  assert.equal(alias.get('T__a'), 'T__a');
+  // Erster Katalog-Tag danach: eingefroren, Namen bleiben.
+  const s2 = memStore({ days: days185(3), versions: store.versions, used });
+  const d = await decide18_5('2026-10-24', s2);
+  assert.equal(d.mode, 'catalog');
+  assert.equal(aliasMap(d.catalog).get('Q__x'), 'Q__x');
+  assert.equal(aliasMap(d.catalog).get('R__a'), 'T__a');
+});
+
+test('Klassischer Zwischentag nach dem Anlauf: Comps bleiben eingefroren', async () => {
+  const first = memStore({ days: days185(3) });
+  await buildAfterLoop({ day: '2026-10-23', set: 18, patch: '18.5', decision: null, store: first, isUnit });
+  const only = [FAMS[0], fam('V__i', 3000, ['i', 'j', 'k', 'l'])]; // U__e faellt aus den Daten
+  const used = first.versions[0].catalog.comps;
+  const s2 = memStore({ days: days185(4), versions: first.versions, families: only, used });
+  const r = await buildAfterLoop({ day: '2026-10-24', set: 18, patch: '18.5', decision: { mode: 'classic' }, store: s2, isUnit });
+  assert.equal(r.built, true);
+  assert.deepEqual(s2.inserted[0].catalog.comps.map(c => c.key).sort(), ['T__a', 'U__e', 'V__i']);
 });
 
 test('Katalog-Tag: eingefroren aus der neuesten Version, unveraendert → alte Kennung', async () => {
@@ -186,7 +254,9 @@ test('Katalog-Datei: passende Datei ok, jede Abweichung abgelehnt', () => {
   assert.equal(checkCatalogFile(body, { ...want, day: '2026-10-25' }).ok, false);
   assert.equal(checkCatalogFile(body, { ...want, patch: '18.5b' }).ok, false);
   assert.equal(checkCatalogFile({ ...body, hash: 'x' }, want).ok, false);
-  assert.equal(checkCatalogFile({ ...body, protocol: 2 }, want).ok, false);
+  assert.equal(checkCatalogFile({ ...body, protocol: 1 }, want).ok, false);
+  assert.equal(checkCatalogFile({ ...body, assignVersion: 1 }, want).ok, false);
+  assert.equal(checkCatalogFile({ ...body, assignVersion: undefined }, want).ok, false);
   assert.equal(checkCatalogFile({ ...body, rulesVersion: 99 }, want).ok, false);
   assert.equal(checkCatalogFile(null, want).ok, false);
 });

@@ -34,7 +34,7 @@
  * seiner Katalog-Comp zu (statt klassisch nach dem staerksten Trait). Passt die
  * Datei nicht zu Tag/Set/Patch/Pruefsumme → Exit 3, nichts geschrieben; der
  * Treiber schreibt sie neu und wiederholt. --min-comp-games: Mindestspiele je
- * Comp-Zeile (Standard 8; der Treiber gibt 3, sobald der Schalter an ist).
+ * Comp-Zeile (Standard compMinGames: mit Katalog 1, klassisch 3).
  *
  * Usage:
  *   node scripts/collect-tft-allranks.mjs --region euw1
@@ -44,7 +44,7 @@
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
-import { aggregateMatch, finalize, emptyAggregate } from './lib/tft-build-aggregator.mjs';
+import { aggregateMatch, compMinGames, finalize, emptyAggregate, SAVE_MIN_GAMES } from './lib/tft-build-aggregator.mjs';
 import { createRiotClient } from './lib/riot-client.mjs';
 import { writeTftStatsToSupabase } from './lib/tft-supabase-writer.mjs';
 import { computeWindow } from './lib/tft-crawl-window.mjs';
@@ -172,7 +172,8 @@ if (hasFlag('--label-only')) {
 }
 
 const MIN_COMP_GAMES_RAW = flagValue('--min-comp-games');
-const MIN_COMP_GAMES = MIN_COMP_GAMES_RAW === undefined ? 8 : Number(MIN_COMP_GAMES_RAW);
+const MIN_COMP_GAMES = MIN_COMP_GAMES_RAW === undefined
+  ? compMinGames(flagValue('--catalog') !== undefined) : Number(MIN_COMP_GAMES_RAW);
 if (!Number.isInteger(MIN_COMP_GAMES) || MIN_COMP_GAMES < 1) {
   console.error(`Invalid --min-comp-games '${MIN_COMP_GAMES_RAW}'`);
   process.exit(1);
@@ -444,7 +445,7 @@ async function main() {
     agg = null;
   }
   if (agg) {
-    const finalized = finalize(agg, { minUnitGames: 5, minItemGames: 5, minAugmentGames: 5, minCompGames: MIN_COMP_GAMES });
+    const finalized = finalize(agg, { ...SAVE_MIN_GAMES, minCompGames: MIN_COMP_GAMES });
     const payload = {
       set: CURRENT_SET,
       // Only when it names the set we collected — a --set override may differ.

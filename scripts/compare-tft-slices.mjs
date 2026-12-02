@@ -18,7 +18,7 @@
  */
 
 import { readdirSync } from 'node:fs';
-import { aggregateMatch, finalize, emptyAggregate } from './lib/tft-build-aggregator.mjs';
+import { aggregateMatch, compMinGames, finalize, emptyAggregate, SAVE_MIN_GAMES } from './lib/tft-build-aggregator.mjs';
 import { openMatchStore, storeRoot, prevDay } from './lib/tft-match-store.mjs';
 import { currentWindowDay } from './lib/tft-crawl-window.mjs';
 
@@ -103,7 +103,7 @@ async function exact(store, order, finalRows, proPuuids) {
     aggregateMatch(raw, agg, { tierBucket: tierAt(id, i), currentSet: Number(order.set), proPuuids, catalog: null });
   });
   if (!agg) return { ok: false, why: 'keine Spiele in der Ablage', missing };
-  const mine = payloadUnits(finalize(agg, { minUnitGames: 5, minItemGames: 5, minAugmentGames: 5, minCompGames: 8 }));
+  const mine = payloadUnits(finalize(agg, { ...SAVE_MIN_GAMES, minCompGames: compMinGames(false) }));
   const fin = new Map(finalRows.map((r) => [key(r.bucket, r.character_id), r]));
   const diffs = [];
   for (const k of new Set([...mine.keys(), ...fin.keys()])) {

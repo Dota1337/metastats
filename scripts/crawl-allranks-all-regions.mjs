@@ -383,20 +383,19 @@ async function prepareCatalogDay(targetDay, label, cursor) {
   if (collect.reason === 'from-patch-invalid') {
     console.error(`    [comp-catalog] COMP_CATALOG_COLLECT_FROM_PATCH=${JSON.stringify(process.env.COMP_CATALOG_COLLECT_FROM_PATCH)} ungueltig (erwartet z. B. 18.5) — klassisch`);
   }
-  const minArgs = collect.on ? ['--min-comp-games', '3'] : [];
-  if (label.error) return { ...classic('no-label'), args: minArgs };
+  if (label.error) return classic('no-label');
   try {
     let decision = cursor.catalogDecision;
     if (decision && (decision.set !== label.set || decision.patch !== label.patch)) {
       console.log(`    [comp-catalog] Entscheid aus der Cursor-Datei gilt fuer ${decision.set}/${decision.patch}, Lauf ${label.set}/${label.patch} — klassisch`);
-      return { ...classic('label-changed'), args: minArgs };
+      return classic('label-changed');
     }
     let catalog = null;
     if (decision?.mode === 'catalog') {
       const v = await withCatalogStore(store => store.versionById(decision.catalogId));
       if (!v || v.hash !== decision.hash) {
         console.error(`    [comp-catalog] Katalog ${decision.catalogId} aus der Cursor-Datei nicht lesbar — Regionen dieses Laufs klassisch`);
-        return { ...classic('cursor-catalog-missing'), args: minArgs };
+        return classic('cursor-catalog-missing');
       }
       catalog = v.catalog;
     } else if (!decision) {
@@ -408,14 +407,14 @@ async function prepareCatalogDay(targetDay, label, cursor) {
       decision = setCatalogDecision(cursor, d);
     }
     console.log(`    [comp-catalog] ${targetDay}: ${decision.mode}${decision.catalogId ? ` (Katalog ${decision.catalogId})` : ''}, Grund ${decision.reason}`);
-    if (decision.mode !== 'catalog') return { decision, args: minArgs, file: null };
+    if (decision.mode !== 'catalog') return { decision, args: [], file: null };
     const file = `${CURSOR_DIR}/comp-catalog-${targetDay}.json`;
     const body = catalogFileBody({ day: targetDay, decision: { ...decision, catalog } });
     writeCatalogFile(file, body);
-    return { decision, args: ['--catalog', file, ...minArgs], file, body };
+    return { decision, args: ['--catalog', file], file, body };
   } catch (err) {
     console.error(`    [comp-catalog] Tagesentscheid fehlgeschlagen: ${err.message} — klassisch`);
-    return { ...classic('error'), args: minArgs };
+    return classic('error');
   }
 }
 
@@ -531,7 +530,6 @@ async function runSliceMode() {
   }
 
   const shadow = sw.mode === 'shadow';
-  const minArgs = catalogCollectFor(label.patch).on ? ['--min-comp-games', '3'] : [];
   const list = regionFilter ? regions : ACTIVE_REGIONS;
   const lanes = laneGroups(list);
   console.log(`=== slice ${day} (${sw.mode}) — set ${label.set}, ${label.patch} — ${lanes.map((l) => `${l.route}=${l.regions.join('+')}`).join(' | ')} ===`);
@@ -541,7 +539,7 @@ async function runSliceMode() {
     console.log(`\n[${region}] Stueck start`);
     try {
       const res = await runChild('node', ['scripts/collect-tft-slice.mjs', '--region', region, '--day', day,
-        '--set', String(label.set), '--patch', label.patch, ...minArgs, ...(shadow ? ['--no-supabase'] : [])],
+        '--set', String(label.set), '--patch', label.patch, ...(shadow ? ['--no-supabase'] : [])],
       region, { env: childEnv() });
       console.log(`[${region}] Stueck fertig in ${res.elapsed}s`);
       done++;

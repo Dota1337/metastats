@@ -64,7 +64,7 @@ const scrub = (s) => (PW ? String(s).split(PW).join('***') : String(s));
 // Wie precompute-comp-windows.mjs (statsWriterActive): schreibt gerade ein
 // Sammler tft_daily_comp_stats, waeren die Tage halb. Dann die alten Dateien
 // stehen lassen — die Route rechnet dafuer live. Ohne /proc gilt "aktiv".
-const WRITER_SCRIPTS = ['collect-tft-allranks', 'import-tft-json-to-supabase', 'relabel-tft-bpatch'];
+const WRITER_SCRIPTS = ['collect-tft-allranks', 'recount-comp-day', 'import-tft-json-to-supabase', 'relabel-tft-bpatch'];
 function statsWriterActive() {
   let pids;
   try { pids = readdirSync('/proc').filter((d) => /^\d+$/.test(d)); } catch { return true; }

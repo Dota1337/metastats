@@ -4,7 +4,11 @@
 //   * Schalter aus (catalogCollectOn: COMP_CATALOG_COLLECT≠1 und Patch des Tages
 //     vor COMP_CATALOG_COLLECT_FROM_PATCH) → klassisch.
 //   * Anlauf: die Patch-Familie (18.5 + 18.5b) hat vor dem Zieltag weniger als
-//     WARMUP_DAYS Tage → klassisch (zu wenig Daten fuer feste Comps).
+//     WARMUP_DAYS Tage (zu wenig Daten fuer feste Comps) → je Brett mit der
+//     letzten Tages-Version der VORIGEN Patch-Familie im selben Set (User
+//     02.12.2026: neue Patches ohne ungenaue Anlauftage). Gibt es keine (erster
+//     Patch eines Sets) → klassisch; diese Tage werden von Hand nachgezaehlt
+//     (recount-comp-day.mjs).
 //   * Katalog-Tag: Version „gueltig ab D“ = eingefroren aus der neuesten Version
 //     der Familie, mit den Tagen davor als Eingabe (neue Familien kommen dazu,
 //     fehlende Zielstufen werden nachgefuellt). Unveraendert → alte Kennung.
@@ -15,17 +19,20 @@
 //   klassisch; nie Abbruch. Grund: der Morgen-Entscheid lief 10./11.11.2026 ins
 //   Zeitlimit und hat dann den ganzen Tag klassisch gezaehlt, obwohl die Version
 //   vom Vorabend mit derselben Eingabe schon gespeichert war.
-// Nach der Schleife: buildAfterLoop — an klassischen Tagen (Anlauf oder Schalter
-// aus) Version D aus allen Tagen der Familie bis D neu, Mindestspiele skaliert;
-// nur fuer den neuesten Tag des Sets.
+// Nach der Schleife: buildAfterLoop — an klassischen Tagen und an Anlauftagen mit
+// dem vorigen Katalog Version D aus allen Tagen der Familie bis D neu,
+// Mindestspiele skaliert; nur fuer den neuesten Tag des Sets. Nach dem Anlauf
+// wird auch hier eingefroren, sobald die Familie je Brett gezaehlte Tage hat.
+// Jede neue Version uebernimmt die Comp-Namen, die in Zeilen der Familie schon
+// stehen (carryKeys) — sonst fielen deren Spiele aus der Liste.
 //
 // Der Store (comp-catalog-store.mjs) wird hereingereicht, damit die Regeln ohne
 // Datenbank testbar sind (comp-catalog-day.test.mjs).
 
-import { buildCatalog, catalogHash, scaledMinGames, CATALOG_RULES } from '../../app/lib/tft-comp-catalog.mjs';
+import { buildCatalog, carryKeys, catalogHash, scaledMinGames, ASSIGN_VERSION, CATALOG_RULES } from '../../app/lib/tft-comp-catalog.mjs';
 import { patchFamily } from './comp-catalog-store.mjs';
 
-export const CATALOG_FILE_PROTOCOL = 1;
+export const CATALOG_FILE_PROTOCOL = 2; // 2 = mit assignVersion (02.12.2026)
 export const WARMUP_DAYS = 3;
 export const FALLBACK_MAX_AGE_DAYS = 3;
 
@@ -36,6 +43,19 @@ const pad2 = n => String(n).padStart(2, '0');
 const isoDay = d => (d instanceof Date
   ? `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
   : String(d ?? '').slice(0, 10));
+
+/**
+ * Wie wird ein Tag gezaehlt? Gemeinsame Regel von Treiber (decideDay) und Vertrag
+ * (contracts.mjs catalogDayExpected). `prev` = juengste Tages-Version des Sets vor
+ * dem ersten Tag der Familie.
+ * @param {{ family: string, priorDays: number, prev?: { scope?: string, family?: string|null, rulesVersion?: unknown } | null }} o
+ * @returns {'catalog' | 'warmup-prev' | 'warmup'}
+ */
+export function catalogDayRule({ family, priorDays, prev = null }) {
+  if (priorDays >= WARMUP_DAYS) return 'catalog';
+  if (prev && prev.scope === 'day' && prev.family !== family && prev.rulesVersion === CATALOG_RULES.version) return 'warmup-prev';
+  return 'warmup';
+}
 
 /**
  * Ersatz nach einem Fehler im Tagesentscheid: juengste Tages-Version der
@@ -91,8 +111,18 @@ export async function decideDay({ day, set, patch, switchOn, store, isUnit, log 
   try {
     const rows = (await store.patchDays(set, family)).filter(r => r.day < day);
     const days = [...new Set(rows.map(r => r.day))];
-    if (days.length < WARMUP_DAYS) return { mode: 'classic', reason: 'warmup', ...base };
-    firstDay = days.reduce((a, b) => (b < a ? b : a));
+    const famStart = days.reduce((a, b) => (b < a ? b : a), day);
+    if (days.length < WARMUP_DAYS) {
+      // Waehrend des ganzen Anlaufs dieselbe Version (vor dem ersten Tag der Familie).
+      const prev = await store.latestVersion(set, { beforeDay: famStart });
+      const usable = prev?.catalogId && prev.catalog?.comps?.length > 0
+        ? { scope: prev.scope, family: prev.patch ?? prev.family, rulesVersion: prev.catalog.version } : null;
+      const rule = catalogDayRule({ family, priorDays: days.length, prev: usable });
+      if (rule !== 'warmup-prev') return { mode: 'classic', reason: 'warmup', ...base };
+      log(`[comp-catalog] ${day}: Anlauf ${days.length + 1}/${WARMUP_DAYS}, zaehle mit Katalog ${prev.catalogId} der vorigen Patch-Familie`);
+      return { mode: 'catalog', reason: 'warmup-prev', catalogId: prev.catalogId, hash: prev.hash, catalog: prev.catalog, ...base };
+    }
+    firstDay = famStart;
 
     let v = await store.version(set, family, day);
     if (!v && (await store.hasLaterDay(set, day))) {
@@ -111,6 +141,7 @@ export async function decideDay({ day, set, patch, switchOn, store, isUnit, log 
       const catalog = prev
         ? buildCatalog(families, { isUnit, prev: prev.catalog, freeze: true, minGames })
         : buildCatalog(families, { isUnit, names, minGames });
+      carryKeys(catalog, await store.usedComps(set, family, end));
       if (prev && catalogHash(catalog) === prev.hash) {
         v = prev;
         log(`[comp-catalog] ${day}: Katalog unveraendert, weiter mit ${prev.catalogId}`);
@@ -134,9 +165,9 @@ export async function decideDay({ day, set, patch, switchOn, store, isUnit, log 
   }
 }
 
-/** Version D nach einem klassischen Tag (Anlauf oder Schalter aus). */
+/** Version D nach einem klassischen Tag oder einem Anlauftag mit dem vorigen Katalog. */
 export async function buildAfterLoop({ day, set, patch, decision, store, isUnit, log = () => {} }) {
-  if (decision?.mode === 'catalog') return { built: false, reason: 'catalog-day' };
+  if (decision?.mode === 'catalog' && decision.reason !== 'warmup-prev') return { built: false, reason: 'catalog-day' };
   const family = patchFamily(patch);
   if (await store.hasLaterDay(set, day)) return { built: false, reason: 'not-newest' };
   if (await store.version(set, family, day)) return { built: false, reason: 'exists' };
@@ -148,8 +179,16 @@ export async function buildAfterLoop({ day, set, patch, decision, store, isUnit,
   const own = await store.latestVersion(set, { family, beforeDay: day });
   const names = own?.catalog ?? (await store.latestVersion(set, { beforeDay: day }))?.catalog ?? null;
   const minGames = scaledMinGames(totalGames);
-  const catalog = buildCatalog(families, { isUnit, names, minGames });
+  // Klassischer Zwischentag nach dem Anlauf: die Familie hat je Brett gezaehlte
+  // Tage, ihre Comps bleiben fest (nie frei neu bauen).
+  const used = await store.usedComps(set, family, day);
+  const warm = days.filter(d => d < day).length < WARMUP_DAYS;
+  const freeze = !warm && used.length > 0 && own?.catalog?.version === CATALOG_RULES.version;
+  const catalog = freeze
+    ? buildCatalog(families, { isUnit, prev: own.catalog, freeze: true, minGames })
+    : buildCatalog(families, { isUnit, names, minGames });
   if (catalog.comps.length === 0) return { built: false, reason: 'empty' };
+  carryKeys(catalog, used);
   if (own && catalogHash(catalog) === own.hash) return { built: false, reason: 'unchanged' };
   const v = await store.insertVersion({ set, family, day, catalog, inputFrom: days[0], inputTo: day, families: families.length });
   log(`[comp-catalog] ${day}: Version ${v.catalogId} nach dem Lauf (${catalog.comps.length} Comps aus ${families.length} Familien, `
@@ -162,6 +201,7 @@ export function catalogFileBody({ day, decision }) {
   return {
     protocol: CATALOG_FILE_PROTOCOL,
     rulesVersion: decision.catalog.version,
+    assignVersion: ASSIGN_VERSION,
     set: decision.set,
     patch: decision.patch,
     day,
@@ -179,6 +219,7 @@ export function checkCatalogFile(body, { set, patch, day }) {
   if (!body || typeof body !== 'object') return { ok: false, error: 'keine Katalog-Datei' };
   if (body.protocol !== CATALOG_FILE_PROTOCOL) return { ok: false, error: `Protokoll ${body.protocol} statt ${CATALOG_FILE_PROTOCOL}` };
   if (body.rulesVersion !== CATALOG_RULES.version) return { ok: false, error: `Regeln ${body.rulesVersion} statt ${CATALOG_RULES.version}` };
+  if (body.assignVersion !== ASSIGN_VERSION) return { ok: false, error: `Zuordnung ${body.assignVersion} statt ${ASSIGN_VERSION}` };
   if (body.set !== set || body.patch !== patch || body.day !== day) {
     return { ok: false, error: `Datei fuer ${body.set}/${body.patch}/${body.day}, Lauf ${set}/${patch}/${day}` };
   }

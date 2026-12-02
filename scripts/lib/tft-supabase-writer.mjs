@@ -297,12 +297,22 @@ export async function dayHasCatalogMarker({ region, day, setNumber }) {
  * @param {boolean} [opts.partial]   Teilzahlen nach SIGTERM: Zeilen frueherer Laeufe bleiben stehen
  * @param {boolean} [opts.provisional] Stueck (0124): Teilstand des laufenden Tages — schreibt
  *   tft_daily_slice_meta statt tft_daily_crawl_meta, keine Schattenzaehlung, keine Duelle
+ * @param {boolean} [opts.compsOnly] Nachzaehlen (recount-comp-day.mjs): nur Comp-Zeilen, Paare,
+ *   Ergebnisse, Duelle und der Katalog-Marker; crawl_meta (finished_at), Schatten, Units,
+ *   Items und Traits bleiben unberuehrt. Nur mit catalogId.
  * @param {string} [opts.runId]
  * @param {(msg: string) => void} [opts.log]
  */
 export async function writeTftStatsToSupabase(opts) {
-  const { region, day, patch, setNumber, payload, log = console.log } = opts;
+  const { region, day, patch, setNumber, log = console.log } = opts;
   const catalogId = opts.catalogId ?? null;
+  const compsOnly = opts.compsOnly === true;
+  if (compsOnly && (!catalogId || opts.partial || opts.provisional)) throw new Error('compsOnly nur fuer volle Tage mit Katalog');
+  // Leere Teile schreiben und raeumen nichts (jeder Block prueft seine Zeilenzahl).
+  const payload = compsOnly
+    ? { ...opts.payload, compClassic: [], compClassicBucket: [], byUnit: {}, byItem: {}, byTrait: {}, byTraitUnitCount: {} }
+    : opts.payload;
+  const failed = []; // abgefangene Bloecke (non-fatal), fuer das Nachzaehlen
   const partial = opts.partial === true;
   const provisional = opts.provisional === true;
   const runId = opts.runId ?? randomUUID();
@@ -357,7 +367,7 @@ export async function writeTftStatsToSupabase(opts) {
       ...(catalogId ? {} : { catalog_id: null }),
     });
   }
-  if (!provisional) {
+  if (!provisional && !compsOnly) {
     log(`  [supabase] crawl_meta: ${metaRows.length} rows`);
     await upsertRows('tft_daily_crawl_meta', metaRows, 'region,bucket,day,set_number');
   }
@@ -682,6 +692,7 @@ export async function writeTftStatsToSupabase(opts) {
       await deleteRows('tft_daily_comp_outcome', staleFilter({ region, day, setNumber, runId, buckets: COMP_TIER_BUCKETS }), log);
     }
   } catch (e) {
+    failed.push('comp_outcome');
     log(`  [supabase] comp_outcome FAILED (non-fatal): ${e.message}`);
   }
 
@@ -693,12 +704,14 @@ export async function writeTftStatsToSupabase(opts) {
   if (!provisional) try {
     await writeCompMatchups({ region, day, patch, setNumber, compMatchups: payload.compMatchups, log });
   } catch (e) {
+    failed.push('comp_matchups');
     log(`  [supabase] comp_matchups FAILED (non-fatal): ${e.message}`);
   }
 
   // 11) Katalog-Marker zuletzt (0101): erst wenn Schatten und alle Comp-Zeilen
   // stehen, gilt der Tag als „je Brett zugeordnet“ — fuer alle Rang-Zeilen.
   if (catalogId) {
+    await writeRestBoards({ region, day, setNumber, payload, log });
     await patchRows('tft_daily_crawl_meta',
       { region: `eq.${region}`, day: `eq.${day}`, set_number: `eq.${setNumber}` }, { catalog_id: catalogId }, log);
     log(`  [supabase] crawl_meta: Katalog ${catalogId} gesetzt`);
@@ -721,7 +734,37 @@ export async function writeTftStatsToSupabase(opts) {
   }
 
   log(`  [supabase] write complete for ${region} ${day}${provisional ? ' (Stueck)' : ''}`);
-  return { written: true, runId };
+  return { written: true, runId, ...(failed.length ? { failed } : {}) };
+}
+
+/**
+ * Unfertige Bretter je Rang (Rest-Regel, 0130: crawl_meta.rest_boards). Steigt ihr
+ * Anteil, passt der Katalog nicht mehr zum Patch (Vertrag daily-crawl/comp-abdeckung).
+ * Nie fatal — auch nicht ohne die Spalte.
+ */
+export async function writeRestBoards({ region, day, setNumber, payload, log = console.log }) {
+  const total = { rest: 0, none: 0, all: 0 };
+  let failed = null;
+  for (const bucket of PERSIST_BUCKETS) {
+    const all = payload.participantsByBucket?.[bucket] || 0;
+    if (all === 0) continue;
+    const rest = payload.restBoards?.[bucket] || 0;
+    if (bucket !== 'pro_pool') {
+      total.all += all;
+      total.rest += rest;
+      total.none += payload.noCompBoards?.[bucket] || 0;
+    }
+    if (failed) continue;
+    try {
+      await patchRows('tft_daily_crawl_meta',
+        { region: `eq.${region}`, day: `eq.${day}`, set_number: `eq.${setNumber}`, bucket: `eq.${bucket}` }, { rest_boards: rest }, log);
+    } catch (e) {
+      failed = e.message;
+    }
+  }
+  const pct = n => (total.all > 0 ? ((n / total.all) * 100).toFixed(2) : '0');
+  log(`  [supabase] Bretter ${total.all}: unfertig zugeordnet ${total.rest} (${pct(total.rest)} %), ohne Comp ${total.none} (${pct(total.none)} %)`
+    + (failed ? ` — rest_boards nicht geschrieben: ${failed}` : ''));
 }
 
 /**
@@ -739,8 +782,11 @@ export async function writeCompMatchups({ region, day, patch, setNumber, compMat
     if (e.bucket === 'pro_pool' || !PERSIST_BUCKETS.includes(e.bucket)) continue;
     rows.push({ ...baseRow, bucket: e.bucket, comp_fam: e.comp, opp_fam: e.opp, games: e.games, better: e.better });
   }
-  await deleteRows('tft_daily_comp_matchups',
-    { region: `eq.${region}`, day: `eq.${day}`, set_number: `eq.${setNumber}` }, log);
+  // Je Rang ein Loeschauftrag: bis 142k Zeilen je Region und Tag (Nachzaehlen).
+  for (const bucket of PERSIST_BUCKETS) {
+    await deleteRows('tft_daily_comp_matchups',
+      { region: `eq.${region}`, bucket: `eq.${bucket}`, day: `eq.${day}`, set_number: `eq.${setNumber}` }, log);
+  }
   await deleteRows('tft_daily_comp_matchups',
     { region: `eq.${region}`, day: `lt.${matchupKeepFrom(day)}` }, log);
   log(`  [supabase] comp_matchups: ${rows.length} rows`);

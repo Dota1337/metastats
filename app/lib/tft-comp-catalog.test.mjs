@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCatalog, assignBoard, isPerfect, perfectEvaluable, keyCarryOf, scaledMinGames, compClusterKey, aliasMap, mergedAliasMap, splitFamilyKey, familyOfCluster, catalogHash } from './tft-comp-catalog.mjs';
+import { buildCatalog, assignAny, assignBoard, assignRest, carryKeys, isPerfect, perfectEvaluable, keyCarryOf, scaledMinGames, compClusterKey, aliasMap, mergedAliasMap, splitFamilyKey, familyOfCluster, catalogHash } from './tft-comp-catalog.mjs';
 
 // Familie mit `games` Spielen; units: id → [Anwesenheit 0..1, 3★-Anteil 0..1].
 const fam = (key, games, units, top4ByLevel) => ({
@@ -132,6 +132,57 @@ test('Brett geht an die Comp mit den meisten Core-Treffern', () => {
   assert.equal(assignBoard(['DA_18_Veigar', 'DA_18_LeBlanc', 'DA_18_Ornn', 'DA_18_Kennen'], cat), null);
   // 3 von 5 Aphelios-Units gegen 2 von 7 Spellweaver
   assert.equal(assignBoard(['DA_18_Aphelios', 'DA_18_Nidalee', 'DA_18_Taric', 'DA_18_Veigar', 'DA_18_LeBlanc'], cat)?.key, FAST.fam);
+});
+
+const restComp = (key, core, carries, games) => ({ key, core, reroll: [], carries, targetLevel: 8, members: [key], adopted: [], games });
+
+test('Unfertiges Brett: meiste Core-Units, dann Carry, dann Spiele, dann Name', () => {
+  const cat = { version: 1, comps: [
+    restComp('T__a', ['a', 'b', 'c', 'd'], ['a'], 500),
+    restComp('U__e', ['e', 'f', 'g', 'h'], ['e'], 900),
+    restComp('V__b', ['b', 'i', 'j', 'k'], ['b'], 100),
+  ] };
+  const key = units => assignAny(units, cat)?.comp.key;
+  assert.equal(assignBoard(['a', 'b'], cat), null, 'Katalog-Regel greift nicht');
+  assert.equal(key(['a', 'b', 'e']), 'T__a', '2 Treffer vor 1');
+  assert.equal(key(['b']), 'V__b', '1:1 — der Carry steht auf dem Brett');
+  assert.equal(key(['d', 'h']), 'U__e', '1:1 ohne Carry — die meistgespielte');
+  assert.deepEqual(assignAny(['a', 'b', 'e'], cat).rest, true);
+  assert.equal(assignAny(['x', 'y'], cat), null, 'ohne Core-Treffer keine Comp');
+  assert.equal(assignRest([], cat), null);
+  assert.equal(assignAny(['a'], { version: 1, comps: [] }), null);
+  const tie = { version: 1, comps: [restComp('Z__a', ['a', 'b', 'c', 'd'], ['b'], 5), restComp('A__a', ['a', 'e', 'f', 'g'], ['e'], 5)] };
+  assert.equal(assignRest(['a'], tie).key, 'A__a');
+  assert.equal(assignRest(['a'], { ...tie, comps: [...tie.comps].reverse() }).key, 'A__a', 'unabhaengig von der Reihenfolge');
+});
+
+test('Fertiges Brett geht immer ueber die Katalog-Regel', () => {
+  const cat = { version: 1, comps: [restComp('T__a', ['a', 'b', 'c', 'd'], ['a'], 500), restComp('U__e', ['e', 'f', 'g', 'h'], ['e'], 900)] };
+  for (const units of [['a', 'b', 'c', 'd'], ['a', 'b', 'c', 'e'], ['e', 'f', 'g', 'h', 'a']]) {
+    const want = assignBoard(units, cat);
+    assert.ok(want);
+    assert.deepEqual(assignAny(units, cat), { comp: want, rest: false });
+  }
+});
+
+test('carryKeys: benutzte Namen fallen nie weg; zweimal anwenden aendert nichts', () => {
+  const make = () => ({ version: 1, comps: [restComp('T__a', ['a', 'b', 'c', 'd'], ['a'], 500), restComp('U__e', ['e', 'f', 'g', 'h'], ['e'], 900)] });
+  const used = [
+    { key: 'U__e', core: ['zz'], reroll: [], carries: [], targetLevel: null },
+    { key: 'S__a', core: ['a', 'b', 'c', 'q'], reroll: [], carries: ['a'], targetLevel: 8 },
+    { key: 'Q__x', core: ['x', 'y', 'z', 'w'], reroll: ['x'], carries: ['x'], targetLevel: 7 },
+    { key: 'Q__y', core: ['x', 'y', 'z', 'w'], reroll: [], carries: ['y'], targetLevel: 7 },
+  ];
+  const cat = carryKeys(make(), used);
+  const alias = aliasMap(cat);
+  assert.equal(alias.get('U__e'), 'U__e', 'bekannter Name bleibt');
+  assert.equal(alias.get('S__a'), 'T__a');
+  assert.equal(alias.get('Q__x'), 'Q__x');
+  assert.equal(alias.get('Q__y'), 'Q__y', 'uebernommene Comps nehmen keine anderen auf');
+  assert.deepEqual(cat.comps.find(c => c.key === 'Q__x'), { key: 'Q__x', core: ['x', 'y', 'z', 'w'], reroll: ['x'], carries: ['x'], targetLevel: 7, members: ['Q__x'], adopted: [], games: 0 });
+  assert.equal(catalogHash(carryKeys(structuredClone(cat), used)), catalogHash(cat));
+  assert.equal(catalogHash(carryKeys(make(), [...used].reverse())), catalogHash(cat), 'unabhaengig von der Reihenfolge');
+  assert.equal(catalogHash(carryKeys(make(), [])), catalogHash(make()));
 });
 
 test('Perfekt: Reroll braucht alle Reroll-Units auf 3★, sonst Zielstufe + Core + Carries 2★', () => {

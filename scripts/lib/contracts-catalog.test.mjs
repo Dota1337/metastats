@@ -2,9 +2,34 @@
 // reine Auswertung — Supabase fasst der Pruefer selbst an.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateCompCatalogDays } from './contracts.mjs';
+import { evaluateCompCatalogDays, evaluateCompCoverage } from './contracts.mjs';
 
 const DAY = '2026-10-24';
+const cov = (region, boards, games, avg = 4.5, rest = null) => ({ region, day: DAY, boards, games, sumPlacement: Math.round(games * avg), rest });
+
+test('comp-coverage: jedes Brett in einer Comp, Schnitt 4,50 = gruen', () => {
+  assert.equal(evaluateCompCoverage({ regions: [] }).status, 'ok');
+  const r = evaluateCompCoverage({ regions: [cov('euw1', 10_000, 9_990, 4.5, 230), cov('kr', 20_000, 20_000, 4.5, 400)] });
+  assert.equal(r.status, 'ok');
+  assert.match(r.detail, /29990 von 30000 Brettern in Comps \(99\.97 %\), Schnitt 4\.500, 2\.10 % unfertige Bretter/);
+  assert.equal(evaluateCompCoverage({ regions: [cov('euw1', 10_000, 10_000)] }).status, 'ok', 'ohne rest_boards');
+});
+
+test('comp-coverage: eine Region unter 99,5 % oder ueber 100,5 % = rot, auch wenn die Summe passt', () => {
+  const low = evaluateCompCoverage({ regions: [cov('euw1', 100_000, 100_000), cov('la1', 1000, 960)] });
+  assert.equal(low.status, 'broken');
+  assert.match(low.detail, /la1 2026-10-24 96\.00 %/);
+  assert.equal(evaluateCompCoverage({ regions: [cov('euw1', 1000, 1010)] }).status, 'broken', 'doppelt gezaehlt');
+  assert.equal(evaluateCompCoverage({ regions: [cov('euw1', 1000, 0)] }).status, 'broken', 'Zeilen fehlen ganz');
+});
+
+test('comp-coverage: Schnitt daneben = rot, viele unfertige Bretter = gelb', () => {
+  assert.equal(evaluateCompCoverage({ regions: [cov('euw1', 10_000, 10_000, 4.43)] }).status, 'broken');
+  const warn = evaluateCompCoverage({ regions: [cov('euw1', 10_000, 10_000, 4.5, 800)] });
+  assert.equal(warn.status, 'warn');
+  assert.match(warn.detail, /8\.00 % unfertige Bretter \(Grenze 5 %\)/);
+});
+
 // Je Region eine Zeile je Rang (wie crawl_meta), hier zwei.
 const meta = (regions, catalogId) => regions.flatMap(region => [
   { region, catalog_id: catalogId }, { region, catalog_id: catalogId },

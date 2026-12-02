@@ -66,7 +66,17 @@
       "owner": "metastats-daily-crawl.service",
       "type": "comp-catalog-days",
       "backend": "supabase",
-      "note": "Comp-Katalog Phase 3 (Migration 0102): ist der neueste Crawl-Tag des laufenden Sets ein Katalog-Tag (crawl_meta.catalog_id), muessen alle Regionen des Tages markiert sein und ihre Comp-Zeilen Perfekt-Zaehler tragen. Gelb: eine Region klassisch gezaehlt (Wiederholungslauf) — sie fehlt im Vergleich zum Vorpatch, der nur gleich gezaehlte Tage nimmt. Rot: markierte Region ohne einen einzigen Perfekt-Zaehler — der Schalter 'Perfekt getroffen' der Detailseite verschwindet. Ohne Katalog-Tag (Schalter COMP_CATALOG_COLLECT aus bzw. Patch vor COMP_CATALOG_COLLECT_FROM_PATCH, die 3 Anlauftage eines Patches) gruen. Rot auch: Schalter gilt fuer den Patch des Tages, die Anlauftage sind vorbei, aber keine Region markiert — der Start je Brett ist ausgeblieben (seit 20.10.2026, Start ab 18.5)."
+      "note": "Comp-Katalog Phase 3 (Migration 0102): ist der neueste Crawl-Tag des laufenden Sets ein Katalog-Tag (crawl_meta.catalog_id), muessen alle Regionen des Tages markiert sein und ihre Comp-Zeilen Perfekt-Zaehler tragen. Gelb: eine Region klassisch gezaehlt (Wiederholungslauf) — sie fehlt im Vergleich zum Vorpatch, der nur gleich gezaehlte Tage nimmt. Rot: markierte Region ohne einen einzigen Perfekt-Zaehler — der Schalter 'Perfekt getroffen' der Detailseite verschwindet. Ohne Katalog-Tag (Schalter COMP_CATALOG_COLLECT aus bzw. Patch vor COMP_CATALOG_COLLECT_FROM_PATCH, die 3 Anlauftage des ersten Patches eines Sets) gruen. Rot auch: Schalter gilt fuer den Patch des Tages, es gibt einen Katalog (Anlauf vorbei oder voriger Patch desselben Sets, seit 02.12.2026), aber keine Region markiert — der Start je Brett ist ausgeblieben (seit 20.10.2026, Start ab 18.5)."
+    },
+    {
+      "id": "daily-crawl/comp-abdeckung",
+      "owner": "metastats-daily-crawl.service",
+      "type": "comp-coverage",
+      "days": 2,
+      "tolPct": 0.5,
+      "avgTol": 0.02,
+      "restWarnPct": 5,
+      "note": "User 02.12.2026: jedes Spiel zaehlt in seiner Comp, eine Mindestzahl entscheidet nur ueber die Anzeige. Je Region der letzten zwei Katalog-Tage muessen die Comp-Zeilen 99,5–100,5 % der gezaehlten Bretter tragen und der Schnitt ueber alle 4,50 ± 0,02 sein (vorher fehlten 8–12 % der Bretter, vor allem die frueh ausgeschiedenen, Schnitt 4,43). Gelb: mehr als 5 % unfertige Bretter (crawl_meta.rest_boards, Migration 0130; gemessen 2,3 % am 02.12.2026) — der Katalog passt nicht mehr zum Patch."
     },
     {
       "id": "tft-live-standings/frische",

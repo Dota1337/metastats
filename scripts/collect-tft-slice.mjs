@@ -23,7 +23,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { aggregateMatch, finalize, emptyAggregate } from './lib/tft-build-aggregator.mjs';
+import { aggregateMatch, compMinGames, finalize, emptyAggregate, SAVE_MIN_GAMES } from './lib/tft-build-aggregator.mjs';
 import { createRiotClient } from './lib/riot-client.mjs';
 import { RESERVED, riotWindowFor } from './lib/riot-limits.mjs';
 import { writeTftStatsToSupabase } from './lib/tft-supabase-writer.mjs';
@@ -55,7 +55,7 @@ const REGIONAL = getRegionalRouting(REGION);
 const DAY = flagValue('--day');
 if (!DAY || !isDay(DAY)) fail(`--day fehlt oder ungueltig: '${DAY}'`);
 const SKIP_SUPABASE = hasFlag('--no-supabase');
-const MIN_COMP_GAMES = flagValue('--min-comp-games') === undefined ? 8 : Number(flagValue('--min-comp-games'));
+const MIN_COMP_GAMES = flagValue('--min-comp-games') === undefined ? compMinGames(false) : Number(flagValue('--min-comp-games'));
 if (!Number.isInteger(MIN_COMP_GAMES) || MIN_COMP_GAMES < 1) fail('ungueltiges --min-comp-games');
 const CONCURRENCY = flagValue('--concurrency') === undefined ? 4 : Number(flagValue('--concurrency'));
 if (!Number.isInteger(CONCURRENCY) || CONCURRENCY < 1 || CONCURRENCY > 32) fail('ungueltiges --concurrency');
@@ -268,7 +268,7 @@ async function main() {
   console.log(`[4/4] ${summary.aggregated} Spiele gerechnet, ${pending} Spieler bleiben markiert (${sec()} s)`);
 
   if (agg && !aborting) {
-    const finalized = finalize(agg, { minUnitGames: 5, minItemGames: 5, minAugmentGames: 5, minCompGames: MIN_COMP_GAMES });
+    const finalized = finalize(agg, { ...SAVE_MIN_GAMES, minCompGames: MIN_COMP_GAMES });
     const payload = {
       set: CURRENT_SET, patch: PATCH, region: REGION, collectedAt: new Date().toISOString(),
       windowStart: new Date(WINDOW_START_MS).toISOString(), windowEnd: new Date(Math.min(Date.now(), WINDOW_END_MS)).toISOString(),

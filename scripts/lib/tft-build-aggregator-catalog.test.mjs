@@ -7,7 +7,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aggregateMatch, emptyAggregate, finalize } from './tft-build-aggregator.mjs';
+import { aggregateMatch, compMinGames, emptyAggregate, finalize, SAVE_MIN_GAMES } from './tft-build-aggregator.mjs';
 import { assignBoard, compClusterKey } from '../../app/lib/tft-comp-catalog.mjs';
 
 const A = { key: 'DA_18_Spell__DA_18_Veigar', core: ['DA_18_Veigar', 'DA_18_LeBlanc', 'DA_18_Ornn', 'DA_18_RekSai'], reroll: ['DA_18_Veigar', 'DA_18_LeBlanc'], carries: ['DA_18_Veigar'], targetLevel: null, members: ['DA_18_Spell__DA_18_Veigar'], adopted: [], games: 1000 };
@@ -56,6 +56,40 @@ test('Katalog: Zeilen je Comp und Trait-Stufe, Summen = Einzelzuordnung, ohne Co
   // Carry-Stern vom Namens-Carry (Veigar 3★ und 2★, Aphelios 2★ und 1★).
   assert.deepEqual(Object.keys(out.byComp['DA_18_Spell@4_DA_18_Veigar'].diamond.carryStarDist), ['3']);
   assert.deepEqual(Object.keys(out.byComp['DA_18_Adaptor@1_DA_18_Aphelios'].diamond.carryStarDist).sort(), ['1', '2']);
+});
+
+test('Frueh ausgeschieden: das unfertige Brett zaehlt in der Zeile seiner Comp mit, nie als perfekt', () => {
+  const parts = lobby();
+  // Platz 8: nur Veigar + LeBlanc (2 von 4 Core) — assignBoard greift nicht.
+  parts[7].units = [unit('DA_18_Veigar', 3, IE), unit('DA_18_LeBlanc', 3)];
+  parts[7].traits = [{ name: 'DA_18_Spell', num_units: 2, style: 1, tier_current: 2, tier_total: 4 }];
+  assert.equal(assignBoard(['DA_18_Veigar', 'DA_18_LeBlanc'], CATALOG), null);
+  const agg = emptyAggregate();
+  aggregateMatch(match(parts), agg, { tierBucket: 'diamond', currentSet: 18, catalog: CATALOG });
+  const out = finalize(agg, { ...SAVE_MIN_GAMES, minCompGames: compMinGames(CATALOG) });
+  const row = out.byComp['DA_18_Spell@2_DA_18_Veigar'].diamond;
+  assert.equal(row.games, 3);
+  assert.equal(row.sumPlacement, 3 + 6 + 8);
+  assert.deepEqual(row.perfect, { games: 0, sumPlacement: 0, top4: 0, top1: 0 }, 'alle Reroll-Units 3★, aber unfertig');
+  assert.deepEqual(out.restBoards, { diamond: 1 });
+  assert.deepEqual(out.noCompBoards, { diamond: 2 });
+  const comp = Object.values(out.byComp).reduce((s, v) => s + v.diamond.games, 0);
+  assert.equal(comp + out.noCompBoards.diamond, out.participantsByBucket.diamond);
+  // Klassisch: keine Rest-Zaehler.
+  const classic = emptyAggregate();
+  aggregateMatch(match(parts), classic, { tierBucket: 'diamond', currentSet: 18, catalog: null });
+  assert.deepEqual([finalize(classic, {}).restBoards, finalize(classic, {}).noCompBoards], [{}, {}]);
+});
+
+test('Jedes Spiel zaehlt: mit Katalog ab dem ersten Spiel, kleine Zeilen mit allen Units', () => {
+  assert.deepEqual(SAVE_MIN_GAMES, { minUnitGames: 1, minItemGames: 1, minAugmentGames: 1 });
+  assert.equal(compMinGames(CATALOG), 1);
+  assert.equal(compMinGames(null), 3);
+  const agg = emptyAggregate();
+  aggregateMatch(match(lobby()), agg, { tierBucket: 'diamond', currentSet: 18, catalog: CATALOG });
+  const out = finalize(agg, { ...SAVE_MIN_GAMES, minCompGames: 1 });
+  const units = out.byComp['DA_18_Spell@4_DA_18_Veigar'].diamond.typicalUnits.map(u => u.id ?? u.characterId ?? u.unit);
+  assert.equal(units.length, 4);
 });
 
 test('Katalog: Duelle und Paare je Comp, gleiche Comp auf anderer Stufe zaehlt nicht', () => {

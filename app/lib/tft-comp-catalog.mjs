@@ -311,6 +311,88 @@ export function assignBoard(units, catalog) {
 }
 
 /**
+ * Version der Zuordnungsregel je Brett (assignAny). Steht in der Katalog-Datei,
+ * der Sammler prueft sie: ein Kind mit anderer Regel schreibt nicht.
+ */
+export const ASSIGN_VERSION = 2;
+
+/**
+ * Comp eines unfertigen Bretts (User 02.12.2026: „Spieler die mit den Comps früh
+ * rausfliegen, müssen doch genau so mit reingezählt werden"): die Comp mit den
+ * meisten Core-Units auf dem Brett, bei Gleichstand die, deren Carry darauf
+ * steht, dann die meistgespielte, dann der Name. Ohne einen einzigen Core-Treffer
+ * null (254 von 517.272 Brettern, 02.12.2026).
+ * Nie nach dem Ergebnis: Platz, Stufe und Trait am Spielende zaehlen nicht.
+ * @param {Iterable<string>} units
+ * @param {Catalog} catalog
+ * @returns {CatalogComp | null}
+ */
+export function assignRest(units, catalog) {
+  const ids = units instanceof Set ? units : new Set(units);
+  let best = null;
+  let bh = 0;
+  let bc = false;
+  for (const c of catalog?.comps || []) {
+    let hits = 0;
+    for (const id of c.core) if (ids.has(id)) hits++;
+    if (hits === 0) continue;
+    const carry = c.carries.some(id => ids.has(id));
+    const better = !best || hits > bh || (hits === bh
+      && ((carry && !bc) || (carry === bc
+        && (c.games > best.games || (c.games === best.games && c.key < best.key)))));
+    if (better) {
+      best = c;
+      bh = hits;
+      bc = carry;
+    }
+  }
+  return best;
+}
+
+/**
+ * Comp eines Bretts, fertig oder nicht: erst die Katalog-Regel (assignBoard),
+ * sonst die Rest-Regel. `rest` = ueber die Rest-Regel zugeordnet.
+ * @param {Iterable<string>} units
+ * @param {Catalog} catalog
+ * @returns {{ comp: CatalogComp, rest: boolean } | null}
+ */
+export function assignAny(units, catalog) {
+  const ids = units instanceof Set ? units : new Set(units);
+  const comp = assignBoard(ids, catalog);
+  if (comp) return { comp, rest: false };
+  const rest = assignRest(ids, catalog);
+  return rest ? { comp: rest, rest: true } : null;
+}
+
+/**
+ * Schluessel frueher benutzter Comps in einen neu gebauten Katalog uebernehmen.
+ * Markierte Tage tragen in ihren Zeilen den Comp-Namen des Katalogs, mit dem sie
+ * gezaehlt wurden; fehlt er im naechsten Katalog, fielen ihre Spiele aus der
+ * Liste. Kennt der neue Katalog den Namen nicht (weder Comp noch zugeordnete
+ * Familie), geht er per assignBoard seines Cores an eine Comp, sonst bleibt die
+ * alte Comp als eigene stehen. Aendert `catalog` und gibt ihn zurueck.
+ * @param {Catalog} catalog
+ * @param {Pick<CatalogComp, 'key' | 'core' | 'reroll' | 'carries' | 'targetLevel'>[]} used
+ */
+export function carryKeys(catalog, used) {
+  const alias = aliasMap(catalog);
+  const byKey = new Map(catalog.comps.map(c => [c.key, c]));
+  const base = { version: catalog.version, comps: [...catalog.comps] };
+  for (const u of [...(used || [])].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))) {
+    if (!u?.key || alias.has(u.key)) continue;
+    alias.set(u.key, u.key);
+    const host = assignBoard(u.core || [], base);
+    if (host) {
+      const h = byKey.get(host.key);
+      h.adopted = [...(h.adopted || []), u.key];
+      continue;
+    }
+    catalog.comps.push({ key: u.key, core: [...(u.core || [])], reroll: [...(u.reroll || [])], carries: [...(u.carries || [])], targetLevel: u.targetLevel ?? null, members: [u.key], adopted: [], games: 0 });
+  }
+  return catalog;
+}
+
+/**
  * „Perfekt getroffen" (User 19./20.10.2026): Reroll-Comp → alle Reroll-Units
  * im selben Spiel auf 3★ oder mehr; sonst Zielstufe der Comp erreicht, alle
  * Core-Units auf dem Brett und die Carries mindestens 2★.

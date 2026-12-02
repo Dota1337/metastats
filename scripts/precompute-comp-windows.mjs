@@ -100,6 +100,10 @@ const KINDS = {
                                  p_regions => $9::text[], p_buckets => $10::text[], p_days => $11::int,
                                  p_patch => $12::text, p_set => $2::int, p_min_games => $8::int,
                                  p_end_day => $15::date) v), '[]'::jsonb)`,
+    // Spiele und Platzierungen ALLER Cluster ab dem ersten Spiel (0130): die Liste
+    // summiert daraus ganze Comps. Nur, wenn die Spalte schon da ist (totalsOn).
+    totalsSql: `get_tft_comp_totals(p_regions => $7::text[], p_buckets => $8::text[], p_days => $9::int,
+                                    p_patch => $10::text, p_set => $2::int, p_end_day => $11::date)`,
   },
   items: {
     table: 'tft_item_list_precomputed',
@@ -147,7 +151,7 @@ try {
 // schreibt crawl_meta VOR comp_stats (tft-supabase-writer.mjs), der
 // Fingerabdruck liefe den Daten also voraus. Ohne /proc (nicht Linux) gilt
 // "aktiv" — dann wird wie frueher immer gerechnet.
-const WRITER_SCRIPTS = ['collect-tft-allranks', 'import-tft-json-to-supabase', 'relabel-tft-bpatch'];
+const WRITER_SCRIPTS = ['collect-tft-allranks', 'recount-comp-day', 'import-tft-json-to-supabase', 'relabel-tft-bpatch'];
 function statsWriterActive() {
   let pids;
   try { pids = readdirSync('/proc').filter(d => /^\d+$/.test(d)); } catch { return true; }
@@ -238,6 +242,11 @@ async function main() {
   }
   const latestDay = patches[0].last_day;
   const dataEnd = await pinDataEnd(runStart);
+  const { rows: totalsCol } = await client.query(
+    `select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'tft_comp_list_precomputed' and column_name = 'totals'`);
+  const totalsOn = totalsCol.length > 0;
+  if (!totalsOn) console.log('[precompute] Spalte totals fehlt (Migration 0130) — die Seite holt die Summen live');
   const partial = await readPartialDay(dataEnd);
   const partialEnd = partial?.partialThrough ?? null;
   // Auch bei Teil-Laeufen (nicht bei --dry-run): der Publisher nimmt denselben Tag.
@@ -298,6 +307,9 @@ async function main() {
   for (const { kind, region, regions, job: j } of work) {
     const K = KINDS[kind];
     const st = stats[kind];
+    const withTotals = totalsOn && K.totalsSql != null;
+    // Eintraege ohne Summen nie bestaetigen: sie stammen von vor 0130.
+    const totalsCond = withTotals ? 'and totals is not null' : '';
     if (!stopReason && Date.now() - runStart.getTime() > BUDGET_MS) stopReason = `Gesamtfrist ${BUDGET_MS / 60_000} min erreicht`;
     if (stopReason) {
       st.skipped++;
@@ -315,7 +327,7 @@ async function main() {
               set last_day = $6::date, computed_at = now()
             where patch_key = $1 and set_number = $2 and regions_key = $3 and buckets_key = $4 and data_start = $5
               and window_end = $10::date
-              and patch_matches = $7 and min_games = $8 and built_at > now() - make_interval(secs => $9)`,
+              and patch_matches = $7 and min_games = $8 and built_at > now() - make_interval(secs => $9) ${totalsCond}`,
           [j.patchKey, CURRENT_SET, regionsKey, listKey(j.tiers), j.dataStart, latestDay,
             patchMatches, K.minGames, REBUILD_AFTER_MS / 1000, j.windowEnd],
         );
@@ -343,7 +355,7 @@ async function main() {
               set computed_at = now()
             where patch_key = $1 and set_number = $2 and regions_key = $3 and buckets_key = $4 and data_start = $5
               and window_end = $9::date
-              and last_day = $6::date and patch_matches = $7 and min_games = $8
+              and last_day = $6::date and patch_matches = $7 and min_games = $8 ${totalsCond}
               and built_at > now() - interval '20 hours'
               and built_at > (select max(finished_at) from tft_daily_crawl_meta where set_number = $2) + interval '2 minutes'`,
           [j.patchKey, CURRENT_SET, regionsKey, listKey(j.tiers), j.dataStart, latestDay,
@@ -378,6 +390,23 @@ async function main() {
           K.minGames, regions, [...j.tiers], j.days, j.patchFilter, storedMatches,
           j.windowEnd, j.fullDay ? j.windowEnd : null],
       );
+      // Eigene Abfrage mit eigener Zeitgrenze; scheitert sie, bleibt totals leer:
+      // die Seite rechnet die Summen live, der naechste Lauf rechnet neu.
+      if (withTotals) {
+        await client.query('savepoint totals');
+        try {
+          await client.query(
+            `update ${K.table} set totals = ${K.totalsSql}
+              where patch_key = $1 and set_number = $2 and regions_key = $3 and buckets_key = $4 and data_start = $5::date
+                and window_end = $6::date`,
+            [j.patchKey, CURRENT_SET, regionsKey, listKey(j.tiers), j.dataStart, j.windowEnd,
+              regions, [...j.tiers], j.days, j.patchFilter, j.fullDay ? j.windowEnd : null],
+          );
+        } catch (e) {
+          await client.query('rollback to savepoint totals');
+          console.error(`  ! ${tag} ${j.days}d ab ${j.dataStart}: Summen fehlen: ${e.message}`);
+        }
+      }
       await client.query('commit');
       st.computed++;
       timeoutsInRow = 0;

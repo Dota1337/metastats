@@ -79,6 +79,20 @@ export function createCatalogStore(client) {
           group by patch order by count(*) desc, patch limit 1`, [set, day]);
       return r.rows[0]?.patch ?? null;
     },
+    /**
+     * Comps aller Kataloge, mit denen Tage dieser Patch-Familie bis `day` schon
+     * gezaehlt wurden (crawl_meta.catalog_id), je Name die juengste Fassung.
+     */
+    async usedComps(set, family, day) {
+      const r = await client.query(
+        `with ids as (
+           select distinct catalog_id from public.tft_daily_crawl_meta
+            where set_number = $1 and regexp_replace(patch, '[a-z]$', '') = $2 and day <= $3::date and catalog_id is not null)
+         select distinct on (e.comp_key) ${COMP_COLS.split(', ').map(c => `e.${c}`).join(', ')}
+           from public.tft_comp_catalog_entry e join ids on ids.catalog_id = e.catalog_id
+          order by e.comp_key, e.catalog_id desc`, [set, family, day]);
+      return r.rows.map(c => ({ ...c, games: Number(c.games) || 0 }));
+    },
     /** Gibt es im Set schon einen Tag nach `day`? (dann ist `day` ein Nachholtag) */
     async hasLaterDay(set, day) {
       const r = await client.query(

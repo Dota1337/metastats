@@ -24,7 +24,7 @@ import { connect as tlsConnect } from 'node:tls';
 import { isIP } from 'node:net';
 import { evaluateGuideCoverage } from './guide-coverage.mjs';
 import { compsToCheck, evaluateCompBoardButtons } from './comp-board-buttons.mjs';
-import { catalogCollectOn, WARMUP_DAYS } from './comp-catalog-day.mjs';
+import { catalogCollectOn, catalogDayRule } from './comp-catalog-day.mjs';
 import { patchFamily } from './comp-catalog-store.mjs';
 import { pinnedTlsOptions } from '../../app/lib/box-tls.mjs';
 import { evaluateLiveStandings, liveTournamentsToCheck } from './tft-live-standings.mjs';
@@ -633,6 +633,7 @@ async function runCheck(c) {
     if (c.type === 'box-main') return await checkBoxMain(c, r);
     if (c.type === 'gh-workflow-fresh') return await checkGhWorkflowFresh(c, r);
     if (c.type === 'comp-catalog-days') return await checkCompCatalogDays(c, r);
+    if (c.type === 'comp-coverage') return await checkCompCoverage(c, r);
     if (c.type === 'tls-cert') return await checkTlsCert(c, r);
     if (c.type === 'backup-file') return checkBackupFile(c, r);
     if (c.type === 'disk-free') return checkDiskFree(c, r);
@@ -922,9 +923,9 @@ async function checkTraitStyleAxis(c, r) {
  * Katalog-Vergleich zum Vorpatch heraus (p_assign) → gelb. Eine markierte
  * Region ohne einen einzigen Perfekt-Zaehler heisst: der Sammler bewertet
  * nichts, der Schalter „Perfekt getroffen“ verschwindet → rot. Ohne
- * Katalog-Tag (Schalter aus, Anlauf eines Patches) gruen — ausser der Schalter
- * gilt fuer den Patch des Tages und die Anlauftage sind vorbei (`expected`):
- * dann ist der Start ausgeblieben → rot.
+ * Katalog-Tag (Schalter aus, Anlauf des ersten Patches eines Sets) gruen — ausser
+ * der Schalter gilt fuer den Patch des Tages und es gaebe einen Katalog
+ * (`expected`, catalogDayRule): dann ist der Start ausgeblieben → rot.
  *
  * @param {{ day: string|null, metaRows: {region: string, catalog_id: unknown}[],
  *   perfectByRegion: Map<string, number>,
@@ -977,8 +978,8 @@ async function checkCompCatalogDays(c, r) {
 
 // Haette der Tag je Brett gezaehlt werden muessen? Dieselbe Regel wie der
 // Treiber: Schalter (Env dieses Dienstes = Env des Sammlers) fuer den Patch des
-// Tages und mindestens WARMUP_DAYS fruehere Tage der Patch-Familie
-// (decideDay zaehlt dieselben Tage aus tft_daily_crawl_meta).
+// Tages und catalogDayRule (Anlauf vorbei oder Katalog der vorigen Patch-Familie;
+// decideDay zaehlt dieselben Tage aus tft_daily_crawl_meta).
 async function catalogDayExpected(set, day, metaRows) {
   const counts = new Map();
   for (const m of metaRows) if (m.patch) counts.set(m.patch, (counts.get(m.patch) ?? 0) + 1);
@@ -995,8 +996,96 @@ async function catalogDayExpected(set, day, metaRows) {
   const rows = await (await supaGet(
     `tft_daily_crawl_meta?select=day,patch&set_number=eq.${set}&day=lt.${day}&patch=like.${family}*&order=day.desc&limit=1000`,
   )).json();
-  const priorDays = new Set(rows.filter(x => patchFamily(x.patch) === family).map(x => x.day)).size;
-  return priorDays >= WARMUP_DAYS ? { patch, priorDays } : null;
+  const days = rows.filter(x => patchFamily(x.patch) === family).map(x => String(x.day).slice(0, 10));
+  const priorDays = new Set(days).size;
+  const famStart = days.reduce((a, b) => (b < a ? b : a), day);
+  const head = (await (await supaGet(
+    `tft_comp_catalog?select=scope,patch,rules_version&set_number=eq.${set}&scope=eq.day&day=lt.${famStart}&order=day.desc,catalog_id.desc&limit=1`,
+  )).json())[0];
+  const prev = head ? { scope: head.scope, family: head.patch, rulesVersion: head.rules_version } : null;
+  return catalogDayRule({ family, priorDays, prev }) === 'warmup' ? null : { patch, priorDays };
+}
+
+/**
+ * Vertrag comp-coverage (User 02.12.2026: jedes Spiel zaehlt in seiner Comp): je
+ * markierter Region der letzten Katalog-Tage muessen die Comp-Zeilen so viele
+ * Spiele tragen wie Bretter gezaehlt wurden (± 0,5 %), und der Schnitt ueber alle
+ * muss 4,50 sein — sonst faellt irgendwo etwas aus der Summe, und zwar nicht
+ * zufaellig. Der Anteil unfertiger Bretter (rest_boards, 0130) zeigt, ob der
+ * Katalog noch zum Patch passt: ueber `restWarnPct` gelb.
+ *
+ * @param {{ regions: { region: string, day: string, boards: number, games: number, sumPlacement: number, rest: number|null }[],
+ *   tolPct?: number, avgTol?: number, restWarnPct?: number }} o
+ * @returns {{ status: 'ok'|'warn'|'broken', detail: string }}
+ */
+export function evaluateCompCoverage({ regions, tolPct = 0.5, avgTol = 0.02, restWarnPct = 5 }) {
+  const rows = (regions || []).filter(x => x.boards > 0);
+  if (rows.length === 0) return { status: 'ok', detail: 'noch kein Katalog-Tag' };
+  const sum = k => rows.reduce((s, x) => s + (Number(x[k]) || 0), 0);
+  const pct = (a, b) => (b > 0 ? (a / b) * 100 : 0);
+  const boards = sum('boards');
+  const games = sum('games');
+  const avg = games > 0 ? sum('sumPlacement') / games : 0;
+  const days = [...new Set(rows.map(x => x.day))].sort();
+  const span = days.length > 1 ? `${days[0]}…${days[days.length - 1]}` : days[0];
+  const head = `${span}: ${games} von ${boards} Brettern in Comps (${pct(games, boards).toFixed(2)} %), Schnitt ${avg.toFixed(3)}`;
+  const off = rows.filter(x => Math.abs(pct(x.games, x.boards) - 100) > tolPct)
+    .sort((a, b) => Math.abs(pct(b.games, b.boards) - 100) - Math.abs(pct(a.games, a.boards) - 100));
+  if (off.length > 0) {
+    return { status: 'broken', detail: `${head} — ausserhalb ${100 - tolPct}–${100 + tolPct} %: ${off.slice(0, 5).map(x => `${x.region} ${x.day} ${pct(x.games, x.boards).toFixed(2)} %`).join(', ')}${off.length > 5 ? ` (+${off.length - 5})` : ''}` };
+  }
+  if (Math.abs(avg - 4.5) > avgTol) return { status: 'broken', detail: `${head} — erwartet 4,50 ± ${avgTol}` };
+  const known = rows.filter(x => x.rest != null);
+  const restPct = known.length > 0 ? pct(known.reduce((s, x) => s + x.rest, 0), known.reduce((s, x) => s + x.boards, 0)) : null;
+  if (restPct != null && restPct > restWarnPct) {
+    return { status: 'warn', detail: `${head}; ${restPct.toFixed(2)} % unfertige Bretter (Grenze ${restWarnPct} %) — passt der Katalog noch zum Patch?` };
+  }
+  return { status: 'ok', detail: `${head}${restPct != null ? `, ${restPct.toFixed(2)} % unfertige Bretter` : ''}` };
+}
+
+async function checkCompCoverage(c, r) {
+  const set = readCurrentSet();
+  if (set == null) return r('error', 'public/tft-set.json fehlt oder hat keine Set-Nummer');
+  const { supabasePgUrl } = await import('./pg-url.mjs');
+  const { default: pg } = await import('pg');
+  const client = new pg.Client({
+    connectionString: supabasePgUrl(process.env),
+    ssl: { rejectUnauthorized: false },
+    connectionTimeoutMillis: 15_000,
+    application_name: 'contract-comp-coverage',
+  });
+  client.on('error', (e) => console.error(`comp-coverage: Verbindung verworfen: ${e.message}`));
+  await client.connect();
+  try {
+    await client.query('begin transaction read only');
+    await client.query(`set local statement_timeout = '60s'`);
+    // to_jsonb statt Spaltenname: rest_boards kam erst mit 0130.
+    const meta = (await client.query(
+      `select region, day::text as day, sum(participants)::bigint as boards, sum((to_jsonb(m)->>'rest_boards')::bigint)::bigint as rest
+         from tft_daily_crawl_meta m
+        where set_number = $1 and bucket <> 'pro_pool'
+          and day in (select distinct day from tft_daily_crawl_meta where set_number = $1 and catalog_id is not null order by day desc limit $2)
+        group by region, day
+       having bool_or(catalog_id is not null)`, [set, c.days ?? 2])).rows;
+    const days = [...new Set(meta.map(x => x.day))];
+    const sums = days.length === 0 ? [] : (await client.query(
+      `select region, day::text as day, sum(games)::bigint as games, sum(sum_placement)::bigint as sum_placement
+         from tft_daily_comp_stats
+        where set_number = $1 and day = any($2::date[]) and bucket <> 'pro_pool'
+        group by region, day`, [set, days])).rows;
+    const byKey = new Map(sums.map(x => [`${x.region}|${x.day}`, x]));
+    const res = evaluateCompCoverage({
+      regions: meta.map(m => {
+        const s = byKey.get(`${m.region}|${m.day}`);
+        return { region: m.region, day: m.day, boards: Number(m.boards), games: Number(s?.games ?? 0), sumPlacement: Number(s?.sum_placement ?? 0), rest: m.rest == null ? null : Number(m.rest) };
+      }),
+      tolPct: c.tolPct, avgTol: c.avgTol, restWarnPct: c.restWarnPct,
+    });
+    return r(res.status, res.detail);
+  } finally {
+    await client.query('rollback').catch(() => {});
+    await client.end().catch(() => {});
+  }
 }
 
 /**

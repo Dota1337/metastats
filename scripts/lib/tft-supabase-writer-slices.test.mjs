@@ -65,6 +65,42 @@ test('Nachtlauf ohne Stuecke: run_id an den sechs Tabellen, alte Zeilen erst nac
   assert.ok(reqs.some((x) => x.method === 'POST' && x.table === 'tft_daily_unit_stats'), 'Units geschrieben');
 });
 
+test('Nachzaehlen (compsOnly): nur Comp-Teile und der Marker, Units/Items/Traits/Schatten unberuehrt', async () => {
+  reqs = []; sliceRows = [];
+  const withRest = { ...payload, restBoards: { challenger: 2 }, noCompBoards: { challenger: 1 } };
+  const r = await W.writeTftStatsToSupabase({ ...base, payload: withRest, runId: 'RC1', catalogId: 77, compsOnly: true });
+  assert.equal(r.written, true);
+  assert.equal(r.failed, undefined);
+  for (const t of [...SIX, 'tft_daily_comp_classic', 'tft_daily_comp_classic_bucket']) {
+    assert.deepEqual(writes(t).filter((x) => x.method !== 'DELETE' || x.q.day === 'eq.2026-11-30'), [], t);
+  }
+  const meta = writes('tft_daily_crawl_meta');
+  assert.ok(meta.length > 0 && meta.every((x) => x.method === 'PATCH'), 'crawl_meta nur geaendert, nie neu geschrieben');
+  assert.ok(meta.every((x) => !('finished_at' in x.body)));
+  const rest = meta.filter((x) => 'rest_boards' in x.body);
+  assert.deepEqual(rest.map((x) => [x.q.bucket, x.body.rest_boards]), [['eq.challenger', 2]]);
+  assert.deepEqual(meta.at(-1).body, { catalog_id: 77 });
+  assert.equal(reqs.filter((x) => x.method !== 'GET').at(-1) === meta.at(-1) || reqs.indexOf(meta.at(-1)) > reqs.findIndex((x) => x.method === 'POST' && x.table === 'tft_daily_comp_stats'), true, 'Marker nach den Comp-Zeilen');
+  await assert.rejects(W.writeTftStatsToSupabase({ ...base, runId: 'RC2', compsOnly: true }), /compsOnly/);
+  await assert.rejects(W.writeTftStatsToSupabase({ ...base, runId: 'RC3', catalogId: 77, compsOnly: true, partial: true }), /compsOnly/);
+});
+
+test('rest_boards fehlt noch in der Datenbank: Marker wird trotzdem gesetzt', async () => {
+  reqs = []; sliceRows = [];
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === 'PATCH' && String(init.body).includes('rest_boards')) return new Response('{"code":"PGRST204"}', { status: 400 });
+    return orig(url, init);
+  };
+  try {
+    const r = await W.writeTftStatsToSupabase({ ...base, runId: 'RC4', catalogId: 78 });
+    assert.equal(r.written, true);
+    assert.deepEqual(writes('tft_daily_crawl_meta').at(-1).body, { catalog_id: 78 });
+  } finally {
+    globalThis.fetch = orig;
+  }
+});
+
 test('Stueck: nie crawl_meta, Klassik oder Duelle; slice_meta zuletzt; Zeilen des vorigen Stuecks weg', async () => {
   reqs = []; sliceRows = [{ run_id: 'S0', set_number: 18 }];
   const r = await W.writeTftStatsToSupabase({ ...base, runId: 'S1', provisional: true });

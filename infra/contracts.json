@@ -930,6 +930,31 @@
       "warnFreeBytes": 8000000000,
       "minFreeBytes": 4000000000,
       "note": "Freier Platz von / auf der Box (bavail). Dort liegen das Postgres-Grundverzeichnis (pg_default ~9,9 GB) und das Aenderungsprotokoll pg_wal (max_wal_size 1 GB; Spitze beim Lobby-Umzug 08.11. 769 MB). Rot unter 4 GB = ~4 x max_wal_size, darunter droht ein Stillstand der Datenbank (Vorfall 08.11.: 3,0 GB frei, Lobby-Tabelle wuchs 0,9 GB/Tag auf /, nach tft_cold verschoben). Gelb unter 8 GB. Die Tagesrate nach dem Umzug ist noch nicht gemessen (Stand 08.11.: 16,1 GB frei) — Grenzen nach einer Woche nachmessen. Owner ist das Prune-Skript, weil es die grossen Tabellen klein haelt. Rot/gelb: df -h /, du -sm /var/lib/postgresql/16/main/pg_wal, groesste Tabellen in pg_default, journalctl --disk-usage. Pruefen: node scripts/check-contracts.mjs --id box/platz-systemplatte."
+    },
+    {
+      "id": "set-abschluss/sperre",
+      "owner": "supabase/migrations/0128_tft_set_lock.sql",
+      "type": "set-abschluss",
+      "check": "sperre",
+      "backend": "hetzner",
+      "rejectsSeen": { "box": 0, "supa": 0 },
+      "note": "User 02.12.2026: beendete Sets duerfen nicht mehr geaendert werden. Prueft in beiden Datenbanken, dass die Ausloeser da und an sind, dass alle Funktionen gleich sind und dass niemand versucht hat, ein abgeschlossenes Set zu aendern. Meldet der Vertrag Abweisungen: Schreiber finden, abstellen, dann rejectsSeen auf den neuen Zaehlerstand setzen."
+    },
+    {
+      "id": "set-abschluss/zustand",
+      "owner": "metastats-tft-apex.service",
+      "type": "set-abschluss",
+      "check": "zustand",
+      "backend": "hetzner",
+      "note": "Je Region genau ein laufendes Set, vollstaendige Master-Liste in der letzten Stunde, kein Verdacht auf Reset ueber 24 h, beendete Regionen binnen 4 Tagen abgeschlossen (angehaltene: 21 Tage)."
+    },
+    {
+      "id": "set-abschluss/unveraendert",
+      "owner": "scripts/close-tft-set.mjs",
+      "type": "set-abschluss",
+      "check": "unveraendert",
+      "backend": "hetzner",
+      "note": "Eine abgeschlossene Region je Tag, reihum: Zeilenzahl und Pruefsumme von Raengen, Marktwerten, Marktwert-Hoechstwerten und Saisonwerten muessen dem Stand beim Schliessen gleichen."
     }
   ]
 }

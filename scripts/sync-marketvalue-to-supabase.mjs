@@ -141,6 +141,11 @@ async function supaUpsert({ label, table, rows, onConflict, keyCols, omit = [], 
   }
 }
 
+// Abgeschlossene Sets sind in Supabase gesperrt (Migration 0128); der Abschluss
+// prueft vorher, dass dort alles angekommen ist.
+const NOT_CLOSED = `and not exists (select 1 from tft_set_region_state z
+         where z.set_number = t.set_number and z.region = t.region and z.state in ('closing', 'closed'))`;
+
 async function syncSnapshots() {
   // Range filter so cross-day cluster runs (euw1, na1, kr, vn2 all need
   // 18-30h) actually land in Supabase. Previous behaviour was `= $1` which
@@ -162,8 +167,8 @@ async function syncSnapshots() {
     `select puuid, region, snapshot_date, set_number, game_name, tag_line, tier, rank, lp,
             ladder_rank, base_value, multiplier::float8, final_value, sample_size,
             damping::float8, agents, games_played, rated
-       from tft_player_marketvalue_snapshots
-       ${where}`,
+       from tft_player_marketvalue_snapshots t
+       ${where} ${NOT_CLOSED}`,
     params,
   );
   console.log(`[snapshots] ${r.rows.length} rows for ${LOWER_BOUND}…${DATE}${REGION_FILTER ? ` / ${REGION_FILTER}` : ''}`);
@@ -195,8 +200,8 @@ async function syncSeasonStats() {
             bottom4_rate::float8, placement_stddev::float8, best_top4_streak,
             unique_comps, dominant_share::float8, meta_pick_share::float8,
             item_slam_score::float8, first_match_at, last_match_at, updated_at
-       from tft_player_season_stats
-       ${where}`,
+       from tft_player_season_stats t
+       ${where} ${NOT_CLOSED}`,
     params,
   );
   console.log(`[season_stats] ${r.rows.length} rows updated since ${LOWER_BOUND}`);

@@ -11,7 +11,7 @@
     "tables": 49,
     "rpcs": 43,
     "files": 12,
-    "edges": 415,
+    "edges": 416,
     "unused": 2,
     "unresolved": 1
   },
@@ -3509,6 +3509,11 @@
     {
       "from": "api:/api/tft/player-stats",
       "to": "db:tft_player_fetch_state",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/player-stats",
+      "to": "db:tft_player_marketvalue_snapshots",
       "kind": "reads"
     },
     {

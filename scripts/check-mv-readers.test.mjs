@@ -41,6 +41,18 @@ const EXEMPT = [
     reason: 'schreibt eine Zeile nach Supabase, liest nicht' },
   { file: 'scripts/sync-marketvalue-to-supabase.mjs', near: "label: 'snapshots', table: 'tft_player_marketvalue_snapshots'",
     reason: 'Abgleich schreibt jede Zeile samt rated nach Supabase' },
+  { file: 'scripts/lib/tft-set-close.mjs', near: 'tft_ladder_daily',
+    reason: 'liest nur den Rang je Tag; eine Markierung traegt den echten, frischen Rang' },
+  { file: 'scripts/lib/tft-set-close.mjs', near: 'min(created_at) as at',
+    reason: 'liest nur den letzten Rang; eine Markierung traegt den echten, frischen Rang' },
+  { file: 'scripts/lib/tft-set-contract.mjs', near: 'LOCK_TABLES',
+    reason: 'nur Namen der gesperrten Tabellen' },
+  { file: 'scripts/close-tft-set.mjs', near: 'function mismatch',
+    reason: 'vergleicht nur Zeilenzahlen beider Datenbanken' },
+  { file: 'scripts/close-tft-set.mjs', near: 'Marktwert-Zeilen, Archiv',
+    reason: 'nur die Zeilenzahl fuer das Protokoll' },
+  { file: 'app/lib/tft-rank-history.ts', near: 'async function loadMeasurements',
+    reason: 'liest nur den Rang je Tag; eine Markierung traegt den echten, frischen Rang' },
 ];
 
 // Einmalskripte sind gelaufen und werden nicht wieder gestartet.

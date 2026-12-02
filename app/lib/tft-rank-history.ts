@@ -34,9 +34,9 @@
 
 import { after } from 'next/server';
 import { CURRENT_SET, CURRENT_SET_STARTED_AT_MS } from './current-set';
-import { freezeOverSets, overlaySetRanks } from './tft-set-rank-merge';
+import { freezeOverSets, overlaySetRanks, rankBeats } from './tft-set-rank-merge';
 import { loadSetRanks, loadSetStates, type SetStateRow } from './tft-set-state-server';
-import { runningSet, setEndedAt, setEndWindow } from './tft-set-state.mjs';
+import { runningSet, setEndedAt, setEndWindow, setIsOver } from './tft-set-state.mjs';
 
 const SUPA_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPA_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -82,6 +82,9 @@ export interface SeasonRank {
   /** Herkunft ('riot', 'metatft', 'dakgg'); leer = wie source. */
   peak_src?: string | null;
   end_src?: string | null;
+  /** Einmalige Pruefung des Hoechststands am dak.gg-Verlauf (ab Set 18). */
+  peak_checked_at?: string | null;
+  peak_check?: string | null;
 }
 
 interface BackfillOpts {
@@ -600,6 +603,47 @@ export function endFromLeagueLogs(logs: LeagueLog[], prevLast: LeagueLog | null 
   return Number.isFinite(lp) && lp >= 0 ? lp : null;
 }
 
+/** Ein von Riot gemessener Stand (Marktwert-Zeilen). */
+export interface RankMeasurement { tier: string | null; rank: string | null; lp: number | null; games_played: number | null }
+
+/** Erstes Set mit eigenen Riot-Messungen fuer das ganze Set. */
+const PEAK_CHECK_FROM_SET = 18;
+
+/**
+ * Hoechster Stand im Verlauf (alle Stufen) — nur, wenn der Verlauf nachweislich
+ * zu diesem Spieler gehoert: mindestens ein Eintrag gleicht einer Riot-Messung
+ * (Stufe, LP, Spiele). Ohne solchen Anker zaehlt er nicht. Exportiert fuer Tests.
+ */
+export function anchoredPeakFromLogs(
+  logs: LeagueLog[], prevLast: LeagueLog | null | undefined, end: LogEnd, measured: RankMeasurement[],
+): { anchors: number; peak: { tier: string; div: string | null; lp: number } | null } {
+  const key = (tier: unknown, div: unknown, lp: unknown, games: unknown) => {
+    const t = String(tier ?? '').toUpperCase();
+    return `${t}|${APEX_TIERS.has(t) ? '' : div ?? ''}|${Number(lp)}|${Number(games)}`;
+  };
+  const known = new Set(measured.filter(m => m.tier && m.lp != null && m.games_played != null).map(m => key(m.tier, m.rank, m.lp, m.games_played)));
+  let anchors = 0;
+  let peak: { tier: string; div: string | null; lp: number } | null = null;
+  for (const l of cleanLeagueLogs(logs, prevLast, end)) {
+    const tier = l[1].toUpperCase();
+    const v = { tier, div: APEX_TIERS.has(tier) ? null : l[2], lp: Number(l[3]) };
+    if (!Number.isFinite(v.lp)) continue;
+    if (known.has(key(tier, l[2], l[3], l[4]))) anchors++;
+    if (rankBeats(v, peak ?? { tier: null, div: null, lp: null })) peak = v;
+  }
+  return { anchors, peak: anchors > 0 ? peak : null };
+}
+
+async function loadMeasurements(puuid: string, region: string, set: number): Promise<RankMeasurement[]> {
+  const res = await fetch(
+    `${SUPA_URL}/rest/v1/tft_player_marketvalue_snapshots?puuid=eq.${encodeURIComponent(puuid)}&region=eq.${encodeURIComponent(region)}&set_number=eq.${set}`
+    + `&agents=not.cs.${encodeURIComponent('[{"signal":"estimated"}]')}&select=tier,rank,lp,games_played&limit=500`,
+    { headers: supaHeaders(), cache: 'no-store', signal: AbortSignal.timeout(SOURCE_TIMEOUT_MS) },
+  );
+  if (!res.ok) throw new Error(`measurements HTTP ${res.status}`);
+  return res.json();
+}
+
 // Seite 1 mit sort=desc enthaelt immer den neuesten Eintrag — fuer die
 // Spielzahl allein reicht eine Seite.
 async function fetchDakggLeagueLogs(shard: string, gameName: string, tagLine: string, season: string, maxPages = LOG_MAX_PAGES): Promise<LeagueLog[]> {
@@ -630,6 +674,8 @@ async function fetchDakggLeagueLogs(shard: string, gameName: string, tagLine: st
  *  - Master+-Ende ohne End-LP → LP des letzten Eintrags bei gleicher Stufe;
  *    sonst leer, naechstes Mal erneut. Sets, die nur das brauchen, kommen
  *    zuletzt dran, damit der Deckel zuerst Hoechstwert und Spiele trifft.
+ *  - Beendete Sets ab 18, einmalig: hoechster Stand des Verlaufs gegen den
+ *    gespeicherten, nur mit Anker an einer Riot-Messung (peak_checked_at).
  * Der Uebertrag vom Vorset wird am letzten Eintrag des Vorsets erkannt.
  * Fehler → nichts gespeichert (naechstes Mal erneut). Exportiert fuer das
  * Erstbefuellungs-Skript.
@@ -659,15 +705,19 @@ export async function fillFromLogs(
     needPeak: apexEnd(r) && r.peak_lp == null && !isLogLabel(r.peak_rating_label),
     needGames: r.total_games == null,
     needEnd: apexEnd(r) && r.end_lp == null,
+    needCheck: r.set_number >= PEAK_CHECK_FROM_SET && !r.peak_checked_at && setIsOver(states, r.set_number, region)
+      && setEndWindow(states, r.set_number, region) !== null
+      // angehalten (hold) = Set-Ende noch nicht freigegeben
+      && !states.some(s => Number(s.set_number) === r.set_number && s.region === region && s.hold),
   });
   // Zuerst Sets mit Hoechstwert/Spielzahl (End-LP faellt dort mit ab), dann die nur mit End-LP.
   const order = rows.map((_, i) => i).filter(i => rows[i].source !== 'override' && isRealTier(rows[i].end_tier));
-  const onlyEnd = (i: number) => { const n = needs(rows[i]); return !n.needPeak && !n.needGames; };
+  const onlyEnd = (i: number) => { const n = needs(rows[i]); return !n.needPeak && !n.needGames && !n.needCheck; };
   order.sort((a, b) => Number(onlyEnd(a)) - Number(onlyEnd(b)) || a - b);
   for (const i of order) {
     const r = rows[i];
-    const { needPeak, needGames, needEnd } = needs(r);
-    if (!needPeak && !needGames && !needEnd) continue;
+    const { needPeak, needGames, needEnd, needCheck } = needs(r);
+    if (!needPeak && !needGames && !needEnd && !needCheck) continue;
     if (Date.now() > until) break;
     const season = toDakSeason(r.set_label!);
     if (!season) continue;
@@ -689,6 +739,16 @@ export async function fillFromLogs(
           ? { peak_tier: peak.tier, peak_division: null, peak_lp: peak.lp, peak_rating_label: LOG_LABEL }
           : { peak_rating_label: LOG_NONE });
         if (peak) res.peak++; else res.none++;
+      }
+      if (needCheck) {
+        const found = anchoredPeakFromLogs(logs, prevLast, end, await loadMeasurements(puuid, region, r.set_number));
+        patch.peak_checked_at = new Date().toISOString();
+        patch.peak_check = found.anchors > 0 ? 'ok' : 'kein-anker';
+        if (found.peak && rankBeats(found.peak, { tier: patch.peak_tier ?? r.peak_tier, div: r.peak_division, lp: patch.peak_lp ?? r.peak_lp })) {
+          Object.assign(patch, {
+            peak_tier: found.peak.tier, peak_division: found.peak.div, peak_lp: found.peak.lp, peak_rating_label: null, peak_src: 'dakgg',
+          });
+        }
       }
       if (needGames) {
         const games = gamesFromLeagueLogs(logs, prevLast, end);

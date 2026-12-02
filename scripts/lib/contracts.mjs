@@ -461,6 +461,54 @@ export async function closePools() {
   }
 }
 
+/**
+ * Abgeschlossene TFT-Sets (Migration 0126/0128): Sperre, Zustand je Region,
+ * Pruefsummen. Auswertung in tft-set-contract.mjs. Nur auf der Box — die
+ * Pruefung braucht beide Datenbanken.
+ */
+async function checkSetAbschluss(c, r) {
+  if (!isOnBox()) return r('skipped', 'nur auf der Box pruefbar');
+  const k = await import('./tft-set-contract.mjs');
+  const pool = await hetznerPool();
+  const done = (res) => r(res.ok ? 'ok' : 'broken', res.detail);
+  const { rows } = await pool.query('select * from tft_set_region_state');
+  if (c.check === 'zustand') return done(k.evaluateStates(rows, Date.now(), ACTIVE_REGIONS));
+  const row = c.check === 'unveraendert' ? k.rowOfDay(rows, Date.now()) : null;
+  if (c.check === 'unveraendert' && !row) return r('ok', 'noch keine Region abgeschlossen');
+
+  const [{ default: pg }, { supabasePgUrl, applyStatementTimeout }] = await Promise.all([import('pg'), import('./pg-url.mjs')]);
+  const supa = new pg.Client({
+    connectionString: supabasePgUrl(process.env), ssl: { rejectUnauthorized: false },
+    connectionTimeoutMillis: 15_000, application_name: 'contract-set-abschluss',
+  });
+  supa.on('error', (e) => console.error(`set-abschluss: Verbindung verworfen: ${e.message}`));
+  await supa.connect();
+  const box = await pool.connect();
+  try {
+    await applyStatementTimeout(supa, 180_000);
+    if (c.check === 'sperre') {
+      const [b, s] = [await box.query(k.LOCK_SQL, [k.LOCK_FUNCTIONS]), await supa.query(k.LOCK_SQL, [k.LOCK_FUNCTIONS])];
+      return done(k.evaluateLock({ box: b.rows[0], supa: s.rows[0], rejectsSeen: c.rejectsSeen }));
+    }
+    if (c.check === 'unveraendert') {
+      await applyStatementTimeout(box, 180_000);
+      const got = { box: {}, supa: {} };
+      for (const [name, db] of [['box', box], ['supa', supa]]) {
+        for (const t of k.DIGEST_TABLES[name]) {
+          const q = await db.query('select public.tft_set_digest($1::int, $2::text, $3::text) as d', [row.set_number, row.region, t]);
+          got[name][t] = q.rows[0].d;
+        }
+      }
+      return done(k.evaluateDigest(row, got));
+    }
+    return r('error', `unbekannte Pruefung ${c.check}`);
+  } finally {
+    await box.query('set statement_timeout = 30000').catch(() => {});
+    box.release();
+    await supa.end().catch(() => {});
+  }
+}
+
 async function pgMaxDate(table, col, and = '') {
   const pool = await hetznerPool();
   const r = await pool.query(`select max(${col}) as m from ${table} where true${and}`);
@@ -577,6 +625,7 @@ async function runCheck(c) {
     if (c.type === 'tls-cert') return await checkTlsCert(c, r);
     if (c.type === 'backup-file') return checkBackupFile(c, r);
     if (c.type === 'disk-free') return checkDiskFree(c, r);
+    if (c.type === 'set-abschluss') return await checkSetAbschluss(c, r);
 
     if (c.backend === 'hetzner' && !isOnBox()) {
       return r('skipped', 'nur auf der Hetzner-Box prüfbar');

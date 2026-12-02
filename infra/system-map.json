@@ -310,7 +310,8 @@
       "kind": "service",
       "description": "metastats Marktwert-Hoechstwerte je TFT-Set und LoL-Split festschreiben",
       "scripts": [
-        "scripts/freeze-marketvalue-peaks.mjs"
+        "scripts/freeze-marketvalue-peaks.mjs",
+        "scripts/close-tft-set.mjs"
       ],
       "After": [
         "metastats-marketvalue-sync.service"
@@ -1347,6 +1348,11 @@
       "via": "spawn"
     },
     {
+      "from": "scripts/close-tft-set.mjs",
+      "to": "scripts/freeze-marketvalue-peaks.mjs",
+      "via": "spawn"
+    },
+    {
       "from": "scripts/crawl-all-regions.mjs",
       "to": "scripts/sync-marketvalue-to-supabase.mjs",
       "via": "spawn"
@@ -1770,6 +1776,15 @@
     ],
     "infra/hetzner/metastats-pg-prune.sh": [
       "box/platz-systemplatte"
+    ],
+    "supabase/migrations/0128_tft_set_lock.sql": [
+      "set-abschluss/sperre"
+    ],
+    "metastats-tft-apex.service": [
+      "set-abschluss/zustand"
+    ],
+    "scripts/close-tft-set.mjs": [
+      "set-abschluss/unveraendert"
     ]
   }
 }

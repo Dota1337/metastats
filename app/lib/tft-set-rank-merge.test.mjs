@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { freezeOverSets, overlaySetRanks, rankBeats } from './tft-set-rank-merge.ts';
 import { runningSet, setEndWindow, setIsOver } from './tft-set-state.mjs';
-import { applyRankOverrides, peakFromLeagueLogs, endFromLeagueLogs, gamesFromLeagueLogs } from './tft-rank-history.ts';
+import { anchoredPeakFromLogs, applyRankOverrides, peakFromLeagueLogs, endFromLeagueLogs, gamesFromLeagueLogs } from './tft-rank-history.ts';
 import { setEndRank, setMaxLp } from './tft-rank-kind.ts';
 
 const ENDED = '2026-12-01T21:25:56Z';
@@ -138,4 +138,27 @@ test('dak.gg-Verlauf endet mit dem Set der Region, nicht mit dak.ggs Saisonwechs
   assert.equal(endFromLeagueLogs(logs, null, 'CHALLENGER', end), 1400);
   const late = [...logs.slice(0, 2), [t('2026-12-01T20:30:00Z'), 'Challenger', 'I', 1550, 406]];
   assert.deepEqual(peakFromLeagueLogs(late, null, end), { tier: 'CHALLENGER', lp: 1550 }, 'letztes Spiel vor der leeren Liste zaehlt');
+});
+
+test('geprueftes Ende (end_src) mit gleich vielen Spielen bleibt, ungeprueftes nicht', () => {
+  const q = { region: 'kr', set_number: 18, peak_tier: 'CHALLENGER', peak_rank: null, peak_lp: 900, peak_src: 'riot', last_tier: 'CHALLENGER', last_rank: null, last_lp: 719, last_games: 306, end_ok: true };
+  const ext = { end_tier: 'GRANDMASTER', end_lp: 469, total_games: 306 };
+  assert.equal(overlaySetRanks([row({ ...ext, end_src: 'dakgg' })], [q], states, 'kr')[0].end_lp, 469);
+  assert.equal(overlaySetRanks([row(ext)], [q], states, 'kr')[0].end_lp, 719);
+  assert.equal(overlaySetRanks([row({ ...ext, end_src: 'dakgg', total_games: 305 })], [q], states, 'kr')[0].end_lp, 719);
+});
+
+test('Hoechststand aus dem Verlauf zaehlt nur mit Riot-Anker, auch unter Master', () => {
+  const end = { lastFull: Date.parse(FULL), ended: Date.parse(ENDED) };
+  const at = (d) => Date.parse(`2026-11-${d}T10:00:00Z`);
+  const logs = [[at('10'), 'DIAMOND', 'II', 40, 80, 40], [at('11'), 'DIAMOND', 'I', 12, 84, 43], [at('12'), 'DIAMOND', 'II', 90, 85, 43]];
+  const m = [{ tier: 'DIAMOND', rank: 'II', lp: 40, games_played: 80 }];
+  assert.deepEqual(anchoredPeakFromLogs(logs, null, end, m), { anchors: 1, peak: { tier: 'DIAMOND', div: 'I', lp: 12 } });
+  assert.deepEqual(anchoredPeakFromLogs(logs, null, end, [{ ...m[0], games_played: 81 }]), { anchors: 0, peak: null });
+  assert.deepEqual(anchoredPeakFromLogs(logs, null, end, []), { anchors: 0, peak: null });
+  // Set-19-Spiele nach dem Ende zaehlen nicht
+  const after = [...logs, [Date.parse(ENDED) + 3_600_000, 'CHALLENGER', 'I', 1500, 4, 4]];
+  assert.equal(anchoredPeakFromLogs(after, null, end, m).peak.tier, 'DIAMOND');
+  // gemischte Schreibweise, Master ohne Division
+  assert.equal(anchoredPeakFromLogs([[at('10'), 'Master', 'I', 30, 90, 1]], null, end, [{ tier: 'MASTER', rank: 'I', lp: 30, games_played: 90 }]).anchors, 1);
 });

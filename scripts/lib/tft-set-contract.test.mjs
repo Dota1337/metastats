@@ -1,0 +1,53 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DIGEST_TABLES, LOCK_FUNCTIONS, LOCK_TABLES, evaluateDigest, evaluateLock, evaluateStates, rowOfDay } from './tft-set-contract.mjs';
+
+const fns = Object.fromEntries(LOCK_FUNCTIONS.map(f => [f, `md5-${f}`]));
+const db = (name, o = {}) => ({ triggers: LOCK_TABLES[name].map(t => ({ t, on: true })), fns, rejects: 0, unlocks: 0, ...o });
+
+test('Sperre: gruen, fehlender oder abgeschalteter Ausloeser, Abweisung, ungleiche Funktion', () => {
+  assert.equal(evaluateLock({ box: db('box'), supa: db('supa') }).ok, true);
+  const off = db('supa');
+  off.triggers = off.triggers.map(t => (t.t === 'tft_player_rank_history' ? { ...t, on: false } : t));
+  assert.match(evaluateLock({ box: db('box'), supa: off }).detail, /supa: Sperre fehlt auf tft_player_rank_history/);
+  assert.match(evaluateLock({ box: db('box', { rejects: 7 }), supa: db('supa') }).detail, /box: 7 Schreibversuche/);
+  assert.equal(evaluateLock({ box: db('box', { rejects: 7 }), supa: db('supa'), rejectsSeen: { box: 7 } }).ok, true);
+  assert.match(evaluateLock({ box: db('box'), supa: db('supa', { fns: { ...fns, tft_set_lock: 'anders' } }) }).detail, /tft_set_lock/);
+  assert.equal(evaluateLock({ box: db('box', { fns: {} }), supa: db('supa') }).ok, false);
+});
+
+test('Zustand: haengender Verdacht, stehender Sammler, faelliger Abschluss', () => {
+  const now = Date.parse('2026-12-10T12:00:00Z');
+  const open = { set_number: 19, region: 'kr', state: 'open', last_run_at: '2026-12-10T11:50:00Z' };
+  const ended = { set_number: 18, region: 'kr', state: 'ended', hold: true, ended_at: '2026-12-01T21:25:00Z' };
+  assert.equal(evaluateStates([open, ended], now, ['kr']).ok, true, 'angehalten: 21 Tage Zeit');
+  assert.match(evaluateStates([open, { ...ended, hold: false }], now, ['kr']).detail, /9 Tagen beendet/);
+  assert.match(evaluateStates([{ ...open, last_run_at: '2026-12-10T09:00:00Z' }], now, ['kr']).detail, /seit 3 h keine/);
+  assert.match(evaluateStates([{ ...open, last_run_at: null }], now, ['kr']).detail, /seit nie/);
+  assert.match(evaluateStates([{ ...open, state: 'reset_pending', first_empty_at: '2026-12-08T12:00:00Z' }], now, ['kr']).detail, /48 h im Verdacht/);
+  assert.match(evaluateStates([], now, ['kr']).detail, /0 laufende Sets/);
+  assert.match(evaluateStates([open, { ...open, set_number: 20 }], now, ['kr']).detail, /2 laufende Sets/);
+});
+
+test('Pruefsumme: eine Region je Tag, Aenderung faellt auf', () => {
+  const digest = Object.fromEntries(Object.entries(DIGEST_TABLES).map(([k, l]) => [k, Object.fromEntries(l.map(t => [t, { n: 10, h: '5' }]))]));
+  const rows = ['kr', 'euw1'].map(region => ({ set_number: 18, region, state: 'closed', digest }));
+  assert.equal(rowOfDay([], 0), null);
+  assert.equal(rowOfDay([{ ...rows[0], state: 'ended' }], 0), null);
+  assert.deepEqual([rowOfDay(rows, 0).region, rowOfDay(rows, 86_400_000).region], ['euw1', 'kr']);
+  assert.equal(evaluateDigest(rows[0], structuredClone(digest)).ok, true);
+  const got = structuredClone(digest);
+  got.supa.tft_player_marketvalue_peaks = { n: 10, h: '6' };
+  assert.match(evaluateDigest(rows[0], got).detail, /peaks: 10 → 10 Zeilen \(Inhalt anders\)/);
+  delete got.box.tft_player_set_rank;
+  assert.match(evaluateDigest(rows[0], got).detail, /keine Pruefsumme/);
+});
+
+test('Migration 0128 legt genau die Sperren an, die der Vertrag verlangt', () => {
+  const sql = readFileSync('supabase/migrations/0128_tft_set_lock.sql', 'utf8');
+  for (const t of new Set([...LOCK_TABLES.box, ...LOCK_TABLES.supa])) assert.ok(sql.includes(`'${t}'`) || sql.includes(`public.${t}`), t);
+  for (const t of new Set([...DIGEST_TABLES.box, ...DIGEST_TABLES.supa])) assert.ok(sql.includes(`when '${t}' then`), t);
+  const rollback = readFileSync('supabase/rollback/0128_tft_set_lock_rollback.sql', 'utf8');
+  for (const t of LOCK_TABLES.box) assert.ok(rollback.includes(t), t);
+});

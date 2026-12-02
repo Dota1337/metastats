@@ -182,11 +182,25 @@ const RANK_HIGHER = `${rankKey('excluded.peak_rank_tier', 'excluded.peak_rank_di
 const newRank = (col) => `case when ${RANK_HIGHER} then excluded.${col} else ${T}.${col} end`;
 const RANK_COLS = ['peak_rank_tier', 'peak_rank_division', 'peak_rank_lp', 'peak_rank_date'];
 
-const peaksSql = (withList) => `
+// Abgeschlossene Regionen sind gesperrt (Migration 0128) und fallen vorher raus.
+const notClosed = (col, closed) => (closed.length ? ` and ${col} <> all(array[${closed.map(r => `'${r}'`).join(', ')}]::text[])` : '');
+
+async function closedRegions(set) {
+  const { rows } = await pool.query(
+    `select coalesce(min(set_number) > $1, false) as older,
+            coalesce(array_agg(region) filter (where set_number = $1 and state in ('closing', 'closed')), '{}') as closed,
+            coalesce(array_agg(region) filter (where set_number = $1), '{}') as known
+       from tft_set_region_state`, [set]);
+  const r = rows[0];
+  const closed = r.closed.filter(x => /^[a-z0-9]{2,5}$/.test(x));
+  return { closed, all: r.older || (r.known.length > 0 && closed.length === r.known.length) };
+}
+
+const peaksSql = (withList, closed) => `
 with cand as (
   select distinct puuid
     from tft_player_marketvalue_snapshots
-   where set_number = $1 and sample_size >= $2 and rated
+   where set_number = $1 and sample_size >= $2 and rated${notClosed('region', closed)}
      and ($3::date is null or snapshot_date >= $3::date)${withList ? `
      and puuid = any($4::text[])` : ''}
 ),
@@ -207,7 +221,7 @@ peak as (
          s.base_value, s.multiplier, s.final_value, s.sample_size, s.damping
     from tft_player_marketvalue_snapshots s
     join cand c on c.puuid = s.puuid
-   where s.set_number = $1 and s.sample_size >= $2 and s.rated
+   where s.set_number = $1 and s.sample_size >= $2 and s.rated${notClosed('s.region', closed)}
      and ($3::date is null or s.snapshot_date >= $3::date)${withList ? listFilter : ''}
    order by s.puuid, s.final_value desc, s.snapshot_date asc
 ),
@@ -216,7 +230,7 @@ rpeak as (
          s.puuid, s.tier, s.rank, s.lp, s.snapshot_date
     from tft_player_marketvalue_snapshots s
     join cand c on c.puuid = s.puuid
-   where s.set_number = $1 and s.rated
+   where s.set_number = $1 and s.rated${notClosed('s.region', closed)}
      and ($3::date is null or s.snapshot_date >= $3::date)${withList ? listFilter : ''}
    order by s.puuid, ${TIER_IDX('s.tier')} desc, ${DIV_IDX('s.rank')} desc,
             coalesce(s.lp, 0) desc, s.snapshot_date asc
@@ -253,7 +267,7 @@ where (greatest(excluded.final_value, ${T}.final_value), excluded.snapshot_count
        ${RANK_COLS.map(newRank).join(',\n       ')})
       is distinct from
       (${T}.final_value, ${T}.snapshot_count, ${T}.first_snapshot_date, ${T}.last_snapshot_date,
-       ${RANK_COLS.map(c => `${T}.${c}`).join(', ')})
+       ${RANK_COLS.map(c => `${T}.${c}`).join(', ')})${notClosed(`${T}.region`, closed)}
 `;
 
 // Bewusst kopiert statt importiert: dieselbe Funktion steht bereits in
@@ -334,6 +348,9 @@ async function runLolPass(since) {
 async function runPass(set, since, list = null) {
   const scope = list ? `, ${list.length} Spieler aus der Warteliste` : '';
   console.log(`=== Marktwert-Peaks Set ${set} (${since ? `ab ${since}` : 'ganzes Set'}${scope}, min sample ${MIN_SAMPLE}) ===`);
+  const lock = await closedRegions(set);
+  if (lock.all) { console.log(`[peaks] Set ${set} ist abgeschlossen — uebersprungen`); return; }
+  if (lock.closed.length) console.log(`[peaks] abgeschlossen, ausgelassen: ${lock.closed.join(', ')}`);
   const before = await pool.query(`select count(*)::int as n from ${T} where set_number = $1`, [set]);
   const params = list ? [set, MIN_SAMPLE, since, list] : [set, MIN_SAMPLE, since];
 
@@ -350,7 +367,7 @@ async function runPass(set, since, list = null) {
   }
 
   const t0 = process.hrtime.bigint();
-  const res = await pool.query(peaksSql(Boolean(list)), params);
+  const res = await pool.query(peaksSql(Boolean(list), lock.closed), params);
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
   const after = await pool.query(`select count(*)::int as n from ${T} where set_number = $1`, [set]);
   console.log(`[peaks] ${res.rowCount} Zeilen neu oder geaendert in ${Math.round(ms)} ms`);

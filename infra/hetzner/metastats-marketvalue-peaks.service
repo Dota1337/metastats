@@ -17,7 +17,7 @@ EnvironmentFile=/etc/metastats-crawler/env
 # Ein Durchgang ist ein einziges INSERT ... ON CONFLICT ueber die Snapshots
 # eines Sets. Gemessen 17.–23.11.2026: Ø 137 s fuer das 7-Tage-Fenster. 30 min
 # ist Puffer fuer den Fall, dass Supabase gerade langsam ist.
-TimeoutStartSec=1800
+TimeoutStartSec=7200
 # --auto: laufendes Set einmal am Tag im 7-Tage-Fenster, sonst nur fuer die
 # Spieler aus der Warteliste des Syncs (seit 23.11.2026, Schalter
 # PEAKS_FROM_PENDING=0), danach jedes Set, dessen Ende hoechstens 14 Tage
@@ -25,6 +25,9 @@ TimeoutStartSec=1800
 # Hoechstwert beim Set-Wechsel von selbst weiter, ohne dass ein einzelner
 # Stichtags-Lauf gelingen muss.
 ExecStart=/usr/bin/node scripts/freeze-marketvalue-peaks.mjs --auto
+# Danach: beendete Sets je Region abschliessen (Migration 0128). Meist "nichts
+# faellig"; am Set-Ende hoechstens vier Regionen je Lauf, dafuer das lange Limit.
+ExecStart=/usr/bin/node scripts/close-tft-set.mjs --close
 StandardOutput=journal
 StandardError=journal
 # Gemeinsam mit metastats-marketvalue-sync.service (Warteliste + Herzschlag).

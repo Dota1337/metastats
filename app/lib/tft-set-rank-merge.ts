@@ -6,7 +6,9 @@
 //  - Hoechstrang = der hoechste Wert beider Quellen (gemeinsame LP-Leiter ab
 //    Master, bei gleichen Punkten die hoehere Stufe).
 //  - Endrang = Riot, wenn der Spieler in der letzten vollstaendigen Rangliste
-//    des Sets stand (end_ok). Nur ein fremder Stand mit MEHR Spielen gewinnt.
+//    des Sets stand (end_ok). Nur ein fremder Stand mit MEHR Spielen gewinnt —
+//    oder ein geprueftes Ende (end_src gesetzt: MetaTFT und dak.gg zeigen
+//    denselben Stand nach unserer letzten Messung) mit gleich vielen.
 //  - Master jenseits von Platz 10.000 (Riots Liste endet dort) haben keine
 //    verlaesslichen End-LP: Stufe ja, LP nein.
 //  - Zeilen eines Sets, das in der Region noch nicht begonnen hat, fallen weg.
@@ -105,7 +107,8 @@ export function overlaySetRanks<T extends RankRowLike>(
       const extGames = base.total_games ?? -1;
       const ours = q.last_games ?? 0;
       const capped = isApex(q.last_tier) && q.last_lp == null;
-      const keepExternal = isReal(base.end_tier) && (capped ? extGames >= ours : extGames > ours);
+      const verified = !!base.end_src && base.end_src !== 'riot';
+      const keepExternal = isReal(base.end_tier) && (capped || verified ? extGames >= ours : extGames > ours);
       if (!keepExternal) {
         base.end_tier = q.last_tier;
         base.end_division = isApex(q.last_tier) ? null : q.last_rank;

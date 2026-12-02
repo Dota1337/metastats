@@ -18,8 +18,9 @@
 //
 // Gleiche Regeln wie loadInitialFilters in app/lib/tft-filters.ts.
 import {
-  FILTERS_STORAGE_KEY, URL_FILTER_KEYS, FILTER_DEFAULTS, DAYS_MIN, DAYS_MAX,
+  FILTERS_STORAGE_KEY, URL_FILTER_KEYS, FILTER_DEFAULTS, DAYS_MIN, DAYS_MAX, PATCH_NAME_RE,
 } from '../tft-filters';
+import { CURRENT_SET } from '../current-set';
 import { PREFIX_LANGS } from '../lang-path';
 
 export const PENDING_ATTR = 'data-tft-pending';
@@ -42,7 +43,9 @@ for(var i=0;i<k.length;i++)if(s.has(k[i]))return;
 var f=JSON.parse(localStorage.getItem(${JSON.stringify(FILTERS_STORAGE_KEY)})||'null');
 if(!f||typeof f!=='object')return;
 var dn=Number(f.days),days=isFinite(dn)?Math.max(${DAYS_MIN},Math.min(${DAYS_MAX},dn)):${FILTER_DEFAULTS.days};
-var other=(typeof f.patch==='string'&&f.patch!==${JSON.stringify(FILTER_DEFAULTS.patch)})||days!==${FILTER_DEFAULTS.days}
+var p=f.patch,pm=typeof p==='string'?${PATCH_NAME_RE}.exec(p):null;
+var stale=typeof p==='string'&&p!=='current'&&p!=='previous'&&(!pm||Number(pm[1])<${CURRENT_SET});
+var other=(typeof p==='string'&&!stale&&p!==${JSON.stringify(FILTER_DEFAULTS.patch)})||days!==${FILTER_DEFAULTS.days}
 ||(typeof f.region==='string'&&f.region!==${JSON.stringify(FILTER_DEFAULTS.region)});
 if(other)d.setAttribute('${PENDING_ATTR}','1');
 else if(f.bucketAuto===false&&typeof f.bucket==='string')d.setAttribute('${USER_BUCKET_ATTR}',f.bucket);

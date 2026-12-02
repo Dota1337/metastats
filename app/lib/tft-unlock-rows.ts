@@ -1,4 +1,5 @@
 import type { TftAssetsBundle, TftChampion } from './tft-cdragon';
+import { twinLabels } from './tft-twin-labels';
 
 // Zeilen der Seite /tft/unlocks: je Unlock-Unit (Haupt-Kennung mit Bedingung) die
 // Werte aus der Units-Liste, ueber alle Formen zusammengezaehlt (Sona: 5 Formen,
@@ -61,13 +62,5 @@ export function unlockLabels(
   nameOf: (r: UnlockRow) => string,
   traitLabel: (englishTraitName: string) => string,
 ): Map<string, string> {
-  const base = new Map(rows.map(r => [r.id, nameOf(r)]));
-  const out = new Map<string, string>();
-  for (const r of rows) {
-    const name = base.get(r.id)!;
-    const twins = rows.filter(o => o.id !== r.id && base.get(o.id) === name);
-    const own = twins.length ? (r.ch.traits || []).find(tr => twins.every(o => !(o.ch.traits || []).includes(tr))) : undefined;
-    out.set(r.id, own ? `${name} (${traitLabel(own)})` : name);
-  }
-  return out;
+  return twinLabels(rows, { idOf: r => r.id, nameOf, traitsOf: r => r.ch.traits || [], traitLabel });
 }

@@ -13,6 +13,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { STATS_PENDING_SCRIPT, PENDING_ATTR, USER_BUCKET_ATTR, statsPendingCss } from './stats-pending.ts';
+import { CURRENT_SET } from '../current-set.ts';
 import {
   loadInitialFilters, filtersFromSearchParams, filtersDataKey, FILTERS_STORAGE_KEY, DAYS_MIN, DAYS_MAX,
 } from '../tft-filters.ts';
@@ -68,6 +69,12 @@ const STORED = [
   JSON.stringify({ patch: 'current', bucket: 7, bucketAuto: false }),
   JSON.stringify({ patch: '18.3', bucket: 'diamond_plus', bucketAuto: true, days: 3, region: 'all', velocity: 0 }),
   JSON.stringify({ patch: 'previous' }),
+  // Set-Wechsel: Patch eines frueheren Sets, unbekannter Wert, Patch des laufenden Sets.
+  JSON.stringify({ patch: `${CURRENT_SET - 1}.7` }),
+  JSON.stringify({ patch: `${CURRENT_SET - 1}.7`, region: 'euw1' }),
+  JSON.stringify({ patch: `${CURRENT_SET}.1` }),
+  JSON.stringify({ patch: 'Unreal' }),
+  JSON.stringify({ patch: '15.24' }),
   JSON.stringify({ patch: 5 }),
   JSON.stringify({ days: 7 }),
   JSON.stringify({ days: '3' }),
@@ -109,6 +116,11 @@ test('gleiche Filter wie der Server → kein Merkmal (keine unnoetige Ladeanzeig
     const { attrs, timers } = runScript({ stored });
     assert.equal(attrs.size, 0, `Merkmal gesetzt bei ${stored}`);
     assert.equal(timers.length, 0);
+  }
+  // Vor dem Set-Wechsel gespeicherter Patch: der Browser stellt den aktuellen ein → keine Ladeanzeige.
+  for (const p of [`${CURRENT_SET - 1}.7`, `${CURRENT_SET - 1}.5c`, 'Unreal']) {
+    const { attrs } = runScript({ stored: JSON.stringify({ patch: p, days: 3, region: 'all', bucketAuto: true }) });
+    assert.equal(attrs.size, 0, `Merkmal gesetzt bei Patch ${p}`);
   }
   // Ausdruecklich gewaehlter Rang = gerenderter Rang: Merkmal da, aber das <style> blendet nichts aus.
   const { attrs } = runScript({ stored: JSON.stringify({ bucket: 'diamond_plus', bucketAuto: false }) });

@@ -5,6 +5,7 @@ import Footer from '../../components/Footer';
 import StatsListPending from '../../components/tft/StatsListPending';
 import StatsFilterBar from '../../components/tft/StatsFilterBar';
 import TftHero from '../../components/tft/TftHero';
+import { heroPatch } from '../../lib/tft-patch-label';
 import type { Filters } from '../../lib/tft-filters';
 import type { StatsInitial } from '../../lib/seo/initial-data';
 import { useTftStatsList } from '../../lib/useTftStatsList';
@@ -113,7 +114,7 @@ export default function UnlocksClient({ initialFilters, initial }: {
   return (
     <main className="min-h-screen bg-surface-page">
       <Nav active="units" />
-      <TftHero pageTitle={t('nav.unlocks')} patch={patches[0]?.patch} />
+      <TftHero pageTitle={t('nav.unlocks')} patch={heroPatch(patches[0]?.patch)} />
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 pt-2 pb-6">
         {/* Ohne Δ-Spalte: die Seite vergleicht nicht mit dem Vorpatch. */}
         <StatsFilterBar filters={filters} patches={patches} dataEnd={dataEnd} partialAt={partialAt} onChange={setFilters} showDelta={false} />

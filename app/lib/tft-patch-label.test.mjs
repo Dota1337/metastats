@@ -63,3 +63,14 @@ test('Spiel-Patch: nie geraten — Revival, vor dem Plan, fehlende Werte', () =>
   assert.equal(tftPatchForGame(at('2026-11-05T12:00:00Z'), null), '');
   assert.equal(tftPatchForGame(at('2026-11-05T12:00:00Z'), 0), '');
 });
+
+// Set-Start (02.12.2026): die Liste fuehrt noch keinen Patch des neuen Sets,
+// die Kopfzeile zeigt dann den Patch aus dem Terminplan.
+test('heroPatch: Patch des laufenden Sets bleibt, Alt-Set-Patch weicht latestPatch', async () => {
+  const { heroPatch } = await import('./tft-patch-label.ts');
+  assert.equal(heroPatch(`${setNumber}.3b`), `${setNumber}.3b`);
+  assert.equal(heroPatch(undefined), undefined);
+  assert.equal(heroPatch(null), undefined);
+  const latestFits = meta.latestPatch && Number(String(meta.latestPatch).split('.')[0]) === setNumber;
+  assert.equal(heroPatch(`${setNumber - 1}.7`), latestFits ? meta.latestPatch : `${setNumber - 1}.7`);
+});

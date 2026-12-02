@@ -17,6 +17,7 @@ import { useI18n } from '../../lib/i18n';
 import { tftIconUrl, tftLabel, tftTraitLabelByName, traitTierMinUnits, type TftTraitTier } from '../../lib/tft-cdragon';
 import { traitPath } from '../../lib/tft-trait-path';
 import TftHero from '../../components/tft/TftHero';
+import { heroPatch } from '../../lib/tft-patch-label';
 import { setStartTraitIds, withSetStartRows } from '../../lib/tft-set-start-rows';
 import type { TftAssetsBundle } from '../../lib/tft-cdragon';
 
@@ -120,7 +121,7 @@ export default function TraitsClient({ initialFilters, initial }: {
     return grouped.filter(g => g.name.toLowerCase().includes(q) || tftTraitLabelByName(assets, g.name, lang).toLowerCase().includes(q));
   }, [grouped, search, assets, lang]);
 
-  const currentPatchLabel = patches[0]?.patch;
+  const currentPatchLabel = heroPatch(patches[0]?.patch);
 
   return (
     <main className="min-h-screen bg-surface-page">

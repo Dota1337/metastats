@@ -17,8 +17,10 @@ import { tftChampionTileUrl, tftLabel, tftTraitDisplayName, tftTraitLabelByName,
 import { tierLetterOf, TIER_COLORS, TIER_TOOLTIP_KEY, type TierLetter } from '../../lib/tft-tier-letter';
 import type { TranslationKey } from '../../lib/i18n';
 import TftHero from '../../components/tft/TftHero';
+import { heroPatch } from '../../lib/tft-patch-label';
 import TftItemIcon from '../../components/tft/TftItemIcon';
 import { setStartUnitIds, unitMainOf, withSetStartRows } from '../../lib/tft-set-start-rows';
+import { twinLabels } from '../../lib/tft-twin-labels';
 
 // Ein Item der Reihe; games = Kopien der Unit mit dem Item. Werte fehlen in
 // gespeicherten Staenden von vor 0097.
@@ -112,16 +114,43 @@ export default function UnitsClient({ initialFilters, initial }: {
   // ids elsewhere (trait pages need them, each form carries its own trait).
   // Units whose icon is a hash placeholder instead of a character path
   // (Teemo, Alune, Riftbeasts) are keyed by their own id so they never merge.
+  // Ab Set 19 (Bilder unter /tft-extra/) greift das Symbol nicht; dort fasst
+  // aliasOf die Kennungen einer Unit zusammen (DA_Ahri19 → DA_19_Ahri).
   const shownIds = useMemo(() => {
     const best = new Map<string, UnitRow>();
+    const mainOf = assets ? unitMainOf(assets) : () => undefined;
     for (const u of units) {
       const icon = assets?.champions[u.characterId]?.icon;
-      const key = icon && /characters\/[^/]+\//i.test(icon) ? `i:${icon}` : `n:${u.characterId}`;
+      const key = icon && /characters\/[^/]+\//i.test(icon)
+        ? `i:${icon}`
+        : `n:${(mainOf(u.characterId) ?? u.characterId).toLowerCase()}`;
       const cur = best.get(key);
       if (!cur || u.games > cur.games) best.set(key, u);
     }
     return new Set([...best.values()].map(u => u.characterId));
   }, [units, assets]);
+
+  // Gleicher Name zweimal (Akali K/DA und True Damage): die eigene Synergie dazu,
+  // wie auf /tft/unlocks. Ueber alle gezeigten Zeilen, nicht die gefilterten —
+  // sonst verliert ein Akali die Klammer, sobald der andere weggefiltert ist.
+  const labels = useMemo(() => twinLabels(units.filter(u => shownIds.has(u.characterId)), {
+    idOf: u => u.characterId,
+    nameOf: u => tftLabel(assets?.champions[u.characterId], lang) || prettyCharId(u.characterId),
+    traitsOf: u => assets?.champions[u.characterId]?.traits ?? [],
+    traitLabel: tr => tftTraitLabelByName(assets, tr, lang),
+  }), [units, shownIds, assets, lang]);
+  const labelOf = (id: string) => labels.get(id) || tftLabel(assets?.champions[id], lang) || prettyCharId(id);
+
+  // Kosten-Knoepfe: 1–5 wie immer, dazu weitere Kosten der gezeigten Units
+  // (Set 19: 7 fuer Baron Nashor, Rakan, Smeech, Sona). 0 sind Brett-Objekte.
+  const costs = useMemo(() => {
+    const out = new Set([1, 2, 3, 4, 5]);
+    for (const u of units) {
+      const c = assets?.champions[u.characterId]?.cost;
+      if (shownIds.has(u.characterId) && Number.isInteger(c) && (c as number) >= 1) out.add(c as number);
+    }
+    return [...out].sort((a, b) => a - b);
+  }, [units, shownIds, assets]);
 
   const filtered = useMemo(() => {
     const keep = shownIds;
@@ -132,7 +161,7 @@ export default function UnitsClient({ initialFilters, initial }: {
       if (traitFilter && !ch?.traits?.includes(traitFilter)) return false;
       if (q) {
         const name = (ch?.name || u.characterId.replace(/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?/, '')).toLowerCase();
-        const label = (tftLabel(ch, lang) || '').toLowerCase();
+        const label = (labels.get(u.characterId) || tftLabel(ch, lang) || '').toLowerCase();
         if (!name.includes(q) && !label.includes(q) && !u.characterId.toLowerCase().includes(q)) return false;
       }
       return true;
@@ -151,7 +180,7 @@ export default function UnitsClient({ initialFilters, initial }: {
       }
     }
     return [...tiered, ...untiered];
-  }, [units, assets, costFilter, traitFilter, search, shownIds, lang]);
+  }, [units, assets, costFilter, traitFilter, search, shownIds, labels, lang]);
 
   // Over all loaded units, not `filtered`, so the item column doesn't shift
   // while searching or filtering by cost/trait. Character count doesn't
@@ -163,7 +192,7 @@ export default function UnitsClient({ initialFilters, initial }: {
   // (useSyncExternalStore: false auf dem Server und beim Hydrieren, danach true.)
   const measure = useSyncExternalStore(noopSubscribe, () => true, () => false);
   const longestNames = useMemo(() => {
-    const names = [...new Set(units.filter(u => shownIds.has(u.characterId)).map(u => tftLabel(assets?.champions[u.characterId], lang) || prettyCharId(u.characterId)))];
+    const names = [...new Set(units.filter(u => shownIds.has(u.characterId)).map(u => labels.get(u.characterId) || prettyCharId(u.characterId)))];
     if (names.length === 0) return [];
     const byChars = names.reduce((a, b) => (b.length > a.length ? b : a));
     const ctx = measure ? document.createElement('canvas').getContext('2d') : null;
@@ -171,9 +200,9 @@ export default function UnitsClient({ initialFilters, initial }: {
     ctx.font = `500 14px ${getComputedStyle(document.body).fontFamily}`;
     const byPixels = names.reduce((a, b) => (ctx.measureText(b).width > ctx.measureText(a).width ? b : a));
     return byPixels === byChars ? [byChars] : [byPixels, byChars];
-  }, [units, assets, shownIds, measure, lang]);
+  }, [units, shownIds, labels, measure]);
 
-  const currentPatchLabel = patches[0]?.patch;
+  const currentPatchLabel = heroPatch(patches[0]?.patch);
 
   return (
     <main className="min-h-screen bg-surface-page">
@@ -198,7 +227,7 @@ export default function UnitsClient({ initialFilters, initial }: {
           >
             {t('tft.bucket.all')}
           </button>
-          {[1, 2, 3, 4, 5].map(c => (
+          {costs.map(c => (
             <button
               key={c}
               onClick={() => setCostFilter(c)}
@@ -273,13 +302,13 @@ export default function UnitsClient({ initialFilters, initial }: {
                       <TierBadge letter={letter} t={t} />
                     </div>
                     <div className="w-10 h-10 rounded-md border-2 overflow-hidden flex-shrink-0 shadow-sm" style={{ borderColor: costColor }}>
-                      {url && <img src={url} alt={tftLabel(ch, lang)} className="w-full h-full object-cover" />}
+                      {url && <img src={url} alt={labelOf(u.characterId)} className="w-full h-full object-cover" />}
                     </div>
                     <div className="min-w-0 flex-1 md:flex-initial flex flex-col md:flex-row md:items-center gap-1 md:gap-3">
                       {/* From lg up an invisible copy of the longest name shares the
                           grid cell, so every item row starts at the same x. */}
                       <div className="grid min-w-0">
-                        <div className="[grid-area:1/1] text-white font-medium truncate">{tftLabel(ch, lang) || prettyCharId(u.characterId)}</div>
+                        <div className="[grid-area:1/1] text-white font-medium truncate">{labelOf(u.characterId)}</div>
                         {longestNames.map(n => (
                           <div key={n} aria-hidden className="[grid-area:1/1] hidden lg:block invisible font-medium whitespace-nowrap">{n}</div>
                         ))}

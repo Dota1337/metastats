@@ -40,6 +40,21 @@ export function tftPatchLabel(rawPatch: string | undefined | null): string {
 }
 
 /**
+ * Patch fuer die Kopfzeile der Listen: der neueste Patch der Liste, solange er
+ * zum laufenden Set gehoert. Zum Set-Start fuehrt die Liste nur Patches des
+ * alten Sets (der erste neue erst ab PATCH_MIN_GAMES, snapshot-matrix.ts) —
+ * dann der Patch aus Riots Terminplan (latestPatch, detect-tft-set.mjs).
+ * Ohne Patch in der Liste bleibt die Angabe leer wie bisher.
+ */
+export function heroPatch(newest: string | null | undefined): string | undefined {
+  if (!newest) return undefined;
+  const setOf = (p: string) => Number(/^(\d+)\./.exec(p)?.[1]);
+  if (setOf(newest) === META.setNumber) return newest;
+  const latest = META.latestPatch;
+  return latest && setOf(latest) === META.setNumber ? latest : newest;
+}
+
+/**
  * Patch eines einzelnen Spiels, aus Spielzeit und Riots Terminplan.
  *
  * Riots game_version traegt seit Set 18 keine Nummer mehr, also gilt dieselbe

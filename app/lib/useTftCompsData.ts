@@ -38,6 +38,7 @@ import {
 import type { StatsInitial } from './seo/initial-data';
 import { releaseStatsPending } from './seo/stats-pending';
 import { loadTftAssets, type TftAssetsBundle } from './tft-cdragon';
+import { heroPatch } from './tft-patch-label';
 import {
   advFromUrlParam,
   advToUrlParam,
@@ -386,7 +387,7 @@ export function useTftCompsData({ initialFilters, initial = null, wantFull = fal
     // Teildaten: Zaehler ueber alle Comps waeren falsch. Auf Teildaten mit
     // Erweitert zeigt die Seite die Ladeanzeige.
     partial, awaitingStored, awaitingFull: partial && fullForView,
-    currentPatchLabel: patches[0]?.patch,
+    currentPatchLabel: heroPatch(patches[0]?.patch),
     families, currentSetFamilies: setFamilies, topFamilyKeys: topKeys,
   };
 }

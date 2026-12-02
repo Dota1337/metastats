@@ -118,3 +118,25 @@ test('Mount: gespeicherter Δ-Vergleich → uebernehmen, nicht laden', () => {
   assert.equal(r.change, 'auto');
   assert.equal(r.filters.velocity, 1);
 });
+
+// Set-Wechsel (02.12.2026): ein vor dem Wechsel gespeicherter Patch des alten
+// Sets zeigt auf keiner Liste Zahlen → aktueller Patch. Set-Nummern aus
+// tft-set.json, damit der Test den naechsten Set-Wechsel uebersteht.
+test('Speicher: Patch eines frueheren Sets oder unbekannter Wert → aktueller Patch, Adresse bleibt', async () => {
+  const { isStaleStoredPatch } = await import('./tft-filters.ts');
+  const { CURRENT_SET } = await import('./current-set.ts');
+  const old = `${CURRENT_SET - 1}.7`;
+  const cur = `${CURRENT_SET}.1`;
+  for (const p of ['current', 'previous', cur, `${CURRENT_SET}.2b`]) assert.equal(isStaleStoredPatch(p), false, p);
+  for (const p of [old, `${CURRENT_SET - 1}.5c`, '15.24', 'Unreal', '', 'x.1']) assert.equal(isStaleStoredPatch(p), true, p);
+
+  const staleMount = withStorage({ ...AUTO, patch: old }, () => resolveMountFilters(AUTO, new URLSearchParams('')));
+  assert.deepEqual(staleMount, { filters: AUTO, change: null });
+  const keepRegion = withStorage({ ...AUTO, patch: old, region: 'euw1' }, () => resolveMountFilters(AUTO, new URLSearchParams('')));
+  assert.equal(keepRegion.filters.patch, 'current');
+  assert.equal(keepRegion.filters.region, 'euw1');
+  const curMount = withStorage({ ...AUTO, patch: cur }, () => resolveMountFilters(AUTO, new URLSearchParams('')));
+  assert.equal(curMount.filters.patch, cur);
+  const linked = withStorage(null, () => resolveMountFilters(AUTO, new URLSearchParams(`patch=${old}`)));
+  assert.equal(linked.filters.patch, old);
+});

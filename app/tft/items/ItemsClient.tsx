@@ -16,6 +16,7 @@ import ItemsFilterBar from '../../components/tft/ItemsFilterBar';
 import ItemTierRows from '../../components/tft/ItemTierRows';
 import ItemDetailPanel from '../../components/tft/ItemDetailPanel';
 import TftHero from '../../components/tft/TftHero';
+import { heroPatch } from '../../lib/tft-patch-label';
 import { filtersToQueryString, type Filters } from '../../lib/tft-filters';
 import type { StatsInitial } from '../../lib/seo/initial-data';
 import { useTftStatsList } from '../../lib/useTftStatsList';
@@ -189,7 +190,7 @@ export default function ItemsClient({ initialFilters, initial, initialItem = nul
   return (
     <main className="min-h-screen bg-surface-page">
       <Nav active="items" />
-      <TftHero pageTitle={t('nav.items')} patch={patches[0]?.patch} />
+      <TftHero pageTitle={t('nav.items')} patch={heroPatch(patches[0]?.patch)} />
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 pt-2 pb-6">
         <ItemsFilterBar
           filters={filters}

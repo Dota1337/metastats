@@ -7,6 +7,7 @@
 // sind abgesichert. StatsFilterBar.tsx reicht alles weiter, die alten Importe
 // bleiben gueltig.
 import { tftStatsBucket } from './rank-groups';
+import { CURRENT_SET } from './current-set';
 
 export interface Filters {
   patch: string;   // 'current' | 'previous' | exact patch (e.g. '17.2b')
@@ -56,6 +57,21 @@ export const DAYS_MAX = 7;
 // Die fuenf Filter-Werte in der Adresse. Steht keiner davon drin, gelten die
 // gespeicherten Filter (loadInitialFilters).
 export const URL_FILTER_KEYS = ['patch', 'bucket', 'days', 'region', 'velocity'] as const;
+
+// Form eines konkreten Patch-Namens ("18.7", "18.5c"). Gemeinsam mit dem
+// Vorab-Skript (stats-pending.ts).
+export const PATCH_NAME_RE = /^(\d+)\.\d+[a-z]?$/i;
+
+/** Gespeicherter Patch, der auf den Listen nie Zahlen zeigt: ein konkreter Patch
+ *  eines frueheren Sets (die Listen lesen nur das laufende Set — gemessen
+ *  02.12.2026: 18.7 auf Units/Items/Synergien/Comps ohne Zeilen) oder ein
+ *  unbekannter Wert. Gilt nur fuer den Speicher; ein Patch in der Adresse
+ *  (geteilter Link) bleibt, wie er ist. */
+export function isStaleStoredPatch(patch: string, currentSet: number = CURRENT_SET): boolean {
+  if (patch === 'current' || patch === 'previous') return false;
+  const m = PATCH_NAME_RE.exec(patch);
+  return !m || Number(m[1]) < currentSet;
+}
 
 export function hasUrlFilters(searchParams: URLSearchParams): boolean {
   return URL_FILTER_KEYS.some(k => searchParams.has(k));
@@ -182,7 +198,9 @@ export function loadInitialFilters(searchParams: URLSearchParams, defaultBucket?
     // wiederkehrender Besucher zum Set-Start eine leere Seite.
     const bucketAuto = stored.bucketAuto !== false;
     return {
-      patch: typeof stored.patch === 'string' ? stored.patch : fromUrl.patch,
+      // Vor dem Set-Wechsel gespeichert (z. B. "18.6") → aktueller Patch,
+      // sonst stuende auf jeder Seite „Noch keine Daten".
+      patch: typeof stored.patch === 'string' && !isStaleStoredPatch(stored.patch) ? stored.patch : fromUrl.patch,
       // Gespeichertes master/grandmaster aus der Zeit vor 2026-09-13 → Gruppe.
       bucket: bucketAuto && defaultBucket
         ? fromUrl.bucket

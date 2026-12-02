@@ -606,9 +606,6 @@ export function endFromLeagueLogs(logs: LeagueLog[], prevLast: LeagueLog | null 
 /** Ein von Riot gemessener Stand (Marktwert-Zeilen). */
 export interface RankMeasurement { tier: string | null; rank: string | null; lp: number | null; games_played: number | null }
 
-/** Erstes Set mit eigenen Riot-Messungen fuer das ganze Set. */
-const PEAK_CHECK_FROM_SET = 18;
-
 /**
  * Hoechster Stand im Verlauf (alle Stufen) — nur, wenn der Verlauf nachweislich
  * zu diesem Spieler gehoert: mindestens ein Eintrag gleicht einer Riot-Messung
@@ -705,7 +702,8 @@ export async function fillFromLogs(
     needPeak: apexEnd(r) && r.peak_lp == null && !isLogLabel(r.peak_rating_label),
     needGames: r.total_games == null,
     needEnd: apexEnd(r) && r.end_lp == null,
-    needCheck: r.set_number >= PEAK_CHECK_FROM_SET && !r.peak_checked_at && setIsOver(states, r.set_number, region)
+    // nur Sets mit Zustandszeile — fuer aeltere fehlt das Ende je Region
+    needCheck: !r.peak_checked_at && setIsOver(states, r.set_number, region)
       && setEndWindow(states, r.set_number, region) !== null
       // angehalten (hold) = Set-Ende noch nicht freigegeben
       && !states.some(s => Number(s.set_number) === r.set_number && s.region === region && s.hold),

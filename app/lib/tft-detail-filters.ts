@@ -86,15 +86,19 @@ interface CompRow {
   // Volle Zeile unter der Listen-Schwelle (nur fuer das Brett ihrer Comp,
   // tft-comp-minor-rows) — keine eigene Comp fuer diese Seiten.
   listFill?: boolean;
+  // null: im Katalog-Modus keine Comp dieser Zeile — ihre Detailseite ist leer.
+  compKey?: string | null;
 }
 
 /**
  * Trait-Detail: die ersten 6 Comps, deren Haupt-Trait eine dieser Kennungen
  * ist (E4: exakter Treffer — vorher traf ein Praefix alle Traits des Sets).
+ * Zeilen ohne Katalog-Comp fehlen wie in der Liste (buildCompFamilies): der Klick
+ * endete bis 02.12.2026 auf „Noch keine Daten".
  */
 export function compsOfTrait<T extends CompRow>(rows: T[], ids: string[]): T[] {
   const idSet = new Set(ids);
-  return rows.filter(c => !c.listFill && idSet.has(parseClusterKey(c.clusterKey || '')?.trait ?? '')).slice(0, 6);
+  return rows.filter(c => !c.listFill && c.compKey !== null && idSet.has(parseClusterKey(c.clusterKey || '')?.trait ?? '')).slice(0, 6);
 }
 
 /**

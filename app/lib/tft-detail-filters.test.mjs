@@ -98,6 +98,10 @@ const COMPS = [
 test('Comps eines Traits: nur der Haupt-Trait, kein Praefix-Treffer', () => {
   assert.deepEqual(compsOfTrait(COMPS, ['DA_18_Elderwood']).map(c => c.slug), ['a', 'c']);
   assert.deepEqual(compsOfTrait(COMPS, ['DA_18']), []);
+  // Ohne Katalog-Comp keine Detailseite → kein Eintrag; ohne Katalog (kein Feld) wie bisher.
+  const rows = [{ ...COMPS[0], slug: 'x', compKey: null }, { ...COMPS[0], slug: 'y', compKey: 'K' }, COMPS[0]];
+  assert.equal(compsOfTrait(rows, ['DA_18_Elderwood']).some(c => c.slug === 'x'), false);
+  assert.equal(compsOfTrait(rows, ['DA_18_Elderwood']).length, 2);
 });
 
 test('Gleiche Bauteile: aktiv, geteilte Komponente, ohne Corrupted/Platzhalter, nicht das Item selbst', () => {

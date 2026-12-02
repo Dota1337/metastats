@@ -3,8 +3,10 @@
 # doesn't fill with dead data. All app/marketvalue reads filter to the current
 # set, so anything below the highest set_number is never read.
 #
-# Set-agnostic: the keeper is max(set_number), so when a new set drops the
-# previous set automatically becomes prunable on the next run — no edits needed.
+# Set-agnostic: the keeper is max(set_number). Seit 02.12.2026 faellt ein altes
+# Set erst weg, wenn es in JEDER Region abgeschlossen ist (tft_set_region_state,
+# Migration 0126): vorher koennen Saisonwerte und Marktwerte noch Partien davon
+# brauchen — Regionen setzen ihre Rangliste Tage nach dem Set-Start zurueck.
 # Batched delete keeps WAL bounded on the small disk; plain VACUUM (no rewrite,
 # no extra disk) returns the freed space for reuse inside the table.
 #
@@ -42,12 +44,20 @@ if [ "$CURROWS" -lt 1000 ]; then
   exit 0
 fi
 
-OLD=$(psqlc "select count(*) from tft_player_match_cache where set_number is distinct from $CUR;")
-echo "$(date -u +%FT%TZ) prune: keep set=$CUR ($CURROWS rows), prunable=$OLD"
+# Aeltestes Set, das noch nicht in allen Regionen abgeschlossen ist. Ohne eine
+# einzige Zeile (Tabelle leer) keine Aussage → nichts loeschen. Fehlt die Tabelle
+# oder antwortet die DB nicht, bricht set -e hier ab, bevor etwas geloescht ist.
+KEEP_FROM=$(psqlc "select coalesce(min(set_number) filter (where state <> 'closed'), max(set_number) + 1, 0) from tft_set_region_state;")
+if ! [[ "$KEEP_FROM" =~ ^[0-9]+$ ]] || [ "$KEEP_FROM" -eq 0 ]; then echo "kein Zustand der Sets ('$KEEP_FROM') — nichts geloescht"; exit 1; fi
+if [ "$KEEP_FROM" -gt "$CUR" ]; then KEEP_FROM=$CUR; fi
+OLD_WHERE="(set_number is null or set_number < $KEEP_FROM)"
+
+OLD=$(psqlc "select count(*) from tft_player_match_cache where $OLD_WHERE;")
+echo "$(date -u +%FT%TZ) prune: current set=$CUR ($CURROWS rows), keep from set=$KEEP_FROM, prunable=$OLD"
 
 if [ "$OLD" -gt 0 ]; then
   while true; do
-    N=$(psqlc "with d as (delete from tft_player_match_cache where ctid in (select ctid from tft_player_match_cache where set_number is distinct from $CUR limit 50000) returning 1) select count(*) from d;")
+    N=$(psqlc "with d as (delete from tft_player_match_cache where ctid in (select ctid from tft_player_match_cache where $OLD_WHERE limit 50000) returning 1) select count(*) from d;")
     echo "  deleted batch: $N"
     [ "$N" -eq 0 ] && break
   done
@@ -55,20 +65,19 @@ if [ "$OLD" -gt 0 ]; then
   psqlc "vacuum (analyze) tft_player_match_cache;" >/dev/null
 fi
 
-# Lobbys + Bezugswerte der Spieler-Bewertung (0105): dieselbe Regel, nur das
-# laufende Set bleibt. Tabellen fehlen, solange 0105 nicht eingespielt ist.
+# Lobbys + Bezugswerte der Spieler-Bewertung (0105): dieselbe Regel. Tabellen fehlen, solange 0105 nicht eingespielt ist.
 # In Portionen wie oben: nach einem Setwechsel sind das Millionen Zeilen
 # (~200.000 Lobbys je Tag, gemessen 31.10.-07.11.2026), in EINER Anweisung
 # waere das ein riesiger WAL-Schub auf einmal.
 if [ "$(psqlc "select to_regclass('public.tft_match_lobby') is not null;")" = "t" ]; then
   LOBBY_OLD=0
   while true; do
-    N=$(psqlc "with d as (delete from tft_match_lobby where ctid in (select ctid from tft_match_lobby where set_number is distinct from $CUR limit 50000) returning 1) select count(*) from d;")
+    N=$(psqlc "with d as (delete from tft_match_lobby where ctid in (select ctid from tft_match_lobby where $OLD_WHERE limit 50000) returning 1) select count(*) from d;")
     LOBBY_OLD=$((LOBBY_OLD + N))
     [ "$N" -eq 0 ] && break
   done
   if [ "$LOBBY_OLD" -gt 0 ]; then psqlc "vacuum (analyze) tft_match_lobby;" >/dev/null; fi
-  POP_OLD=$(psqlc "with d as (delete from tft_player_scoring_population where set_number is distinct from $CUR returning 1) select count(*) from d;")
+  POP_OLD=$(psqlc "with d as (delete from tft_player_scoring_population where $OLD_WHERE returning 1) select count(*) from d;")
   echo "  lobby: $LOBBY_OLD alte Lobbys, $POP_OLD alte Bezugswerte geloescht"
 fi
 

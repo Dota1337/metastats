@@ -19,11 +19,13 @@ const TOP_N_HOT_COMPS = 10;
 export async function upsertSeasonStats(db, puuid, region, setNumber, ctx) {
   const matches = ctx.matches;
   if (matches.length === 0) {
+    // Keine Partien heisst nicht „nichts gespielt“: die Ablage kann das Set schon
+    // geraeumt haben (metastats-pg-prune.sh). Bis 02.12.2026 setzte dieser Zweig
+    // eine vorhandene Zeile auf 0 — fuer ein beendetes Set waeren die Werte weg.
     await db.query(
       `insert into tft_player_season_stats (puuid, region, set_number, sample_size, updated_at)
          values ($1, $2, $3, 0, now())
-       on conflict (puuid, region, set_number) do update
-         set sample_size = 0, updated_at = now()`,
+       on conflict (puuid, region, set_number) do nothing`,
       [puuid, region, setNumber],
     );
     return { sampleSize: 0 };

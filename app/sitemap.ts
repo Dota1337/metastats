@@ -62,11 +62,20 @@ const STATIC_ROUTES: Entry[] = [
   { path: '/tft/builder', priority: 0.6, changeFrequency: 'weekly' },
 ];
 
-// Standardansicht der Listen (alle Regionen, 3 Tage, Diamond+, aktueller
-// Patch) — dieselben Snapshot-Schluessel, die ein Besucher ohne Filter trifft.
-function listSnapshot(endpoint: 'comps' | 'units' | 'items' | 'traits', bucket = 'diamond_plus') {
+// Rang der Standardansicht: wie die Listen (resolveDefaultBucket — Diamond+
+// erst ab genug Spielen im Set, sonst alle Raenge). Bis 02.12.2026 stand fuer
+// Units, Items und Synergien fest Diamond+ hier: am Set-Start (Set 19, noch
+// keine Diamond+-Spiele) stand keine einzige dieser Seiten in der Sitemap.
+async function defaultBucket(): Promise<string> {
+  return (await withTimeout(resolveDefaultBucket(), SOURCE_TIMEOUT_MS)) ?? 'diamond_plus';
+}
+
+// Standardansicht der Listen (alle Regionen, 3 Tage, automatischer Rang,
+// aktueller Patch) — dieselben Snapshot-Schluessel, die ein Besucher ohne Filter trifft.
+async function listSnapshot(endpoint: 'comps' | 'units' | 'items' | 'traits', bucket?: string) {
+  const b = bucket ?? await defaultBucket();
   return withTimeout(lookupSnapshot(endpoint, {
-    patch: null, region: 'all', days: 3, bucket, minGames: 0, setNumber: CURRENT_SET,
+    patch: null, region: 'all', days: 3, bucket: b, minGames: 0, setNumber: CURRENT_SET,
   }), SOURCE_TIMEOUT_MS);
 }
 
@@ -76,8 +85,7 @@ function listSnapshot(endpoint: 'comps' | 'units' | 'items' | 'traits', bucket =
 // Detail-Vorrat anlegt (/api/tft/comps/families). Bis 09.11.2026 stand hier
 // familyLinkSlug: 4 von 40 Eintraegen nannten als canonical eine andere Comp.
 async function compEntries(): Promise<Loaded> {
-  const bucket = (await withTimeout(resolveDefaultBucket(), SOURCE_TIMEOUT_MS)) ?? 'diamond_plus';
-  const hit = await listSnapshot('comps', bucket);
+  const hit = await listSnapshot('comps');
   // Comp-Katalog wie die Route, sonst verlinkte die Sitemap klassische Familien.
   const payload = hit?.payload
     ? await withTimeout(listPayloadWithCatalog(hit.payload as { comps?: unknown; filters?: unknown }), SOURCE_TIMEOUT_MS)

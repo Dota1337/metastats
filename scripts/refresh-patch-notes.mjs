@@ -194,6 +194,12 @@ function parsePatchNotes(html, setNumber) {
   return sections;
 }
 
+// Erster Patch eines Sets (z. B. 19.1) ist der Set-Start: tactics.tools zeigt dort anfangs nur den
+// Link zu Riots Notes, Aenderungen gegenueber einem Vorpatch gibt es nicht. Leere Seite = kein Fehler
+// (vorher scheiterte ab Set-Start jeder Datenlauf, 02.12.2026). Fuellt tactics.tools die Seite spaeter,
+// greift der normale Weg.
+class LaunchPatchWithoutNotes extends Error {}
+
 async function scrapePatch(patch, setNumber) {
   const url = `https://tactics.tools/info/patch-notes/${patch}`;
   console.log(`       fetch ${url}`);
@@ -202,6 +208,9 @@ async function scrapePatch(patch, setNumber) {
   const totalEntries = sections.reduce((s, x) => s + x.entries.length, 0);
   const withApiName = sections.reduce((s, x) => s + x.entries.filter(e => e.apiName).length, 0);
   console.log(`       parsed: ${sections.length} sections, ${totalEntries} entries, ${withApiName} with apiName`);
+  if (totalEntries === 0 && patch === `${setNumber}.1`) {
+    throw new LaunchPatchWithoutNotes(`Patch ${patch}: Set-Start, tactics.tools fuehrt (noch) keine Aenderungen`);
+  }
   if (totalEntries < 5) {
     throw new Error(`Patch ${patch}: too few entries parsed (${totalEntries}). HTML structure changed?`);
   }
@@ -250,6 +259,7 @@ async function main() {
   }
 
   let succeeded = 0;
+  let launchOnly = 0;
   for (const patch of patches) {
     try {
       const { sections, totalEntries, withApiName } = await scrapePatch(patch, setNumber);
@@ -260,7 +270,8 @@ async function main() {
       };
       succeeded++;
     } catch (e) {
-      console.warn(`       SKIP ${patch}: ${e.message}`);
+      if (e instanceof LaunchPatchWithoutNotes) { launchOnly++; console.log(`       LEER ${patch}: ${e.message}`); }
+      else console.warn(`       SKIP ${patch}: ${e.message}`);
     }
     // Rate-limit zwischen Patches damit wir tactics.tools nicht hämmern
     await new Promise(r => setTimeout(r, 2000));
@@ -281,6 +292,10 @@ async function main() {
   console.log(`[3/3] Write ${existingPath}`);
   writeJsonIfChanged(existingPath, out, d => JSON.stringify(d, null, 2));
   console.log(`       done. Scraped ${succeeded}/${patches.length} patches.`);
+  if (succeeded === 0 && launchOnly === patches.length) {
+    console.log('       nur Set-Start ohne Aenderungen — nichts zu tun');
+    return;
+  }
   if (succeeded === 0) {
     console.error('FAIL: 0 patches scraped successfully');
     process.exit(1);

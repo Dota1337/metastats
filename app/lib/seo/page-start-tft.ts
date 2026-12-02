@@ -131,10 +131,10 @@ export async function builderStart(): Promise<TftAssetsBundle | null> {
 
 export async function patchListStart(): Promise<PatchInfo[] | null> {
   if (!pageStartOn()) return null;
-  // Wie /api/tft/available-patches?days=180 — Patchliste je Prozess 6 h
+  // Wie /api/tft/available-patches?days=180&sets=all — Patchliste je Prozess 6 h
   // zwischengespeichert (tft-supabase-reader.ts), beim Seitenaufbau schon von
-  // den Listen genutzt (initial-data.ts).
-  const patches = await withTimeout(getAvailablePatches(180), PAGE_START_BUDGET_MS);
+  // den Listen genutzt (initial-data.ts). Archiv: auch fruehere Sets.
+  const patches = await withTimeout(getAvailablePatches(180, { allSets: true }), PAGE_START_BUDGET_MS);
   return patches && patches.length > 0 ? patches : null;
 }
 

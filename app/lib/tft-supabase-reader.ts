@@ -226,10 +226,21 @@ function manifestAheadOf(days: number, rows: PatchInfo[]): boolean {
 
 // Seit 02.12.2026 nur Patches des laufenden Sets (establishedPatches mit
 // CURRENT_SET, User: „Entferne die alten Patches + Set 18“). allSets: das
-// Patch-Notes-Archiv und sein Feed behalten alle Sets. Der Zwischenspeicher
-// haelt die rohe Liste, gefiltert wird je Aufruf.
+// Patch-Notes-Archiv (/tft/patch, Seitenleiste, Feed) zeigt dazu die Patches
+// frueherer Sets — die des laufenden Sets nach derselben Regel, also 19.1 auch
+// mit wenigen Spielen. Der Zwischenspeicher haelt die rohe Liste, gefiltert
+// wird je Aufruf.
+export function patchListView(raw: PatchInfo[], allSets = false): PatchInfo[] {
+  const own = establishedPatches(raw, PATCH_MIN_GAMES, CURRENT_SET);
+  if (!allSets) return own;
+  // Kein Patch des laufenden Sets (Set-Wechsel vor dem ersten Sammeltag): alte Regel.
+  if (!own.some(r => Number(r.set_number) === CURRENT_SET)) return establishedPatches(raw, PATCH_MIN_GAMES);
+  const older = raw.filter(r => Number(r.set_number) !== CURRENT_SET);
+  return [...own, ...establishedPatches(older, PATCH_MIN_GAMES)];
+}
+
 export async function getAvailablePatches(days = 30, opts: { allSets?: boolean } = {}): Promise<PatchInfo[]> {
-  const view = (raw: PatchInfo[]) => establishedPatches(raw, PATCH_MIN_GAMES, opts.allSets ? null : CURRENT_SET);
+  const view = (raw: PatchInfo[]) => patchListView(raw, !!opts.allSets);
   const hit = _patchCache.get(days);
   if (hit && Date.now() - hit.ts < PATCH_CACHE_TTL_MS && !manifestAheadOf(days, view(hit.rows))) {
     return view(hit.rows);

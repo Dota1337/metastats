@@ -33,7 +33,7 @@ export default function PatchListClient({ initialPatches }: {
 
   useEffect(() => {
     if (initialPatches) return;
-    fetch('/api/tft/available-patches?days=180')
+    fetch('/api/tft/available-patches?days=180&sets=all')
       .then(r => r.json())
       .then(d => { setPatches(d.patches || []); setLoading(false); })
       .catch(() => setLoading(false));

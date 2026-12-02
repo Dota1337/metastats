@@ -31,6 +31,7 @@ import { crawlPatch, isDay } from './lib/tft-patch-day.mjs';
 import { getRegionalRouting } from './lib/regional-routing.mjs';
 import { createDiscovery, uniqueByPuuid, buildMatchOrder } from './lib/tft-allranks-discovery.mjs';
 import { mapPool } from './lib/ordered-pool.mjs';
+import { observeSeeds } from './lib/tft-set-rank-seeds.mjs';
 import { openMatchStore, storeRoot } from './lib/tft-match-store.mjs';
 import { queryReason, nextPlayerState } from './lib/tft-slice-players.mjs';
 import { blockAcquire, releaseLock, wantPending } from './lib/advisory-lock.mjs';
@@ -187,6 +188,7 @@ async function main() {
   // 1) Spieler wie im Nachtlauf
   const { unique } = uniqueByPuuid(await discoverPlayers());
   if (aborting) return { aborted: true };
+  await observeSeeds(REGION, unique, new Date(t0));
   const reasons = {};
   const toQuery = [];
   unique.forEach((p, k) => {

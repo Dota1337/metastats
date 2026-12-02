@@ -52,6 +52,7 @@ import { crawlPatch, isDay } from './lib/tft-patch-day.mjs';
 import { checkCatalogFile } from './lib/comp-catalog-day.mjs';
 import { createDiscovery, DEFAULT_SAMPLE_SIZES, buildMatchOrder } from './lib/tft-allranks-discovery.mjs';
 import { mapPool, orderedPool } from './lib/ordered-pool.mjs';
+import { observeSeeds } from './lib/tft-set-rank-seeds.mjs';
 import { openMatchStore, storeRoot } from './lib/tft-match-store.mjs';
 import { blockAcquire, releaseLock } from './lib/advisory-lock.mjs';
 import { clearSliceDay } from './lib/tft-supabase-writer.mjs';
@@ -336,7 +337,9 @@ async function main() {
   console.log(`[window] ${WINDOW.startTime.toISOString()} → ${WINDOW.endTime.toISOString()}  (day=${DAY})`);
 
   // Step 1: discover sample players per tier
+  const seedsAt = new Date();
   const players = await discoverPlayers();
+  await observeSeeds(REGION, players, seedsAt);
   const playersByPuuid = {};
   for (const p of players) {
     // Keep the highest-tier mapping if we have duplicates (shouldn't happen but be safe)

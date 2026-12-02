@@ -129,7 +129,8 @@ begin
 end
 $$;
 
--- Pruefsumme einer Tabelle je Set und Region. Reihenfolge und Zeitzone egal.
+-- Pruefsumme einer Tabelle je Set und Region. Reihenfolge und Zeitzone egal; Zeiten in
+-- ganzen Millisekunden abgeschnitten (die Kopie nach Supabase kennt nichts Feineres).
 create or replace function public.tft_set_digest(p_set integer, p_region text, p_table text)
 returns jsonb language plpgsql stable security definer set search_path = pg_catalog set timezone = 'UTC' as $$
 declare
@@ -137,7 +138,7 @@ declare
   r jsonb;
 begin
   cols := case p_table
-    when 'tft_player_set_rank' then 'puuid, region, peak_tier, peak_rank, peak_lp, (extract(epoch from peak_at) * 1000)::bigint, peak_src, last_tier, last_rank, last_lp, last_games, (extract(epoch from last_at) * 1000)::bigint, last_src, end_ok'
+    when 'tft_player_set_rank' then 'puuid, region, peak_tier, peak_rank, peak_lp, floor(extract(epoch from peak_at) * 1000)::bigint, peak_src, last_tier, last_rank, last_lp, last_games, floor(extract(epoch from last_at) * 1000)::bigint, last_src, end_ok'
     when 'tft_player_marketvalue_snapshots' then 'puuid, region, snapshot_date, tier, rank, lp, games_played, base_value, final_value, rated'
     when 'tft_player_marketvalue_peaks' then 'puuid, region, snapshot_date, tier, rank, lp, base_value, final_value, sample_size'
     when 'tft_player_season_stats' then 'puuid, region, sample_size, round(avg_placement::numeric, 3), round(top4_rate::numeric, 4), round(top1_rate::numeric, 4), unique_comps'

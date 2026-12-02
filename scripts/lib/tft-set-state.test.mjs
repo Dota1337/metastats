@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  endPlausible, leadingRow, needsProbes, nextState, observationRows, observeRanks, openSet, PENDING_MS, setIsOver, signalOf,
+  endPlausible, leadingRow, loadSetStatesIfAny, needsProbes, nextState, observationRows, observeRanks, openSet, PENDING_MS,
+  setIsOver, signalOf, writableSet,
 } from './tft-set-state.mjs';
 
 const now = new Date('2027-03-20T10:00:00Z');
@@ -98,6 +99,27 @@ test('laufendes und beendetes Set einer Region', () => {
   assert.equal(setIsOver(rows, 17, 'la1'), true);
   assert.equal(setIsOver(rows, 19, 'la1'), false);
   assert.equal(setIsOver([], 17, 'kr'), false);
+});
+
+test('Schreiber: Set der Region, Verdacht und zu fruehes Set sperren', () => {
+  const rows = [
+    { set_number: 18, region: 'kr', state: 'ended' }, { set_number: 19, region: 'kr', state: 'open' },
+    { set_number: 18, region: 'la1', state: 'open' }, { set_number: 18, region: 'na1', state: 'reset_pending' },
+    { set_number: 18, region: 'ru', state: 'closed' },
+  ];
+  assert.deepEqual(writableSet(rows, 'kr', 19), { known: true, set: 19, skip: null });
+  assert.deepEqual(writableSet(rows, 'la1', 19), { known: true, set: 18, skip: null });
+  assert.equal(writableSet(rows, 'kr', 18).set, null);
+  assert.match(writableSet(rows, 'kr', 18).skip, /Set 19 laeuft schon/);
+  assert.match(writableSet(rows, 'na1', 19).skip, /zurueckgesetzt/);
+  assert.match(writableSet(rows, 'ru', 19).skip, /eindeutig/);
+  assert.deepEqual(writableSet([], 'kr', 19), { known: false, set: null, skip: null });
+});
+
+test('fehlende Tabelle = kein Zustand, anderer DB-Fehler wird geworfen', async () => {
+  const fail = code => ({ query: async () => { throw Object.assign(new Error('x'), { code }); } });
+  assert.deepEqual(await loadSetStatesIfAny(fail('42P01')), []);
+  await assert.rejects(loadSetStatesIfAny(fail('57014')));
 });
 
 test('Beobachtungen: sortiert, ohne ungerankte, Zeit je Eintrag', () => {

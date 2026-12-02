@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { skipEmptyLists } from './mv-ladder-set.mjs';
 import { regionLadderSet, playerLadderSet, ladderSetFromDb, skipRegionRun, LADDER_MIN_PAIRS } from './mv-ladder-set.mjs';
 
 const mk = (n, lastSet, prev, now) => {
@@ -132,4 +133,13 @@ test('Region schon im neuen Set, Listen ausgefallen: nicht ueberspringen (wie bi
   const players = [{ puuid: 'x', lastSet: 19, gamesPlayed: 3 }];
   const r = regionLadderSet({ currentSet: 19, players, entries: new Map(), entriesLoaded: false });
   assert.equal(skipRegionRun({ regionSet: r.set, currentSet: 19, entryCount: 0 }), false);
+});
+
+test('skipEmptyLists: leere Listen und alte Staende rechnen nie', () => {
+  const o = { regionSet: 19, entryCount: 0, entriesLoaded: true, lastSets: [19, 19] };
+  assert.equal(skipEmptyLists(o), true);                                                   // geladen und leer
+  assert.equal(skipEmptyLists({ ...o, entryCount: 1 }), false);
+  assert.equal(skipEmptyLists({ ...o, entriesLoaded: false }), false);                     // Ausfall mitten im Set
+  assert.equal(skipEmptyLists({ ...o, entriesLoaded: false, lastSets: [18, null] }), true); // nur alte Staende
+  assert.equal(skipEmptyLists({ ...o, entriesLoaded: false, lastSets: [] }), true);
 });

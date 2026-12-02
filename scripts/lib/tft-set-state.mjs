@@ -110,6 +110,35 @@ export function setIsOver(allRows, set, region) {
   return Number(set) < Math.min(...allRows.map(r => Number(r.set_number)));
 }
 
+/**
+ * Welches Set darf ein Schreiber (Marktwert, Aktualisieren-Knopf, Tages-
+ * Rangliste) in dieser Region jetzt schreiben?
+ * @returns {{ known: boolean, set: number|null, skip: string|null }}
+ *   known=false: kein Zustand gefuehrt → der Aufrufer nimmt die alte Heuristik.
+ *   skip: Text, warum gerade nichts geschrieben werden darf.
+ */
+export function writableSet(allRows, region, fileSet) {
+  const rows = allRows.filter(r => r.region === region);
+  if (rows.length === 0) return { known: false, set: null, skip: null };
+  const lead = leadingRow(rows);
+  if (!lead) return { known: true, set: null, skip: 'kein eindeutiger Zustand' };
+  if (lead.state === 'reset_pending') return { known: true, set: null, skip: 'Rangliste gerade zurueckgesetzt' };
+  const set = Number(lead.set_number);
+  // Riot war schneller als unsere Set-Erkennung: die Stammdaten kennen das Set noch nicht.
+  if (set > Number(fileSet)) return { known: true, set: null, skip: `Set ${set} laeuft schon, Stammdaten noch Set ${fileSet}` };
+  return { known: true, set, skip: null };
+}
+
+/** Wie loadSetStates, aber leer statt Fehler, wenn Migration 0126 (noch) fehlt. */
+export async function loadSetStatesIfAny(db) {
+  try {
+    return await loadSetStates(db);
+  } catch (err) {
+    if (err?.code === '42P01') return [];
+    throw err;
+  }
+}
+
 /** Alle Zustandszeilen. @param {{query: Function}} db */
 export async function loadSetStates(db) {
   const { rows } = await db.query(

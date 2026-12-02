@@ -116,6 +116,7 @@ import { loadPopulation, writeUnratedMarker } from './lib/tft-marketvalue-pipeli
 import { REGIONAL_ROUTING as REGIONAL, getAccountRouting } from './lib/regional-routing.mjs';
 import { CURRENT_SET, loadCurrentSet } from './lib/current-set.mjs';
 import { playerLadderSet } from './lib/mv-ladder-set.mjs';
+import { loadSetStatesIfAny, writableSet } from './lib/tft-set-state.mjs';
 import { queryRisingCandidates, playstyleOf, risingCacheUsable, RISING_DAYS, RISING_LIMIT } from './lib/tft-rising.mjs';
 import { ACTIVE_REGIONS } from './lib/active-regions.mjs';
 import { redactReport, verifySignature } from './lib/contracts-alert.mjs';
@@ -332,13 +333,19 @@ async function refreshOnePlayer(puuid, region) {
   //     waechst) — dann bleibt der Wert im alten Set (mv-ladder-set.mjs,
   //     Vorfall vn2 02.12.2026).
   const ranked = await fetchPlayerRanked(puuid, region);
+  const stateSet = writableSet(await loadSetStatesIfAny(pool), region, fileSet);
+  // Waehrend eines Verdachts auf Reset gehoert der Wert zu keinem Set sicher.
+  if (stateSet.skip) {
+    console.log(`[refresh] ${region}: ${stateSet.skip} → kein Marktwert geschrieben`);
+    return { ok: true, rated: false, reason: 'set_change', sampleSize: 0 };
+  }
   const lastRow = await pool.query(
     `select set_number, games_played from tft_player_marketvalue_snapshots
       where puuid = $1 and region = $2 and rated
       order by snapshot_date desc, created_at desc limit 1`,
     [puuid, region],
   );
-  const setNumber = playerLadderSet({
+  const setNumber = stateSet.known ? stateSet.set : playerLadderSet({
     currentSet: fileSet,
     lastSet: lastRow.rows[0]?.set_number ?? null,
     lastGames: lastRow.rows[0]?.games_played ?? null,
@@ -417,20 +424,21 @@ async function refreshOnePlayer(puuid, region) {
     final_value: finalValue, sample_size: sampleSize,
     damping, agents: signals, rated: true,
   };
-  await pool.query(
+  const written = await pool.query(
     `insert into tft_player_marketvalue_snapshots (
        puuid, region, snapshot_date, set_number, game_name, tag_line, tier, rank, lp, ladder_rank,
        base_value, multiplier, final_value, sample_size, damping, agents, rated
      ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,true)
      on conflict (puuid, region, snapshot_date) do update set
-       set_number = excluded.set_number,
        game_name = excluded.game_name, tag_line = excluded.tag_line,
        tier = excluded.tier, rank = excluded.rank, lp = excluded.lp,
        ladder_rank = excluded.ladder_rank,
        base_value = excluded.base_value, multiplier = excluded.multiplier,
        final_value = excluded.final_value, sample_size = excluded.sample_size,
        damping = excluded.damping, agents = excluded.agents,
-       rated = excluded.rated`,
+       rated = excluded.rated
+     -- Eine Tageszeile wechselt ihr Set nie: der letzte Stand des alten Sets bleibt.
+     where tft_player_marketvalue_snapshots.set_number = excluded.set_number`,
     [
       snapshotRow.puuid, snapshotRow.region, snapshotRow.snapshot_date, snapshotRow.set_number,
       snapshotRow.game_name, snapshotRow.tag_line, snapshotRow.tier,
@@ -439,6 +447,11 @@ async function refreshOnePlayer(puuid, region) {
       snapshotRow.sample_size, snapshotRow.damping, JSON.stringify(snapshotRow.agents),
     ],
   );
+
+  // Heute steht schon eine Zeile eines anderen Sets: nichts spiegeln.
+  if (written.rowCount === 0) {
+    return { ok: true, rated: false, reason: 'set_change', sampleSize };
+  }
 
   // Reload the season row so we push the same shape to Supabase
   const seasonRowRes = await pool.query(

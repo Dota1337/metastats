@@ -311,7 +311,9 @@ export async function writeUnratedMarker(pool, player, { region, setNumber, snap
        agents       = excluded.agents,
        games_played = coalesce(excluded.games_played, tft_player_marketvalue_snapshots.games_played),
        rated        = excluded.rated,
-       created_at   = now()`,
+       created_at   = now()
+     -- Eine Tageszeile wechselt ihr Set nie: der letzte Stand des alten Sets bleibt.
+     where tft_player_marketvalue_snapshots.set_number = excluded.set_number`,
     [
       player.puuid, region,
       ...(snapshotDate ? [snapshotDate] : []),
@@ -367,7 +369,7 @@ export async function snapshotPlayer(pool, riot, player, raw, pop, ctx) {
   const snapshotDateExpr = snapshotDate ? '$3::date' : 'current_date';
   const baseParams = snapshotDate ? [snapshotDate] : [];
 
-  await pool.query(
+  const written = await pool.query(
     `insert into tft_player_marketvalue_snapshots (
        puuid, region, snapshot_date, set_number, game_name, tag_line, tier, rank, lp, ladder_rank,
        base_value, multiplier, final_value, sample_size, damping, agents, games_played, rated
@@ -400,7 +402,9 @@ export async function snapshotPlayer(pool, riot, player, raw, pop, ctx) {
        -- eine DATE-Spalte und kann 25h nicht von 47h unterscheiden. Ohne diese
        -- Zeile wuerde der Wert beim ersten Insert des Tages stehenbleiben und
        -- ueber die Frische luegen.
-       created_at = now()`,
+       created_at = now()
+     -- Eine Tageszeile wechselt ihr Set nie: der letzte Stand des alten Sets bleibt.
+     where tft_player_marketvalue_snapshots.set_number = excluded.set_number`,
     [
       player.puuid, region,
       ...baseParams,
@@ -411,5 +415,6 @@ export async function snapshotPlayer(pool, riot, player, raw, pop, ctx) {
       player.gamesPlayed ?? null,
     ],
   );
+  if (written.rowCount === 0) return { snapshotted: false, marker: false, reason: 'other_set' };
   return { snapshotted: true, finalValue };
 }

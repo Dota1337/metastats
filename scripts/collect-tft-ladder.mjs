@@ -43,6 +43,7 @@ const { ACTIVE_REGIONS } = await import('./lib/active-regions.mjs');
 const { CURRENT_SET, loadSetStartDate } = await import('./lib/current-set.mjs');
 const { queryRisingCandidates, RISING_DAYS, RISING_LIMIT } = await import('./lib/tft-rising.mjs');
 const { ladderSetFromDb } = await import('./lib/mv-ladder-set.mjs');
+const { loadSetStatesIfAny, observationRows, observeRanks, writableSet } = await import('./lib/tft-set-state.mjs');
 
 const API_KEY = process.env.RIOT_API_KEY_TFT;
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -93,9 +94,11 @@ async function writeLadder(region, entries, setNumber) {
          from unnest($4::text[], $5::text[], $6::text[], $7::int[], $8::int[], $9::int[], $10::timestamptz[])
            as u(puuid, tier, rank, lp, wins, losses, at)
        on conflict (puuid, region, day) do update set
-         set_number = excluded.set_number, tier = excluded.tier, rank = excluded.rank,
+         tier = excluded.tier, rank = excluded.rank,
          lp = excluded.lp, wins = excluded.wins, losses = excluded.losses,
-         fetched_at = excluded.fetched_at`,
+         fetched_at = excluded.fetched_at
+       -- Eine Tageszeile wechselt ihr Set nie: der letzte Stand des alten Sets bleibt.
+       where tft_ladder_daily.set_number = excluded.set_number`,
       [
         region, today, setNumber,
         part.map(e => e.puuid),
@@ -124,12 +127,28 @@ async function collectRegion(region) {
     console.log(`[${region}] keine Apex-Liste geladen — Tag nicht geschrieben (${calls} Aufrufe)`);
     return { region, written: 0, ok: false };
   }
-  // Erst das neue Set, wenn die Rangliste dieser Region wirklich neu begonnen hat.
-  const ladderSet = await ladderSetFromDb(pool, { region, today, currentSet: CURRENT_SET, entries });
-  if (ladderSet.set !== CURRENT_SET) {
-    console.log(`[${region}] Rangliste laeuft noch im alten Set (${ladderSet.continuing}/${ladderSet.pairs} zaehlen weiter)`);
+  // Das Set sagt der Zustand der Region (15-Minuten-Sammler, 0126). Nur ohne
+  // gefuehrten Zustand: erst das neue, wenn die Rangliste wirklich neu begonnen hat.
+  const stateSet = writableSet(await loadSetStatesIfAny(pool), region, CURRENT_SET);
+  if (stateSet.skip) {
+    console.log(`[${region}] ${stateSet.skip} — Tag nicht geschrieben`);
+    return { region, written: 0, ok: true };
   }
+  const ladderSet = stateSet.known
+    ? { set: stateSet.set, reason: 'Regionszustand' }
+    : await ladderSetFromDb(pool, { region, today, currentSet: CURRENT_SET, entries });
+  if (ladderSet.set !== CURRENT_SET) console.log(`[${region}] Rangliste laeuft noch im alten Set ${ladderSet.set}`);
   const written = await writeLadder(region, entries, ladderSet.set);
+  // Rang je Spieler und Set (Migration 0126): Hoechststand + letzter Stand. Ein Fehler
+  // hier darf den Tagesstand nicht kippen — der naechste Lauf holt es nach.
+  if (stateSet.known && process.env.SET_RANK_WRITE !== '0') {
+    try {
+      const r = await observeRanks(pool, observationRows(region, entries.values()));
+      console.log(`[${region}] Set-Rang: ${r.written} geaendert${r.behind ? `, ${r.behind} aelter` : ''}${r.copied ? `, ${r.copied} Altstaende abgewiesen` : ''}${r.no_set ? `, ${r.no_set} ohne offenes Set` : ''}`);
+    } catch (err) {
+      console.log(`[${region}] Set-Rang nicht geschrieben: ${err.message}`);
+    }
+  }
   console.log(`[${region}] Set ${ladderSet.set} (${ladderSet.reason}): ${written} Spieler geschrieben, ${calls} Aufrufe, ${Math.round((Date.now() - t0) / 1000)} s`
     + (incomplete.length ? `, unvollstaendig: ${incomplete.join(' ')}` : ''));
   return { region, written, ok: true, set: ladderSet.set };

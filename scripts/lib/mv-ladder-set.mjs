@@ -68,6 +68,21 @@ export function skipRegionRun({ regionSet, currentSet, entryCount }) {
 }
 
 /**
+ * Duerfen bei bekanntem Regionszustand Werte gerechnet werden? Nein, wenn die
+ * Listen geladen und leer sind (zurueckgesetzt, der 15-Minuten-Sammler hat es
+ * noch nicht bemerkt, oder das neue Set hat noch niemanden ab Diamant II) —
+ * und nein, wenn sie nicht geladen sind und es nur Staende eines aelteren Sets
+ * gibt: die duerfen nie als neues Set geschrieben werden.
+ * @param {{ regionSet: number, entryCount: number, entriesLoaded: boolean, lastSets: Array<number|null|undefined> }} o
+ */
+export function skipEmptyLists({ regionSet, entryCount, entriesLoaded, lastSets }) {
+  if (Number(entryCount) > 0) return false;
+  if (entriesLoaded) return true;
+  const sets = lastSets.filter(v => v != null).map(Number).filter(Number.isFinite);
+  return sets.length === 0 || Math.max(...sets) < Number(regionSet);
+}
+
+/**
  * Set eines einzelnen Spielers (Aktualisieren-Knopf).
  * @param {{ currentSet: number, lastSet?: number|null, lastGames?: number|null, games?: number|null }} o
  *   lastSet/lastGames: letzter bewerteter Snapshot; games: frisches wins + losses.

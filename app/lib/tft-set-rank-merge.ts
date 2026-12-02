@@ -10,7 +10,8 @@
 //    oder ein geprueftes Ende (end_src gesetzt: MetaTFT und dak.gg zeigen
 //    denselben Stand nach unserer letzten Messung) mit gleich vielen.
 //  - Master jenseits von Platz 10.000 (Riots Liste endet dort) haben keine
-//    verlaesslichen End-LP: Stufe ja, LP nein.
+//    verlaesslichen End-LP: Stufe ja, LP nein. Ein fremder Stand mit gleich vielen
+//    Spielen ersetzt das nicht — er kann von vor dem Abzug fuers Nichtspielen sein.
 //  - Zeilen eines Sets, das in der Region noch nicht begonnen hat, fallen weg.
 
 import { rankScore } from './tft-rank-score.mjs';
@@ -106,9 +107,8 @@ export function overlaySetRanks<T extends RankRowLike>(
     if (setIsOver(states, q.set_number, region) && q.end_ok && isReal(q.last_tier)) {
       const extGames = base.total_games ?? -1;
       const ours = q.last_games ?? 0;
-      const capped = isApex(q.last_tier) && q.last_lp == null;
       const verified = !!base.end_src && base.end_src !== 'riot';
-      const keepExternal = isReal(base.end_tier) && (capped || verified ? extGames >= ours : extGames > ours);
+      const keepExternal = isReal(base.end_tier) && (verified ? extGames >= ours : extGames > ours);
       if (!keepExternal) {
         base.end_tier = q.last_tier;
         base.end_division = isApex(q.last_tier) ? null : q.last_rank;

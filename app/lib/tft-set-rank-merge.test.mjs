@@ -71,11 +71,17 @@ test('Endrang: ohne end_ok nie aus Riot, Hoechststand trotzdem', () => {
   assert.equal(applyRankOverrides('p', out, 19).length, 1, 'Zeile mit Riot-Hoechststand bleibt sichtbar');
 });
 
-test('Master jenseits der Liste: Stufe ohne LP, fremder Stand mit gleicher Spielzahl bleibt', () => {
+test('Master jenseits der Liste: Stufe ohne LP, nur ein geprueftes Ende oder mehr Spiele ersetzen das', () => {
   const q = riot({ peak_tier: 'MASTER', peak_lp: 120, last_tier: 'MASTER', last_lp: null, last_games: 90, end_ok: true });
   assert.deepEqual(setEndRank(overlaySetRanks([], [q], states, 'kr')[0]), { tier: 'MASTER', div: null, lp: null });
   const ext = row({ end_tier: 'MASTER', end_lp: 33, total_games: 90 });
-  assert.deepEqual(setEndRank(overlaySetRanks([ext], [q], states, 'kr')[0]), { tier: 'MASTER', div: null, lp: 33 });
+  assert.deepEqual(setEndRank(overlaySetRanks([ext], [q], states, 'kr')[0]), { tier: 'MASTER', div: null, lp: null });
+  const gm = row({ end_tier: 'GRANDMASTER', end_lp: 722, total_games: 90 });
+  assert.deepEqual(setEndRank(overlaySetRanks([gm], [q], states, 'kr')[0]), { tier: 'MASTER', div: null, lp: null }, 'vor dem Abzug');
+  const proven = row({ end_tier: 'MASTER', end_lp: 33, total_games: 90, end_src: 'dakgg' });
+  assert.deepEqual(setEndRank(overlaySetRanks([proven], [q], states, 'kr')[0]), { tier: 'MASTER', div: null, lp: 33 });
+  const later = row({ end_tier: 'MASTER', end_lp: 40, total_games: 91 });
+  assert.deepEqual(setEndRank(overlaySetRanks([later], [q], states, 'kr')[0]), { tier: 'MASTER', div: null, lp: 40 });
 });
 
 test('la1: Set laeuft noch — kein Endrang aus Riot, keine Set-19-Zeile', () => {

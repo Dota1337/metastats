@@ -78,7 +78,7 @@ async function buildRegion(states, region, set = SET) {
     await db.query("set local work_mem = '128MB'");
     const b = await buildSetRanks(db, { set, region });
     let end = null;
-    if (setIsOver(states, set, region)) end = await markEnd(db, { set, region, endedAt: st.ended_at });
+    if (setIsOver(states, set, region)) end = await markEnd(db, { set, region, endedAt: st.ended_at, lowRun: st.low_run });
     await db.query(DRY ? 'rollback' : 'commit');
     console.log(`[${region}] ${b.players} Spieler, ${b.written} geschrieben`
       + (end ? `, Endrang ${end.end_ok} (davon ${end.capped} Master ohne LP, ${end.fresh_only} nach der Liste gemessen), letzte Liste ${end.day}` : ', Set laeuft noch')

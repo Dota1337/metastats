@@ -6,6 +6,9 @@
 //                 keine neuen Abweisungen
 //   zustand       kein Verdacht/Abschluss haengt, offene Regionen werden gelesen
 //   unveraendert  Pruefsumme abgeschlossener Regionen wie beim Schliessen
+//   eisen-platin  Termin des naechsten Sets bekannt, Erfassung am Starttag komplett
+
+import { LOW_SINCE, nextSetStart } from './tft-low-ranks.mjs';
 
 /** Tabellen mit Sperre je Datenbank; '…#hist' = eigener Ausloeser fuer rank_history. */
 export const LOCK_TABLES = {
@@ -69,6 +72,30 @@ export function evaluateStates(rows, now, regions) {
   if (bad.length) return { ok: false, detail: `${bad.slice(0, 5).join('; ')}${bad.length > 5 ? ` … +${bad.length - 5}` : ''}` };
   const n = (s) => rows.filter(r => r.state === s).length;
   return { ok: true, detail: `${n('open')} Regionen offen, ${n('reset_pending')} im Verdacht, ${n('ended') + n('closing')} warten, ${n('closed')} abgeschlossen` };
+}
+
+/** Ab diesem Set-Alter (Tage) muss der Start des naechsten Sets im Terminplan stehen. */
+export const LOW_DATE_KNOWN_DAYS = 80;
+
+export function evaluateLowRun(rows, patchStarts, now) {
+  const bad = [];
+  let next = null;
+  for (const r of rows.filter(x => x.state === 'open')) {
+    const own = (patchStarts ?? []).find(p => Number(p.set) === Number(r.set_number) && p.patch === `${r.set_number}.1`)?.from_day;
+    const start = nextSetStart(patchStarts, r.set_number);
+    const ageDays = own ? (now - Date.parse(`${own}T00:00:00Z`)) / 86_400_000 : 0;
+    if (!start || start < LOW_SINCE) {
+      if (!start && ageDays >= LOW_DATE_KNOWN_DAYS) bad.push(`${r.region}: kein Termin fuer Set ${Number(r.set_number) + 1}`);
+      continue;
+    }
+    next = start;
+    const due = Date.parse(`${start}T12:00:00Z`);
+    if (now < due || now > due + 4 * 86_400_000) continue;
+    const l = r.low_run;
+    if (!(l?.complete && l.phase === 'B' && l.start === start)) bad.push(`${r.region}: Eisen–Platin nicht vollstaendig erfasst`);
+  }
+  if (bad.length) return { ok: false, detail: `${bad.slice(0, 5).join('; ')}${bad.length > 5 ? ` … +${bad.length - 5}` : ''}` };
+  return { ok: true, detail: next ? `naechstes Set ab ${next}` : 'naechstes Set noch ohne Termin' };
 }
 
 /** Welche abgeschlossene Zeile ist heute dran? Eine je Tag, reihum. */

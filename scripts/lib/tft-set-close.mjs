@@ -14,6 +14,8 @@
 // Master war und in der letzten Liste fehlt, ist weiter Master, aber seine LP
 // sind unbekannt: last_tier = MASTER, last_lp leer, last_src = 'master-gekappt'.
 
+import { LOW_TIERS, lowRunIsEnd } from './tft-low-ranks.mjs';
+
 export const MASTER_CAP = 10_000;
 export const CAPPED_SRC = 'master-gekappt';
 /** So frisch muss ein Stand sein, der nicht in der letzten Tagesliste steht. */
@@ -107,9 +109,11 @@ function regionLit(region) {
 /**
  * Wessen letzter Stand ist der Rang am Set-Ende? Wer in der letzten Tagesliste
  * steht, oder danach noch gemessen wurde, oder als Master aus der abgeschnittenen
- * Liste gefallen ist (dann ohne LP). Alle anderen: kein Endrang von Riot.
+ * Liste gefallen ist (dann ohne LP). Eisen–Platin: nur nach einem vollstaendigen
+ * Lauf von collect-tft-low.mjs kurz vor dem Reset (lowRun = low_run der Region).
+ * Alle anderen: kein Endrang von Riot.
  */
-export async function markEnd(db, { set, region, endedAt }) {
+export async function markEnd(db, { set, region, endedAt, lowRun = null }) {
   const last = await lastLadderDay(db, set, region);
   if (!last.day || last.players === 0) throw new Error(`${region}: keine Ranglisten-Zeile fuer Set ${set}`);
   const { rows: [r] } = await db.query(
@@ -118,26 +122,28 @@ export async function markEnd(db, { set, region, endedAt }) {
        select r.puuid,
               exists (select 1 from l where l.puuid = r.puuid) as listed,
               coalesce(r.last_at >= $4::timestamptz - interval '${END_FRESH_HOURS} hours', false) and r.last_src is distinct from '${CAPPED_SRC}' as fresh,
-              $5::boolean and r.last_tier = 'MASTER' as capped
+              $5::boolean and r.last_tier = 'MASTER' as capped,
+              $6::boolean and r.last_tier = any($7::text[]) as low
          from tft_player_set_rank r
         where r.set_number = $1 and r.region = $2 and r.last_tier is not null
      ), w as (
        update tft_player_set_rank t
-          set end_ok = q.listed or q.fresh or q.capped,
+          set end_ok = q.listed or q.fresh or q.capped or q.low,
               last_lp = case when q.capped and not q.listed and not q.fresh then null else t.last_lp end,
               last_src = case when q.capped and not q.listed and not q.fresh then '${CAPPED_SRC}' else t.last_src end
          from q
         where t.puuid = q.puuid and t.region = $2 and t.set_number = $1
-          and (t.end_ok is distinct from (q.listed or q.fresh or q.capped)
+          and (t.end_ok is distinct from (q.listed or q.fresh or q.capped or q.low)
                or (q.capped and not q.listed and not q.fresh and (t.last_lp is not null or t.last_src is distinct from '${CAPPED_SRC}')))
        returning 1
      )
      select (select count(*) from w)::int as changed,
-            count(*) filter (where listed or fresh or capped)::int as end_ok,
+            count(*) filter (where listed or fresh or capped or low)::int as end_ok,
+            count(*) filter (where low)::int as low,
             count(*) filter (where capped and not listed and not fresh)::int as capped,
             count(*) filter (where not listed and fresh)::int as fresh_only,
             count(*)::int as with_last from q`,
-    [set, region, last.day, endedAt, last.capped]);
+    [set, region, last.day, endedAt, last.capped, lowRunIsEnd(lowRun, endedAt), LOW_TIERS]);
   return { ...r, day: last.day };
 }
 

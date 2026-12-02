@@ -955,6 +955,14 @@
       "check": "unveraendert",
       "backend": "hetzner",
       "note": "Eine abgeschlossene Region je Tag, reihum: Zeilenzahl und Pruefsumme von Raengen, Marktwerten, Marktwert-Hoechstwerten und Saisonwerten muessen dem Stand beim Schliessen gleichen."
+    },
+    {
+      "id": "set-abschluss/eisen-platin",
+      "owner": "metastats-tft-low.service",
+      "type": "set-abschluss",
+      "check": "eisen-platin",
+      "backend": "hetzner",
+      "note": "Ab 80 Tagen Set-Alter muss Riots Terminplan (tft-set.json patchStarts) den Start des naechsten Sets kennen, und ab dem Starttag muss jede noch offene Region vollstaendig erfasst sein. Danach ist es zu spaet: Riot gibt alte Raenge nicht mehr heraus. Ohne Termin: von Hand collect-tft-low.mjs --force B kurz vor dem Reset."
     }
   ]
 }

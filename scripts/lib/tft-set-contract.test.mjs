@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DIGEST_TABLES, LOCK_FUNCTIONS, LOCK_TABLES, evaluateDigest, evaluateLock, evaluateStates, rowOfDay } from './tft-set-contract.mjs';
+import { DIGEST_TABLES, LOCK_FUNCTIONS, LOCK_TABLES, evaluateDigest, evaluateLock, evaluateLowRun, evaluateStates, rowOfDay } from './tft-set-contract.mjs';
 
 const fns = Object.fromEntries(LOCK_FUNCTIONS.map(f => [f, `md5-${f}`]));
 const db = (name, o = {}) => ({ triggers: LOCK_TABLES[name].map(t => ({ t, on: true })), fns, rejects: 0, unlocks: 0, ...o });
@@ -50,4 +50,19 @@ test('Migration 0128 legt genau die Sperren an, die der Vertrag verlangt', () =>
   for (const t of new Set([...DIGEST_TABLES.box, ...DIGEST_TABLES.supa])) assert.ok(sql.includes(`when '${t}' then`), t);
   const rollback = readFileSync('supabase/rollback/0128_tft_set_lock_rollback.sql', 'utf8');
   for (const t of LOCK_TABLES.box) assert.ok(rollback.includes(t), t);
+});
+
+test('Eisen–Platin: Termin fehlt zu lange, Erfassung fehlt am Starttag, la1-Nachzuegler zaehlt nicht', () => {
+  const ps = [{ set: 19, patch: '19.1', from_day: '2026-12-01' }];
+  const kr = { set_number: 19, region: 'kr', state: 'open', low_run: null };
+  const at = (d) => Date.parse(`${d}T13:00:00Z`);
+  assert.equal(evaluateLowRun([kr], ps, at('2027-01-10')).ok, true);
+  assert.match(evaluateLowRun([kr], ps, at('2027-02-25')).detail, /kein Termin fuer Set 20/);
+  const ps2 = [...ps, { set: 20, patch: '20.1', from_day: '2027-03-24' }];
+  assert.equal(evaluateLowRun([kr], ps2, at('2027-03-23')).ok, true);
+  assert.match(evaluateLowRun([kr], ps2, at('2027-03-24')).detail, /kr: Eisen–Platin nicht/);
+  const done = { phase: 'B', start: '2027-03-24', complete: true };
+  assert.equal(evaluateLowRun([{ ...kr, low_run: done }], ps2, at('2027-03-24')).ok, true);
+  assert.equal(evaluateLowRun([{ ...kr, low_run: { ...done, complete: false } }], ps2, at('2027-03-25')).ok, false);
+  assert.equal(evaluateLowRun([{ ...kr, set_number: 18, region: 'la1' }], ps, at('2026-12-02')).ok, true);
 });

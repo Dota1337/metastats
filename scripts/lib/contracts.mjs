@@ -473,6 +473,7 @@ async function checkSetAbschluss(c, r) {
   const done = (res) => r(res.ok ? 'ok' : 'broken', res.detail);
   const { rows } = await pool.query('select * from tft_set_region_state');
   if (c.check === 'zustand') return done(k.evaluateStates(rows, Date.now(), ACTIVE_REGIONS));
+  if (c.check === 'eisen-platin') return done(k.evaluateLowRun(rows, readSetMeta()?.patchStarts, Date.now()));
   const row = c.check === 'unveraendert' ? k.rowOfDay(rows, Date.now()) : null;
   if (c.check === 'unveraendert' && !row) return r('ok', 'noch keine Region abgeschlossen');
 

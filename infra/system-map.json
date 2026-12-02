@@ -717,6 +717,26 @@
       "persistent": true
     },
     {
+      "name": "metastats-tft-low.service",
+      "kind": "service",
+      "description": "metastats Eisen bis Platin einmal je Set, kurz vor dem Set-Ende",
+      "scripts": [
+        "scripts/collect-tft-low.mjs"
+      ]
+    },
+    {
+      "name": "metastats-tft-low.timer",
+      "kind": "timer",
+      "description": "metastats Eisen bis Platin kurz vor dem Set-Ende (taegliche Pruefung)",
+      "scripts": [],
+      "onCalendar": [
+        "*-*-* 06:12:00 UTC"
+      ],
+      "interval": [],
+      "activates": "metastats-tft-low.service",
+      "persistent": true
+    },
+    {
       "name": "metastats-tft-pro-classify.service",
       "kind": "service",
       "description": "TFT Pro Classifier (recomputes classification + confidence_score)",
@@ -992,6 +1012,13 @@
       "activates": "metastats-tft-live-standings.service",
       "onCalendar": [
         "hourly"
+      ]
+    },
+    {
+      "timer": "metastats-tft-low.timer",
+      "activates": "metastats-tft-low.service",
+      "onCalendar": [
+        "*-*-* 06:12:00 UTC"
       ]
     },
     {
@@ -1800,6 +1827,9 @@
     ],
     "scripts/close-tft-set.mjs": [
       "set-abschluss/unveraendert"
+    ],
+    "metastats-tft-low.service": [
+      "set-abschluss/eisen-platin"
     ]
   }
 }

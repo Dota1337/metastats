@@ -1,0 +1,11 @@
+[Unit]
+Description=metastats Eisen bis Platin kurz vor dem Set-Ende (taegliche Pruefung)
+
+[Timer]
+# Nach der Tages-Rangliste (04:30 UTC). Riot setzte beim Wechsel auf Set 19 die
+# ersten Regionen am Starttag gegen 20 Uhr UTC zurueck — der Lauf ist dann durch.
+OnCalendar=*-*-* 06:12:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

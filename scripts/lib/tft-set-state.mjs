@@ -122,7 +122,7 @@ export async function loadSetStatesIfAny(db) {
 /** Alle Zustandszeilen. @param {{query: Function}} db */
 export async function loadSetStates(db) {
   const { rows } = await db.query(
-    `select set_number, region, state, hold, apex_count, last_full_at, first_empty_at, ended_at, closed_at, last_run_at, last_run, note
+    `select set_number, region, state, hold, apex_count, last_full_at, first_empty_at, ended_at, closed_at, last_run_at, last_run, note, low_run
        from tft_set_region_state order by set_number, region`,
   );
   return rows;

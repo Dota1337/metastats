@@ -653,6 +653,26 @@
       ]
     },
     {
+      "name": "metastats-tft-apex.service",
+      "kind": "service",
+      "description": "metastats Master bis Challenger alle 15 Minuten (Hoechstraenge, Set-Ende je Region)",
+      "scripts": [
+        "scripts/collect-tft-apex.mjs"
+      ]
+    },
+    {
+      "name": "metastats-tft-apex.timer",
+      "kind": "timer",
+      "description": "metastats Master bis Challenger alle 15 Minuten",
+      "scripts": [],
+      "onCalendar": [
+        "*-*-* *:07,22,37,52:00 UTC"
+      ],
+      "interval": [],
+      "activates": "metastats-tft-apex.service",
+      "persistent": false
+    },
+    {
       "name": "metastats-tft-ladder.service",
       "kind": "service",
       "description": "metastats TFT-Rangliste (Smaragd bis Challenger) fuer /tft/rising",
@@ -951,6 +971,13 @@
       "timer": "metastats-position-aggregator.timer",
       "activates": "metastats-position-aggregator.service",
       "onCalendar": []
+    },
+    {
+      "timer": "metastats-tft-apex.timer",
+      "activates": "metastats-tft-apex.service",
+      "onCalendar": [
+        "*-*-* *:07,22,37,52:00 UTC"
+      ]
     },
     {
       "timer": "metastats-tft-ladder.timer",

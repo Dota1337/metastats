@@ -72,6 +72,8 @@ export const OPS_SERVICES: Record<string, OpsService> = {
 
   'metastats-tft-ladder.service': { kind: 'oneshot', maxAgeMs: 26 * H, text:
     'Holt einmal am Tag die TFT-Rangliste von Smaragd bis Challenger fuer die Aufsteiger-Seite und ergaenzt dabei die Partien im Speicher der Box.' },
+  'metastats-tft-apex.service': { kind: 'oneshot', maxAgeMs: 45 * MIN, text:
+    'Holt alle 15 Minuten alle Master, Grandmaster und Challenger bei Riot und haelt je Spieler den hoechsten Stand des Sets fest, weil Riot selbst keinen Hoechststand herausgibt. Erkennt ausserdem je Region, wann die Rangliste zurueckgesetzt wurde und das Set damit zu Ende ist.' },
   'metastats-player-scoring.service': { kind: 'oneshot', maxAgeMs: 26 * H, text:
     'Spieler-Bewertung im Spielervergleich. Traegt nachts die Raenge der Mitspieler in die gespeicherten Lobbys ein und berechnet daraus die Vergleichswerte, an denen jeder Spieler gemessen wird (50 = typisch unter den bewerteten Spielern).' },
   'metastats-mirror-rising.service': { kind: 'oneshot', maxAgeMs: 26 * H, text:

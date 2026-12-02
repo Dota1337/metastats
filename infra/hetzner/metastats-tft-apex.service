@@ -1,0 +1,42 @@
+[Unit]
+Description=metastats Master bis Challenger alle 15 Minuten (Hoechstraenge, Set-Ende je Region)
+Wants=network-online.target
+After=network-online.target
+# Kein Conflicts=: drei Aufrufe je Region ueber die Plattform-Hosts, das eigene
+# Limit der Liga-Listen. Nicht in crawl_running: der Lauf dauert Sekunden.
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/metastats-crawler
+EnvironmentFile=/etc/metastats-crawler/env
+# 15 Regionen, je drei Listen mit bis zu 10.000 Spielern. Ein haengender Lauf
+# muss vor dem naechsten Takt weg sein.
+TimeoutStartSec=600
+ExecStart=/usr/bin/node scripts/collect-tft-apex.mjs
+StandardOutput=journal
+StandardError=journal
+
+# --- BEGIN metastats-hardening-floor ---
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# --- END metastats-hardening-floor ---
+
+[Install]
+WantedBy=multi-user.target

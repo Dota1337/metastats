@@ -104,7 +104,9 @@ $$;
 -- ohne offenes Set (Verdacht auf Reset, unbekannte Region) wird nichts geschrieben.
 -- Mit p_set (Bau, Abschluss-Kopie): nur Sets mit Zustandszeile, nie geschlossene.
 -- Schreibt nur Zeilen, die sich aendern (Vorfilter — ON CONFLICT … WHERE sperrte jede).
-create or replace function public.tft_set_rank_observe(p_rows jsonb, p_set integer default null)
+-- p_peaks: gibt zusaetzlich die Zeilen mit neuem Hoechststand zurueck (Kopie nach Supabase).
+drop function if exists public.tft_set_rank_observe(jsonb, integer);
+create or replace function public.tft_set_rank_observe(p_rows jsonb, p_set integer default null, p_peaks boolean default false)
 returns jsonb language plpgsql security definer set search_path = pg_catalog, public as $$
 declare
   r jsonb;
@@ -182,6 +184,11 @@ begin
     'no_set', (select count(*) from tgt where set_number is null),
     'behind', (select count(*) from cand where behind),
     'copied', (select count(*) from cand where copied))
+    || case when p_peaks then jsonb_build_object('peaks', coalesce((
+         select jsonb_agg(jsonb_build_object('puuid', c.puuid, 'region', c.region, 'tier', c.tier, 'rank', c.rank, 'lp', c.lp,
+                'games', c.games, 'at', c.at, 'src', c.src) order by c.puuid)
+           from cand c where not c.behind and not c.copied and (c.is_new or c.take_peak)), '[]'::jsonb))
+       else '{}'::jsonb end
     into r;
   return r;
 end
@@ -190,12 +197,12 @@ $$;
 alter table public.tft_set_region_state enable row level security;
 alter table public.tft_player_set_rank enable row level security;
 revoke all on public.tft_set_region_state, public.tft_player_set_rank from public;
-revoke all on function public.tft_set_rank_observe(jsonb, integer) from public;
+revoke all on function public.tft_set_rank_observe(jsonb, integer, boolean) from public;
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'anon') then
     execute 'revoke all on public.tft_set_region_state, public.tft_player_set_rank from anon, authenticated';
-    execute 'revoke all on function public.tft_set_rank_observe(jsonb, integer) from anon, authenticated';
-    execute 'grant execute on function public.tft_set_rank_observe(jsonb, integer) to service_role';
+    execute 'revoke all on function public.tft_set_rank_observe(jsonb, integer, boolean) from anon, authenticated';
+    execute 'grant execute on function public.tft_set_rank_observe(jsonb, integer, boolean) to service_role';
   end if;
 end $$;
 

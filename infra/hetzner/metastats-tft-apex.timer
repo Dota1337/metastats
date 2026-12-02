@@ -1,0 +1,12 @@
+[Unit]
+Description=metastats Master bis Challenger alle 15 Minuten
+
+[Timer]
+# Riot gibt keinen Hoechststand heraus: ein verpasster Lauf laesst sich nicht
+# nachholen, deshalb kein Persistent. Minuten neben den vollen Stunden, an denen
+# die meisten anderen Dienste starten.
+OnCalendar=*-*-* *:07,22,37,52:00 UTC
+Persistent=false
+
+[Install]
+WantedBy=timers.target

@@ -33,6 +33,8 @@ StandardError=journal
 # Gemeinsam mit metastats-marketvalue-sync.service (Warteliste + Herzschlag).
 # Fehlt der Ordner oder ist der Herzschlag alt, rechnet Peaks das Fenster.
 StateDirectory=metastats-mv-sync
+# Archivdateien abgeschlossener Sets (close-tft-set.mjs).
+ReadWritePaths=-/mnt/HC_Volume_105869432/archiv-tabellen
 
 # --- BEGIN metastats-hardening-floor ---
 NoNewPrivileges=yes

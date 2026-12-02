@@ -292,7 +292,8 @@ function Row({ row, left, labels, compact, t }: { row: LootRow; left: string | n
     <div className="flex items-center gap-3 px-2.5 py-2">
       {left && (
         <div className={`${left} shrink-0 text-[11px] leading-5 tabular-nums`}>
-          {row.cond && <div className="text-fg-secondary">{condText(row.cond, t)}</div>}
+          {/* Umbruch auch ohne Leerzeichen („111/222/333/444/555/666“ lief sonst in die Symbole). */}
+          {row.cond && <div className="text-fg-secondary [overflow-wrap:anywhere]">{condText(row.cond, t)}</div>}
           {row.chance != null && <div className="text-white font-medium">{row.chance}%</div>}
         </div>
       )}

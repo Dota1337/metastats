@@ -104,7 +104,7 @@ export function set19Sections(b) {
       row(3, [orb(3), orb(5), orb(2, 1, 2), orb(4, 1, 2)]),
       row(1, [orb(1), orb(3, 2), orb(4), orb(5, 1, 2)]),
     ])]),
-  header('boosterbox', 'DA_BoosterBox', '19.1e', [sub(null, [
+  header('boosterbox', 'DA_BoosterBox', '19.1e', boxes([
       row(13.5, [orb(3, 3), orb(1)], { t: 'stage', n: 2 }),
       row(13.5, [orb(2, 2), orb(3), orb(1, 1, 2)], { t: 'stage', n: 2 }),
       row(13.5, [orb(1, 2), orb(2), orb(3, 2)], { t: 'stage', n: 2 }),
@@ -138,8 +138,8 @@ export function set19Sections(b) {
       row(4, [orb(5, 4)], { t: 'stage', n: 4 }),
       row(3, [orb(3), orb(5), orb(4, 1, 2)], { t: 'stage', n: 4 }),
       row(1, [orb(1), orb(4), orb(5, 1, 2)], { t: 'stage', n: 4 }),
-    ])]),
-  header('expectedunexpectedness', 'DA_ExpectedUnexpectedness', '19.1d', [sub(null, [
+    ])),
+  header('expectedunexpectedness', 'DA_ExpectedUnexpectedness', '19.1d', boxes([
       row(25, [gold(9)], { t: 'stage', n: 2, and: { t: 'sum', v: '4-8' } }),
       row(36.11, [orb(4, 2)], { t: 'stage', n: 2, and: { t: 'sum', v: '9-11' } }),
       row(31.94, [item('TFT_ArmoryKeyComponent', 2), item('DA_Reforger', 3)], { t: 'stage', n: 2, and: { t: 'sum', v: '12-15' } }),
@@ -155,7 +155,7 @@ export function set19Sections(b) {
       row(31.94, [item('DA_LuckyItemChest'), gold(5)], { t: 'stage', n: 4, and: { t: 'sum', v: '12-15' } }),
       row(4.17, [R('component', 2), R('fullItem')], { t: 'stage', n: 4, and: { t: 'sum', v: '16-17' } }),
       row(2.78, [orb(5, 3), item('DA_Consumable_ChampionDuplicator')], { t: 'stage', n: 4, and: { t: 'combo', v: '111/222/333/444/555/666' } }),
-    ])]),
+    ])),
   header('goldenegg', 'DA_GoldenEgg', '19.1f', [sub(null, [
       row(15, [gold(88), item('DA_TacticiansCrown')]),
       row(15, [item('DA_TacticiansCrown', 2), item('DA_ThiefsGloves'), gold(30)]),
@@ -242,7 +242,7 @@ export function set19Sections(b) {
       row(8, [orb(1, 2), orb(2), orb(4), orb(3, 1, 2)]),
       row(3, [orb(3, 3), orb(2), orb(5)]),
     ])]),
-  header('highrolling', 'DA_Renegade19_HighRolling', '19.1f', [sub(null, [
+  header('highrolling', 'DA_Renegade19_HighRolling', '19.1f', boxes([
       row(80, [gold(1)], { t: 'stage', n: 2, and: { t: 'value', v: 1 } }),
       row(20, [gold(2)], { t: 'stage', n: 2, and: { t: 'value', v: 2 } }),
       row(30, [gold(1)], { t: 'stage', n: 3, and: { t: 'value', v: 1 } }),
@@ -261,7 +261,7 @@ export function set19Sections(b) {
       row(2, [choice([{ ...orb(5), chance: 50 }, { ...gold(5), chance: 50 }])], { t: 'stage', n: 5, plus: true, and: { t: 'value', v: 5 } }),
       row(null, [choice([{ ...orb(5), chance: 50 }, { ...gold(6), chance: 50 }])], { t: 'value', v: 6, crit: true }),
       row(null, [choice([{ ...R('component'), chance: 78 }, { ...orb(5), chance: 11 }, { ...gold(7), chance: 11 }]), note('hrComponent')], { t: 'value', v: 7, crit: true }),
-    ])]),
+    ])),
   header('expedition', 'DA_Expedition', '19.1', [sub(null, [
       row(null, [gold(15), item('TFT_ArmoryKeyComponent'), item('DA_MasterworkUpgrade'), orb(5, 2)]),
     ])]),
@@ -269,7 +269,7 @@ export function set19Sections(b) {
       row(null, [orb(2, 1, 2)], { t: 'term', term: 'warpathStart' }),
       row(null, [orb(5, 3), item('TFT_Item_GrantCompletedAnvil', 2), orb(4, 1, 2)], { t: 'term', term: 'warpathDone' }),
     ])]),
-  header('unearthedtreasure', 'DA_Oceansong19_EconAugment', '19.1f', [sub(null, [
+  header('unearthedtreasure', 'DA_Oceansong19_EconAugment', '19.1f', boxes([
       row(75, [gold(1)], { t: 'stage', n: 2 }),
       row(10, [champ('DA_Taric19')], { t: 'stage', n: 2 }),
       row(10, [champ('DA_Zoe19')], { t: 'stage', n: 2 }),
@@ -310,7 +310,7 @@ export function set19Sections(b) {
       row(20, [R('component')], { t: 'stage', n: 6, and: { t: 'term', term: 'special' } }),
       row(20, [orb(5)], { t: 'stage', n: 6, and: { t: 'term', term: 'special' } }),
       row(20, [gold(8)], { t: 'stage', n: 6, and: { t: 'term', term: 'special' } }),
-    ])]),
+    ])),
   header('frontlinefoundation', 'DA_FrontlineFoundation', '19.1', [sub(null, [
       row(null, [champ('DA_Elise19', 1, 2), item('DA_Frontman19_Emblem')]),
       row(null, [champ('DA_Kennen19', 1, 2), item('DA_Bodyguard19_Emblem')]),
@@ -329,7 +329,7 @@ export function set19Sections(b) {
       row(null, [champ('DA_Syndra19'), item('DA_Choreographer19_Emblem')]),
       row(null, [champ('DA_Viego19'), item('DA_Mosher19_Emblem')]),
     ])]),
-  header('starpower', 'DA_KDA19_StarPower', '19.1', [sub(null, [
+  header('starpower', 'DA_KDA19_StarPower', '19.1', boxes([
       row(50, [champ('DA_Lillia19')], { t: 'term', term: 'twoStarCost', n: 1 }),
       row(50, [champ('DA_Neeko19')], { t: 'term', term: 'twoStarCost', n: 1 }),
       row(50, [champ('DA_Gragas19')], { t: 'term', term: 'twoStarCost', n: 2 }),
@@ -355,7 +355,7 @@ export function set19Sections(b) {
       row(7.1, [champ('DA_Leona19')], { t: 'term', term: 'twoStarCost', n: 5 }),
       row(7.1, [champ('DA_Lillia19')], { t: 'term', term: 'twoStarCost', n: 5 }),
       row(7.1, [champ('DA_Neeko19')], { t: 'term', term: 'twoStarCost', n: 5 }),
-    ])]),
+    ])),
   header('bundleoshrooms', 'DA_BundleOShrooms', '19.1', [sub(null, [
       row(null, [reroll(1)], { t: 'term', term: 'shroom' }),
       row(null, [reroll(2)], { t: 'term', term: 'shroomHuge' }),
@@ -430,7 +430,7 @@ export function set19Sections(b) {
       row(null, [item('DA_SpearOfShojinRadiant'), item('DA_InfinityEdgeRadiant'), item('DA_DeathbladeRadiant'), item('DA_Consumable_GoldenItemRemover')]),
       row(null, [item('DA_Consumable_ChampionDuplicator', 9)]),
     ])]),
-  header('collab', 'DA_Collab19', '19.1d', [sub(null, [
+  header('collab', 'DA_Collab19', '19.1d', boxes([
       row(18, [traitUnit('DA_Collab19', 1)], { t: 'stage', n: 2 }),
       row(40, [traitUnit('DA_Collab19', 1, 2)], { t: 'stage', n: 2 }),
       row(32, [traitUnit('DA_Collab19', 2)], { t: 'stage', n: 2 }),
@@ -452,8 +452,8 @@ export function set19Sections(b) {
       row(5, [traitUnit('DA_Collab19', 3), traitUnit('DA_Collab19', 2)], { t: 'stage', n: 5 }),
       row(4, [traitUnit('DA_Collab19', 4), traitUnit('DA_Collab19', 1)], { t: 'stage', n: 5 }),
       row(2, [traitUnit('DA_Collab19', 5)], { t: 'stage', n: 5 }),
-    ])]),
-  header('twistedfate', 'DA_TwistedFate19', '19.1f', [sub(null, [
+    ])),
+  header('twistedfate', 'DA_TwistedFate19', '19.1f', boxes([
       row(75, [orb(3)], { t: 'term', term: 'kind3' }),
       row(20, [orb(4)], { t: 'term', term: 'kind3' }),
       row(5, [orb(5)], { t: 'term', term: 'kind3' }),
@@ -474,7 +474,7 @@ export function set19Sections(b) {
       row(null, [note('matchedChampion9'), R('fullItem')], { t: 'term', term: 'kind5perfect' }),
       row(null, [champ('DA_TwistedFate19', 1, 4)], { t: 'combo', v: 'Nothin\' But a Bunch of Jokers' }),
       row(null, [note('tfGold')], { t: 'term', term: 'kind12' }),
-    ])]),
+    ])),
   header('seraphine', 'DA_Seraphine19_IndieTrait', '19.1f', [sub(null, [
       row(null, [item('DA_Consumable_LesserChampionDuplicator')], { t: 'term', term: 'risingStar', n: 1 }),
       row(null, [item('TFT_ArmoryKeyComponent'), gold(5)], { t: 'term', term: 'superstar', n: 4 }),
@@ -593,7 +593,7 @@ export function set19Sections(b) {
     ])]),
   ];
   const encounters = [
-  encounter('goldsubscription', 'Gold Subscription', '19.1', [sub(null, [
+  encounter('goldsubscription', 'Gold Subscription', '19.1', boxes([
       row(15, [gold(1)], { t: 'stage', n: 2 }),
       row(35, [gold(2)], { t: 'stage', n: 2 }),
       row(25, [gold(4)], { t: 'stage', n: 2 }),
@@ -612,8 +612,8 @@ export function set19Sections(b) {
       row(23, [gold(18)], { t: 'stage', n: 6 }),
       row(0, [gold(30)], { t: 'stage', n: 6 }),
       row(2, [gold(48)], { t: 'stage', n: 6 }),
-    ])]),
-  encounter('beatdrop', 'Beat Drop', '19.1', [sub(null, [
+    ])),
+  encounter('beatdrop', 'Beat Drop', '19.1', boxes([
       row(20, [gold(25)], { t: 'term', term: 'beatStandard' }),
       row(15, [item('DA_ThiefsGloves'), gold(5)], { t: 'term', term: 'beatStandard' }),
       row(15, [item('TFT_ArmoryKeyComponent', 2)], { t: 'term', term: 'beatStandard' }),
@@ -630,7 +630,7 @@ export function set19Sections(b) {
       row(5, [R('radiant'), gold(5)], { t: 'term', term: 'beatHigh' }),
       row(5, [item('DA_TacticiansCrown'), gold(5)], { t: 'term', term: 'beatHigh' }),
       row(5, [item('DA_ThiefsGlovesRadiant'), gold(3)], { t: 'term', term: 'beatHigh' }),
-    ])]),
+    ])),
   encounter('rerollsubscription', 'Reroll Subscription', '19.1', [sub(null, [
       row(null, [reroll(4)], { t: 'stage', n: 2 }),
       row(null, [reroll(5)], { t: 'stage', n: 3 }),

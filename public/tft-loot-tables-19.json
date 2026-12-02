@@ -15,7 +15,7 @@
    "url": "https://lolchess.gg/rewards/set19"
   }
  ],
- "fetchedAt": "2026-12-02T11:25:04.598Z",
+ "fetchedAt": "2026-12-02T11:28:10.948Z",
  "sections": [
   {
    "key": "augments",
@@ -1095,13 +1095,13 @@
      "patch": "19.1e",
      "subs": [
       {
+       "label": {
+        "t": "stage",
+        "n": 2
+       },
        "rows": [
         {
          "chance": 13.5,
-         "cond": {
-          "t": "stage",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1118,10 +1118,6 @@
         },
         {
          "chance": 13.5,
-         "cond": {
-          "t": "stage",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1144,10 +1140,6 @@
         },
         {
          "chance": 13.5,
-         "cond": {
-          "t": "stage",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1170,10 +1162,6 @@
         },
         {
          "chance": 13.5,
-         "cond": {
-          "t": "stage",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1196,10 +1184,6 @@
         },
         {
          "chance": 13.5,
-         "cond": {
-          "t": "stage",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1223,10 +1207,6 @@
         },
         {
          "chance": 13.5,
-         "cond": {
-          "t": "stage",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1250,10 +1230,6 @@
         },
         {
          "chance": 8,
-         "cond": {
-          "t": "stage",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1275,10 +1251,6 @@
         },
         {
          "chance": 8,
-         "cond": {
-          "t": "stage",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1300,10 +1272,6 @@
         },
         {
          "chance": 1.5,
-         "cond": {
-          "t": "stage",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1320,10 +1288,6 @@
         },
         {
          "chance": 1.5,
-         "cond": {
-          "t": "stage",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1346,13 +1310,17 @@
            "icon": "assets/maps/particles/tft/item_icons/pairs/doubleup_assistarmory_champ_2c.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "stage",
+        "n": 3
+       },
+       "rows": [
         {
          "chance": 11,
-         "cond": {
-          "t": "stage",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1375,10 +1343,6 @@
         },
         {
          "chance": 11,
-         "cond": {
-          "t": "stage",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1401,10 +1365,6 @@
         },
         {
          "chance": 11,
-         "cond": {
-          "t": "stage",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1422,10 +1382,6 @@
         },
         {
          "chance": 11,
-         "cond": {
-          "t": "stage",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1449,10 +1405,6 @@
         },
         {
          "chance": 11,
-         "cond": {
-          "t": "stage",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1476,10 +1428,6 @@
         },
         {
          "chance": 11,
-         "cond": {
-          "t": "stage",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1502,10 +1450,6 @@
         },
         {
          "chance": 10,
-         "cond": {
-          "t": "stage",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1527,10 +1471,6 @@
         },
         {
          "chance": 8,
-         "cond": {
-          "t": "stage",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1557,10 +1497,6 @@
         },
         {
          "chance": 8,
-         "cond": {
-          "t": "stage",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1582,10 +1518,6 @@
         },
         {
          "chance": 5,
-         "cond": {
-          "t": "stage",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1603,10 +1535,6 @@
         },
         {
          "chance": 3,
-         "cond": {
-          "t": "stage",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1625,13 +1553,17 @@
            "icon": "assets/maps/particles/tft/item_icons/pairs/doubleup_assistarmory_champ_5c.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "stage",
+        "n": 4
+       },
+       "rows": [
         {
          "chance": 12,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1648,10 +1580,6 @@
         },
         {
          "chance": 12,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1680,10 +1608,6 @@
         },
         {
          "chance": 12,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1707,10 +1631,6 @@
         },
         {
          "chance": 12,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1733,10 +1653,6 @@
         },
         {
          "chance": 12,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1760,10 +1676,6 @@
         },
         {
          "chance": 12,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1791,10 +1703,6 @@
         },
         {
          "chance": 12,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1817,10 +1725,6 @@
         },
         {
          "chance": 4,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1842,10 +1746,6 @@
         },
         {
          "chance": 4,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1868,10 +1768,6 @@
         },
         {
          "chance": 4,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1883,10 +1779,6 @@
         },
         {
          "chance": 3,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1908,10 +1800,6 @@
         },
         {
          "chance": 1,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -1943,16 +1831,16 @@
      "patch": "19.1d",
      "subs": [
       {
+       "label": {
+        "t": "stage",
+        "n": 2
+       },
        "rows": [
         {
          "chance": 25,
          "cond": {
-          "t": "stage",
-          "n": 2,
-          "and": {
-           "t": "sum",
-           "v": "4-8"
-          }
+          "t": "sum",
+          "v": "4-8"
          },
          "rewards": [
           {
@@ -1965,12 +1853,8 @@
         {
          "chance": 36.11,
          "cond": {
-          "t": "stage",
-          "n": 2,
-          "and": {
-           "t": "sum",
-           "v": "9-11"
-          }
+          "t": "sum",
+          "v": "9-11"
          },
          "rewards": [
           {
@@ -1984,12 +1868,8 @@
         {
          "chance": 31.94,
          "cond": {
-          "t": "stage",
-          "n": 2,
-          "and": {
-           "t": "sum",
-           "v": "12-15"
-          }
+          "t": "sum",
+          "v": "12-15"
          },
          "rewards": [
           {
@@ -2011,12 +1891,8 @@
         {
          "chance": 4.17,
          "cond": {
-          "t": "stage",
-          "n": 2,
-          "and": {
-           "t": "sum",
-           "v": "16-17"
-          }
+          "t": "sum",
+          "v": "16-17"
          },
          "rewards": [
           {
@@ -2030,12 +1906,8 @@
         {
          "chance": 2.78,
          "cond": {
-          "t": "stage",
-          "n": 2,
-          "and": {
-           "t": "combo",
-           "v": "111/222/333/444/555/666"
-          }
+          "t": "combo",
+          "v": "111/222/333/444/555/666"
          },
          "rewards": [
           {
@@ -2045,16 +1917,20 @@
            "icon": "assets/maps/tft/icons/items/hexcore/tft_item_forceofnature.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "stage",
+        "n": 3
+       },
+       "rows": [
         {
          "chance": 25,
          "cond": {
-          "t": "stage",
-          "n": 3,
-          "and": {
-           "t": "sum",
-           "v": "4-8"
-          }
+          "t": "sum",
+          "v": "4-8"
          },
          "rewards": [
           {
@@ -2067,12 +1943,8 @@
         {
          "chance": 36.11,
          "cond": {
-          "t": "stage",
-          "n": 3,
-          "and": {
-           "t": "sum",
-           "v": "9-11"
-          }
+          "t": "sum",
+          "v": "9-11"
          },
          "rewards": [
           {
@@ -2092,12 +1964,8 @@
         {
          "chance": 31.94,
          "cond": {
-          "t": "stage",
-          "n": 3,
-          "and": {
-           "t": "sum",
-           "v": "12-15"
-          }
+          "t": "sum",
+          "v": "12-15"
          },
          "rewards": [
           {
@@ -2116,12 +1984,8 @@
         {
          "chance": 4.17,
          "cond": {
-          "t": "stage",
-          "n": 3,
-          "and": {
-           "t": "sum",
-           "v": "16-17"
-          }
+          "t": "sum",
+          "v": "16-17"
          },
          "rewards": [
           {
@@ -2134,12 +1998,8 @@
         {
          "chance": 2.78,
          "cond": {
-          "t": "stage",
-          "n": 3,
-          "and": {
-           "t": "combo",
-           "v": "111/222/333/444/555/666"
-          }
+          "t": "combo",
+          "v": "111/222/333/444/555/666"
          },
          "rewards": [
           {
@@ -2148,16 +2008,20 @@
            "icon": "assets/maps/particles/tft/item_icons/pairs/assistrandomcomponent.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "stage",
+        "n": 4
+       },
+       "rows": [
         {
          "chance": 25,
          "cond": {
-          "t": "stage",
-          "n": 4,
-          "and": {
-           "t": "sum",
-           "v": "4-8"
-          }
+          "t": "sum",
+          "v": "4-8"
          },
          "rewards": [
           {
@@ -2170,12 +2034,8 @@
         {
          "chance": 36.11,
          "cond": {
-          "t": "stage",
-          "n": 4,
-          "and": {
-           "t": "sum",
-           "v": "9-11"
-          }
+          "t": "sum",
+          "v": "9-11"
          },
          "rewards": [
           {
@@ -2194,12 +2054,8 @@
         {
          "chance": 31.94,
          "cond": {
-          "t": "stage",
-          "n": 4,
-          "and": {
-           "t": "sum",
-           "v": "12-15"
-          }
+          "t": "sum",
+          "v": "12-15"
          },
          "rewards": [
           {
@@ -2218,12 +2074,8 @@
         {
          "chance": 4.17,
          "cond": {
-          "t": "stage",
-          "n": 4,
-          "and": {
-           "t": "sum",
-           "v": "16-17"
-          }
+          "t": "sum",
+          "v": "16-17"
          },
          "rewards": [
           {
@@ -2240,12 +2092,8 @@
         {
          "chance": 2.78,
          "cond": {
-          "t": "stage",
-          "n": 4,
-          "and": {
-           "t": "combo",
-           "v": "111/222/333/444/555/666"
-          }
+          "t": "combo",
+          "v": "111/222/333/444/555/666"
          },
          "rewards": [
           {
@@ -3739,16 +3587,16 @@
      "patch": "19.1f",
      "subs": [
       {
+       "label": {
+        "t": "stage",
+        "n": 2
+       },
        "rows": [
         {
          "chance": 80,
          "cond": {
-          "t": "stage",
-          "n": 2,
-          "and": {
-           "t": "value",
-           "v": 1
-          }
+          "t": "value",
+          "v": 1
          },
          "rewards": [
           {
@@ -3760,12 +3608,8 @@
         {
          "chance": 20,
          "cond": {
-          "t": "stage",
-          "n": 2,
-          "and": {
-           "t": "value",
-           "v": 2
-          }
+          "t": "value",
+          "v": 2
          },
          "rewards": [
           {
@@ -3774,16 +3618,20 @@
            "icon": "assets/maps/particles/tft/item_icons/pairs/assistgivegold.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "stage",
+        "n": 3
+       },
+       "rows": [
         {
          "chance": 30,
          "cond": {
-          "t": "stage",
-          "n": 3,
-          "and": {
-           "t": "value",
-           "v": 1
-          }
+          "t": "value",
+          "v": 1
          },
          "rewards": [
           {
@@ -3795,12 +3643,8 @@
         {
          "chance": 60,
          "cond": {
-          "t": "stage",
-          "n": 3,
-          "and": {
-           "t": "value",
-           "v": 2
-          }
+          "t": "value",
+          "v": 2
          },
          "rewards": [
           {
@@ -3813,12 +3657,8 @@
         {
          "chance": 5,
          "cond": {
-          "t": "stage",
-          "n": 3,
-          "and": {
-           "t": "value",
-           "v": 3
-          }
+          "t": "value",
+          "v": 3
          },
          "rewards": [
           {
@@ -3843,12 +3683,8 @@
         {
          "chance": 5,
          "cond": {
-          "t": "stage",
-          "n": 3,
-          "and": {
-           "t": "value",
-           "v": 4
-          }
+          "t": "value",
+          "v": 4
          },
          "rewards": [
           {
@@ -3869,16 +3705,20 @@
            ]
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "stage",
+        "n": 4
+       },
+       "rows": [
         {
          "chance": 30,
          "cond": {
-          "t": "stage",
-          "n": 4,
-          "and": {
-           "t": "value",
-           "v": 1
-          }
+          "t": "value",
+          "v": 1
          },
          "rewards": [
           {
@@ -3890,12 +3730,8 @@
         {
          "chance": 48,
          "cond": {
-          "t": "stage",
-          "n": 4,
-          "and": {
-           "t": "value",
-           "v": 2
-          }
+          "t": "value",
+          "v": 2
          },
          "rewards": [
           {
@@ -3908,12 +3744,8 @@
         {
          "chance": 15,
          "cond": {
-          "t": "stage",
-          "n": 4,
-          "and": {
-           "t": "value",
-           "v": 3
-          }
+          "t": "value",
+          "v": 3
          },
          "rewards": [
           {
@@ -3938,12 +3770,8 @@
         {
          "chance": 5,
          "cond": {
-          "t": "stage",
-          "n": 4,
-          "and": {
-           "t": "value",
-           "v": 4
-          }
+          "t": "value",
+          "v": 4
          },
          "rewards": [
           {
@@ -3968,12 +3796,8 @@
         {
          "chance": 2,
          "cond": {
-          "t": "stage",
-          "n": 4,
-          "and": {
-           "t": "value",
-           "v": 5
-          }
+          "t": "value",
+          "v": 5
          },
          "rewards": [
           {
@@ -3994,17 +3818,21 @@
            ]
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "stage",
+        "n": 5,
+        "plus": true
+       },
+       "rows": [
         {
          "chance": 20,
          "cond": {
-          "t": "stage",
-          "n": 5,
-          "plus": true,
-          "and": {
-           "t": "value",
-           "v": 1
-          }
+          "t": "value",
+          "v": 1
          },
          "rewards": [
           {
@@ -4016,13 +3844,8 @@
         {
          "chance": 45,
          "cond": {
-          "t": "stage",
-          "n": 5,
-          "plus": true,
-          "and": {
-           "t": "value",
-           "v": 2
-          }
+          "t": "value",
+          "v": 2
          },
          "rewards": [
           {
@@ -4035,13 +3858,8 @@
         {
          "chance": 25,
          "cond": {
-          "t": "stage",
-          "n": 5,
-          "plus": true,
-          "and": {
-           "t": "value",
-           "v": 3
-          }
+          "t": "value",
+          "v": 3
          },
          "rewards": [
           {
@@ -4066,13 +3884,8 @@
         {
          "chance": 8,
          "cond": {
-          "t": "stage",
-          "n": 5,
-          "plus": true,
-          "and": {
-           "t": "value",
-           "v": 4
-          }
+          "t": "value",
+          "v": 4
          },
          "rewards": [
           {
@@ -4097,13 +3910,8 @@
         {
          "chance": 2,
          "cond": {
-          "t": "stage",
-          "n": 5,
-          "plus": true,
-          "and": {
-           "t": "value",
-           "v": 5
-          }
+          "t": "value",
+          "v": 5
          },
          "rewards": [
           {
@@ -4124,7 +3932,11 @@
            ]
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "rows": [
         {
          "chance": null,
          "cond": {
@@ -4297,13 +4109,13 @@
      "patch": "19.1f",
      "subs": [
       {
+       "label": {
+        "t": "stage",
+        "n": 2
+       },
        "rows": [
         {
          "chance": 75,
-         "cond": {
-          "t": "stage",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "gold",
@@ -4313,10 +4125,6 @@
         },
         {
          "chance": 10,
-         "cond": {
-          "t": "stage",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "champion",
@@ -4329,10 +4137,6 @@
         },
         {
          "chance": 10,
-         "cond": {
-          "t": "stage",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "champion",
@@ -4345,10 +4149,6 @@
         },
         {
          "chance": 5,
-         "cond": {
-          "t": "stage",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "item",
@@ -4357,13 +4157,17 @@
            "icon": "assets/maps/tft/icons/items/hexcore/tft_consumable_championduplicator_i.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "stage",
+        "n": 3
+       },
+       "rows": [
         {
          "chance": 65,
-         "cond": {
-          "t": "stage",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "gold",
@@ -4373,10 +4177,6 @@
         },
         {
          "chance": 10,
-         "cond": {
-          "t": "stage",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "champion",
@@ -4389,10 +4189,6 @@
         },
         {
          "chance": 10,
-         "cond": {
-          "t": "stage",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "champion",
@@ -4405,10 +4201,6 @@
         },
         {
          "chance": 10,
-         "cond": {
-          "t": "stage",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "gold",
@@ -4419,10 +4211,6 @@
         },
         {
          "chance": 5,
-         "cond": {
-          "t": "stage",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "item",
@@ -4435,12 +4223,8 @@
         {
          "chance": null,
          "cond": {
-          "t": "stage",
-          "n": 3,
-          "and": {
-           "t": "term",
-           "term": "special"
-          }
+          "t": "term",
+          "term": "special"
          },
          "rewards": [
           {
@@ -4448,13 +4232,17 @@
            "icon": "assets/maps/particles/tft/item_icons/pairs/assistrandomcomponent.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "stage",
+        "n": 4
+       },
+       "rows": [
         {
          "chance": 50,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "gold",
@@ -4464,10 +4252,6 @@
         },
         {
          "chance": 20,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "gold",
@@ -4478,10 +4262,6 @@
         },
         {
          "chance": 15,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -4492,10 +4272,6 @@
         },
         {
          "chance": 5,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "champion",
@@ -4508,10 +4284,6 @@
         },
         {
          "chance": 5,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "item",
@@ -4523,10 +4295,6 @@
         },
         {
          "chance": 5,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -4538,12 +4306,8 @@
         {
          "chance": 40,
          "cond": {
-          "t": "stage",
-          "n": 4,
-          "and": {
-           "t": "term",
-           "term": "special"
-          }
+          "t": "term",
+          "term": "special"
          },
          "rewards": [
           {
@@ -4555,12 +4319,8 @@
         {
          "chance": 40,
          "cond": {
-          "t": "stage",
-          "n": 4,
-          "and": {
-           "t": "term",
-           "term": "special"
-          }
+          "t": "term",
+          "term": "special"
          },
          "rewards": [
           {
@@ -4575,12 +4335,8 @@
         {
          "chance": 20,
          "cond": {
-          "t": "stage",
-          "n": 4,
-          "and": {
-           "t": "term",
-           "term": "special"
-          }
+          "t": "term",
+          "term": "special"
          },
          "rewards": [
           {
@@ -4589,13 +4345,17 @@
            "icon": "assets/maps/particles/tft/item_icons/pairs/doubleup_assistarmory_champ_4c.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "stage",
+        "n": 5
+       },
+       "rows": [
         {
          "chance": 40,
-         "cond": {
-          "t": "stage",
-          "n": 5
-         },
          "rewards": [
           {
            "k": "gold",
@@ -4606,10 +4366,6 @@
         },
         {
          "chance": 20,
-         "cond": {
-          "t": "stage",
-          "n": 5
-         },
          "rewards": [
           {
            "k": "gold",
@@ -4619,10 +4375,6 @@
         },
         {
          "chance": 15,
-         "cond": {
-          "t": "stage",
-          "n": 5
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -4633,10 +4385,6 @@
         },
         {
          "chance": 10,
-         "cond": {
-          "t": "stage",
-          "n": 5
-         },
          "rewards": [
           {
            "k": "champion",
@@ -4649,10 +4397,6 @@
         },
         {
          "chance": 10,
-         "cond": {
-          "t": "stage",
-          "n": 5
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -4663,10 +4407,6 @@
         },
         {
          "chance": 5,
-         "cond": {
-          "t": "stage",
-          "n": 5
-         },
          "rewards": [
           {
            "k": "item",
@@ -4679,12 +4419,8 @@
         {
          "chance": 44.44,
          "cond": {
-          "t": "stage",
-          "n": 5,
-          "and": {
-           "t": "term",
-           "term": "special"
-          }
+          "t": "term",
+          "term": "special"
          },
          "rewards": [
           {
@@ -4696,12 +4432,8 @@
         {
          "chance": 16.67,
          "cond": {
-          "t": "stage",
-          "n": 5,
-          "and": {
-           "t": "term",
-           "term": "special"
-          }
+          "t": "term",
+          "term": "special"
          },
          "rewards": [
           {
@@ -4715,12 +4447,8 @@
         {
          "chance": 16.67,
          "cond": {
-          "t": "stage",
-          "n": 5,
-          "and": {
-           "t": "term",
-           "term": "special"
-          }
+          "t": "term",
+          "term": "special"
          },
          "rewards": [
           {
@@ -4733,12 +4461,8 @@
         {
          "chance": 11.11,
          "cond": {
-          "t": "stage",
-          "n": 5,
-          "and": {
-           "t": "term",
-           "term": "special"
-          }
+          "t": "term",
+          "term": "special"
          },
          "rewards": [
           {
@@ -4752,12 +4476,8 @@
         {
          "chance": 11.11,
          "cond": {
-          "t": "stage",
-          "n": 5,
-          "and": {
-           "t": "term",
-           "term": "special"
-          }
+          "t": "term",
+          "term": "special"
          },
          "rewards": [
           {
@@ -4766,13 +4486,17 @@
            "icon": "assets/maps/particles/tft/item_icons/pairs/assistgivegold.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "stage",
+        "n": 6
+       },
+       "rows": [
         {
          "chance": 50,
-         "cond": {
-          "t": "stage",
-          "n": 6
-         },
          "rewards": [
           {
            "k": "gold",
@@ -4783,10 +4507,6 @@
         },
         {
          "chance": 15,
-         "cond": {
-          "t": "stage",
-          "n": 6
-         },
          "rewards": [
           {
            "k": "gold",
@@ -4797,10 +4517,6 @@
         },
         {
          "chance": 10,
-         "cond": {
-          "t": "stage",
-          "n": 6
-         },
          "rewards": [
           {
            "k": "champion",
@@ -4813,10 +4529,6 @@
         },
         {
          "chance": 10,
-         "cond": {
-          "t": "stage",
-          "n": 6
-         },
          "rewards": [
           {
            "k": "gold",
@@ -4826,10 +4538,6 @@
         },
         {
          "chance": 10,
-         "cond": {
-          "t": "stage",
-          "n": 6
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -4840,10 +4548,6 @@
         },
         {
          "chance": 5,
-         "cond": {
-          "t": "stage",
-          "n": 6
-         },
          "rewards": [
           {
            "k": "item",
@@ -4856,12 +4560,8 @@
         {
          "chance": 40,
          "cond": {
-          "t": "stage",
-          "n": 6,
-          "and": {
-           "t": "term",
-           "term": "special"
-          }
+          "t": "term",
+          "term": "special"
          },
          "rewards": [
           {
@@ -4875,12 +4575,8 @@
         {
          "chance": 20,
          "cond": {
-          "t": "stage",
-          "n": 6,
-          "and": {
-           "t": "term",
-           "term": "special"
-          }
+          "t": "term",
+          "term": "special"
          },
          "rewards": [
           {
@@ -4892,12 +4588,8 @@
         {
          "chance": 20,
          "cond": {
-          "t": "stage",
-          "n": 6,
-          "and": {
-           "t": "term",
-           "term": "special"
-          }
+          "t": "term",
+          "term": "special"
          },
          "rewards": [
           {
@@ -4910,12 +4602,8 @@
         {
          "chance": 20,
          "cond": {
-          "t": "stage",
-          "n": 6,
-          "and": {
-           "t": "term",
-           "term": "special"
-          }
+          "t": "term",
+          "term": "special"
          },
          "rewards": [
           {
@@ -5222,14 +4910,14 @@
      "patch": "19.1",
      "subs": [
       {
+       "label": {
+        "t": "term",
+        "term": "twoStarCost",
+        "n": 1
+       },
        "rows": [
         {
          "chance": 50,
-         "cond": {
-          "t": "term",
-          "term": "twoStarCost",
-          "n": 1
-         },
          "rewards": [
           {
            "k": "champion",
@@ -5242,11 +4930,6 @@
         },
         {
          "chance": 50,
-         "cond": {
-          "t": "term",
-          "term": "twoStarCost",
-          "n": 1
-         },
          "rewards": [
           {
            "k": "champion",
@@ -5256,14 +4939,18 @@
            "cost": 1
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "term",
+        "term": "twoStarCost",
+        "n": 2
+       },
+       "rows": [
         {
          "chance": 50,
-         "cond": {
-          "t": "term",
-          "term": "twoStarCost",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "champion",
@@ -5276,11 +4963,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "twoStarCost",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "champion",
@@ -5293,11 +4975,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "twoStarCost",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "champion",
@@ -5307,14 +4984,18 @@
            "cost": 1
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "term",
+        "term": "twoStarCost",
+        "n": 3
+       },
+       "rows": [
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "twoStarCost",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "champion",
@@ -5327,11 +5008,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "twoStarCost",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "champion",
@@ -5344,11 +5020,6 @@
         },
         {
          "chance": 16.7,
-         "cond": {
-          "t": "term",
-          "term": "twoStarCost",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "champion",
@@ -5361,11 +5032,6 @@
         },
         {
          "chance": 16.7,
-         "cond": {
-          "t": "term",
-          "term": "twoStarCost",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "champion",
@@ -5378,11 +5044,6 @@
         },
         {
          "chance": 16.7,
-         "cond": {
-          "t": "term",
-          "term": "twoStarCost",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "champion",
@@ -5392,14 +5053,18 @@
            "cost": 1
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "term",
+        "term": "twoStarCost",
+        "n": 4
+       },
+       "rows": [
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "twoStarCost",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "champion",
@@ -5412,11 +5077,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "twoStarCost",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "champion",
@@ -5429,11 +5089,6 @@
         },
         {
          "chance": 10,
-         "cond": {
-          "t": "term",
-          "term": "twoStarCost",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "champion",
@@ -5446,11 +5101,6 @@
         },
         {
          "chance": 10,
-         "cond": {
-          "t": "term",
-          "term": "twoStarCost",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "champion",
@@ -5463,11 +5113,6 @@
         },
         {
          "chance": 10,
-         "cond": {
-          "t": "term",
-          "term": "twoStarCost",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "champion",
@@ -5480,11 +5125,6 @@
         },
         {
          "chance": 10,
-         "cond": {
-          "t": "term",
-          "term": "twoStarCost",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "champion",
@@ -5497,11 +5137,6 @@
         },
         {
          "chance": 10,
-         "cond": {
-          "t": "term",
-          "term": "twoStarCost",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "champion",
@@ -5511,14 +5146,18 @@
            "cost": 1
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "term",
+        "term": "twoStarCost",
+        "n": 5
+       },
+       "rows": [
         {
          "chance": 50,
-         "cond": {
-          "t": "term",
-          "term": "twoStarCost",
-          "n": 5
-         },
          "rewards": [
           {
            "k": "champion",
@@ -5531,11 +5170,6 @@
         },
         {
          "chance": 7.1,
-         "cond": {
-          "t": "term",
-          "term": "twoStarCost",
-          "n": 5
-         },
          "rewards": [
           {
            "k": "champion",
@@ -5548,11 +5182,6 @@
         },
         {
          "chance": 7.1,
-         "cond": {
-          "t": "term",
-          "term": "twoStarCost",
-          "n": 5
-         },
          "rewards": [
           {
            "k": "champion",
@@ -5565,11 +5194,6 @@
         },
         {
          "chance": 7.1,
-         "cond": {
-          "t": "term",
-          "term": "twoStarCost",
-          "n": 5
-         },
          "rewards": [
           {
            "k": "champion",
@@ -5582,11 +5206,6 @@
         },
         {
          "chance": 7.1,
-         "cond": {
-          "t": "term",
-          "term": "twoStarCost",
-          "n": 5
-         },
          "rewards": [
           {
            "k": "champion",
@@ -5599,11 +5218,6 @@
         },
         {
          "chance": 7.1,
-         "cond": {
-          "t": "term",
-          "term": "twoStarCost",
-          "n": 5
-         },
          "rewards": [
           {
            "k": "champion",
@@ -5616,11 +5230,6 @@
         },
         {
          "chance": 7.1,
-         "cond": {
-          "t": "term",
-          "term": "twoStarCost",
-          "n": 5
-         },
          "rewards": [
           {
            "k": "champion",
@@ -5633,11 +5242,6 @@
         },
         {
          "chance": 7.1,
-         "cond": {
-          "t": "term",
-          "term": "twoStarCost",
-          "n": 5
-         },
          "rewards": [
           {
            "k": "champion",
@@ -6981,13 +6585,13 @@
      "patch": "19.1d",
      "subs": [
       {
+       "label": {
+        "t": "stage",
+        "n": 2
+       },
        "rows": [
         {
          "chance": 18,
-         "cond": {
-          "t": "stage",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7000,10 +6604,6 @@
         },
         {
          "chance": 40,
-         "cond": {
-          "t": "stage",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7017,10 +6617,6 @@
         },
         {
          "chance": 32,
-         "cond": {
-          "t": "stage",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7033,10 +6629,6 @@
         },
         {
          "chance": 10,
-         "cond": {
-          "t": "stage",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7046,13 +6638,17 @@
            "icon": "assets/maps/particles/tft/item_icons/pairs/doubleup_assistarmory_champ_3c.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "stage",
+        "n": 3
+       },
+       "rows": [
         {
          "chance": 10,
-         "cond": {
-          "t": "stage",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7066,10 +6662,6 @@
         },
         {
          "chance": 15,
-         "cond": {
-          "t": "stage",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7082,10 +6674,6 @@
         },
         {
          "chance": 30,
-         "cond": {
-          "t": "stage",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7105,10 +6693,6 @@
         },
         {
          "chance": 44,
-         "cond": {
-          "t": "stage",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7121,10 +6705,6 @@
         },
         {
          "chance": 1,
-         "cond": {
-          "t": "stage",
-          "n": 3
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7134,13 +6714,17 @@
            "icon": "assets/maps/particles/tft/item_icons/pairs/doubleup_assistarmory_champ_4c.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "stage",
+        "n": 4
+       },
+       "rows": [
         {
          "chance": 28,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7160,10 +6744,6 @@
         },
         {
          "chance": 53,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7176,10 +6756,6 @@
         },
         {
          "chance": 10,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7193,10 +6769,6 @@
         },
         {
          "chance": 4,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7216,10 +6788,6 @@
         },
         {
          "chance": 4,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7232,10 +6800,6 @@
         },
         {
          "chance": 1,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7245,13 +6809,17 @@
            "icon": "assets/maps/particles/tft/item_icons/pairs/doubleup_assistarmory_champ_5c.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "stage",
+        "n": 5
+       },
+       "rows": [
         {
          "chance": 29,
-         "cond": {
-          "t": "stage",
-          "n": 5
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7265,10 +6833,6 @@
         },
         {
          "chance": 35,
-         "cond": {
-          "t": "stage",
-          "n": 5
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7288,10 +6852,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "stage",
-          "n": 5
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7304,10 +6864,6 @@
         },
         {
          "chance": 5,
-         "cond": {
-          "t": "stage",
-          "n": 5
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7327,10 +6883,6 @@
         },
         {
          "chance": 4,
-         "cond": {
-          "t": "stage",
-          "n": 5
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7350,10 +6902,6 @@
         },
         {
          "chance": 2,
-         "cond": {
-          "t": "stage",
-          "n": 5
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7376,13 +6924,13 @@
      "patch": "19.1f",
      "subs": [
       {
+       "label": {
+        "t": "term",
+        "term": "kind3"
+       },
        "rows": [
         {
          "chance": 75,
-         "cond": {
-          "t": "term",
-          "term": "kind3"
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7393,10 +6941,6 @@
         },
         {
          "chance": 20,
-         "cond": {
-          "t": "term",
-          "term": "kind3"
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7407,10 +6951,6 @@
         },
         {
          "chance": 5,
-         "cond": {
-          "t": "term",
-          "term": "kind3"
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7418,13 +6958,17 @@
            "icon": "assets/maps/particles/tft/item_icons/pairs/doubleup_assistarmory_champ_5c.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "term",
+        "term": "kind4"
+       },
+       "rows": [
         {
          "chance": 33.33,
-         "cond": {
-          "t": "term",
-          "term": "kind4"
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7437,10 +6981,6 @@
         },
         {
          "chance": 33.33,
-         "cond": {
-          "t": "term",
-          "term": "kind4"
-         },
          "rewards": [
           {
            "k": "gold",
@@ -7451,23 +6991,23 @@
         },
         {
          "chance": 33.33,
-         "cond": {
-          "t": "term",
-          "term": "kind4"
-         },
          "rewards": [
           {
            "k": "uniqueComponents",
            "icon": "assets/maps/particles/tft/item_icons/pairs/assistrandomcomponent.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "term",
+        "term": "kind5first"
+       },
+       "rows": [
         {
          "chance": 33.33,
-         "cond": {
-          "t": "term",
-          "term": "kind5first"
-         },
          "rewards": [
           {
            "k": "item",
@@ -7484,10 +7024,6 @@
         },
         {
          "chance": 33.33,
-         "cond": {
-          "t": "term",
-          "term": "kind5first"
-         },
          "rewards": [
           {
            "k": "item",
@@ -7512,10 +7048,6 @@
         },
         {
          "chance": 33.33,
-         "cond": {
-          "t": "term",
-          "term": "kind5first"
-         },
          "rewards": [
           {
            "k": "item",
@@ -7529,13 +7061,17 @@
            "icon": "assets/maps/particles/tft/item_icons/pairs/assistgivegold.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "term",
+        "term": "kind5after"
+       },
+       "rows": [
         {
          "chance": 33.33,
-         "cond": {
-          "t": "term",
-          "term": "kind5after"
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7561,10 +7097,6 @@
         },
         {
          "chance": 33.33,
-         "cond": {
-          "t": "term",
-          "term": "kind5after"
-         },
          "rewards": [
           {
            "k": "gold",
@@ -7575,10 +7107,6 @@
         },
         {
          "chance": 33.33,
-         "cond": {
-          "t": "term",
-          "term": "kind5after"
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -7591,7 +7119,11 @@
            "icon": "assets/maps/particles/tft/item_icons/pairs/assistgivegold.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "rows": [
         {
          "chance": null,
          "cond": {
@@ -9332,13 +8864,13 @@
      "patch": "19.1",
      "subs": [
       {
+       "label": {
+        "t": "stage",
+        "n": 2
+       },
        "rows": [
         {
          "chance": 15,
-         "cond": {
-          "t": "stage",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "gold",
@@ -9348,10 +8880,6 @@
         },
         {
          "chance": 35,
-         "cond": {
-          "t": "stage",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "gold",
@@ -9362,10 +8890,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "stage",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "gold",
@@ -9376,10 +8900,6 @@
         },
         {
          "chance": 23,
-         "cond": {
-          "t": "stage",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "gold",
@@ -9390,10 +8910,6 @@
         },
         {
          "chance": 0,
-         "cond": {
-          "t": "stage",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "gold",
@@ -9404,10 +8920,6 @@
         },
         {
          "chance": 2,
-         "cond": {
-          "t": "stage",
-          "n": 2
-         },
          "rewards": [
           {
            "k": "gold",
@@ -9415,13 +8927,17 @@
            "icon": "assets/maps/particles/tft/item_icons/pairs/assistgivegold.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "stage",
+        "n": 4
+       },
+       "rows": [
         {
          "chance": 15,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "gold",
@@ -9432,10 +8948,6 @@
         },
         {
          "chance": 35,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "gold",
@@ -9446,10 +8958,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "gold",
@@ -9460,10 +8968,6 @@
         },
         {
          "chance": 23,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "gold",
@@ -9474,10 +8978,6 @@
         },
         {
          "chance": 0,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "gold",
@@ -9488,10 +8988,6 @@
         },
         {
          "chance": 2,
-         "cond": {
-          "t": "stage",
-          "n": 4
-         },
          "rewards": [
           {
            "k": "gold",
@@ -9499,13 +8995,17 @@
            "icon": "assets/maps/particles/tft/item_icons/pairs/assistgivegold.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "stage",
+        "n": 6
+       },
+       "rows": [
         {
          "chance": 15,
-         "cond": {
-          "t": "stage",
-          "n": 6
-         },
          "rewards": [
           {
            "k": "gold",
@@ -9516,10 +9016,6 @@
         },
         {
          "chance": 35,
-         "cond": {
-          "t": "stage",
-          "n": 6
-         },
          "rewards": [
           {
            "k": "gold",
@@ -9530,10 +9026,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "stage",
-          "n": 6
-         },
          "rewards": [
           {
            "k": "gold",
@@ -9544,10 +9036,6 @@
         },
         {
          "chance": 23,
-         "cond": {
-          "t": "stage",
-          "n": 6
-         },
          "rewards": [
           {
            "k": "gold",
@@ -9558,10 +9046,6 @@
         },
         {
          "chance": 0,
-         "cond": {
-          "t": "stage",
-          "n": 6
-         },
          "rewards": [
           {
            "k": "gold",
@@ -9572,10 +9056,6 @@
         },
         {
          "chance": 2,
-         "cond": {
-          "t": "stage",
-          "n": 6
-         },
          "rewards": [
           {
            "k": "gold",
@@ -9594,13 +9074,13 @@
      "patch": "19.1",
      "subs": [
       {
+       "label": {
+        "t": "term",
+        "term": "beatStandard"
+       },
        "rows": [
         {
          "chance": 20,
-         "cond": {
-          "t": "term",
-          "term": "beatStandard"
-         },
          "rewards": [
           {
            "k": "gold",
@@ -9611,10 +9091,6 @@
         },
         {
          "chance": 15,
-         "cond": {
-          "t": "term",
-          "term": "beatStandard"
-         },
          "rewards": [
           {
            "k": "item",
@@ -9631,10 +9107,6 @@
         },
         {
          "chance": 15,
-         "cond": {
-          "t": "term",
-          "term": "beatStandard"
-         },
          "rewards": [
           {
            "k": "item",
@@ -9647,10 +9119,6 @@
         },
         {
          "chance": 10,
-         "cond": {
-          "t": "term",
-          "term": "beatStandard"
-         },
          "rewards": [
           {
            "k": "item",
@@ -9667,10 +9135,6 @@
         },
         {
          "chance": 10,
-         "cond": {
-          "t": "term",
-          "term": "beatStandard"
-         },
          "rewards": [
           {
            "k": "item",
@@ -9687,10 +9151,6 @@
         },
         {
          "chance": 10,
-         "cond": {
-          "t": "term",
-          "term": "beatStandard"
-         },
          "rewards": [
           {
            "k": "item",
@@ -9708,10 +9168,6 @@
         },
         {
          "chance": 10,
-         "cond": {
-          "t": "term",
-          "term": "beatStandard"
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -9728,10 +9184,6 @@
         },
         {
          "chance": 10,
-         "cond": {
-          "t": "term",
-          "term": "beatStandard"
-         },
          "rewards": [
           {
            "k": "gold",
@@ -9745,13 +9197,17 @@
            "icon": "assets/maps/particles/tft/item_icons/pairs/doubleup_assistarmory_champ_5c.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "term",
+        "term": "beatHigh"
+       },
+       "rows": [
         {
          "chance": 30,
-         "cond": {
-          "t": "term",
-          "term": "beatHigh"
-         },
          "rewards": [
           {
            "k": "gold",
@@ -9762,10 +9218,6 @@
         },
         {
          "chance": 15,
-         "cond": {
-          "t": "term",
-          "term": "beatHigh"
-         },
          "rewards": [
           {
            "k": "item",
@@ -9783,10 +9235,6 @@
         },
         {
          "chance": 15,
-         "cond": {
-          "t": "term",
-          "term": "beatHigh"
-         },
          "rewards": [
           {
            "k": "item",
@@ -9804,10 +9252,6 @@
         },
         {
          "chance": 15,
-         "cond": {
-          "t": "term",
-          "term": "beatHigh"
-         },
          "rewards": [
           {
            "k": "item",
@@ -9825,10 +9269,6 @@
         },
         {
          "chance": 10,
-         "cond": {
-          "t": "term",
-          "term": "beatHigh"
-         },
          "rewards": [
           {
            "k": "gold",
@@ -9845,10 +9285,6 @@
         },
         {
          "chance": 5,
-         "cond": {
-          "t": "term",
-          "term": "beatHigh"
-         },
          "rewards": [
           {
            "k": "radiant",
@@ -9863,10 +9299,6 @@
         },
         {
          "chance": 5,
-         "cond": {
-          "t": "term",
-          "term": "beatHigh"
-         },
          "rewards": [
           {
            "k": "item",
@@ -9883,10 +9315,6 @@
         },
         {
          "chance": 5,
-         "cond": {
-          "t": "term",
-          "term": "beatHigh"
-         },
          "rewards": [
           {
            "k": "item",

@@ -31,6 +31,10 @@ const DST_NAMES = resolve(ROOT, 'app/lib/tft-comp-names.generated.json');
 // Merker fuer /tft/unlocks (app/lib/tft-unlocks.ts): Unlock-Units des laufenden Sets
 // mit Freischalt-Bedingung. 0 = Menue-Eintrag weg, Seite 404, nicht in der Sitemap.
 const DST_UNLOCKS = resolve(ROOT, 'app/lib/tft-unlocks.generated.json');
+// Merker fuer /tft/tools/tables (app/lib/tft-tables-gate.ts): Zahl der Loot-Tabellen des
+// laufenden Sets. 0 = Menue-Eintrag weg, Seite 404 (Set 19 startete ohne Tabellen-Datei,
+// die Seite zeigte drei leere Reiter).
+const DST_TABLES = resolve(ROOT, 'app/lib/tft-tables.generated.json');
 // Erstes Set mit lesbaren Adressen. Aeltere Sets bekamen nie welche — Set 17
 // haette 8 Traits namens „Stargazer".
 export const FIRST_READABLE_SET = 18;
@@ -66,6 +70,23 @@ function staticSegments() {
     out[route] = [...names].sort();
   }
   return out;
+}
+
+// Tabellen-Datei des laufenden Sets: v2 `sections[].tables`, v1 `tables` (Set 18).
+export function lootTablesMarker(currentSet, warnings = []) {
+  if (!Number.isInteger(currentSet)) return { set: null, count: 0 };
+  const file = `public/tft-loot-tables-${currentSet}.json`;
+  if (!existsSync(resolve(ROOT, file))) return { set: currentSet, count: 0 };
+  try {
+    const f = readJson(file);
+    const count = Array.isArray(f.sections)
+      ? f.sections.reduce((n, s) => n + (Array.isArray(s?.tables) ? s.tables.length : 0), 0)
+      : (Array.isArray(f.tables) ? f.tables.length : 0);
+    return { set: currentSet, count };
+  } catch (e) {
+    warnings.push(`${file}: ${e.message}`);
+    return { set: currentSet, count: 0 };
+  }
 }
 
 export function buildKnownIds() {
@@ -146,6 +167,7 @@ export function buildKnownIds() {
       set: current ? currentSet : null,
       count: Object.values(current?.champions || {}).filter(c => c?.unlock === true && !c.aliasOf && c.unlockInfo).length,
     },
+    tables: lootTablesMarker(currentSet, warnings),
     data: {
       currentSet: Number.isInteger(currentSet) ? currentSet : null,
       sets: Object.keys(bundles).map(Number),
@@ -237,11 +259,13 @@ if (isMain) {
   let data = EMPTY;
   let names = { currentSet: null, sets: {} };
   let unlocks = { set: null, count: 0 };
+  let tables = { set: null, count: 0 };
   try {
     const built = buildKnownIds();
     data = built.data;
     names = built.names;
     unlocks = built.unlocks;
+    tables = built.tables;
     for (const w of built.warnings) console.warn(`[build-known-ids] Warnung: ${w}`);
   } catch (e) {
     console.warn(`[build-known-ids] Warnung: ${e.message} — leere Liste, die 404-Pruefung laesst alles durch`);
@@ -276,5 +300,11 @@ if (isMain) {
     console.log(`[build-known-ids] Unlock-Units: ${unlocks.count} (Set ${unlocks.set ?? '–'})`);
   } catch (e) {
     console.warn(`[build-known-ids] Warnung: ${DST_UNLOCKS} nicht schreibbar: ${e.message}`);
+  }
+  try {
+    writeFileSync(DST_TABLES, JSON.stringify(tables) + '\n');
+    console.log(`[build-known-ids] Loot-Tabellen: ${tables.count} (Set ${tables.set ?? '–'})`);
+  } catch (e) {
+    console.warn(`[build-known-ids] Warnung: ${DST_TABLES} nicht schreibbar: ${e.message}`);
   }
 }

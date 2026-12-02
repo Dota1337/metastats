@@ -3,7 +3,6 @@ import { findChampion, findItem, type LocalizedNames, type TftAssetsBundle } fro
 
 export interface LootTableNames {
   byApi: Record<string, LocalizedNames>;
-  coven?: LocalizedNames;
 }
 
 // Die Tabellen-Ueberschriften sind Augments: deren Uebersetzung liegt in i18n, nicht in names.
@@ -19,24 +18,28 @@ function augmentNames(bundle: TftAssetsBundle, api: string): LocalizedNames | un
 }
 
 /**
- * Uebersetzungen nur fuer die Kennungen, die in den Tabellen wirklich vorkommen.
+ * Uebersetzungen nur fuer die Kennungen, die in den Tabellen wirklich vorkommen
+ * (`api` an Tabellen und Belohnungen, `trait` an zufaelligen Champions einer Synergie).
  * Die Seite bekommt damit die Namen im ersten HTML und laedt kein ganzes Bundle.
  * Alle Sprachen, weil der Sprachwechsel im Browser ohne neue Serverantwort geht.
  */
-export function lootTableNames(loot: unknown, bundle: TftAssetsBundle | null, covenName?: string): LootTableNames {
+export function lootTableNames(loot: unknown, bundle: TftAssetsBundle | null): LootTableNames {
   const byApi: Record<string, LocalizedNames> = {};
   if (!bundle) return { byApi };
+  const add = (api: unknown) => {
+    if (typeof api !== 'string' || byApi[api]) return;
+    const names = (findItem(bundle, api) ?? findChampion(bundle, api))?.names
+      ?? augmentNames(bundle, api)
+      ?? bundle.traits?.[api]?.names;
+    if (names) byApi[api] = names;
+  };
   const walk = (value: unknown): void => {
     if (Array.isArray(value)) { value.forEach(walk); return; }
     if (!value || typeof value !== 'object') return;
-    const api = (value as { api?: unknown }).api;
-    if (typeof api === 'string' && !byApi[api]) {
-      const names = (findItem(bundle, api) ?? findChampion(bundle, api))?.names ?? augmentNames(bundle, api);
-      if (names) byApi[api] = names;
-    }
+    add((value as { api?: unknown }).api);
+    add((value as { trait?: unknown }).trait);
     Object.values(value).forEach(walk);
   };
   walk(loot);
-  const coven = covenName ? Object.values(bundle.traits).find(t => t?.name === covenName)?.names : undefined;
-  return coven ? { byApi, coven } : { byApi };
+  return { byApi };
 }

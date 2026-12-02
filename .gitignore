@@ -83,3 +83,4 @@ next-env.d.ts
 # Namenstabelle der lesbaren Comp-Adressen, gleicher Erzeuger, gleicher Grund.
 /app/lib/tft-comp-names.generated.json
 /app/lib/tft-unlocks.generated.json
+/app/lib/tft-tables.generated.json

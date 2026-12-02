@@ -56,6 +56,7 @@ id = "generic-api-key"
   paths = [
     '''(?:^|/)public/tft-[\w.-]+\.json$''',
     '''(?:^|/)scripts/import-tft-tables\.mjs$''',
+    '''(?:^|/)scripts/lib/tft-tables/[\w.-]+\.mjs$''',
   ]
 
   # Zusammengesetzte Schluessel in Tests: Comp-Familien (<trait>__<carry>)

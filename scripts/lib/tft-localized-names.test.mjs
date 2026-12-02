@@ -232,29 +232,41 @@ test('Echte Synergie-Texte: keine englischen Werte-Woerter in den Sprachen', () 
   }
 });
 
-test('Tabellen-Namen: Kennungen aus allen Tiefen, Kopien, Coven, ohne Bundle leer', () => {
+test('Tabellen-Namen: Kennungen aus allen Tiefen, Synergie-Champions, ohne Bundle leer', () => {
   const bundle = {
     items: { I: { name: 'Item', names: { de: 'Ding' } }, Plain: { name: 'Plain' } },
     champions: { U: { name: 'Unit', names: { ko: '유닛' } } },
-    traits: { T: { name: 'Coven', names: { de: 'Zirkel' } } },
+    traits: { T: { name: 'Collab', names: { de: 'Kollab' } } },
   };
-  const loot = { tables: [{ api: 'I', rows: [{ rewards: [{ api: 'U' }, { api: 'Plain' }, { api: 'Fehlt' }, { n: 2 }] }] }] };
-  assert.deepEqual(lootTableNames(loot, bundle, 'Coven'), {
-    byApi: { I: { de: 'Ding' }, U: { ko: '유닛' } },
-    coven: { de: 'Zirkel' },
+  const loot = { sections: [{ tables: [{ api: 'I', subs: [{ rows: [{ rewards: [{ api: 'U' }, { api: 'Plain' }, { api: 'Fehlt' }, { n: 2 }, { k: 'randomUnit', trait: 'T' }] }] }] }] }] };
+  assert.deepEqual(lootTableNames(loot, bundle), {
+    byApi: { I: { de: 'Ding' }, U: { ko: '유닛' }, T: { de: 'Kollab' } },
   });
-  assert.deepEqual(lootTableNames(loot, null, 'Coven'), { byApi: {} });
+  assert.deepEqual(lootTableNames(loot, null), { byApi: {} });
   assert.deepEqual(lootTableNames(null, bundle), { byApi: {} });
 });
 
-test('Tabellen-Namen: echte Datei findet uebersetzte Eintraege', () => {
-  // Feste Paarung Set 18: Tabelle und Bundle muessen zum selben Set gehoeren.
-  const a = JSON.parse(readFileSync(new URL('../../public/tft-assets-18.json', import.meta.url), 'utf8'));
-  const loot = JSON.parse(readFileSync(new URL('../../public/tft-loot-tables-18.json', import.meta.url), 'utf8'));
-  const { byApi, coven } = lootTableNames(loot, a, loot.coven.name);
-  assert.ok(Object.keys(byApi).length >= 20, `nur ${Object.keys(byApi).length}`);
-  assert.ok(coven?.ko, 'Coven ohne Koreanisch');
-  for (const table of loot.tables) assert.ok(byApi[table.api]?.ko, `Ueberschrift ohne Koreanisch: ${table.api}`);
+test('Tabellen-Namen: echte Dateien finden uebersetzte Eintraege', () => {
+  // Feste Paarung: Tabelle und Bundle muessen zum selben Set gehoeren.
+  for (const set of [18, 19]) {
+    const a = JSON.parse(readFileSync(new URL(`../../public/tft-assets-${set}.json`, import.meta.url), 'utf8'));
+    const loot = JSON.parse(readFileSync(new URL(`../../public/tft-loot-tables-${set}.json`, import.meta.url), 'utf8'));
+    const { byApi } = lootTableNames(loot, a);
+    assert.ok(Object.keys(byApi).length >= 20, `Set ${set}: nur ${Object.keys(byApi).length}`);
+    const tables = loot.sections ? loot.sections.flatMap(s => s.tables) : loot.tables;
+    // Jede Ueberschrift, fuer die das Bundle einen eigenen koreanischen Namen kennt, muss ihn liefern
+    // (True Damage, Ionic Spark heissen auch auf Koreanisch so).
+    let checked = 0;
+    for (const table of tables) {
+      if (!table.api) continue;
+      const e = a.augments?.[table.api] ?? a.traits?.[table.api] ?? a.champions?.[table.api] ?? a.items?.[table.api];
+      const ko = e?.i18n?.ko?.name ?? e?.names?.ko;
+      if (!ko || ko === e.name) continue;
+      checked++;
+      assert.ok(byApi[table.api]?.ko, `Set ${set}: Ueberschrift ohne Koreanisch: ${table.api}`);
+    }
+    assert.ok(checked >= 6, `Set ${set}: nur ${checked} Ueberschriften geprueft`);
+  }
 });
 
 test('Tabellen-Namen: Augments ueber i18n, nur abweichende Namen, kein Englisch', () => {

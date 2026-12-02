@@ -392,12 +392,12 @@ export const PAGE_COPY = {
     ['Calculatrice de probabilités TFT', 'Calculatrice des probabilités de boutique Teamfight Tactics : chance par boutique, rolls et or attendus jusqu\'au prochain tirage, 2★ et 3★, plus les probabilités par niveau.'],
   ),
   'tft.tables': six(
-    ['TFT Loot-Tabellen & Wisps', 'Nachschlagetabellen für Teamfight Tactics: Loot-Tabellen, Coven und Wisps mit Stufe, Modus und Kategorie, inklusive Quellenangabe.'],
-    ['TFT Loot Tables & Wisps', 'Reference tables for Teamfight Tactics: loot tables, coven and wisps by tier, mode and category, with the data source linked.'],
-    ['TFT 전리품 표 & 위습', '전략적 팀 전투 참고 표: 전리품 표, 코븐, 위습을 등급·모드·분류별로 정리, 데이터 출처 포함.'],
-    ['云顶之弈战利品表与小精灵', '云顶之弈参考表：按等级、模式和类别整理的战利品表、Coven与小精灵，并附数据来源。'],
-    ['Tablas de botín y Wisps de TFT', 'Tablas de referencia de Teamfight Tactics: botín, coven y wisps por tier, modo y categoría, con la fuente de datos enlazada.'],
-    ['Tables de butin & Wisps TFT', 'Tables de référence Teamfight Tactics : butin, coven et wisps par palier, mode et catégorie, avec la source des données.'],
+    ['TFT Loot-Tabellen', 'Loot-Tabellen für Teamfight Tactics: Augments, Trait-Belohnungen, Beutekugeln und Begegnungen mit Chancen je Belohnung, inklusive Quellenangabe.'],
+    ['TFT Loot Tables', 'Loot tables for Teamfight Tactics: augments, trait rewards, loot orbs and encounters with the chance of each reward, with the data sources linked.'],
+    ['TFT 전리품 표', '전략적 팀 전투 전리품 표: 증강, 시너지 보상, 전리품 구슬, 인카운터별 보상 확률 정리, 데이터 출처 포함.'],
+    ['云顶之弈战利品表', '云顶之弈战利品表：强化符文、羁绊奖励、战利品法球与遭遇的各项奖励概率，并附数据来源。'],
+    ['Tablas de botín de TFT', 'Tablas de botín de Teamfight Tactics: aumentos, recompensas de sinergia, orbes de botín y encuentros con la probabilidad de cada recompensa, con las fuentes enlazadas.'],
+    ['Tables de butin TFT', 'Tables de butin Teamfight Tactics : augments, récompenses de synergie, orbes de butin et rencontres avec la probabilité de chaque récompense, avec les sources liées.'],
   ),
   'tft.saved': six(
     ['Gespeicherte TFT Comps & Spieler', 'Deine gespeicherten Teamfight-Tactics-Comps und Spieler auf einen Blick.'],

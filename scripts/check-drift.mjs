@@ -249,7 +249,7 @@ function read(path) {
       console.warn('    → Carry-Erkennung nutzt bis dahin die Listen der Vorsets.');
     }
 
-    // c2) Jedes selbst ausgelieferte Bild (Wisps, eigene Icons der Loot-Tabellen,
+    // c2) Jedes selbst ausgelieferte Bild (eigene Icons der Loot-Tabellen,
     //     `/`-Pfade im Asset-Bundle: Elderwood-Units, Augment-Bilder aus
     //     scripts/lib/tft-augment-icons.mjs) muss unter public/ liegen — kein
     //     CDragon, also sonst still leer.
@@ -261,11 +261,6 @@ function read(path) {
           return v;
         });
       }
-      if (existsSync(`public/tft-wisps-${currentSet}.json`)) {
-        for (const w of JSON.parse(read(`public/tft-wisps-${currentSet}.json`)).wisps) {
-          for (const x of [w, ...w.variants]) if (x.icon) icons.add(x.icon);
-        }
-      }
       if (existsSync(`public/tft-loot-tables-${currentSet}.json`)) {
         JSON.stringify(JSON.parse(read(`public/tft-loot-tables-${currentSet}.json`)), (k, v) => {
           if (k === 'icon' && typeof v === 'string' && v.startsWith('/')) icons.add(v);
@@ -275,7 +270,7 @@ function read(path) {
       const gone = [...icons].filter(p => !existsSync('public' + p));
       if (gone.length) {
         console.error(`✗ DRIFT: ${gone.length} eigene(s) Bild(er) fehlen unter public/: ${gone.join(', ')}`);
-        console.error('    → Wisps laedt node scripts/import-tft-tables.mjs nach; Augment-Bilder node scripts/fetch-tft-assets.mjs --augment-icons; Icon-Overrides (ICON_OVERRIDES dort) von Hand ablegen.');
+        console.error('    → Augment-Bilder node scripts/fetch-tft-assets.mjs --augment-icons; eigene Bilder der Loot-Tabellen (overrides in scripts/lib/tft-tables/) von Hand ablegen.');
         setDrift++;
       }
     }

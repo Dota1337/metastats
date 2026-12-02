@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DIGEST_TABLES, LOCK_FUNCTIONS, LOCK_TABLES, evaluateDigest, evaluateLock, evaluateLowRun, evaluateStates, rowOfDay } from './tft-set-contract.mjs';
+import { DIGEST_TABLES, LOCK_FUNCTIONS, LOCK_TABLES, evaluateDigest, evaluateLock, SNAP, SNAP_DAY_SQL, evaluateLowRun, evaluateStates, rowOfDay, sliceDay } from './tft-set-contract.mjs';
 
 const fns = Object.fromEntries(LOCK_FUNCTIONS.map(f => [f, `md5-${f}`]));
 const db = (name, o = {}) => ({ triggers: LOCK_TABLES[name].map(t => ({ t, on: true })), fns, rejects: 0, unlocks: 0, ...o });
@@ -42,6 +42,25 @@ test('Pruefsumme: eine Region je Tag, Aenderung faellt auf', () => {
   assert.match(evaluateDigest(rows[0], got).detail, /peaks: 10 → 10 Zeilen \(Inhalt anders\)/);
   delete got.box.tft_player_set_rank;
   assert.match(evaluateDigest(rows[0], got).detail, /keine Pruefsumme/);
+  // Marktwert-Zeilen in Supabase: nur Anzahl, dazu ein Tag gegen die Box.
+  const light = structuredClone(digest);
+  light.supa[SNAP] = { n: digest.supa[SNAP].n };
+  light.slice = { day: '2026-11-01', box: { n: 5, h: '1' }, supa: { n: 5, h: '1' } };
+  assert.match(evaluateDigest(rows[0], light).detail, /unveraendert.*Stichtag 2026-11-01/);
+  assert.match(evaluateDigest(rows[0], { ...light, slice: { ...light.slice, supa: { n: 5, h: '2' } } }).detail, /am 2026-11-01.*Inhalt anders/);
+  light.supa[SNAP] = { n: Number(digest.supa[SNAP].n) - 1 };
+  assert.equal(evaluateDigest(rows[0], light).ok, false);
+});
+
+test('Stichtag: jeder Besuch der Region ein anderer Tag, reihum', () => {
+  const days = ['a', 'b', 'c'];
+  const at = (d) => d * 86_400_000;
+  assert.deepEqual([0, 14, 28, 42].map(d => sliceDay(days, 14, at(d))), ['a', 'b', 'c', 'a']);
+  assert.equal(sliceDay(days, 14, at(13)), 'a');
+  assert.equal(sliceDay([], 14, at(5)), null);
+  // Dieselben Spalten wie die Pruefsumme der Datenbank.
+  const cols = new RegExp(`when '${SNAP}' then '([^']+)'`).exec(readFileSync('supabase/migrations/0128_tft_set_lock.sql', 'utf8'))[1];
+  assert.ok(SNAP_DAY_SQL.includes(`jsonb_build_array(${cols})`));
 });
 
 test('Migration 0128 legt genau die Sperren an, die der Vertrag verlangt', () => {

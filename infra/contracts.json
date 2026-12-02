@@ -954,7 +954,7 @@
       "type": "set-abschluss",
       "check": "unveraendert",
       "backend": "hetzner",
-      "note": "Eine abgeschlossene Region je Tag, reihum: Zeilenzahl und Pruefsumme von Raengen, Marktwerten, Marktwert-Hoechstwerten und Saisonwerten muessen dem Stand beim Schliessen gleichen."
+      "note": "Eine abgeschlossene Region je Tag, reihum: Zeilenzahl und Pruefsumme von Raengen, Marktwerten, Marktwert-Hoechstwerten und Saisonwerten muessen dem Stand beim Schliessen gleichen. Marktwert-Zeilen in Supabase: Anzahl der Region plus Inhalt eines Tages gegen die Box."
     },
     {
       "id": "set-abschluss/eisen-platin",

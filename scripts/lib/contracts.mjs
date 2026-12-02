@@ -496,9 +496,19 @@ async function checkSetAbschluss(c, r) {
       const got = { box: {}, supa: {} };
       for (const [name, db] of [['box', box], ['supa', supa]]) {
         for (const t of k.DIGEST_TABLES[name]) {
+          if (name === 'supa' && t === k.SNAP) {
+            got.supa[t] = { n: (await db.query(k.SNAP_COUNT_SQL, [row.set_number, row.region])).rows[0].n };
+            continue;
+          }
           const q = await db.query('select public.tft_set_digest($1::int, $2::text, $3::text) as d', [row.set_number, row.region, t]);
           got[name][t] = q.rows[0].d;
         }
+      }
+      const days = (await box.query(k.SNAP_DAYS_SQL, [row.set_number, row.region])).rows.map(x => x.d);
+      const day = k.sliceDay(days, rows.filter(x => x.state === 'closed' && x.digest).length, Date.now());
+      if (day) {
+        const p = [row.set_number, row.region, day];
+        got.slice = { day, box: (await box.query(k.SNAP_DAY_SQL, p)).rows[0], supa: (await supa.query(k.SNAP_DAY_SQL, p)).rows[0] };
       }
       return done(k.evaluateDigest(row, got));
     }

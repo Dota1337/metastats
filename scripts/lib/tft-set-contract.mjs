@@ -106,7 +106,28 @@ export function rowOfDay(rows, now) {
   return closed[Math.floor(new Date(now).getTime() / 86_400_000) % closed.length];
 }
 
-/** @param got { box: {tabelle: {n,h}}, supa: {…} } */
+/**
+ * Marktwert-Zeilen in Supabase: ganze Region nur zaehlen, Inhalt je Nacht EIN Tag
+ * gegen die Box (die prueft die Region ganz). Die ganze Region zu lesen riss am
+ * 02.12.2026 bei gedrosselter Supabase-Platte die Zeitgrenze (vn2: 1,2 Mio. Zeilen).
+ * Beim Schliessen waren beide Seiten zeichengleich (Pruefsumme im Zustand).
+ */
+export const SNAP = 'tft_player_marketvalue_snapshots';
+const SNAP_COLS = 'puuid, region, snapshot_date, tier, rank, lp, games_played, base_value, final_value, rated';
+export const SNAP_COUNT_SQL = `select count(*)::int as n from ${SNAP} where set_number = $1 and region = $2`;
+export const SNAP_DAYS_SQL = `select distinct snapshot_date::text as d from ${SNAP} where set_number = $1 and region = $2 order by 1`;
+export const SNAP_DAY_SQL = `select count(*)::int as n,
+  coalesce(sum(('x' || left(md5(jsonb_build_array(${SNAP_COLS})::text), 15))::bit(60)::bigint), 0)::text as h
+  from ${SNAP} where set_number = $1 and region = $2 and snapshot_date = $3::date`;
+
+/** Welcher Tag der Region ist heute dran? Jeder Besuch der Region ein anderer. */
+export function sliceDay(days, closedCount, now) {
+  if (!days.length) return null;
+  const visit = Math.floor(Math.floor(new Date(now).getTime() / 86_400_000) / Math.max(1, closedCount));
+  return days[visit % days.length];
+}
+
+/** @param got { box: {tabelle: {n,h}}, supa: {…}, slice?: {day, box: {n,h}, supa: {n,h}} } */
 export function evaluateDigest(row, got) {
   const bad = [];
   for (const db of ['box', 'supa']) {
@@ -114,11 +135,16 @@ export function evaluateDigest(row, got) {
       const a = row.digest?.[db]?.[t];
       const b = got[db]?.[t];
       if (!a || !b) { bad.push(`${db}.${t}: keine Pruefsumme`); continue; }
+      if (b.h === undefined) { if (Number(a.n) !== Number(b.n)) bad.push(`${db}.${t}: ${a.n} → ${b.n} Zeilen`); continue; }
       if (String(a.h) !== String(b.h) || Number(a.n) !== Number(b.n)) bad.push(`${db}.${t}: ${a.n} → ${b.n} Zeilen${Number(a.n) === Number(b.n) ? ' (Inhalt anders)' : ''}`);
     }
+  }
+  const sl = got.slice;
+  if (sl && (sl.box.n !== sl.supa.n || sl.box.h !== sl.supa.h)) {
+    bad.push(`supa.${SNAP} am ${sl.day}: Box ${sl.box.n}, Supabase ${sl.supa.n} Zeilen${sl.box.n === sl.supa.n ? ' (Inhalt anders)' : ''}`);
   }
   const where = `Set ${row.set_number} ${row.region}`;
   return bad.length
     ? { ok: false, detail: `${where} hat sich nach dem Abschluss geaendert: ${bad.join('; ')}` }
-    : { ok: true, detail: `${where} unveraendert seit dem Abschluss` };
+    : { ok: true, detail: `${where} unveraendert seit dem Abschluss${sl ? `, Supabase-Stichtag ${sl.day}` : ''}` };
 }

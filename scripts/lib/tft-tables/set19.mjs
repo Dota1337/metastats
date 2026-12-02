@@ -17,7 +17,16 @@ export const SET19_SOURCES = [
 ];
 
 export function set19Sections(b) {
-  const { R, gold, xp, reroll, orb, champ, item, row, sub, resolveHeader, bundle } = b;
+  const { R, gold, xp, reroll, orb, champ, item, row, sub, boxes, resolveHeader, bundle } = b;
+  // Bling-Stufen als Bereich („30–59“, „1000+“, wie tftips): die Stufe gilt bis zur naechsten.
+  const blingRanges = rows => {
+    const levels = [...new Set(rows.map(r => r.cond.v))].sort((a, c) => a - c);
+    const range = v => {
+      const next = levels[levels.indexOf(v) + 1];
+      return next == null ? `${v}+` : `${v}–${next - 1}`;
+    };
+    return rows.map(r => ({ ...r, cond: { ...r.cond, v: range(r.cond.v) } }));
+  };
   // Gleiche Belohnung ohne Doppelte (z. B. „x3 verschiedene fertige Items").
   const distinct = r => ({ ...r, unique: true });
   // Zufaelliger Champion einer Synergie.
@@ -366,7 +375,8 @@ export function set19Sections(b) {
     ])]),
   ];
   const traits = [
-  header('truedamage', 'DA_TrueDamage19', '19.1f', [sub(null, [
+  // Eine Box je Bling-Stufe (User 02.12.2026).
+  header('truedamage', 'DA_TrueDamage19', '19.1f', boxes(blingRanges([
       row(50, [item('DA_Consumable_ItemRemover')], { t: 'term', term: 'bling', v: 0 }),
       row(50, [item('DA_Reforger')], { t: 'term', term: 'bling', v: 0 }),
       row(33.33, [gold(2)], { t: 'term', term: 'bling', v: 30 }),
@@ -409,7 +419,7 @@ export function set19Sections(b) {
       row(33.33, [champ('DA_Vi19', 1, 2), item('DA_InfinityEdgeRadiant'), item('DA_HandOfJusticeRadiant'), item('DA_EdgeOfNightRadiant'), champ('DA_Akali_TrueDamage19', 1, 2), gold(45), item('DA_TacticiansCrown')], { t: 'term', term: 'bling', v: 800 }),
       row(50, [gold(100), item('DA_Consumable_ChampionDuplicator', 8), distinct(R('radiant', 3)), R('tacticianItem')], { t: 'term', term: 'bling', v: 1000 }),
       row(50, [orb(5, 1, 3), R('tacticianItem'), item('DA_BlueBuffRadiant')], { t: 'term', term: 'bling', v: 1000 }),
-    ])]),
+    ]))),
   header('8bit', 'DA_MissFortune19_UniqueTrait', '19.1f', [sub(null, [
       row(null, [gold(4)]),
       row(null, [item('DA_Consumable_LesserChampionDuplicator'), gold(4)]),

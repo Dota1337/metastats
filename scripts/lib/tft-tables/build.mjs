@@ -78,6 +78,32 @@ export function createBuilders(bundle, { overrides = {} } = {}) {
 
   const row = (chance, rewards, cond = null) => ({ chance, ...(cond ? { cond } : {}), rewards });
   const sub = (label, rows) => ({ ...(label ? { label } : {}), rows });
+  // Eine Box je Bedingung (User 02.12.2026: „die cashouts für eine Stufe in einer Box“). Ueberschrift =
+  // Stage ohne Zusatz bzw. die ganze Bedingung; die Zeile behaelt nur den Zusatz (stage.and). Gruppen mit
+  // einer einzigen Zeile bekommen keine eigene Box, sie stehen am Ende gemeinsam, mit ihrer Bedingung.
+  // Reihenfolge wie in der Quelle. Ohne Gruppe mit zwei Zeilen bleibt es ein Block.
+  const boxLabel = c => (!c ? null : c.t === 'stage' ? { t: 'stage', n: c.n, ...(c.plus ? { plus: true } : {}) } : c);
+  const boxes = rows => {
+    const groups = [];
+    for (const r of rows) {
+      const label = boxLabel(r.cond);
+      const key = JSON.stringify(label);
+      let g = groups.find(x => x.key === key);
+      if (!g) groups.push(g = { key, label, rows: [] });
+      g.rows.push(r);
+    }
+    const out = [];
+    const rest = [];
+    for (const g of groups) {
+      if (!g.label || g.rows.length < 2) { rest.push(...g.rows); continue; }
+      out.push(sub(g.label, g.rows.map(r => (r.cond.t === 'stage' && r.cond.and
+        ? { chance: r.chance, cond: r.cond.and, rewards: r.rewards }
+        : { chance: r.chance, rewards: r.rewards }))));
+    }
+    if (out.length === 0) return [sub(null, rows)];
+    if (rest.length) out.push(sub(null, rest));
+    return out;
+  };
   const table = (key, api, patch, stage, subs) => {
     const { name, icon } = resolve(api);
     return { key, api, name, ...(icon ? { icon } : {}), patch, stage, subs };
@@ -88,7 +114,7 @@ export function createBuilders(bundle, { overrides = {} } = {}) {
   return {
     bundle, missing, resolve, resolveHeader, R, withApi, gold, xp, reroll, orb, champ, item, anvil, comp,
     fullItem, radiant, emblem, remover, gremover, reforger, lucky, rlucky, thief, rthief, crown, cape,
-    shield, lesserDup, dup, row, sub, table, B, T,
+    shield, lesserDup, dup, row, sub, boxes, table, B, T,
   };
 }
 

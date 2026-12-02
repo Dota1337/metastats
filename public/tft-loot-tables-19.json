@@ -15,7 +15,7 @@
    "url": "https://lolchess.gg/rewards/set19"
   }
  ],
- "fetchedAt": "2026-12-02T07:13:10.846Z",
+ "fetchedAt": "2026-12-02T11:25:04.598Z",
  "sections": [
   {
    "key": "augments",
@@ -5868,14 +5868,14 @@
      "patch": "19.1f",
      "subs": [
       {
+       "label": {
+        "t": "term",
+        "term": "bling",
+        "v": "0–29"
+       },
        "rows": [
         {
          "chance": 50,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 0
-         },
          "rewards": [
           {
            "k": "item",
@@ -5887,11 +5887,6 @@
         },
         {
          "chance": 50,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 0
-         },
          "rewards": [
           {
            "k": "item",
@@ -5900,14 +5895,18 @@
            "icon": "assets/maps/tft/icons/items/hexcore/tft_consumable_itemreroller.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "term",
+        "term": "bling",
+        "v": "30–59"
+       },
+       "rows": [
         {
          "chance": 33.33,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 30
-         },
          "rewards": [
           {
            "k": "gold",
@@ -5918,11 +5917,6 @@
         },
         {
          "chance": 33.33,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 30
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -5933,11 +5927,6 @@
         },
         {
          "chance": 33.33,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 30
-         },
          "rewards": [
           {
            "k": "champion",
@@ -5947,14 +5936,18 @@
            "cost": 2
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "term",
+        "term": "bling",
+        "v": "60–99"
+       },
+       "rows": [
         {
          "chance": 33.33,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 60
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -5970,11 +5963,6 @@
         },
         {
          "chance": 33.33,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 60
-         },
          "rewards": [
           {
            "k": "gold",
@@ -5985,11 +5973,6 @@
         },
         {
          "chance": 33.33,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 60
-         },
          "rewards": [
           {
            "k": "item",
@@ -5998,14 +5981,18 @@
            "icon": "assets/maps/tft/icons/items/hexcore/tft_consumable_championduplicator_iii.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "term",
+        "term": "bling",
+        "v": "100–149"
+       },
+       "rows": [
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 100
-         },
          "rewards": [
           {
            "k": "uniqueComponents",
@@ -6015,11 +6002,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 100
-         },
          "rewards": [
           {
            "k": "gold",
@@ -6030,11 +6012,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 100
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -6046,11 +6023,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 100
-         },
          "rewards": [
           {
            "k": "gold",
@@ -6066,14 +6038,18 @@
            "icon": "assets/maps/particles/tft/item_icons/pairs/doubleup_assistarmory_champ_3c.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "term",
+        "term": "bling",
+        "v": "150–224"
+       },
+       "rows": [
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 150
-         },
          "rewards": [
           {
            "k": "gold",
@@ -6090,11 +6066,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 150
-         },
          "rewards": [
           {
            "k": "gold",
@@ -6111,11 +6082,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 150
-         },
          "rewards": [
           {
            "k": "uniqueComponents",
@@ -6130,11 +6096,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 150
-         },
          "rewards": [
           {
            "k": "champion",
@@ -6155,14 +6116,18 @@
            "icon": "assets/maps/particles/tft/item_icons/pairs/assistrandomcomponent.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "term",
+        "term": "bling",
+        "v": "225–299"
+       },
+       "rows": [
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 225
-         },
          "rewards": [
           {
            "k": "gold",
@@ -6178,11 +6143,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 225
-         },
          "rewards": [
           {
            "k": "uniqueComponents",
@@ -6202,11 +6162,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 225
-         },
          "rewards": [
           {
            "k": "component",
@@ -6217,11 +6172,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 225
-         },
          "rewards": [
           {
            "k": "component",
@@ -6233,14 +6183,18 @@
            "icon": "assets/maps/particles/tft/item_icons/pairs/assistgivegold.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "term",
+        "term": "bling",
+        "v": "300–399"
+       },
+       "rows": [
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 300
-         },
          "rewards": [
           {
            "k": "uniqueComponents",
@@ -6256,11 +6210,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 300
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -6280,11 +6229,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 300
-         },
          "rewards": [
           {
            "k": "fullItem",
@@ -6306,11 +6250,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 300
-         },
          "rewards": [
           {
            "k": "item",
@@ -6328,14 +6267,18 @@
            "icon": "assets/maps/particles/tft/item_icons/pairs/assistrandomcomponent.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "term",
+        "term": "bling",
+        "v": "400–499"
+       },
+       "rows": [
         {
          "chance": 20,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 400
-         },
          "rewards": [
           {
            "k": "uniqueComponents",
@@ -6351,11 +6294,6 @@
         },
         {
          "chance": 20,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 400
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -6377,11 +6315,6 @@
         },
         {
          "chance": 20,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 400
-         },
          "rewards": [
           {
            "k": "item",
@@ -6404,11 +6337,6 @@
         },
         {
          "chance": 20,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 400
-         },
          "rewards": [
           {
            "k": "item",
@@ -6432,11 +6360,6 @@
         },
         {
          "chance": 20,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 400
-         },
          "rewards": [
           {
            "k": "item",
@@ -6455,14 +6378,18 @@
            "icon": "assets/maps/particles/tft/item_icons/pairs/assistgivegold.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "term",
+        "term": "bling",
+        "v": "500–599"
+       },
+       "rows": [
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 500
-         },
          "rewards": [
           {
            "k": "gold",
@@ -6479,11 +6406,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 500
-         },
          "rewards": [
           {
            "k": "item",
@@ -6506,11 +6428,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 500
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -6539,11 +6456,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 500
-         },
          "rewards": [
           {
            "k": "item",
@@ -6564,14 +6476,18 @@
            "icon": "assets/maps/tft/icons/items/hexcore/tft_consumable_luckyitemchest.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "term",
+        "term": "bling",
+        "v": "600–799"
+       },
+       "rows": [
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 600
-         },
          "rewards": [
           {
            "k": "item",
@@ -6606,11 +6522,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 600
-         },
          "rewards": [
           {
            "k": "randomUnit",
@@ -6645,11 +6556,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 600
-         },
          "rewards": [
           {
            "k": "item",
@@ -6701,11 +6607,6 @@
         },
         {
          "chance": 25,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 600
-         },
          "rewards": [
           {
            "k": "gold",
@@ -6740,14 +6641,18 @@
            "icon": "assets/maps/tft/icons/items/hexcore/tft_consumable_itemremover.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "term",
+        "term": "bling",
+        "v": "800–999"
+       },
+       "rows": [
         {
          "chance": 33.33,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 800
-         },
          "rewards": [
           {
            "k": "champion",
@@ -6792,11 +6697,6 @@
         },
         {
          "chance": 33.33,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 800
-         },
          "rewards": [
           {
            "k": "radiant",
@@ -6832,11 +6732,6 @@
         },
         {
          "chance": 33.33,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 800
-         },
          "rewards": [
           {
            "k": "champion",
@@ -6884,14 +6779,18 @@
            "icon": "assets/maps/tft/icons/items/hexcore/tft_item_forceofnature.png"
           }
          ]
-        },
+        }
+       ]
+      },
+      {
+       "label": {
+        "t": "term",
+        "term": "bling",
+        "v": "1000+"
+       },
+       "rows": [
         {
          "chance": 50,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 1000
-         },
          "rewards": [
           {
            "k": "gold",
@@ -6918,11 +6817,6 @@
         },
         {
          "chance": 50,
-         "cond": {
-          "t": "term",
-          "term": "bling",
-          "v": 1000
-         },
          "rewards": [
           {
            "k": "randomUnit",

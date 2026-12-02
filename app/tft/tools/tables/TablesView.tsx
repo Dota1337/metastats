@@ -159,9 +159,11 @@ function LootCard({ table, t }: { table: LootTable; t: T }) {
   );
 }
 
-// Ein einzelner Block mit mehr Zeilen als das wird ab lg in zwei Spalten geteilt
-// (heute nur die Trait Ladder); mehrere Bloecke stehen ab lg nebeneinander. Nur bei drei
-// Spalten ist es zu eng fuer die Beschriftung neben den Symbolen.
+// Ein einzelner Block mit mehr Zeilen als das wird ab lg in zwei Spalten geteilt;
+// bis drei Bloecke stehen ab lg nebeneinander. Nur bei drei Spalten ist es zu eng fuer
+// die Beschriftung neben den Symbolen. Ab vier Bloecken (Set 19: eine Box je Bling-Stufe)
+// zwei Spalten, von oben nach unten gefuellt — links die ersten, rechts die restlichen
+// Boxen, geteilt dort, wo beide Spalten etwa gleich hoch sind (columnCut).
 const SPLIT_AT = 10;
 const COL_CLASS: Record<number, string> = { 1: '', 2: 'lg:grid-cols-2', 3: 'lg:grid-cols-3' };
 
@@ -183,13 +185,42 @@ function leftWidth(rows: LootRow[]): string | null {
   return rows.some(r => r.cond) ? 'w-24' : rows.some(r => r.chance != null) ? 'w-11' : null;
 }
 
+// Teilstelle fuer zwei Spalten: Zeilen + Ueberschrift je Box links und rechts
+// moeglichst gleich, bei Gleichstand die laengere linke Spalte.
+function columnCut(blocks: LootSub[]): number {
+  const size = blocks.map(b => b.rows.length + (b.label ? 1 : 0));
+  const total = size.reduce((a, b) => a + b, 0);
+  let best = 1;
+  let bestDiff = Infinity;
+  let left = 0;
+  for (let k = 1; k < blocks.length; k++) {
+    left += size[k - 1];
+    const diff = Math.abs(total - 2 * left);
+    if (diff <= bestDiff) { best = k; bestDiff = diff; }
+  }
+  return best;
+}
+
 function LootBody({ table, t }: { table: LootTable; t: T }) {
   const whole = table.subs.length === 1 ? table.subs[0] : null;
   const blocks = whole && whole.rows.length > SPLIT_AT ? splitAtGroup(whole) : table.subs;
   if (blocks.length === 1) {
     return <div className="px-4 pb-4"><SubTable sub={blocks[0]} t={t} /></div>;
   }
-  const cols = blocks.length <= 3 ? blocks.length : 2;
+  if (blocks.length > 3) {
+    const cut = columnCut(blocks);
+    const left = leftWidth(blocks.flatMap(b => b.rows));
+    return (
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-4 gap-y-4 items-start px-4 pb-4">
+        {[blocks.slice(0, cut), blocks.slice(cut)].map((col, c) => (
+          <div key={c} className="flex flex-col gap-4">
+            {col.map((s, i) => <SubTable key={i} sub={s} t={t} left={left} />)}
+          </div>
+        ))}
+      </div>
+    );
+  }
+  const cols = blocks.length;
   // Gleiche Zeilenzahl in allen Bloecken (Expected Unexpectedness: gleiche Chancen je Zeile)
   // → Zeilen ueber die Spalten auf gleicher Hoehe.
   const aligned = cols === blocks.length && blocks.every(b => b.rows.length === blocks[0].rows.length);
@@ -205,7 +236,7 @@ function subLabel(sub: LootSub, t: T, nameOf: Namer): string | null {
   const l = sub.label;
   if (!l) return null;
   if (l.t === 'booster') return `${nameOf(l.api, l.name)} · ${t('tft.tables.stage')} ${l.stage}`;
-  return `${t('tft.tables.stage')} ${l.n}`;
+  return condText(l, t);
 }
 
 function SubTable({ sub, t, extra, labels = true, left: leftOverride, compact = false, aligned = false }: {

@@ -61,9 +61,11 @@ export interface LootRow {
   rewards: LootReward[];
 }
 
+// Box-Ueberschrift: Booster-Pack (Set 18) oder eine Bedingung wie in der Zeile
+// (Set 19: „Stage 2“, „30–59 Bling“, Twisted-Fate-Haende …), Text ueber condText.
 export type LootSubLabel =
   | { t: 'booster'; api: string; name: string; stage: number }
-  | { t: 'stage'; n: number };
+  | LootCond;
 
 export interface LootSub {
   label?: LootSubLabel;

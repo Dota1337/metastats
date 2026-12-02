@@ -225,7 +225,7 @@ export default function UnitsClient({ initialFilters, initial }: {
             onClick={() => setCostFilter(null)}
             className={`px-3 py-1 rounded text-xs ${costFilter == null ? 'bg-accent-fill text-white' : 'bg-surface-raised text-fg-secondary hover:text-white'}`}
           >
-            {t('tft.bucket.all')}
+            {t('tft.cost.all')}
           </button>
           {costs.map(c => (
             <button

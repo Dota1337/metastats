@@ -1290,7 +1290,7 @@ export default function BuilderClient({ initialAssets }: {
                     onClick={() => setCostFilter(null)}
                     className={`px-2.5 py-1 rounded text-xs ${costFilter == null ? 'bg-accent-fill text-white' : 'bg-surface-raised text-fg-secondary hover:text-white'}`}
                   >
-                    {t('tft.bucket.all')}
+                    {t('tft.cost.all')}
                   </button>
                   {[1, 2, 3, 4, 5].map(c => (
                     <button

@@ -86,7 +86,8 @@ export default function TablesView({ loot, names }: { loot: LootTablesData | nul
 // (app/components/tft/CompsTabs.tsx).
 function ViewTabs<V extends string>({ value, onChange, options }: { value: V; onChange: (v: V) => void; options: [V, string][] }) {
   return (
-    <div className="inline-flex self-center items-center gap-1 p-1 rounded-lg border border-accent-a40 bg-surface-raised">
+    // Handy: 2×2, sonst ragen vier Reiter aus der Seite (de 430 von 375 px). Ab sm eine Reihe, Umbruch bei langen Sprachen.
+    <div className="grid grid-cols-2 self-stretch sm:inline-flex sm:flex-wrap sm:justify-center sm:self-center items-stretch sm:items-center gap-1 p-1 rounded-lg border border-accent-a40 bg-surface-raised">
       {options.map(([v, label]) => {
         const on = value === v;
         return (
@@ -95,7 +96,7 @@ function ViewTabs<V extends string>({ value, onChange, options }: { value: V; on
             type="button"
             onClick={() => onChange(v)}
             aria-pressed={on}
-            className={`px-4 sm:px-5 py-2 rounded-md text-sm font-semibold transition-colors ${
+            className={`px-3 sm:px-5 py-2 rounded-md text-sm font-semibold transition-colors ${
               on ? 'bg-accent-fill text-white' : 'text-fg-secondary hover:text-white hover:bg-accent-a20'
             }`}
             style={on ? { boxShadow: '0 0 12px rgb(var(--accent-rgb) / 35%)' } : undefined}

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { resolveFilters } from '../../../lib/tft-supabase-reader';
 import { isSnapshotPublisher } from '../../../lib/snapshot-lookup';
-import { loadItemCarriers, loadUnitBuilds, lookupDetailBuildsStock } from '../../../lib/tft-detail-builds';
+import { loadAllItemCarriers, loadAllUnitBuilds, lookupDetailBuildsStock } from '../../../lib/tft-detail-builds';
+import { tftAssets } from '../../../lib/og/data';
 import { cachedJson } from '../../../lib/api-cache';
 
 // Vorrat der Item-Bloecke fuer die Unit- und Item-Detailseiten (0096): ALLE
@@ -12,7 +13,8 @@ import { cachedJson } from '../../../lib/api-cache';
 // Live gerechnet wird nur fuer den Publisher — fuer alle anderen gibt es den
 // abgelegten Stand oder nichts. Die Abfrage ueber alle Units ist zu schwer, um
 // sie jedem Aufrufer zu oeffnen.
-export const maxDuration = 60;
+// 120 s: vier Teil-Abrufe nacheinander mit je bis zu 19 s (loadAllUnitBuilds).
+export const maxDuration = 120;
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -34,7 +36,9 @@ export async function GET(request: NextRequest) {
       const stock = await lookupDetailBuildsStock(filters);
       return stock ? cachedJson(stock) : NextResponse.json({ hasData: false, filters: meta });
     }
-    const [units, items] = await Promise.all([loadUnitBuilds(filters, null), loadItemCarriers(filters, null)]);
+    const ids = Object.keys(tftAssets()?.champions ?? {});
+    if (ids.length === 0) throw new Error('Set-Bundle ohne Champions');
+    const [units, items] = await Promise.all([loadAllUnitBuilds(filters, ids), loadAllItemCarriers(filters)]);
     const hasData = Object.keys(units).length > 0 || Object.keys(items).length > 0;
     return NextResponse.json({ hasData, filters: meta, units, items });
   } catch (e) {

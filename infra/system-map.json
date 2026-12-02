@@ -497,7 +497,7 @@
     {
       "name": "metastats-mirror-regions.service",
       "kind": "service",
-      "description": "metastats Route-Spiegel /tft/regions (12 Ansichten als Blob-Datei)",
+      "description": "metastats Route-Spiegel /tft/regions (15 Ansichten als Blob-Datei)",
       "scripts": [
         "scripts/publish-route-mirrors.mjs"
       ]

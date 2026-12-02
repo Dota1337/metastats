@@ -81,7 +81,7 @@
       "id": "comp-boards/liste-gegen-knoepfe",
       "owner": "metastats-snapshot-publisher.service",
       "type": "comp-board-buttons",
-      "url": "https://www.metastats.gg/api/tft/comps?region=all&days=3&bucket=diamond_plus",
+      "url": "https://www.metastats.gg/api/tft/comps?region=all&days=3&bucket=all",
       "note": "01.11.2026: Die Knoepfe der Detailseite muessen dieselben Spiele zaehlen wie die Unterzeilen der Liste, sonst stehen auf beiden Seiten andere Zahlen fuer dasselbe Brett. Warnt bei altem Vorrat (Knoepfe ohne members, publish-snapshot-bundle --endpoint comps-detail)."
     },
     {
@@ -431,9 +431,9 @@
       "url": "https://unyv1wum3kbegjer.public.blob.vercel-storage.com/mirror/regions/index.json",
       "dateField": "builtAt",
       "entriesField": "entries",
-      "minEntries": 11,
+      "minEntries": 3,
       "maxAgeDays": 0.5,
-      "note": "Route-Spiegel /tft/regions: 12 Ansichten (3/7/14 Tage x 4 Raenge, min 80, patch any) alle 3 h, scripts/publish-route-mirrors.mjs --group=regions. Dateien gelten 8 h. Rot heisst: Regionen rechnen live (kalt bis 4 s). Rot: journalctl -u metastats-mirror-regions."
+      "note": "Route-Spiegel /tft/regions: bis 15 Ansichten (3/7/14 Tage x 5 Raenge, min 80, patch any) alle 3 h; mindestens die 3 ueber alle Raenge — zum Set-Start haben die hohen Raenge tagelang keine Zeilen (gemessen leer, zaehlt nicht als Fehler), scripts/publish-route-mirrors.mjs --group=regions. Dateien gelten 8 h. Rot heisst: Regionen rechnen live (kalt bis 4 s). Rot: journalctl -u metastats-mirror-regions."
     },
     {
       "id": "mirror/tournaments/index-frische",
@@ -583,12 +583,12 @@
       "id": "metatft-comps/familien-abdeckung",
       "owner": ".github/workflows/metatft-comps-daily.yml",
       "type": "guide-coverage",
-      "url": "https://www.metastats.gg/api/companion/v1/comps?region=all&bucket=diamond_plus&days=3",
+      "url": "https://www.metastats.gg/api/companion/v1/comps?region=all&bucket=all&days=3",
       "minFamilies": 30,
       "warnRatio": 0.80,
       "minRatio": 0.70,
       "maxAgeHours": 8,
-      "note": "Die datei-frische daneben prüft, DASS das MetaTFT-Bundle ankommt — nicht, ob es noch das abdeckt, was gespielt wird. Gemessen an der ausgelieferten Companion-Route: je Comp liefert sie guideId aus derselben Zuordnung wie die Seite (resolveGuideId: Familien-Treffer über alle zusammengelegten Familien, sonst passendes MetaTFT-Brett). Rang wählt die Route nach Datenlage des Sets (bucketAuto, live Diamond+; der bucket-Parameter wird überstimmt), alle Patches des Sets im 3-Tage-Fenster, alle Regionen, die gezeigten Top-Comps. Abdeckung = Anteil der SPIELE mit Anleitung. Live 08.10.2026: 88,9 % bei 31/40 Comps (euw1 96,9 %, kr 88,8 %, na1 91,4 %). Unter 80 % nur Warnung (keine Mail), unter 70 % Bruch. Bis 08.10. zählte der Vertrag nur exakte familyMap-Treffer über die RPC get_metatft_family_coverage, lag damit ~20 Punkte unter der Seite und flatterte an der alten 64-%-Grenze (Fehlalarm-Mails, #19). Set kommt aus public/tft-set.json; die Route muss dasselbe Set und guides.set liefern. Dieselbe Bewertung nutzt npm run verify:coverage (scripts/lib/guide-coverage.mjs)."
+      "note": "Die datei-frische daneben prüft, DASS das MetaTFT-Bundle ankommt — nicht, ob es noch das abdeckt, was gespielt wird. Gemessen an der ausgelieferten Companion-Route: je Comp liefert sie guideId aus derselben Zuordnung wie die Seite (resolveGuideId: Familien-Treffer über alle zusammengelegten Familien, sonst passendes MetaTFT-Brett). Rang: alle Ränge, der Standard der Seite (bis 02.12.2026 nach Datenlage, Diamond+), alle Patches des Sets im 3-Tage-Fenster, alle Regionen, die gezeigten Top-Comps. Abdeckung = Anteil der SPIELE mit Anleitung. Live 08.10.2026: 88,9 % bei 31/40 Comps (euw1 96,9 %, kr 88,8 %, na1 91,4 %). Unter 80 % nur Warnung (keine Mail), unter 70 % Bruch. Bis 08.10. zählte der Vertrag nur exakte familyMap-Treffer über die RPC get_metatft_family_coverage, lag damit ~20 Punkte unter der Seite und flatterte an der alten 64-%-Grenze (Fehlalarm-Mails, #19). Set kommt aus public/tft-set.json; die Route muss dasselbe Set und guides.set liefern. Dieselbe Bewertung nutzt npm run verify:coverage (scripts/lib/guide-coverage.mjs)."
     },
 
     {

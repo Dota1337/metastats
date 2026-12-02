@@ -51,7 +51,10 @@ export const PRIMARY_BUCKETS = ['master_plus', 'all', 'diamond_plus', 'emerald_p
 export const DETAIL_REGIONS = ['all', 'euw1', 'na1', 'kr'];
 export const DETAIL_DAYS = [1, 3, 7];
 export const DETAIL_PATCHES = ['current'];
-export const DETAIL_BUCKETS = ['master_plus', 'diamond_plus', 'emerald_plus', 'platinum_plus'];
+// `all` seit 02.12.2026 und zuerst: Standard-Rang jeder Seite (TFT_DEFAULT_BUCKET,
+// tft-tier-bucket.ts). Fehlte er, stand auf jeder Comp-Seite ohne Rang in der
+// Adresse nichts — auch fuer Google (40 von 40 Seiten der Sitemap leer).
+export const DETAIL_BUCKETS = ['all', 'master_plus', 'diamond_plus', 'emerald_plus', 'platinum_plus'];
 export const DETAIL_MIN_GAMES = 30;
 export const DETAIL_TOP_N = 30;
 export function buildListMatrix(opts) {
@@ -153,12 +156,12 @@ export const SNAPSHOT_MATRIX = {
     // Item-Bloecke der Unit- und Item-Detailseiten (0096, User 15.10.2026
     // „Standardansicht sofort"): EIN Stand mit allen Units und Items, nur fuer
     // die Standardansicht der Detailseiten (detailFiltersFrom: alle Regionen,
-    // 3 Tage, Master+). Andere Filter rechnen live je id
+    // 3 Tage, alle Raenge). Andere Filter rechnen live je id
     // (app/lib/tft-detail-builds.ts). optional: ein Fehlschlag traegt den
     // Vorlauf weiter und kippt den Nachtlauf nicht.
     'detail-builds': {
         apiPath: '/api/tft/detail-builds',
-        permutations: [{ patch: 'current', region: 'all', days: 3, bucket: 'master_plus', minGames: 0, optional: true }],
+        permutations: [{ patch: 'current', region: 'all', days: 3, bucket: 'all', minGames: 0, optional: true }],
     },
 };
 // Stabiler, dateisystem-sicherer Lookup-Key. ResolvedPatch (z.B. "17.5") statt
@@ -198,7 +201,7 @@ export function normalizeSnapshotRequest(p) {
         patch: p.patch,
         region: p.region || 'all',
         days: p.days,
-        bucket: p.bucket || 'master_plus',
+        bucket: p.bucket || 'all',
         minGames: p.minGames,
         slug: p.slug,
     };

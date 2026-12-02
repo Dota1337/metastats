@@ -83,7 +83,7 @@ export const OPS_SERVICES: Record<string, OpsService> = {
   'metastats-mirror-leaderboard.service': { kind: 'oneshot', maxAgeMs: 30 * MIN, text:
     'Legt alle 10 Minuten die erste Seite der Rangliste als fertige Datei ab, damit sie ohne Datenbank-Abfrage laedt.' },
   'metastats-mirror-regions.service': { kind: 'oneshot', maxAgeMs: 4 * H, text:
-    'Legt alle 3 Stunden die Regionen-Seite in ihren 12 Ansichten als fertige Dateien ab.' },
+    'Legt alle 3 Stunden die Regionen-Seite in ihren 15 Ansichten als fertige Dateien ab.' },
   'metastats-mirror-ligen.service': { kind: 'oneshot', maxAgeMs: H, text:
     'Legt alle 30 Minuten den LoL-Spielplan und die Ligen-Uebersicht als fertige Datei ab.' },
   'metastats-mirror-mv-pages.service': { kind: 'oneshot', maxAgeMs: 8 * H, text:

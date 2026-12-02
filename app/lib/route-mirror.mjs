@@ -41,6 +41,10 @@ export const ROUTE_MIRRORS = Object.freeze({
   // (patch any, min 80) und nur ohne festes Fenster-Ende.
   regions: {
     group: 'regions', api: '/api/tft/regions/divergence', maxAgeMs: 8 * HOUR, tftSet: true,
+    // Set-Start: hohe Raenge haben tagelang keine Zeilen. Eine gemessen leere
+    // Antwort wird nicht abgelegt, zaehlt aber auch nicht als Fehler — sonst
+    // blieben die vollen Ansichten daneben liegen (02.12.2026: 0/12).
+    emptyOk: true,
     params: { days: '7', bucket: null, min: '100' },
     fixed: { patch: 'any' },
     forbid: ['end'],
@@ -116,7 +120,9 @@ export function routeMirrorNames(group) {
 
 const RISING_DAYS = ['1', '3', '5'];
 const REGION_DAYS = ['3', '7', '14'];
-const REGION_BUCKETS = ['master_plus', 'grandmaster_plus', 'challenger', 'diamond'];
+// `all` = Standard der Seite (TFT_DEFAULT_BUCKET, tft-tier-bucket.ts; diese Datei
+// bleibt importfrei, route-mirror.test.mjs haelt beide gleich).
+export const REGION_BUCKETS = ['all', 'master_plus', 'grandmaster_plus', 'challenger', 'diamond'];
 
 /**
  * Was die Box ablegt — genau die Ansichten, die die Seiten ohne Auswahl bzw.

@@ -4,7 +4,7 @@
 // (seo/detail-data.ts) — sonst zeigen Seite und API verschiedene Zahlen.
 //
 // Vorrat (User 15.10.2026, „Standardansicht sofort"): der Publisher legt fuer
-// die Standardansicht (alle Regionen, 3 Tage, Master+) EINEN Stand mit allen
+// die Standardansicht (alle Regionen, 3 Tage, alle Raenge) EINEN Stand mit allen
 // Units und Items ab (Matrix-Endpunkt `detail-builds`). Andere Filter rechnen
 // live je id.
 import { callRpc, rpcWindowArgs, type ResolvedFilters } from './tft-supabase-reader';
@@ -26,16 +26,38 @@ function rpcArgs(f: Filters) {
 }
 
 /** Summen je Unit; `ids` null = alle Units im Fenster. Wirft bei DB-Fehler. */
-export async function loadUnitBuilds(f: Filters, ids: string[] | null): Promise<Record<string, UnitBuildsRaw>> {
+export async function loadUnitBuilds(f: Filters, ids: string[] | null, timeoutMs?: number): Promise<Record<string, UnitBuildsRaw>> {
   const rows = await callRpc<{ character_id: string; builds: UnitBuildsRaw }[]>(
-    'get_tft_unit_builds', { p_character_ids: ids, ...rpcArgs(f) });
+    'get_tft_unit_builds', { p_character_ids: ids, ...rpcArgs(f) }, timeoutMs);
   return Object.fromEntries(rows.map(r => [r.character_id, r.builds]));
 }
 
+// Frist je Teil-Abruf fuer den Publisher: knapp unter der Grenze der
+// Datenbank-Rolle (20 s). Ohne eigene Frist galten 8 s, Master+ brauchte allein
+// schon 7,6–9,4 s und lief in 7 von 22 Naechten in den Abbruch (Journal 11/2026).
+const PUBLISH_RPC_TIMEOUT_MS = 19_000;
+const PUBLISH_PARTS = 4;
+
+/** Alle Units fuer den Vorrat, in Teilmengen nacheinander (alle Raenge in einem
+ *  Abruf waeren mitten im Set zu schwer). `ids`: Kennungen aus dem Set-Bundle. */
+export async function loadAllUnitBuilds(f: Filters, ids: readonly string[]): Promise<Record<string, UnitBuildsRaw>> {
+  const size = Math.max(1, Math.ceil(ids.length / PUBLISH_PARTS));
+  const out: Record<string, UnitBuildsRaw> = {};
+  for (let i = 0; i < ids.length; i += size) {
+    Object.assign(out, await loadUnitBuilds(f, ids.slice(i, i + size), PUBLISH_RPC_TIMEOUT_MS));
+  }
+  return out;
+}
+
+/** Alle Items fuer den Vorrat. */
+export function loadAllItemCarriers(f: Filters): Promise<Record<string, CarrierRow[]>> {
+  return loadItemCarriers(f, null, PUBLISH_RPC_TIMEOUT_MS);
+}
+
 /** Traeger je Item; `ids` null = alle Items im Fenster. Wirft bei DB-Fehler. */
-export async function loadItemCarriers(f: Filters, ids: string[] | null): Promise<Record<string, CarrierRow[]>> {
+export async function loadItemCarriers(f: Filters, ids: string[] | null, timeoutMs?: number): Promise<Record<string, CarrierRow[]>> {
   const rows = await callRpc<{ api_name: string; carriers: CarrierRow[] }[]>(
-    'get_tft_item_carriers', { p_api_names: ids, ...rpcArgs(f) });
+    'get_tft_item_carriers', { p_api_names: ids, ...rpcArgs(f) }, timeoutMs);
   return Object.fromEntries(rows.map(r => [r.api_name, r.carriers]));
 }
 

@@ -17,7 +17,7 @@ import { publicError } from '../../../../lib/public-error';
 // Output sortiert nach krAheadScore: positive Werte = KR spielt die Comp
 // häufiger UND besser als EU. Ideal um „was spielt KR vor uns?" zu erkennen.
 //
-// Die 12 Ansichten der Seite (3/7/14 Tage × 4 Raenge, min 80, patch any) legt
+// Die 15 Ansichten der Seite (3/7/14 Tage × 5 Raenge, min 80, patch any) legt
 // die Box alle 3 h als Datei ab (Route-Spiegel, app/lib/route-mirror.mjs).
 
 interface RegionRow {

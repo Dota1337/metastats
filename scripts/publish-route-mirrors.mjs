@@ -123,12 +123,14 @@ async function publishMirror(name, runId, set) {
   const variants = routeMirrorVariants(name, ACTIVE_REGIONS);
   const entries = {};
   const errors = [];
+  let empty = 0;
   const t0 = Date.now();
   for (const variant of variants) {
     const key = routeMirrorKey(name, variant);
     try {
       const path = routeMirrorFetchPath(name, variant);
       const body = await fetchWithRetry(`${SITE}${path}${path.includes('?') ? '&' : '?'}_pub=${runId}`);
+      if (def.emptyOk && body?.hasData === false) { empty++; continue; }
       const snap = { v: 1, name, key, builtAt: new Date().toISOString(), ...(def.tftSet ? { set } : {}), body };
       if (!isValidRouteMirror(snap, name, key, { set })) throw new Error('Antwort faellt durch die Pruefung (leer oder unpassend)');
       if (!DRY_RUN) await upload(routeMirrorPath(name, key), snap);
@@ -139,7 +141,7 @@ async function publishMirror(name, runId, set) {
   }
   const saved = Object.keys(entries).length;
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
-  log(`${name}: ${saved}/${variants.length} gespeichert, ${errors.length} Fehler, ${secs} s${DRY_RUN ? ' (dry-run)' : ''}`);
+  log(`${name}: ${saved}/${variants.length} gespeichert, ${empty ? `${empty} leer, ` : ''}${errors.length} Fehler, ${secs} s${DRY_RUN ? ' (dry-run)' : ''}`);
   for (const e of errors.slice(0, 10)) log(`Fehler ${name} ${e}`);
   const ok = saved > 0 && errors.length <= variants.length * MAX_ERROR_SHARE;
   if (!ok) {

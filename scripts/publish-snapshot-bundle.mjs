@@ -492,10 +492,10 @@ async function loadDbFingerprints() {
 async function resolvePatches() {
   if (_patchInfo) return _patchInfo;
   const currentUrl = buildUrl('/api/tft/comps', {
-    patch: 'current', region: 'all', days: 3, bucket: 'master_plus', minGames: 30,
+    patch: 'current', region: 'all', days: 3, bucket: 'all', minGames: 30,
   });
   const previousUrl = buildUrl('/api/tft/comps', {
-    patch: 'previous', region: 'all', days: 3, bucket: 'master_plus', minGames: 30,
+    patch: 'previous', region: 'all', days: 3, bucket: 'all', minGames: 30,
   });
   const [cur, prev] = await Promise.all([
     fetchPayload(currentUrl).catch(() => null),

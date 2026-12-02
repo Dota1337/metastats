@@ -1,5 +1,5 @@
 [Unit]
-Description=metastats Route-Spiegel /tft/regions (12 Ansichten als Blob-Datei)
+Description=metastats Route-Spiegel /tft/regions (15 Ansichten als Blob-Datei)
 Wants=network-online.target
 After=network-online.target
 # Gestartet von metastats-mirror-regions.timer alle 3 h.

@@ -13,6 +13,7 @@ import {
   routeMirrorKey, routeMirrorKeys, routeMirrorNames, routeMirrorPath, routeMirrorVariants,
 } from './route-mirror.mjs';
 import { ACTIVE_REGIONS } from '../../scripts/lib/active-regions.mjs';
+import { TFT_DEFAULT_BUCKET } from './tft-tier-bucket.ts';
 
 const NOW = Date.parse('2026-10-18T14:00:00Z');
 const ago = ms => new Date(NOW - ms).toISOString();
@@ -22,7 +23,8 @@ const S = 42;
 test('Varianten: genau die Ansichten der Seiten', () => {
   assert.equal(routeMirrorVariants('rising', ACTIVE_REGIONS).length, 3 * (1 + ACTIVE_REGIONS.length));
   assert.equal(routeMirrorVariants('leaderboard', ACTIVE_REGIONS).length, 3 + ACTIVE_REGIONS.length);
-  assert.equal(routeMirrorVariants('regions', ACTIVE_REGIONS).length, 12);
+  assert.equal(routeMirrorVariants('regions', ACTIVE_REGIONS).length, 15);
+  assert.equal(routeMirrorVariants('regions', ACTIVE_REGIONS)[0].bucket, TFT_DEFAULT_BUCKET);
   assert.deepEqual(routeMirrorVariants('tournaments', ACTIVE_REGIONS), [{}]);
   assert.deepEqual(routeMirrorNames('ligen'), ['tournaments', 'standings']);
   // Startdaten der Uebersichtsseiten: Marktwert je Region, sonst eine Ansicht.

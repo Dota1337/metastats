@@ -11,7 +11,7 @@
     "tables": 49,
     "rpcs": 43,
     "files": 12,
-    "edges": 416,
+    "edges": 426,
     "unused": 2,
     "unresolved": 1
   },
@@ -886,9 +886,17 @@
       "group": "tft",
       "file": "app/api/tft/detail-builds/route.ts",
       "via": [
+        "app/lib/cdragon-base.ts",
+        "app/lib/comp-detail-snapshot.ts",
         "app/lib/current-set.ts",
+        "app/lib/lol-player-search-server.ts",
+        "app/lib/og/data.ts",
+        "app/lib/player-lookup-server.ts",
         "app/lib/snapshot-lookup.ts",
+        "app/lib/tft-cdragon.ts",
+        "app/lib/tft-comp-catalog-resolver.ts",
         "app/lib/tft-detail-builds.ts",
+        "app/lib/tft-player-search-server.ts",
         "app/lib/tft-supabase-reader.ts"
       ],
       "used": true,
@@ -3128,7 +3136,32 @@
     },
     {
       "from": "api:/api/tft/detail-builds",
+      "to": "db:players",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/detail-builds",
+      "to": "db:ranked_stats",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/detail-builds",
       "to": "db:tft_daily_crawl_meta",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/detail-builds",
+      "to": "ext:cdragon",
+      "kind": "fetches"
+    },
+    {
+      "from": "api:/api/tft/detail-builds",
+      "to": "file:tft-assets-*.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/detail-builds",
+      "to": "file:tft-assets.json",
       "kind": "reads"
     },
     {
@@ -3139,6 +3172,16 @@
     {
       "from": "api:/api/tft/detail-builds",
       "to": "fn:get_tft_available_patches",
+      "kind": "calls"
+    },
+    {
+      "from": "api:/api/tft/detail-builds",
+      "to": "fn:get_tft_comp_catalog_window",
+      "kind": "calls"
+    },
+    {
+      "from": "api:/api/tft/detail-builds",
+      "to": "fn:get_tft_comp_merges",
       "kind": "calls"
     },
     {
@@ -3159,6 +3202,21 @@
     {
       "from": "api:/api/tft/detail-builds",
       "to": "fn:get_tft_unit_builds",
+      "kind": "calls"
+    },
+    {
+      "from": "api:/api/tft/detail-builds",
+      "to": "fn:search_lol_player_names",
+      "kind": "calls"
+    },
+    {
+      "from": "api:/api/tft/detail-builds",
+      "to": "fn:search_lol_player_names_exact",
+      "kind": "calls"
+    },
+    {
+      "from": "api:/api/tft/detail-builds",
+      "to": "fn:search_tft_player_names_exact",
       "kind": "calls"
     },
     {

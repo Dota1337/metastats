@@ -10,7 +10,7 @@
 // request then gets an instant X-Vercel-Cache: HIT.
 //
 // It hits the SAME query strings the stats pages build (filtersToQueryString
-// order: patch, bucket, days, region, dann optional bucketAuto und velocity —
+// order: patch, bucket, days, region, dann optional velocity —
 // see app/components/tft/StatsFilterBar) so the warmed cache keys match the
 // ones users hit exactly. No secrets needed — these are public GET endpoints.
 //
@@ -46,20 +46,12 @@ const PATCH = 'current';
 // MUST mirror filtersToQueryString's insertion order — the edge cache key is
 // the literal query string, so a different order is a different (cold) key.
 //
-// `bucketAuto` und `velocity` gehoeren zwingend dazu, auch wenn sie hier lange
-// gefehlt haben: filtersToQueryString (app/components/tft/StatsFilterBar.tsx:254)
-// haengt `bucketAuto=1` an, solange der Besucher den Rang NICHT selbst gewaehlt
-// hat — also bei jedem ersten Seitenaufruf. Ohne den Parameter waermt dieses
+// `bucketAuto` gibt es in der Anfrage seit 02.12.2026 nicht mehr (Standard-Rang
+// ist fest „alle", tft-tier-bucket.ts). Faellt hier eine Form ab, waermt das
 // Script eine Adresse, die kein Browser je aufruft (gemessen 2026-09-01:
-// Waermer-Form 4,78 s Fehltreffer, Browser-Form 1,17 s; auf /api/tft/units
-// stand `Age: 11` gegen `Age: 473`).
-//
-// `bucketAuto` ist nicht nur Kosmetik fuer den Schluessel: der Server sucht sich
-// den Rang damit selbst aus (app/lib/tft-supabase-reader.ts:266-268), die
-// Antwort ist also eine andere.
-function qs(bucket, days, region, { bucketAuto = false, velocity = 0, patch = PATCH } = {}) {
+// Waermer-Form 4,78 s Fehltreffer, Browser-Form 1,17 s).
+function qs(bucket, days, region, { velocity = 0, patch = PATCH } = {}) {
   let s = `patch=${patch}&bucket=${bucket}&days=${days}&region=${region}`;
-  if (bucketAuto) s += '&bucketAuto=1';
   if (velocity > 0) s += `&velocity=${velocity}`;
   return s;
 }
@@ -75,30 +67,19 @@ function qs(bucket, days, region, { bucketAuto = false, velocity = 0, patch = PA
 function buildUrls() {
   const urls = new Set();
 
-  // Der haeufigste Aufruf ueberhaupt: erster Seitenbesuch ohne gesetzten Rang.
-  // Die Seite schickt dann `bucketAuto=1` und als Rang den Wert aus
-  // autoBucketDefault() bzw. den zuletzt vom Server gelieferten (StatsFilterBar
-  // :283-290, AUTO_BUCKET_KEY). Beide sind heute `diamond_plus` — gemessen
-  // 2026-09-01 gegen /api/tft/units?…&bucketAuto=1: `filters.bucket` kam als
-  // "diamond_plus" zurueck, resolveDefaultBucket liefert also denselben Wert.
-  // Aendert sich das (Set-Wechsel, duenne Datenlage), waermt diese Zeile
-  // trotzdem exakt den Schluessel, den der Browser baut — der Rang im
-  // Schluessel ist der Wunsch, nicht die Antwort.
-  const AUTO = { bucketAuto: true };
-  urls.add(`/api/tft/comps?${qs('diamond_plus', 3, 'all', AUTO)}&source=data`);
-  for (const ep of ['units', 'items', 'traits']) {
-    urls.add(`/api/tft/${ep}?${qs('diamond_plus', 3, 'all', AUTO)}`);
-  }
-
+  // Standardansicht jeder Seite: alle Raenge, 3 Tage, alle Regionen
+  // (TFT_DEFAULT_BUCKET, app/lib/tft-tier-bucket.ts). Die Adresse traegt seit
+  // 02.12.2026 kein bucketAuto mehr — ein Schluessel fuer „nicht gewaehlt" und
+  // „Alle Raenge gewaehlt".
   // Comps — full matrix (lean RPC, all slices fast).
-  for (const bucket of ['diamond_plus', 'master_plus', 'all']) {
+  for (const bucket of ['all', 'diamond_plus', 'master_plus']) {
     for (const days of [3, 7]) {
       urls.add(`/api/tft/comps?${qs(bucket, days, 'all')}&source=data`);
     }
   }
-  // Region split for the two top buckets at the default 3-day window — the
-  // comp meta is region-specific and these are the common region toggles.
-  for (const bucket of ['diamond_plus', 'master_plus']) {
+  // Region split at the default 3-day window — the comp meta is
+  // region-specific and these are the common region toggles.
+  for (const bucket of ['all', 'diamond_plus', 'master_plus']) {
     for (const region of ['all', 'west', 'asia', 'euw1', 'kr', 'na1']) {
       urls.add(`/api/tft/comps?${qs(bucket, 3, region)}&source=data`);
     }
@@ -108,9 +89,11 @@ function buildUrls() {
   // items got the lean RPC in migration 0028 (all-bucket/7d 76s→5.5s), so it
   // now warms the same matrix as the others instead of just the safe defaults.
   for (const ep of ['units', 'items', 'traits']) {
+    for (const bucket of ['all', 'master_plus']) {
+      urls.add(`/api/tft/${ep}?${qs(bucket, 3, 'all')}`);
+      urls.add(`/api/tft/${ep}?${qs(bucket, 7, 'all')}`);
+    }
     urls.add(`/api/tft/${ep}?${qs('diamond_plus', 3, 'all')}`);
-    urls.add(`/api/tft/${ep}?${qs('master_plus', 3, 'all')}`);
-    urls.add(`/api/tft/${ep}?${qs('master_plus', 7, 'all')}`);
   }
 
   // Rising — Aufsteiger je Region und Zeitraum. Die Seite baut die Adresse als
@@ -125,20 +108,16 @@ function buildUrls() {
   // Meta-Pulse + Patch-Diff — landing-tier pages, both cold ~10s. Patch-diff
   // matrix covers the 4 entity types × 2 default buckets users actually open.
   // Meta-pulse is single-bucket per call.
-  // Meta-Puls baut seine Adresse ebenfalls mit filtersToQueryString, dazu zwei
-  // Eigenheiten der Seite (app/tft/meta-pulse/page.tsx:50-52): ohne Rang in der
-  // URL steht `master_plus` im Filter (nicht diamond_plus wie ueberall sonst),
-  // und der Vergleichs-Zeitraum ist nie 0, sondern 3 Tage. Die frueher hier
-  // gewaermten Adressen (`bucket=…&days=…&patch=…`, ohne region/velocity und in
-  // anderer Reihenfolge) hat kein Browser je aufgerufen.
-  urls.add(`/api/tft/meta-pulse?${qs('master_plus', 3, 'all', { bucketAuto: true, velocity: 3 })}`);
-  urls.add(`/api/tft/meta-pulse?${qs('master_plus', 3, 'all', { velocity: 3 })}`);
-  urls.add(`/api/tft/meta-pulse?${qs('diamond_plus', 3, 'all', { velocity: 3 })}`);
+  // Meta-Puls baut seine Adresse ebenfalls mit filtersToQueryString und haengt
+  // den Vergleichs-Zeitraum (3 Tage) an.
+  for (const bucket of ['all', 'master_plus', 'diamond_plus']) {
+    urls.add(`/api/tft/meta-pulse?${qs(bucket, 3, 'all', { velocity: 3 })}`);
+  }
   // Dropdown „Vorheriger Patch" (2026-09-13): die Route leitet auf den
   // konkreten Patch um, fetch folgt der Umleitung und waermt diese Adresse.
-  urls.add(`/api/tft/meta-pulse?${qs('master_plus', 3, 'all', { bucketAuto: true, velocity: 3, patch: 'previous' })}`);
+  urls.add(`/api/tft/meta-pulse?${qs('all', 3, 'all', { velocity: 3, patch: 'previous' })}`);
   for (const entity of ['unit', 'item', 'trait', 'comp']) {
-    for (const bucket of ['master_plus', 'diamond']) {
+    for (const bucket of ['all', 'master_plus', 'diamond']) {
       urls.add(`/api/tft/patch-diff?entity=${entity}&bucket=${bucket}`);
     }
   }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { regionLadderSet, playerLadderSet, LADDER_MIN_PAIRS } from './mv-ladder-set.mjs';
+import { regionLadderSet, playerLadderSet, ladderSetFromDb, LADDER_MIN_PAIRS } from './mv-ladder-set.mjs';
 
 const mk = (n, lastSet, prev, now) => {
   const players = [];
@@ -67,4 +67,51 @@ test('Einzelspieler (Aktualisieren-Knopf)', () => {
   assert.equal(playerLadderSet({ currentSet: 19, lastSet: null, lastGames: null, games: 20 }), 19);
   assert.equal(playerLadderSet({ currentSet: 19, lastSet: 18, lastGames: null, games: 20 }), 19);
   assert.equal(playerLadderSet({ currentSet: 19, lastSet: 17, lastGames: 100, games: 200 }), 19);
+});
+
+// Rangliste fuer /tft/rising (02.12.2026: 180.364 Set-18-Zeilen als Set 19).
+const fakeDb = ({ oldDay = '2026-11-22', hasNew = false, rows = [], fail = false } = {}) => {
+  const calls = [];
+  return {
+    calls,
+    query: async (sql, params) => {
+      calls.push({ sql, params });
+      if (fail) throw new Error('DB weg');
+      return /has_new/.test(sql) ? { rows: [{ old_day: oldDay, has_new: hasNew }] } : { rows };
+    },
+  };
+};
+const stored = (n, games) => Array.from({ length: n }, (_, i) => ({ puuid: `p${i}`, games }));
+const fresh = (n, games) => new Map(Array.from({ length: n }, (_, i) => [`p${i}`, { games }]));
+const euw = { region: 'euw1', today: '2026-12-02', currentSet: 19 };
+
+test('Rangliste: Region noch nicht zurueckgesetzt → altes Set, Vergleich mit dem aeltesten alten Tag', async () => {
+  const db = fakeDb({ rows: stored(50, 180) });
+  const r = await ladderSetFromDb(db, { ...euw, entries: fresh(50, 191) });
+  assert.deepEqual([r.set, r.pairs, r.reason], [18, 50, 'ladder-continues']);
+  assert.match(db.calls[0].sql, /min\(day\)/);
+  assert.deepEqual(db.calls[0].params, [18, 'euw1', 19, '2026-12-02']);
+  assert.deepEqual(db.calls[1].params, [18, 'euw1', '2026-11-22']);
+});
+
+test('Rangliste: zurueckgesetzt → neues Set, wenige Paare ebenso', async () => {
+  const r = await ladderSetFromDb(fakeDb({ rows: stored(50, 180) }), { ...euw, entries: fresh(50, 9) });
+  assert.deepEqual([r.set, r.reason], [19, 'ladder-reset']);
+  const few = await ladderSetFromDb(fakeDb({ rows: stored(50, 180) }), { ...euw, entries: fresh(2, 191) });
+  assert.deepEqual([few.set, few.reason], [19, 'few-pairs']);
+});
+
+test('Rangliste: schon im neuen Set oder keine alten Zeilen → neues Set ohne grosse Abfrage', async () => {
+  for (const [opts, reason] of [[{ hasNew: true }, 'already-new'], [{ oldDay: null }, 'no-old']]) {
+    const db = fakeDb(opts);
+    const r = await ladderSetFromDb(db, { ...euw, entries: fresh(50, 400) });
+    assert.deepEqual([r.set, r.reason, db.calls.length], [19, reason, 1]);
+  }
+});
+
+test('Rangliste: leere Liste fragt die DB nicht, DB-Fehler wird geworfen', async () => {
+  const db = fakeDb();
+  assert.equal((await ladderSetFromDb(db, { ...euw, entries: new Map() })).reason, 'empty');
+  assert.equal(db.calls.length, 0);
+  await assert.rejects(ladderSetFromDb(fakeDb({ fail: true }), { ...euw, entries: fresh(5, 1) }), /DB weg/);
 });

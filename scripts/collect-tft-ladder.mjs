@@ -42,6 +42,7 @@ const { getRegionalRouting, getAccountRouting } = await import('./lib/regional-r
 const { ACTIVE_REGIONS } = await import('./lib/active-regions.mjs');
 const { CURRENT_SET, loadSetStartDate } = await import('./lib/current-set.mjs');
 const { queryRisingCandidates, RISING_DAYS, RISING_LIMIT } = await import('./lib/tft-rising.mjs');
+const { ladderSetFromDb } = await import('./lib/mv-ladder-set.mjs');
 
 const API_KEY = process.env.RIOT_API_KEY_TFT;
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -80,7 +81,7 @@ function clusterClient(cluster) {
 
 const today = new Date().toISOString().slice(0, 10);
 
-async function writeLadder(region, entries) {
+async function writeLadder(region, entries, setNumber) {
   const rows = [...entries.values()];
   const CHUNK = 5000;
   for (let k = 0; k < rows.length; k += CHUNK) {
@@ -96,7 +97,7 @@ async function writeLadder(region, entries) {
          lp = excluded.lp, wins = excluded.wins, losses = excluded.losses,
          fetched_at = excluded.fetched_at`,
       [
-        region, today, CURRENT_SET,
+        region, today, setNumber,
         part.map(e => e.puuid),
         part.map(e => e.tier),
         part.map(e => (['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(e.tier) ? null : e.rank)),
@@ -123,10 +124,15 @@ async function collectRegion(region) {
     console.log(`[${region}] keine Apex-Liste geladen — Tag nicht geschrieben (${calls} Aufrufe)`);
     return { region, written: 0, ok: false };
   }
-  const written = await writeLadder(region, entries);
-  console.log(`[${region}] ${written} Spieler geschrieben, ${calls} Aufrufe, ${Math.round((Date.now() - t0) / 1000)} s`
+  // Erst das neue Set, wenn die Rangliste dieser Region wirklich neu begonnen hat.
+  const ladderSet = await ladderSetFromDb(pool, { region, today, currentSet: CURRENT_SET, entries });
+  if (ladderSet.set !== CURRENT_SET) {
+    console.log(`[${region}] Rangliste laeuft noch im alten Set (${ladderSet.continuing}/${ladderSet.pairs} zaehlen weiter)`);
+  }
+  const written = await writeLadder(region, entries, ladderSet.set);
+  console.log(`[${region}] Set ${ladderSet.set} (${ladderSet.reason}): ${written} Spieler geschrieben, ${calls} Aufrufe, ${Math.round((Date.now() - t0) / 1000)} s`
     + (incomplete.length ? `, unvollstaendig: ${incomplete.join(' ')}` : ''));
-  return { region, written, ok: true };
+  return { region, written, ok: true, set: ladderSet.set };
 }
 
 async function missingNames(puuids) {
@@ -260,8 +266,10 @@ async function main() {
   if (!NO_MATCHES) {
     const setStart = loadSetStartDate();
     const setStartSec = setStart ? Math.floor(Date.parse(`${setStart}T00:00:00Z`) / 1000) : null;
+    // Nur Regionen mit Stand im laufenden Set: die anderen haben keine Kandidaten, und
+    // ihre Abfrage lief am 02.12. fuer euw1/na1 ins Zeitlimit (120 s).
     // Regionen parallel, die Decke pro Route begrenzt ohnehin.
-    const all = await Promise.all(results.filter(r => r.ok).map(r => fillMatches(r.region, setStartSec).catch(err => {
+    const all = await Promise.all(results.filter(r => r.ok && r.written > 0 && r.set === CURRENT_SET).map(r => fillMatches(r.region, setStartSec).catch(err => {
       console.log(`[${r.region}] Kandidaten: ${err.message}`);
       return [];
     })));

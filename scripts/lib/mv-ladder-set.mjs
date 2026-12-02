@@ -64,3 +64,45 @@ export function playerLadderSet({ currentSet, lastSet, lastGames, games }) {
   if (Number(lastSet) !== oldSet || !finite(lastGames) || !finite(games)) return currentSet;
   return Number(games) >= Number(lastGames) ? oldSet : currentSet;
 }
+
+/**
+ * Set der Rangliste einer Region fuer den Tagesstand (collect-tft-ladder.mjs,
+ * /tft/rising). Am 02.12. schrieb der Sammler 180.364 Set-18-Zeilen als Set 19,
+ * weil euw1/na1/br1/la1/la2 noch nicht zurueckgesetzt waren.
+ *
+ * Verglichen wird mit dem AELTESTEN gespeicherten Tag des alten Sets, nicht mit
+ * dem letzten: stempelt der Sammler einmal einen schon neuen Stand als altes
+ * Set (Set-Erkennung zu spaet), vergliche er sonst jede Nacht neu gegen neu und
+ * bliebe fuer immer im alten Set. Hat die Region schon einen Tag im neuen Set,
+ * gilt das neue. Aufbewahrung 10 Tage (Sammler) — danach gibt es keine alten
+ * Zeilen mehr und es bleibt bei der kleinen Abfrage.
+ *
+ * DB-Fehler werden geworfen: lieber kein Stand der Region als ein falscher.
+ * @param {{ query: (sql: string, params: unknown[]) => Promise<{ rows: any[] }> }} db
+ * @param {{ region: string, today: string, currentSet: number,
+ *           entries: Map<string, { games?: number|null }> }} o
+ * @returns {Promise<{ set: number, pairs: number, continuing: number, reason: string }>}
+ */
+export async function ladderSetFromDb(db, { region, today, currentSet, entries }) {
+  const oldSet = currentSet - 1;
+  const keepNew = reason => ({ set: currentSet, pairs: 0, continuing: 0, reason });
+  if (entries.size === 0) return keepNew('empty');
+  const { rows: [d] } = await db.query(
+    `select (select min(day) from tft_ladder_daily
+              where set_number = $1 and region = $2 and day < $4::date)::text as old_day,
+            exists (select 1 from tft_ladder_daily
+                     where set_number = $3 and region = $2 and day < $4::date) as has_new`,
+    [oldSet, region, currentSet, today],
+  );
+  if (d.has_new) return keepNew('already-new');
+  if (!d.old_day) return keepNew('no-old');
+  const { rows } = await db.query(
+    `select puuid, wins + losses as games from tft_ladder_daily
+      where set_number = $1 and region = $2 and day = $3::date`,
+    [oldSet, region, d.old_day],
+  );
+  return regionLadderSet({
+    currentSet, entries, entriesLoaded: true,
+    players: rows.map(r => ({ puuid: r.puuid, lastSet: oldSet, gamesPlayed: r.games })),
+  });
+}

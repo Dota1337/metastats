@@ -13,7 +13,7 @@
 //       Job nach den Marktwert-Hoechstwerten (zweites ExecStart von
 //       metastats-marketvalue-peaks.service). Schliesst jede Region, deren Set seit
 //       24 h beendet und nicht angehalten (hold) ist:
-//         1. Hoechstwerte des ganzen Sets nachrechnen (freeze-marketvalue-peaks)
+//         1. Marktwert-Hoechstwerte vollstaendig? Nur sonst nachrechnen (freeze-marketvalue-peaks)
 //         2. Raenge bauen, Profilaufrufe aus Supabase dazuholen, Endrang setzen, kopieren
 //         3. Marktwert-Zeilen in beiden Datenbanken gleich viele?
 //         4. closing → Pruefsummen beider Seiten gleich? → Archivdatei →
@@ -45,7 +45,7 @@ const { ACTIVE_REGIONS } = await import('./lib/active-regions.mjs');
 const { loadSetStates, setIsOver } = await import('./lib/tft-set-state.mjs');
 const { DIGEST_TABLES } = await import('./lib/tft-set-contract.mjs');
 const { applyStatementTimeout, pgStatementTimeout, supabasePgUrl } = await import('./lib/pg-url.mjs');
-const { buildSetRanks, loadSupaRows, markEnd, pullToBox, pushToSupa } = await import('./lib/tft-set-close.mjs');
+const { buildSetRanks, loadPeakValues, loadSupaRows, markEnd, peakGaps, pullToBox, pushToSupa } = await import('./lib/tft-set-close.mjs');
 
 const args = process.argv.slice(2);
 const argVal = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : null; };
@@ -100,9 +100,9 @@ async function copyRegion(region, set = SET) {
   console.log(`[${region}] Supabase hatte ${supaRows.length}, geholt ${pulled}, Box ${r.total}, gesendet ${r.sent} — ${sec(t)}`);
 }
 
-async function digests(db, name, set, region) {
+async function digests(db, name, set, region, tables = DIGEST_TABLES[name]) {
   const out = {};
-  for (const t of DIGEST_TABLES[name]) {
+  for (const t of tables) {
     const q = await db.query('select public.tft_set_digest($1::int, $2::text, $3::text) as d', [set, region, t]);
     out[t] = q.rows[0].d;
   }
@@ -116,6 +116,7 @@ function mismatch(box, supa) {
   if (Number(box.tft_player_set_rank.n) === 0) return 'keine Raenge gebaut';
   if (!sameDigest(box.tft_player_set_rank, supa.tft_player_set_rank)) return `Raenge ungleich (Box ${box.tft_player_set_rank.n}, Supabase ${supa.tft_player_set_rank.n})`;
   for (const t of ['tft_player_marketvalue_snapshots', 'tft_player_season_stats']) {
+    if (!box[t] && !supa[t]) continue;
     if (Number(box[t].n) !== Number(supa[t].n)) return `${t}: Box ${box[t].n}, Supabase ${supa[t].n} Zeilen`;
   }
   return null;
@@ -157,7 +158,9 @@ async function closeRegion(supaDb, set, region) {
     // Was der Abgleich aus Supabase dazugeholt hat, braucht noch den Endrang-Vermerk.
     await buildRegion(states, region, set);
     await copyRegion(region, set);
-    const before = mismatch(await digests(pool, 'box', set, region), await digests(supaDb, 'supa', set, region));
+    // Vorab nur die Raenge; die grossen Tabellen prueft der zweite Durchgang nach dem Sperren.
+    const ranks = ['tft_player_set_rank'];
+    const before = mismatch(await digests(pool, 'box', set, region, ranks), await digests(supaDb, 'supa', set, region, ranks));
     if (before) { await note(before); console.log(`[${region}] Set ${set} bleibt offen: ${before}`); return false; }
 
     const up = await pool.query(
@@ -184,6 +187,28 @@ async function closeRegion(supaDb, set, region) {
   }
 }
 
+const peaksBySet = new Map();
+const refrozen = new Set();
+/** Hoechstwerte der Region vollstaendig? Bei Luecken einmal je Set nachrechnen. */
+async function peaksComplete(supaDb, set, region) {
+  if (!peaksBySet.has(set)) peaksBySet.set(set, await loadPeakValues(supaDb, set));
+  let g = await peakGaps(pool, { set, region, peaks: peaksBySet.get(set) });
+  if (g.gaps > 0 && !refrozen.has(set)) {
+    refrozen.add(set);
+    console.log(`[${region}] ${g.gaps} Hoechstwerte fehlen oder sind zu niedrig — Set ${set} wird nachgerechnet`);
+    const r = spawnSync(process.execPath, ['scripts/freeze-marketvalue-peaks.mjs', '--set', String(set), '--full', '--no-lol'], { stdio: 'inherit' });
+    if (r.status === 0) {
+      peaksBySet.set(set, await loadPeakValues(supaDb, set));
+      g = await peakGaps(pool, { set, region, peaks: peaksBySet.get(set) });
+    }
+  }
+  if (g.gaps === 0) { console.log(`[${region}] Hoechstwerte Set ${set} vollstaendig (${g.players} Spieler)`); return true; }
+  const text = `${g.gaps} Hoechstwerte fehlen oder sind zu niedrig`;
+  console.error(`[${region}] Set ${set} bleibt offen: ${text}`);
+  await pool.query("update tft_set_region_state set note = $3, updated_at = now() where set_number = $1 and region = $2 and state in ('ended', 'closing')", [set, region, text]);
+  return false;
+}
+
 async function runClose() {
   const hour = new Date().getUTCHours();
   if (hour >= 23 || hour < 5) { console.log('[abschluss] 23–05 UTC: Supabase und Box sind voll — naechster Lauf'); return 0; }
@@ -194,11 +219,7 @@ async function runClose() {
     .slice(0, MAX);
   if (!due.length) { console.log('[abschluss] nichts faellig'); return 0; }
   if (DRY) { console.log(`[abschluss] faellig: ${due.map(d => `${d.region}/${d.set_number}`).join(', ')}`); return 0; }
-  for (const set of new Set(due.map(d => Number(d.set_number)))) {
-    const r = spawnSync(process.execPath, ['scripts/freeze-marketvalue-peaks.mjs', '--set', String(set), '--full', '--no-lol'], { stdio: 'inherit' });
-    if (r.status !== 0) { console.error(`[abschluss] Hoechstwerte Set ${set} gescheitert — nichts geschlossen`); return 1; }
-  }
-  const supaDb = new pg.Client({ connectionString: supabasePgUrl(process.env), ssl: { rejectUnauthorized: false }, connectionTimeoutMillis: 20_000 });
+  const supaDb = new pg.Client({ connectionString: supabasePgUrl(process.env), ssl: { rejectUnauthorized: false }, connectionTimeoutMillis: 20_000, keepAlive: true, query_timeout: 660_000 });
   supaDb.on('error', (e) => console.error(`Supabase-Verbindung verworfen: ${e.message}`));
   await supaDb.connect();
   let bad = 0;
@@ -206,6 +227,7 @@ async function runClose() {
     await applyStatementTimeout(supaDb, 600_000);
     for (const d of due) {
       try {
+        if (!(await peaksComplete(supaDb, Number(d.set_number), d.region))) { bad++; continue; }
         await closeRegion(supaDb, Number(d.set_number), d.region);
       } catch (err) {
         bad++;

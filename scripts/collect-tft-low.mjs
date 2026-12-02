@@ -5,7 +5,8 @@
 // Regionszustand; den Rest macht der Abschluss (close-tft-set.mjs).
 //
 //   node scripts/collect-tft-low.mjs [--regions me1,ru] [--dry]
-//   --force A|B   Lauf ohne Termin (Test); low_run wird dann NICHT gesetzt
+//   --force A|B   Lauf ohne Termin; B zaehlt als Endstand wie ein geplanter Lauf
+//   --no-mark     low_run nicht setzen (Test)
 
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -36,6 +37,7 @@ const argVal = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] :
 const REGIONS = argVal('--regions') ? argVal('--regions').split(',').map(s => s.trim()).filter(Boolean) : ACTIVE_REGIONS;
 const FORCE = argVal('--force');
 const DRY = args.includes('--dry');
+const MARK = !args.includes('--no-mark');
 for (const r of REGIONS) if (!ACTIVE_REGIONS.includes(r)) { console.error(`Unbekannte Region: ${r}`); process.exit(1); }
 if (FORCE && !['A', 'B'].includes(FORCE)) { console.error('--force A oder B'); process.exit(1); }
 if (!process.env.RIOT_API_KEY_TFT || !process.env.DATABASE_URL) { console.error('RIOT_API_KEY_TFT oder DATABASE_URL fehlt'); process.exit(1); }
@@ -73,7 +75,7 @@ async function collect(region, set, job) {
   const complete = !res.stopped && stillOpen && res.incomplete.length === 0 && res.players > 0;
   console.log(`[${region}] Set ${set} Lauf ${job.phase}: ${res.players} Spieler, ${written} geaendert, ${res.calls} Aufrufe, ${Math.round((Date.now() - t0) / 1000)} s`
     + `${complete ? '' : ` — UNVOLLSTAENDIG (${res.stopped || !stillOpen ? 'Reset' : res.incomplete.join(' ') || 'keine Spieler'})`}`);
-  if (!FORCE) {
+  if (MARK) {
     await pool.query(
       'update tft_set_region_state set low_run = $3::jsonb, updated_at = now() where set_number = $1 and region = $2',
       [set, region, JSON.stringify({ phase: job.phase, start: job.start, at: t0.toISOString(), done_at: new Date().toISOString(), complete, players: res.players, incomplete: res.incomplete })],
@@ -88,7 +90,7 @@ async function main() {
     const rows = await ownRows(region);
     const set = openSet(rows);
     const lowRun = rows.find(r => Number(r.set_number) === set)?.low_run ?? null;
-    const job = FORCE && set != null ? { phase: FORCE, start: null, reason: 'erzwungen' } : lowPhase({ set, lowRun, patchStarts, today });
+    const job = FORCE && set != null ? { phase: FORCE, start: today, reason: 'erzwungen' } : lowPhase({ set, lowRun, patchStarts, today });
     if (job.phase) jobs.push({ region, set, job }); else console.log(`[${region}] nichts zu tun: ${job.reason}`);
   }
   if (DRY || !jobs.length) { console.log(`=== ${jobs.length} Regionen faellig ===`); return 0; }

@@ -190,6 +190,36 @@ export async function loadSupaRows({ url, key, set, region, fetchFn = fetch, pag
   }
 }
 
+/** Marktwert-Hoechstwerte des Sets (liegen nur in Supabase): puuid → Wert. */
+export async function loadPeakValues(supaDb, set, page = 20_000) {
+  const out = new Map();
+  for (let after = ''; ;) {
+    const { rows } = await supaDb.query(
+      'select puuid, final_value from tft_player_marketvalue_peaks where set_number = $1 and puuid > $2 order by puuid limit $3', [set, after, page]);
+    if (!rows.length) return out;
+    for (const r of rows) out.set(r.puuid, Number(r.final_value));
+    after = rows[rows.length - 1].puuid;
+  }
+}
+
+/**
+ * Spieler, deren Hoechstwert fehlt oder zu niedrig ist — auf der Box gerechnet
+ * (02.12.2026: 21 s fuer 14 Regionen; dieselbe Rechnung auf Supabase ueber 40 min,
+ * wenn deren Platte gedrosselt ist). Hoeher als die Box ist in Ordnung: ein
+ * Hoechstwert sinkt nie. Regel wie freeze-marketvalue-peaks (ab minSample Spielen).
+ */
+export async function peakGaps(db, { set, region, peaks, minSample = 40 }) {
+  const { rows } = await db.query(
+    `select puuid, max(final_value) as v from tft_player_marketvalue_snapshots
+      where set_number = $1 and region = $2 and rated and sample_size >= $3 group by puuid`, [set, region, minSample]);
+  let gaps = 0;
+  for (const r of rows) {
+    const have = peaks.get(r.puuid);
+    if (have === undefined || Number(r.v) > have) gaps++;
+  }
+  return { players: rows.length, gaps };
+}
+
 /** Was Profilaufrufe in Supabase eingetragen haben, auf die Box holen. */
 export async function pullToBox(db, { set, supaRows, chunk = 5000 }) {
   let written = 0;

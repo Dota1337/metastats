@@ -212,3 +212,48 @@ test('Unlock-Bedingungen: Stufe nur aus dem Feld, Sprachen, Synergie-Bezug, Zahl
   assert.ok(!warnings.some(w => /Rakan19: Zahlen/.test(w)));
   assert.deepEqual(unlockInfoOf({}).info, {});
 });
+
+test('Nur bei tactics.tools: neue Augments und Items mit Namen, Stufe und Sprachen (Set 19)', () => {
+  const fx = fixture({ augments: 160 });
+  // tactics.tools: alle MetaTFT-Augments plus zwei neue, eine interne Stufe ohne Runde.
+  const ttAug = Object.fromEntries(Array.from({ length: 160 }, (_, i) => [`da_augment${i}`, { rank: 1, picks: [true, false, false] }]));
+  ttAug.da_blindbox = { rank: 1, picks: [true, false, false] };
+  ttAug.da_gaingoldplus = { rank: 2, picks: [false, false, true] };
+  ttAug.da_19_pyramidscheme_level2 = { rank: 1, picks: [false, false, false] };
+  fx.tt.data.augments = ttAug;
+  fx.tt.data.items = { DA_Consumable_ItemRemover: {}, DA_Item2: {} };
+  Object.assign(fx.tt.texts.en.augments, { da_blindbox: 'Blind Box', da_blindbox_desc: 'Open it.', da_gaingoldplus: 'Gain 28 Gold', da_19_pyramidscheme_level2: 'Pyramid Scheme, Level 2' });
+  Object.assign(fx.tt.texts.en.items, { DA_Consumable_ItemRemover: 'Item Remover', DA_Consumable_ItemRemover_desc: 'Unequip all items.' });
+  fx.tt.texts.de = {
+    units: {}, traits: {},
+    items: { DA_Consumable_ItemRemover: 'Gegenstandsentferner', DA_Item2: 'Gegenstand 2' },
+    augments: { da_blindbox: 'Überraschungsbox', da_gaingoldplus: 'Du erhältst 28 Gold.' },
+  };
+  const cdItemsById = new Map([['DA_Consumable_ItemRemover', { apiName: 'DA_Consumable_ItemRemover', icon: 'ASSETS/Remover.tex', tags: ['Consumable'] }]]);
+
+  const off = buildMetatftSet({ ...fx, cdItemsById });
+  assert.equal(off.augments.has('DA_BlindBox'), false);
+  assert.equal(off.items.some(i => i.apiName === 'DA_Consumable_ItemRemover'), false);
+
+  const r = buildMetatftSet({ ...fx, cdItemsById, addTtOnly: true });
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.counts.ttOnlyAugments, 2);
+  assert.deepEqual([...r.augments.keys()].filter(k => !k.startsWith('DA_Augment')), ['DA_BlindBox', 'DA_GainGoldPlus']);
+  assert.equal(r.augments.get('DA_BlindBox').desc, 'Open it.');
+  assert.equal(r.augmentTiers.DA_GainGoldPlus, 2);
+  assert.ok(r.active.augments.includes('DA_BlindBox'));
+  // MetaTFTs Bildserver kennt die neuen Kennungen nicht: kein Abruf.
+  assert.ok(!r.iconFiles.some(f => f.id === 'DA_BlindBox'));
+  assert.equal(r.localeItems.de.get('DA_BlindBox').name, 'Überraschungsbox');
+  // Schlusspunkt weg, sonst hielte der Bau den Namen fuer einen Satz.
+  assert.equal(r.localeItems.de.get('DA_GainGoldPlus').name, 'Du erhältst 28 Gold');
+  // Item nur bei tactics.tools: Name/Text von dort, Bild aus CDragon.
+  const remover = r.items.find(i => i.apiName === 'DA_Consumable_ItemRemover');
+  assert.equal(remover.name, 'Item Remover');
+  assert.equal(remover.icon, 'ASSETS/Remover.tex');
+  assert.ok(r.active.items.includes('DA_Consumable_ItemRemover'));
+  assert.equal(r.localeItems.de.get('DA_Consumable_ItemRemover').name, 'Gegenstandsentferner');
+  // MetaTFT mit englischem Namen in einer anderen Sprache: tactics.tools gewinnt.
+  assert.equal(r.localeItems.de.get('DA_Item2').name, 'Gegenstand 2');
+  assert.equal(r.localeItems.de.get('DA_Item3').name, 'Item 3');
+});

@@ -22,7 +22,7 @@ import { dirname, resolve } from 'node:path';
 import { lookup as dnsLookup } from 'node:dns';
 import { fileURLToPath } from 'node:url';
 import { loadCurrentSet } from './lib/current-set.mjs';
-import { applyAugmentIconOverrides, fetchMissingAugmentIcons } from './lib/tft-augment-icons.mjs';
+import { applyAugmentIconOverrides, fetchMissingAugmentIcons, needsOwnIcon } from './lib/tft-augment-icons.mjs';
 import { fixItemName } from './lib/tft-item-name-fixes.mjs';
 import { applyLocalizedNames } from './lib/tft-localized-names.mjs';
 import { applyValueTable, binHash, changesFingerprint, correctFromNotes, livePatchOf, loadSetChanges, patchesUpTo, pbeFromCorrections } from './lib/tft-value-corrections.mjs';
@@ -31,6 +31,7 @@ import { writeJsonIfChanged } from './lib/write-if-changed.mjs';
 import { isSourceDown } from './lib/source-down.mjs';
 import { cdragonHashToPath } from './lib/tft-image-paths.mjs';
 import { LISTING_URL, listingStamp, nextBundleStamp } from './lib/tft-data-freshness.mjs';
+import { activeItemsByEvidence, coversPrevious, fillAugmentIconsFromFamily, filterAugmentsByEvidence, markAugmentAliases, MECHANIC_ITEM_NAMES, MECHANIC_ITEMS_BY_SET, ttEvidence, ttTiers } from './lib/tft-tt-whitelist.mjs';
 import { SOURCE_LANGS, buildMetatftSet, fetchMissingExtraIcons, loadMetatftSource, markUnlocks, metatftLookupUrl, readAssigned, tacticsToolsUrl, unlockIdsOf, unlockInfoOf } from './lib/tft-metatft-source.mjs';
 
 const SOURCE_URL = 'https://raw.communitydragon.org/latest/cdragon/tft/en_us.json';
@@ -42,6 +43,8 @@ const STRICT_LOCALES = process.argv.includes('--strict-locales');
 // Ersatzquelle MetaTFT + tactics.tools, wenn CommunityDragon das gegatete Set nicht
 // fuehrt (scripts/lib/tft-metatft-source.mjs). Notschalter: TFT_ASSETS_FALLBACK=0.
 const FALLBACK_ENABLED = process.env.TFT_ASSETS_FALLBACK !== '0';
+// tactics.tools-Beleg fuer Augment-/Item-Listen (tft-tt-whitelist.mjs). 0 = alter Filter.
+const TT_WHITELIST = process.env.TFT_TT_WHITELIST !== '0';
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36';
 const COMPANIONS_URL = 'https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/companions.json';
 // Team-Planner-Codes ("Plan Ahead"). Riot vergibt pro Unit und Set eine Zahl,
@@ -214,13 +217,14 @@ async function buildFallback(set, cd) {
   }
   const cdItemsById = new Map((cd?.items || []).filter(it => it?.apiName).map(it => [it.apiName, it]));
   const exists = p => existsSync(`public${p}`);
-  let fb = buildMetatftSet({ set, mt, tt, cdItemsById, exists });
+  const addTtOnly = TT_WHITELIST;
+  let fb = buildMetatftSet({ set, mt, tt, cdItemsById, exists, addTtOnly });
   // Bilder nur mit --extra-icons laden (Daten-Lauf, der public/tft-extra mit eincheckt).
   if (process.argv.includes('--extra-icons') && fb.iconFiles.length) {
     await fetchMissingExtraIcons(fb.iconFiles, {
       write: (file, buf) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, buf); },
     });
-    fb = buildMetatftSet({ set, mt, tt, cdItemsById, exists });
+    fb = buildMetatftSet({ set, mt, tt, cdItemsById, exists, addTtOnly });
   }
   for (const w of fb.warnings) console.warn(`       WARN ${w}`);
   if (fb.errors.length) {
@@ -495,6 +499,18 @@ async function main() {
     champions[id] = { name: u.name, icon: u.img, tile: u.img, cost: 0, traits: [] };
   }
 
+  // tactics.tools data<N> einmal laden: Unlock-Units und Beleg fuer die Augment- und
+  // Item-Listen (scripts/lib/tft-tt-whitelist.mjs). Ersatzquelle: schon geladen.
+  let ttData = null;
+  let ttError = null;
+  try {
+    ttData = useFallback ? fallback.ttData : readAssigned(await fetchText(tacticsToolsUrl(active.number, 'data')), `data${active.number}`);
+  } catch (e) { ttError = e; }
+  const evidence = TT_WHITELIST && ttData ? ttEvidence(ttData) : null;
+  if (!TT_WHITELIST) console.log('       tactics.tools-Beleg: aus (TFT_TT_WHITELIST=0)');
+  else if (!evidence) console.warn(`       WARN tactics.tools-Beleg: nicht lesbar (${ttError?.message ?? 'keine Daten'})`);
+  else console.log(`       tactics.tools-Beleg: ${evidence.augments.size} Augments mit Runde, ${evidence.items.size} Items`);
+
   // Unlock-Units (Set 19: 32 von 94, erscheinen nur im eigenen Laden nach einer
   // Aufgabe) laut tactics.tools — fuer beide Quellen, damit die Pool-Zaehlung
   // (tft-shop-pool.ts) nach der Rueckkehr zu CDragon gleich bleibt. Faellt
@@ -502,8 +518,8 @@ async function main() {
   {
     let unlockIds = null;
     try {
-      const data = useFallback ? null : readAssigned(await fetchText(tacticsToolsUrl(active.number, 'data')), `data${active.number}`);
-      unlockIds = unlockIdsOf(useFallback ? fallback.ttData : data);
+      if (!useFallback && !ttData) throw ttError ?? new Error('keine Daten');
+      unlockIds = unlockIdsOf(ttData);
     } catch (e) {
       if (lastBundle?.set === active.number) {
         unlockIds = new Set(Object.entries(lastBundle.champions || {}).filter(([, c]) => c?.unlock).map(([id]) => id.toLowerCase()));
@@ -614,7 +630,15 @@ async function main() {
   } catch (e) { console.warn(`       WARN: tier-override read failed: ${e.message}`); }
   // Ersatzquelle: MetaTFTs `rarity` (stimmt bei allen 345 gemeinsamen Augments mit
   // tactics.tools ueberein, Set 19). Die tactics.tools-Datei gewinnt, wenn es sie gibt.
-  if (useFallback) tierOverride = { ...fallback.augmentTiers, ...tierOverride };
+  // tactics.tools-`rank` aus data<N> fuellt, was die Datei nicht kennt (neue Kennungen
+  // bekommen ihre Datei-Stufe erst im naechsten Lauf). Die Datei gewinnt: `rank` weicht in
+  // Einzelfaellen ab (Set 19: DA_TonsOfStatsI 2 statt 3), und verify prueft gegen sie.
+  const ttRanks = evidence?.augmentsOk
+    ? ttTiers(evidence, [...(active.augments || []).map(a => typeof a === 'string' ? a : a?.apiName).filter(Boolean), ...(fallback?.augments?.keys() ?? [])])
+    : {};
+  if (useFallback || Object.keys(ttRanks).length) {
+    tierOverride = { ...(useFallback ? fallback.augmentTiers : {}), ...ttRanks, ...tierOverride };
+  }
 
   // Augment icons come straight from CDragon (Riot's own artwork). We tried
   // tactics.tools' tier-tagged CDN as an overlay (2026-06-10) — turned out
@@ -724,7 +748,7 @@ async function main() {
   // einer Statistikdatei standen — bei einem frischen Set also fast nichts.
   const setNPrefix = derivedSetPrefix(traits);
   const rawActive = (active.items || []).filter(x => typeof x === 'string');
-  const activeItems = Array.from(new Set(rawActive.filter(id => {
+  const legacyActiveItems = () => Array.from(new Set(rawActive.filter(id => {
     // Leeres Praefix heisst "nicht ableitbar" — dann traegt hier nichts,
     // sonst wuerde startsWith("") die ganze Rohliste durchwinken.
     if (setNPrefix && id.startsWith(setNPrefix)) return true;
@@ -733,11 +757,32 @@ async function main() {
     if (playedIds.size === 0) return true;
     return playedIds.has(id);
   }))).sort();
-  // Item-Aliase (siehe oben) stehen nicht in Riots Rohliste, werden aber gespielt.
-  for (const alias of Object.keys(ITEM_ALIASES)) {
-    if (items[alias] && !activeItems.includes(alias)) activeItems.push(alias);
+  // Mit tactics.tools-Beleg (seit 02.12.2026, tft-tt-whitelist.mjs): aktiv ist, was
+  // tactics.tools fuehrt, was gespielt wurde, eine Mechanik-Ausnahme des Sets oder ein
+  // Item-Alias. Ersetzt die Regel oben, die ohne Spieldaten alles durchliess (Set 19:
+  // Sniper's Focus aktiv, 5 Verbrauchsgegenstaende fehlten). Deckt tactics.tools die
+  // letzte Liste desselben Sets nicht zu 90 %, bleibt die letzte Liste.
+  const prevItems = lastBundle?.set === active.number ? (lastBundle.active?.items || []) : [];
+  const itemCover = evidence?.itemsOk ? coversPrevious(evidence.items, prevItems) : null;
+  let activeItems;
+  if (itemCover?.ok) {
+    activeItems = activeItemsByEvidence({
+      rawActive, items, evidence, played: playedIds,
+      exceptions: MECHANIC_ITEMS_BY_SET[active.number] ?? [],
+      aliases: Object.keys(ITEM_ALIASES),
+    });
+    console.log(`       item-pool: ${activeItems.length} aktiv (tactics.tools-Beleg, Deckung ${(itemCover.share * 100).toFixed(1)} %)`);
+  } else if (evidence && prevItems.length) {
+    activeItems = prevItems.filter(id => items[id]).sort();
+    console.warn(`       WARN item-pool: tactics.tools zu duenn (${evidence.items.size} Items${itemCover ? `, Deckung ${(itemCover.share * 100).toFixed(1)} %` : ''}) — letzte Liste (${activeItems.length}) bleibt`);
+  } else {
+    activeItems = legacyActiveItems();
+    // Item-Aliase (siehe oben) stehen nicht in Riots Rohliste, werden aber gespielt.
+    for (const alias of Object.keys(ITEM_ALIASES)) {
+      if (items[alias] && !activeItems.includes(alias)) activeItems.push(alias);
+    }
+    activeItems.sort();
   }
-  activeItems.sort();
 
   // Namen je Sprache (scripts/lib/tft-localized-names.mjs). Vorheriges Bundle nur
   // bei gleichem Set: faellt eine Sprachdatei aus, bleiben seine Namen stehen.
@@ -746,6 +791,14 @@ async function main() {
     const prev = JSON.parse(readFileSync(`public/tft-assets-${active.number}.json`, 'utf8'));
     if (prev?.set === active.number) previousBundle = prev;
   } catch { /* Erstlauf eines Sets: kein Vorgaenger */ }
+  // Namen fuer Mechanik-Items, die keine Quelle des Sets fuehrt (tft-tt-whitelist.mjs).
+  for (const [id, byLang] of Object.entries(MECHANIC_ITEM_NAMES)) {
+    if (!activeItems.includes(id)) continue;
+    for (const [lang, name] of Object.entries(byLang)) {
+      const m = localeItems[lang];
+      if (m && !m.get(id)?.name) m.set(id, { ...(m.get(id) || {}), apiName: id, name });
+    }
+  }
   const nameStats = applyLocalizedNames({
     items, activeItems, champions, traits, itemAliases: ITEM_ALIASES,
     localeItems, localeSets, mutator: active.mutator, previous: previousBundle, stripHtml,
@@ -788,9 +841,30 @@ async function main() {
   // Der Filter greift nur, wenn die Override-Datei plausibel gross ist.
   // Faellt tactics.tools aus, bleibt Riots voller Pool stehen (schlechtere
   // Tiers, aber keine still verschwundenen Augments).
+  //
+  // Seit 02.12.2026 (Set 19, tft-tt-whitelist.mjs): mit tactics.tools-Beleg zaehlt nur
+  // noch, was data<N> mit mindestens einer Runde fuehrt, plus Kopien davon (aliasOf).
+  // Die Regel darunter liess Set-18-Reste durch: Set 18 und 19 heissen beide `DA_`, und
+  // MetaTFTs Seltenheit gab jedem Augment eine Stufe.
   const OVERRIDE_MIN = 150;
   const overrideCount = Object.keys(tierOverride).length;
-  if (overrideCount >= OVERRIDE_MIN) {
+  const prevAug = lastBundle?.set === active.number
+    ? (lastBundle.active?.augments || []).filter(id => !lastBundle.augments?.[id]?.aliasOf)
+    : [];
+  const augCover = evidence?.augmentsOk ? coversPrevious(new Set(evidence.augments.keys()), prevAug) : null;
+  let aliasCount = null;
+  if (augCover?.ok) {
+    aliasCount = markAugmentAliases(augments, id => evidence.augments.has(id.toLowerCase()), { pairBySuffix: true });
+    const keep = filterAugmentsByEvidence(activeAugments, augments, evidence);
+    console.log(`       augment-pool: ${activeAugments.length} -> ${keep.length} (tactics.tools-Beleg, Deckung ${(augCover.share * 100).toFixed(1)} %, ${activeAugments.length - keep.length} ohne Beleg verworfen)`);
+    activeAugments = keep;
+  } else if (evidence && prevAug.length) {
+    const keep = (lastBundle.active?.augments || []).filter(id => augments[id]);
+    for (const id of keep) { const src = lastBundle.augments?.[id]?.aliasOf; if (src && augments[src]) augments[id].aliasOf = src; }
+    aliasCount = keep.filter(id => augments[id].aliasOf).length;
+    console.warn(`       WARN augment-pool: tactics.tools zu duenn (${evidence.augments.size} Augments${augCover ? `, Deckung ${(augCover.share * 100).toFixed(1)} %` : ''}) — letzte Liste (${keep.length}) bleibt`);
+    activeAugments = keep;
+  } else if (overrideCount >= OVERRIDE_MIN) {
     const setPrefix = derivedSetPrefix(traits);
     const keep = activeAugments.filter(id => tierOverride[id] != null || (setPrefix && id.startsWith(setPrefix)));
     const dropped = activeAugments.length - keep.length;
@@ -799,7 +873,7 @@ async function main() {
   } else {
     console.warn(`       WARN: nur ${overrideCount} Augments von tactics.tools gepinnt (<${OVERRIDE_MIN}) — Pool-Gegenprobe uebersprungen, Riots volle Liste bleibt stehen`);
   }
-  const aliasCount = markAugmentAliases(augments, derivedSetPrefix(traits));
+  if (aliasCount === null) aliasCount = markAugmentAliases(augments, derivedSetPrefix(traits));
   console.log(`       augment-aliases: ${aliasCount} alte Kennungen als Kopie markiert (aliasOf)`);
   // Eigene Bilder fuer Augments, die bei CDragon nur den Platzhalter haben
   // (scripts/lib/tft-augment-icons.mjs). Geladen wird nur mit --augment-icons
@@ -810,6 +884,12 @@ async function main() {
     catch (e) { console.warn(`       WARN: augment-icons: ${e.message}`); }
   }
   console.log(`       augment-icons: ${applyAugmentIconOverrides(augments, active.number)} Platzhalter durch eigene Bilder ersetzt`);
+  // Neue Kennungen ohne Bild (Set 19: kein Bildserver kennt die 16 aus tactics.tools):
+  // Bild der alten Kennung derselben Augments, sonst der Familien-Basis.
+  if (evidence) {
+    const filled = fillAugmentIconsFromFamily(augments, activeAugments, icon => !needsOwnIcon(icon));
+    if (filled) console.log(`       augment-icons: ${filled} neue Kennungen mit dem Bild ihrer Familie`);
+  }
   console.log(`       items: ${Object.keys(items).length}  active.items: ${activeItems.length}  champions: ${Object.keys(champions).length}  traits: ${Object.keys(traits).length}  augments: ${Object.keys(augments).length}  active.augments: ${activeAugments.length}  chibis: ${Object.keys(chibis).length}  tacticians: ${Object.keys(tacticians).length}`);
 
   // Ersatzquelle: MetaTFTs `code` (Set-18-Gegenprobe: 76/76 gleich CDragons Teamplanner).
@@ -954,42 +1034,6 @@ export function buildAugmentI18n(apiName, localeItems) {
   return out;
 }
 
-// Alte Augment-Kennungen als Kopie markieren. Riot fuehrt in Set 18 viele
-// Augments doppelt: unter der alten Kennung (TFT_Augment_*, TFT9_Augment_* …)
-// und unter der neuen mit Set-Praefix (DA_*), gleicher Name, gleiche Stufe.
-// Gemessen 2026-10-07: 435 aktive Eintraege, aber nur 253 Namen.
-// Regel: Gruppe = gleicher englischer Name (ohne Gross/Klein). Gibt es darin GENAU EINEN Eintrag
-// mit dem Set-Praefix, bekommt jeder Eintrag OHNE Praefix und mit gleicher
-// Stufe `aliasOf: <Praefix-Kennung>`. Zwei Praefix-Eintraege mit gleichem Namen
-// (Beast Within Nidalee/Sivir, Nesting Dolls Plus/PlusPlus) sind verschiedene
-// Augments und werden nie zusammengelegt. Der Eintrag selbst bleibt im Bundle,
-// damit alte Links und alte Matches weiter einen Namen finden; Listen
-// ueberspringen `aliasOf`. Ohne Set-Praefix (leerer String) passiert nichts.
-// Gibt die Zahl der markierten Eintraege zurueck.
-export function markAugmentAliases(augments, setPrefix) {
-  if (!setPrefix || !augments) return 0;
-  const groups = new Map();
-  for (const [id, a] of Object.entries(augments)) {
-    // Schreibweise weicht ab: „Patience Is A Virtue“ (DA_*), „Patience is a Virtue“ (alt).
-    const name = String(a?.i18n?.en?.name || a?.name || '').trim().toLowerCase();
-    if (!name) continue;
-    if (!groups.has(name)) groups.set(name, []);
-    groups.get(name).push(id);
-  }
-  let marked = 0;
-  for (const ids of groups.values()) {
-    const current = ids.filter(id => id.startsWith(setPrefix));
-    if (current.length !== 1) continue;
-    const target = current[0];
-    for (const id of ids) {
-      if (id === target || id.startsWith(setPrefix)) continue;
-      if (augments[id].tier !== augments[target].tier) continue;
-      augments[id].aliasOf = target;
-      marked++;
-    }
-  }
-  return marked;
-}
 
 // Riot speichert die Effektwerte neuerer Sets teils nur unter dem Hash des
 // Namens: `effects: { "{c2c01596}": 20 }` fuer `@GoldInstantBasic@`. Der

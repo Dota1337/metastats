@@ -33,6 +33,8 @@ import { readFileSync } from 'node:fs';
 import { writeJsonIfChanged } from './lib/write-if-changed.mjs';
 import { loadCurrentSet } from './lib/current-set.mjs';
 import { bundleSetMismatch, sourceSetMismatch } from './lib/augment-source-guard.mjs';
+import { readAssigned, tacticsToolsUrl } from './lib/tft-metatft-source.mjs';
+import { ttEvidence } from './lib/tft-tt-whitelist.mjs';
 
 function lookupIPv4(host) {
   return new Promise((res, rej) => lookup(host, { family: 4 }, (e, a) => e ? rej(e) : res(a)));
@@ -146,17 +148,37 @@ async function main() {
   const live = JSON.parse(readFileSync('public/tft-assets.json', 'utf8'));
   const notThisBundle = bundleSetMismatch(live.set, loadCurrentSet());
   if (notThisBundle) { console.log(`       UEBERGANGEN: ${notThisBundle}`); return; }
+  // Zuerst je Kennung aus tactics.tools data<N> (picks = 2-1/3-2/4-2). Per Name allein
+  // bekamen gleichnamige Augments die Runden der letzten Karte (Set 19: Blind Box,
+  // Blind Box+ und Blind Box++ liegen auf 2-1, 3-2 und 4-2).
+  const override = {};
+  try {
+    const data = readAssigned(await get(tacticsToolsUrl(live.set, 'data')), `data${live.set}`);
+    const ev = ttEvidence(data);
+    if (ev.augmentsOk) {
+      for (const [apiName, a] of Object.entries(live.augments)) {
+        if (a?.aliasOf) continue;
+        const hit = ev.augments.get(apiName.toLowerCase());
+        if (hit) override[apiName] = hit.stages;
+      }
+    }
+    console.log(`       per Kennung (tactics.tools data${live.set}): ${Object.keys(override).length} augments`);
+  } catch (e) {
+    console.warn(`       WARN tactics.tools data${live.set} nicht lesbar (${e.message}) — nur per Name`);
+  }
   const riotByName = new Map();
   for (const [apiName, a] of Object.entries(live.augments)) {
+    // Kopien (aliasOf) und schon per Kennung belegte nicht per Name ueberschreiben.
+    if (a?.aliasOf || override[apiName]) continue;
     const norm = (a.name || '').toLowerCase().trim();
     if (!riotByName.has(norm)) riotByName.set(norm, []);
     riotByName.get(norm).push(apiName);
   }
-  const override = {};
   const unmatched = [];
+  const pinnedNames = new Set(Object.keys(override).map(id => (live.augments[id]?.name || '').toLowerCase().trim()));
   for (const c of cards) {
     const hits = riotByName.get(c.name.toLowerCase().trim());
-    if (!hits) { unmatched.push(c.name); continue; }
+    if (!hits) { if (!pinnedNames.has(c.name.toLowerCase().trim())) unmatched.push(c.name); continue; }
     for (const apiName of hits) override[apiName] = c.stages;
   }
   console.log(`       pinned: ${Object.keys(override).length} augments`);

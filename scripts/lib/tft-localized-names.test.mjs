@@ -59,6 +59,12 @@ test('Nur aktive Items plus Bauteile, Kopien ueber ihre Quelle', () => {
   assert.equal(traits.Tr.descs.de, 'Pflanzen');
 });
 
+test('Item-Kopie mit eigenem Eintrag: eigener Name vor dem der Quelle', () => {
+  const localeItems = { de: new Map([['Alias', { name: 'Rumpfbrecher' }], ['Src', { name: 'Rumpf' }]]) };
+  const { items } = setup({ localeItems });
+  assert.equal(items.Alias.names.de, 'Rumpfbrecher');
+});
+
 test('Gleich wie Englisch, leer und Rohschluessel werden nicht gespeichert', () => {
   const { items } = setup();
   assert.equal(items.Same.names, undefined);

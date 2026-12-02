@@ -70,7 +70,8 @@ export function applyLocalizedNames(p) {
       if (!entry) continue;
       const value = prev
         ? prev.items?.[id]?.names?.[lang]
-        : clean(locItems?.get(itemAliases[id] ?? id)?.name, entry.name);
+        // Eigener Eintrag zuerst: Set 19 fuehrt DA_Artifact_Hullcrusher selbst (Set 18 nur ueber den Alias).
+        : clean(locItems?.get(id)?.name, entry.name) ?? clean(locItems?.get(itemAliases[id])?.name, entry.name);
       if (put(entry, 'names', lang, value)) count.items++;
     }
 

@@ -1,315 +1,22 @@
 {
   "set": 19,
   "source": "tactics.tools/info/augments",
-  "fetchedAt": "2026-12-02T05:41:12.712Z",
+  "fetchedAt": "2026-12-02T06:48:23.426Z",
   "counts": {
     "cards": 357,
-    "pinned": 350,
-    "unmatched": 7,
+    "pinned": 357,
+    "unmatched": 2,
     "patterns": {
-      "2-1": 138,
-      "3-2": 54,
-      "2-1|3-2|4-2": 16,
-      "4-2": 37,
+      "2-1": 142,
+      "3-2": 55,
+      "4-2": 38,
       "3-2|4-2": 81,
+      "2-1|3-2|4-2": 17,
       "2-1|3-2": 17,
       "(none)": 7
     }
   },
   "stages": {
-    "DA_ThreeFourTime": [
-      "2-1"
-    ],
-    "DA_FourFourTime": [
-      "3-2"
-    ],
-    "DA_AugmentedPower": [
-      "3-2"
-    ],
-    "DA_Olaf19_HeroAugment": [
-      "2-1"
-    ],
-    "DA_BackupBows": [
-      "2-1"
-    ],
-    "DA_BandOfThieves": [
-      "2-1",
-      "3-2",
-      "4-2"
-    ],
-    "DA_BeltSmith1": [
-      "4-2"
-    ],
-    "DA_Elise19_HeroAugment": [
-      "2-1"
-    ],
-    "DA_VIPAccess": [
-      "4-2"
-    ],
-    "DA_VIPAccessPlus": [
-      "4-2"
-    ],
-    "DA_VIPAccessPlusPlus": [
-      "4-2"
-    ],
-    "DA_BoxingLessons": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_BranchingOut": [
-      "2-1"
-    ],
-    "DA_BranchingOutPlus": [
-      "3-2"
-    ],
-    "DA_CalledShot": [
-      "2-1"
-    ],
-    "DA_CapitalGainsI": [
-      "2-1"
-    ],
-    "DA_CaretakersAlly": [
-      "2-1"
-    ],
-    "DA_CarveAPath": [
-      "2-1"
-    ],
-    "DA_CasterApprentice": [
-      "3-2"
-    ],
-    "DA_CelestialBlessingI": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_ChampDelivery": [
-      "2-1"
-    ],
-    "DA_ChampDeliveryPlus": [
-      "3-2"
-    ],
-    "DA_ChampDeliveryPlusPlus": [
-      "4-2"
-    ],
-    "DA_CheatCode": [
-      "2-1"
-    ],
-    "DA_Corrosion": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_CraftedCrafting": [
-      "2-1"
-    ],
-    "DA_CritQuintessence": [
-      "2-1"
-    ],
-    "DA_Lillia19_HeroAugment": [
-      "2-1"
-    ],
-    "DA_Dummify": [
-      "3-2"
-    ],
-    "DA_ElectrochargeI": [
-      "2-1",
-      "3-2",
-      "4-2"
-    ],
-    "DA_Expedition": [
-      "2-1"
-    ],
-    "DA_ExtraBuckles": [
-      "2-1"
-    ],
-    "DA_FeelingLucky": [
-      "3-2"
-    ],
-    "DA_FighterApprentice": [
-      "3-2"
-    ],
-    "DA_FighterFlight": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_FindYourCenter": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_FlowingTears": [
-      "2-1"
-    ],
-    "DA_FocusedFire": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_ForgeAFriend": [
-      "4-2"
-    ],
-    "DA_FutureFocused": [
-      "2-1"
-    ],
-    "DA_GlassCannon_Silver": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_GoodForSomethingI": [
-      "2-1"
-    ],
-    "DA_GroupHugI": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_Kennen19_HeroAugment": [
-      "2-1"
-    ],
-    "DA_HealingOrbsI": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_IronAssets": [
-      "2-1"
-    ],
-    "DA_ItemGrabBag": [
-      "2-1"
-    ],
-    "DA_Steamroll": [
-      "2-1"
-    ],
-    "DA_KickStart": [
-      "2-1"
-    ],
-    "DA_Kingslayer": [
-      "2-1",
-      "3-2"
-    ],
-    "DA_KnowledgeDownload": [
-      "4-2"
-    ],
-    "DA_LateGameSpecialist": [
-      "3-2"
-    ],
-    "DA_LatentForge": [
-      "2-1"
-    ],
-    "DA_MakeshiftArmorI": [
-      "3-2"
-    ],
-    "DA_MarksmanApprentice": [
-      "3-2"
-    ],
-    "DA_MissedConnections": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_OneTwosThree": [
-      "2-1"
-    ],
-    "DA_OneTwoFive": [
-      "4-2"
-    ],
-    "DA_PandorasBench": [
-      "2-1",
-      "3-2"
-    ],
-    "DA_PandorasItemsI": [
-      "2-1",
-      "3-2",
-      "4-2"
-    ],
-    "DA_PartialAscension": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_PatienceIsAVirtue": [
-      "2-1"
-    ],
-    "DA_Sett19_HeroAugment": [
-      "2-1"
-    ],
-    "DA_19_PyramidScheme_Level2": [],
-    "DA_19_PyramidScheme_Level3": [],
-    "DA_19_PyramidScheme_Level4": [],
-    "DA_19_PyramidScheme_Level5": [],
-    "DA_19_PyramidScheme_Level6": [],
-    "DA_19_PyramidScheme_Level7": [],
-    "DA_19_PyramidScheme_Level8": [],
-    "DA_QuickStreaks": [
-      "2-1"
-    ],
-    "DA_Recombobulator": [
-      "3-2"
-    ],
-    "DA_ReunionShowI": [
-      "3-2"
-    ],
-    "DA_RollingForDays": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_SilverDestiny": [
-      "2-1"
-    ],
-    "DA_SilverDestinyPlus": [
-      "3-2"
-    ],
-    "DA_SilverDestinyPlusPlus": [
-      "4-2"
-    ],
-    "DA_SilverSpoon": [
-      "2-1"
-    ],
-    "DA_SliceOfLife": [
-      "2-1"
-    ],
-    "DA_SlightlyMagicRoll": [
-      "2-1"
-    ],
-    "DA_SmallGrabBag": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_StaffSmith1": [
-      "4-2"
-    ],
-    "DA_StatsOnStats": [
-      "2-1"
-    ],
-    "DA_DangerousDuet": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_SwordSmith1": [
-      "4-2"
-    ],
-    "DA_TankApprentice": [
-      "3-2"
-    ],
-    "DA_TeamBuilding": [
-      "2-1",
-      "3-2"
-    ],
-    "DA_TheDrop": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_TheTower": [
-      "2-1",
-      "3-2",
-      "4-2"
-    ],
-    "DA_TwinGuardians": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_VerticalityI": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_WorldTour": [
-      "2-1"
-    ],
-    "DA_YoungAndWildAndFree": [
-      "2-1"
-    ],
     "DA_AdvancedLoan": [
       "2-1"
     ],
@@ -342,6 +49,13 @@
       "3-2",
       "4-2"
     ],
+    "DA_PartialAscension": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_AugmentedPower": [
+      "3-2"
+    ],
     "DA_BacklineBlueprint": [
       "2-1"
     ],
@@ -349,26 +63,12 @@
       "3-2",
       "4-2"
     ],
-    "DA_BeltSmith2": [
-      "4-2"
-    ],
     "DA_BigGrabBag": [
       "3-2",
       "4-2"
     ],
-    "DA_Augment19_Heartsteel_BigSolo": [
-      "2-1",
-      "3-2",
-      "4-2"
-    ],
-    "DA_BirthdayReunion": [
+    "DA_BirthdayPresent": [
       "2-1"
-    ],
-    "DA_VIPAccessII": [
-      "3-2"
-    ],
-    "DA_VIPAccessIIPlus": [
-      "3-2"
     ],
     "DA_BodyguardTraining": [
       "2-1"
@@ -379,6 +79,9 @@
     "DA_BonusGiftPlus": [
       "3-2"
     ],
+    "DA_BoosterBox": [
+      "2-1"
+    ],
     "DA_BoosterPack": [
       "2-1"
     ],
@@ -388,71 +91,134 @@
     "DA_BoosterPackPlusPlus": [
       "4-2"
     ],
-    "DA_BundleOShrooms": [
+    "DA_BoxingLessons": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_BranchingOut": [
+      "2-1"
+    ],
+    "DA_BranchingOutPlus": [
+      "3-2"
+    ],
+    "DA_BuildABud": [
       "2-1"
     ],
     "DA_CalculatedLoss": [
       "2-1"
     ],
+    "DA_CalledShot": [
+      "2-1"
+    ],
+    "DA_CapitalGainsI": [
+      "2-1"
+    ],
     "DA_CapitalGainsII": [
       "2-1"
     ],
-    "DA_CaretakersFavor": [
+    "DA_CaretakersAlly": [
       "2-1"
+    ],
+    "DA_CasterApprentice": [
+      "3-2"
+    ],
+    "DA_BeltSmith1": [
+      "4-2"
+    ],
+    "DA_BeltSmith2": [
+      "4-2"
+    ],
+    "DA_StaffSmith1": [
+      "4-2"
+    ],
+    "DA_SwordSmith1": [
+      "4-2"
+    ],
+    "DA_CelestialBlessingI": [
+      "3-2",
+      "4-2"
     ],
     "DA_CelestialBlessingII": [
       "3-2",
       "4-2"
     ],
-    "DA_ChaliceOfPowerAugment": [
+    "DA_CelestialBlessingIII": [
       "3-2",
+      "4-2"
+    ],
+    "DA_ChampDelivery": [
+      "2-1"
+    ],
+    "DA_ChampDeliveryPlus": [
+      "3-2"
+    ],
+    "DA_ChampDeliveryPlusPlus": [
       "4-2"
     ],
     "DA_ChampionAirdrop": [
       "2-1"
     ],
+    "DA_CheatCode": [
+      "2-1"
+    ],
     "DA_CheatCodeGold": [
+      "2-1"
+    ],
+    "DA_CheatCodePrismatic": [
       "2-1"
     ],
     "DA_ClearMind": [
       "2-1"
     ],
+    "DA_Cloning": [
+      "2-1"
+    ],
     "DA_ClutteredMind": [
       "2-1"
     ],
-    "DA_CognitiveOverload": [
-      "3-2"
+    "DA_ComebackStory": [
+      "2-1"
+    ],
+    "DA_CommerceCore": [
+      "4-2"
     ],
     "DA_ConstructACompanion": [
       "3-2"
     ],
-    "DA_CookingPot": [
-      "2-1"
+    "DA_ForgeAFriend": [
+      "4-2"
     ],
-    "DA_CryMeARiver": [
-      "2-1",
-      "3-2"
-    ],
-    "DA_CyberneticImplants_Gold": [
+    "DA_Corrosion": [
       "3-2",
       "4-2"
     ],
-    "DA_CyberneticUplink_Gold": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_Choreographer19_DanceParty": [
-      "3-2"
-    ],
-    "DA_Swiftstriker19_DeathByAThousandCuts": [
+    "DA_CritQuintessence": [
       "2-1"
     ],
-    "DA_DemonVision19_Deathbringer": [
-      "2-1"
-    ],
-    "DA_Jazz19_DigOnThis": [
+    "DA_CursedCrown": [
       "2-1",
       "3-2"
+    ],
+    "DA_GoldDestiny": [
+      "2-1"
+    ],
+    "DA_GoldDestinyPlus": [
+      "3-2"
+    ],
+    "DA_PrismaticDestiny": [
+      "2-1"
+    ],
+    "DA_PrismaticDestinyPlus": [
+      "3-2"
+    ],
+    "DA_SilverDestiny": [
+      "2-1"
+    ],
+    "DA_SilverDestinyPlus": [
+      "3-2"
+    ],
+    "DA_SilverDestinyPlusPlus": [
+      "4-2"
     ],
     "DA_DoubleTrouble": [
       "2-1",
@@ -461,8 +227,16 @@
     "DA_DuoQueue": [
       "4-2"
     ],
+    "DA_DuplicatorDeal": [
+      "4-2"
+    ],
     "DA_EarlyLearnings": [
       "2-1"
+    ],
+    "DA_ElectrochargeI": [
+      "2-1",
+      "3-2",
+      "4-2"
     ],
     "DA_ElectrochargeII": [
       "2-1",
@@ -478,48 +252,69 @@
     "DA_EpochPlus": [
       "3-2"
     ],
-    "DA_ThatsThatEspresso": [
-      "2-1",
-      "3-2",
-      "4-2"
+    "DA_FeelingLucky": [
+      "3-2"
     ],
-    "DA_ExclusiveCustomization": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_18_FOURcing": [
+    "DA_FighterApprentice": [
       "3-2"
     ],
     "DA_FighterFlightII": [
       "3-2",
       "4-2"
     ],
-    "DA_IonicSpark19_ForeverBurningBrighter": [
+    "DA_FighterFlight": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_FindYourCenter": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_FocusedFire": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_18_FOURcing": [
+      "3-2"
+    ],
+    "DA_FourFourTime": [
+      "3-2"
+    ],
+    "DA_ThreeFourTime": [
       "2-1"
     ],
     "DA_FrontlineFoundation": [
       "2-1"
     ],
+    "DA_FutureFocused": [
+      "2-1"
+    ],
     "DA_GainGold": [
       "3-2"
     ],
-    "DA_Pentakill19_GatheringStorm": [
-      "2-1"
+    "DA_GiantAndMighty": [
+      "3-2",
+      "4-2"
     ],
     "DA_GildedSteel": [
+      "4-2"
+    ],
+    "DA_GlassCannon_Silver": [
+      "3-2",
       "4-2"
     ],
     "DA_GlassCannon_Gold": [
       "3-2",
       "4-2"
     ],
-    "DA_GoldDestiny": [
+    "DA_GoodForSomethingI": [
       "2-1"
     ],
-    "DA_GoldDestinyPlus": [
-      "3-2"
-    ],
     "DA_GoodFOURtune": [
+      "4-2"
+    ],
+    "DA_GroupHugI": [
+      "3-2",
       "4-2"
     ],
     "DA_GroupHugII": [
@@ -529,8 +324,367 @@
     "DA_HardBargain": [
       "2-1"
     ],
+    "DA_HealingOrbsI": [
+      "3-2",
+      "4-2"
+    ],
     "DA_HealingOrbsII": [
       "3-2",
+      "4-2"
+    ],
+    "DA_HedgeFund": [
+      "2-1"
+    ],
+    "DA_HoldTheLine": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_Hustler": [
+      "2-1"
+    ],
+    "DA_InvestmentStrategyI": [
+      "2-1"
+    ],
+    "DA_InvestmentStrategy": [
+      "2-1"
+    ],
+    "DA_ItsMeBaby": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_JeweledLotus_I": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_JeweledLotus_II": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_KickStart": [
+      "2-1"
+    ],
+    "DA_Kingslayer": [
+      "2-1",
+      "3-2"
+    ],
+    "DA_LateGameScaling": [
+      "2-1"
+    ],
+    "DA_LateGameSpecialist": [
+      "3-2"
+    ],
+    "DA_LevelUp": [
+      "2-1"
+    ],
+    "DA_MadScience": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_MakeshiftArmorI": [
+      "3-2"
+    ],
+    "DA_MakeshiftArmorII": [
+      "3-2"
+    ],
+    "DA_MarksmanApprentice": [
+      "3-2"
+    ],
+    "DA_MissedConnections": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_MoneyHungry_NotBroken": [
+      "2-1"
+    ],
+    "DA_MoneyHungryPlus": [
+      "3-2"
+    ],
+    "DA_MoneyMonsoon": [
+      "4-2"
+    ],
+    "DA_NoScoutNoPivot": [
+      "2-1"
+    ],
+    "DA_OneTwoFive": [
+      "4-2"
+    ],
+    "DA_OneTwosThree": [
+      "2-1"
+    ],
+    "DA_PandorasBench": [
+      "2-1",
+      "3-2"
+    ],
+    "DA_PandorasBox": [
+      "3-2"
+    ],
+    "DA_PatienceIsAVirtue": [
+      "2-1"
+    ],
+    "DA_PatientStudy": [
+      "2-1"
+    ],
+    "DA_Pinata": [
+      "2-1",
+      "3-2"
+    ],
+    "DA_PlotArmor": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_PrismaticTicket": [
+      "2-1",
+      "3-2"
+    ],
+    "DA_19_PyramidScheme": [
+      "4-2"
+    ],
+    "DA_QuickStreaks": [
+      "2-1"
+    ],
+    "DA_19_RareCollection": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_ReunionShowI": [
+      "3-2"
+    ],
+    "DA_ReunionShowII": [
+      "3-2"
+    ],
+    "DA_RollingForDays": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_Royalties": [
+      "4-2"
+    ],
+    "DA_Omelas": [
+      "2-1",
+      "3-2",
+      "4-2"
+    ],
+    "DA_ShoppingSpree": [
+      "2-1"
+    ],
+    "DA_SilverSpoon": [
+      "2-1"
+    ],
+    "DA_SliceOfLife": [
+      "2-1"
+    ],
+    "DA_SoulAwakening": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_StarOfTheShow": [
+      "2-1"
+    ],
+    "DA_StatsOnStats": [
+      "2-1"
+    ],
+    "DA_StatsOnStatsII": [
+      "2-1"
+    ],
+    "DA_SubmitToThePit": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_ChaliceOfPowerAugment": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_RanduinsOmenAugment": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_ZekesHeraldAugment": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_ZZRotAugment": [
+      "2-1",
+      "3-2",
+      "4-2"
+    ],
+    "DA_TankApprentice": [
+      "3-2"
+    ],
+    "DA_ThatsThatEspresso": [
+      "2-1",
+      "3-2",
+      "4-2"
+    ],
+    "DA_TheDropGold": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_TheDrop": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_ThreeStepsAhead": [
+      "4-2"
+    ],
+    "DA_TimeSkip": [
+      "2-1"
+    ],
+    "DA_TonsOfStatsI": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_TonsOfStatsII": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_TradeSector": [
+      "2-1"
+    ],
+    "DA_TradeSectorPlus": [
+      "3-2"
+    ],
+    "DA_TwinGuardians": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_UpwardMobility": [
+      "2-1"
+    ],
+    "DA_VerticalityI": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_VerticalityII": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_VerticalityIII": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_18_WeightTheWorth": [
+      "3-2"
+    ],
+    "DA_WorldTour": [
+      "2-1"
+    ],
+    "DA_WorththeWait": [
+      "2-1"
+    ],
+    "DA_WorththeWaitII": [
+      "2-1"
+    ],
+    "DA_YoungAndWildAndFree": [
+      "2-1"
+    ],
+    "DA_BackupBows": [
+      "2-1"
+    ],
+    "DA_BandOfThieves": [
+      "2-1",
+      "3-2",
+      "4-2"
+    ],
+    "DA_BandOfThievesII": [
+      "2-1"
+    ],
+    "DA_BandOfThievesIIPlus": [
+      "3-2"
+    ],
+    "DA_BandOfThievesIIPlusPlus": [
+      "4-2"
+    ],
+    "DA_BaronsLair": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_BeltOverflow": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_BirthdayReunion": [
+      "2-1"
+    ],
+    "DA_BuriedTreasuresIII": [
+      "2-1"
+    ],
+    "DA_CallToChaos": [
+      "4-2"
+    ],
+    "DA_CaretakersFavor": [
+      "2-1"
+    ],
+    "DA_CarveAPath": [
+      "2-1"
+    ],
+    "DA_Staffsmith": [
+      "4-2"
+    ],
+    "DA_Swordsmith": [
+      "4-2"
+    ],
+    "DA_CognitiveOverload": [
+      "3-2"
+    ],
+    "DA_ComponentQuest": [
+      "2-1"
+    ],
+    "DA_CookingPot": [
+      "2-1"
+    ],
+    "DA_CraftedCrafting": [
+      "2-1"
+    ],
+    "DA_CryMeARiver": [
+      "2-1",
+      "3-2"
+    ],
+    "DA_CyberneticImplants_Gold": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_CyberneticUplink_Gold": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_DeadlierBlades": [
+      "2-1"
+    ],
+    "DA_DeadlierCaps": [
+      "2-1"
+    ],
+    "DA_Dummify": [
+      "3-2"
+    ],
+    "DA_ExclusiveCustomization": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_Expedition": [
+      "2-1"
+    ],
+    "DA_ExtraBuckles": [
+      "2-1"
+    ],
+    "DA_Flexible": [
+      "2-1"
+    ],
+    "DA_FlowingTears": [
+      "2-1"
+    ],
+    "DA_ForgedInStrength": [
+      "2-1"
+    ],
+    "DA_GoldenEgg": [
+      "4-2"
+    ],
+    "DA_GoldenGamble": [
+      "2-1"
+    ],
+    "DA_GoldenGamblePlus": [
+      "3-2"
+    ],
+    "DA_GoldenGamblePlusPlus": [
       "4-2"
     ],
     "DA_HeartOfSteel": [
@@ -545,65 +699,67 @@
     "DA_HeroicGrabBagPlusPlus": [
       "4-2"
     ],
-    "DA_Renegade19_HighRolling": [
-      "2-1",
-      "3-2"
-    ],
-    "DA_Hustler": [
-      "2-1"
-    ],
-    "DA_Classical19_CombatAugment": [
-      "2-1",
-      "3-2",
-      "4-2"
-    ],
     "DA_InfinityProtection": [
       "2-1"
     ],
-    "DA_InvestmentStrategyI": [
+    "DA_InvestedPlus": [
+      "3-2"
+    ],
+    "DA_InvestedPlusPlus": [
+      "4-2"
+    ],
+    "DA_IronAssets": [
       "2-1"
     ],
-    "DA_ItsMeBaby": [
-      "3-2",
-      "4-2"
+    "DA_ItemGrabBag": [
+      "2-1"
     ],
-    "DA_JeweledLotus_I": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_LateGameScaling": [
+    "DA_LatentForge": [
       "2-1"
     ],
     "DA_LegionOfThrees": [
       "2-1"
     ],
-    "DA_Renekton19_HeroAugment": [
+    "DA_LivingForge": [
       "2-1"
     ],
-    "DA_IonicSpark19_LightUpTheSky": [
-      "2-1",
+    "DA_LuckyGloves": [
+      "2-1"
+    ],
+    "DA_LuckyGlovesPlus": [
       "3-2",
       "4-2"
+    ],
+    "DA_LuxurySubscription": [
+      "3-2"
+    ],
+    "DA_ExpectedUnexpectedness": [
+      "2-1"
     ],
     "DA_MagicRoll": [
       "3-2"
     ],
-    "DA_MakeshiftArmorII": [
-      "3-2"
+    "DA_SlightlyMagicRoll": [
+      "2-1"
     ],
     "DA_MaxBuild": [
       "4-2"
     ],
-    "DA_MoneyHungry_NotBroken": [
-      "2-1"
-    ],
-    "DA_MoneyHungryPlus": [
+    "DA_Min_Max": [
       "3-2"
     ],
-    "DA_NoScoutNoPivot": [
-      "2-1"
+    "DA_NestingAnvils": [
+      "3-2"
     ],
-    "DA_IonicSpark19_OurHeartsAligned": [
+    "DA_NestingAnvilsPlus": [
+      "4-2"
+    ],
+    "DA_OneBuffTwoBuff": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_PandorasItemsI": [
+      "2-1",
       "3-2",
       "4-2"
     ],
@@ -616,19 +772,12 @@
     "DA_PandorasItemsIIPlusPlus": [
       "4-2"
     ],
-    "DA_PatientStudy": [
-      "2-1"
-    ],
-    "DA_Pilfer": [
-      "3-2"
-    ],
-    "DA_Pinata": [
+    "DA_PandorasItemsIII": [
       "2-1",
       "3-2"
     ],
-    "DA_PlotArmor": [
-      "3-2",
-      "4-2"
+    "DA_Pilfer": [
+      "3-2"
     ],
     "DA_PortableForge": [
       "2-1",
@@ -639,34 +788,21 @@
       "2-1",
       "3-2"
     ],
-    "DA_RanduinsOmenAugment": [
+    "DA_RadiantRascal": [
       "3-2",
       "4-2"
     ],
-    "DA_19_RareCollection": [
+    "DA_RadiantRelic": [
+      "2-1",
       "3-2",
       "4-2"
+    ],
+    "DA_Recombobulator": [
+      "3-2"
     ],
     "DA_Replication": [
       "2-1",
       "3-2"
-    ],
-    "DA_ReunionShowII": [
-      "3-2"
-    ],
-    "DA_DemonVision19_RockAllNite": [
-      "2-1",
-      "3-2",
-      "4-2"
-    ],
-    "DA_KDA19_RunningWild": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_Omelas": [
-      "2-1",
-      "3-2",
-      "4-2"
     ],
     "DA_SalvageBin": [
       "2-1"
@@ -679,14 +815,16 @@
       "2-1",
       "3-2"
     ],
+    "DA_ShimmerscaleEssence": [
+      "2-1"
+    ],
     "DA_Slammin": [
       "2-1"
     ],
     "DA_SlamminPlus": [
       "3-2"
     ],
-    "DA_Augment19_Heartsteel_SmallSquad": [
-      "2-1",
+    "DA_SmallGrabBag": [
       "3-2",
       "4-2"
     ],
@@ -710,135 +848,86 @@
     "DA_SpreadingRootsPlus": [
       "3-2"
     ],
-    "DA_Staffsmith": [
+    "DA_SweetTreats": [
+      "3-2",
       "4-2"
     ],
-    "DA_Augment19_Manager_StakeholderMeeting": [
+    "DA_SwordOverflow": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_TacticiansKitchen": [
+      "2-1"
+    ],
+    "DA_TeamBuilding": [
+      "2-1",
       "3-2"
-    ],
-    "DA_Augment19_Manager_StakeholderMeetingLate": [
-      "4-2"
-    ],
-    "DA_KDA19_StarPower": [
-      "2-1"
-    ],
-    "DA_StatsOnStatsII": [
-      "2-1"
-    ],
-    "DA_DangerousDuetII": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_SubmitToThePit": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_Swordsmith": [
-      "4-2"
-    ],
-    "DA_TheDropGold": [
-      "3-2",
-      "4-2"
     ],
     "DA_TheGoldenDragon": [
       "3-2"
     ],
-    "DA_Annie19_HeroAugment": [
-      "2-1"
-    ],
-    "DA_TimeSkip": [
-      "2-1"
-    ],
-    "DA_TonsOfStatsI": [
+    "DA_TheTower": [
+      "2-1",
       "3-2",
       "4-2"
     ],
-    "DA_TonsOfStatsII": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_TradeSector": [
+    "DA_TheTraitTree": [
       "2-1"
     ],
-    "DA_TradeSectorPlus": [
+    "DA_TheTraitTreePlus": [
       "3-2"
     ],
-    "DA_VerticalityII": [
+    "DA_TraitLadder": [
+      "2-1"
+    ],
+    "DA_URF": [
+      "2-1",
+      "3-2",
+      "4-2"
+    ],
+    "DA_UrfsGrabBag": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_WandOverflow": [
       "3-2",
       "4-2"
     ],
     "DA_Warpath": [
       "2-1"
     ],
-    "DA_18_WeightTheWorth": [
-      "3-2"
-    ],
-    "DA_WorththeWait": [
+    "DA_WeStickTogether": [
       "2-1"
     ],
     "DA_WovenMagic": [
       "2-1"
     ],
-    "DA_ZekesHeraldAugment": [
-      "3-2",
-      "4-2"
+    "DA_Annie19_HeroAugment": [
+      "2-1"
     ],
-    "DA_ZZRotAugment": [
-      "2-1",
-      "3-2",
-      "4-2"
+    "DA_Elise19_HeroAugment": [
+      "2-1"
+    ],
+    "DA_Kennen19_HeroAugment": [
+      "2-1"
+    ],
+    "DA_Lillia19_HeroAugment": [
+      "2-1"
+    ],
+    "DA_Olaf19_HeroAugment": [
+      "2-1"
+    ],
+    "DA_Renekton19_HeroAugment": [
+      "2-1"
+    ],
+    "DA_Sett19_HeroAugment": [
+      "2-1"
     ],
     "DA_19_ArcanistCirclet": [
       "3-2",
       "4-2"
     ],
     "DA_19_ArcanistCrown": [
-      "2-1"
-    ],
-    "DA_BandOfThievesII": [
-      "2-1"
-    ],
-    "DA_BandOfThievesIIPlus": [
-      "3-2"
-    ],
-    "DA_BandOfThievesIIPlusPlus": [
-      "4-2"
-    ],
-    "DA_BaronsLair": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_19_OceanSongCirclet": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_19_OceanSongCrown": [
-      "2-1"
-    ],
-    "DA_BeltOverflow": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_BirthdayPresent": [
-      "2-1"
-    ],
-    "DA_BoosterBox": [
-      "2-1"
-    ],
-    "DA_BuildABud": [
-      "2-1"
-    ],
-    "DA_BuriedTreasuresIII": [
-      "2-1"
-    ],
-    "DA_CallToChaos": [
-      "4-2"
-    ],
-    "DA_CelestialBlessingIII": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_CheatCodePrismatic": [
       "2-1"
     ],
     "DA_19_ChoreographerCirclet": [
@@ -848,58 +937,30 @@
     "DA_19_ChoreographerCrown": [
       "2-1"
     ],
-    "DA_19_VirtuososCirclet": [
+    "DA_Choreographer19_DanceParty": [
+      "3-2"
+    ],
+    "DA_19_DemonVisionCirclet": [
       "3-2",
       "4-2"
     ],
-    "DA_19_VirtuososCrown": [
+    "DA_19_DemonVisionCrown": [
       "2-1"
     ],
-    "DA_Cloning": [
+    "DA_DemonVision19_Deathbringer": [
       "2-1"
     ],
-    "DA_ComebackStory": [
-      "2-1"
-    ],
-    "DA_CommerceCore": [
-      "4-2"
-    ],
-    "DA_ComponentQuest": [
-      "2-1"
-    ],
-    "DA_CursedCrown": [
+    "DA_DemonVision19_RockAllNite": [
       "2-1",
-      "3-2"
-    ],
-    "DA_DeadlierBlades": [
-      "2-1"
-    ],
-    "DA_DeadlierCaps": [
-      "2-1"
-    ],
-    "DA_DuplicatorDeal": [
-      "4-2"
-    ],
-    "DA_ExpectedUnexpectedness": [
-      "2-1"
-    ],
-    "DA_Flexible": [
-      "2-1"
-    ],
-    "DA_ForgedInStrength": [
-      "2-1"
-    ],
-    "DA_GiantAndMighty": [
       "3-2",
       "4-2"
     ],
-    "DA_GoldenGamble": [
+    "DA_Glitterbomb19_RerollExe": [
       "2-1"
     ],
-    "DA_GoldenGamblePlus": [
-      "3-2"
-    ],
-    "DA_GoldenGamblePlusPlus": [
+    "DA_Augment19_Heartsteel_BigSolo": [
+      "2-1",
+      "3-2",
       "4-2"
     ],
     "DA_19_HeartsteelCirclet": [
@@ -916,8 +977,13 @@
       "3-2",
       "4-2"
     ],
-    "DA_HedgeFund": [
-      "2-1"
+    "DA_Augment19_Heartsteel_SmallSquad": [
+      "2-1",
+      "3-2",
+      "4-2"
+    ],
+    "DA_Heavenscale19_TheImmortalJourney": [
+      "3-2"
     ],
     "DA_19_HitmakerCirclet": [
       "3-2",
@@ -926,24 +992,11 @@
     "DA_19_HitmakerCrown": [
       "2-1"
     ],
-    "DA_HoldTheLine": [
-      "3-2",
-      "4-2"
-    ],
     "DA_19_IllBeatsCirclet": [
       "3-2",
       "4-2"
     ],
     "DA_19_IllBeatsCrown": [
-      "2-1"
-    ],
-    "DA_InvestedPlus": [
-      "3-2"
-    ],
-    "DA_InvestedPlusPlus": [
-      "4-2"
-    ],
-    "DA_InvestmentStrategy": [
       "2-1"
     ],
     "DA_19_IonicSparkCirclet": [
@@ -953,10 +1006,22 @@
     "DA_19_IonicSparkCrown": [
       "2-1"
     ],
+    "DA_IonicSpark19_ForeverBurningBrighter": [
+      "2-1"
+    ],
     "DA_19_IonicSparkPrismaticTour": [
       "2-1"
     ],
     "DA_19_IonicSparkPrismaticTourPlus": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_IonicSpark19_LightUpTheSky": [
+      "2-1",
+      "3-2",
+      "4-2"
+    ],
+    "DA_IonicSpark19_OurHeartsAligned": [
       "3-2",
       "4-2"
     ],
@@ -967,9 +1032,9 @@
     "DA_19_JazzCrown": [
       "2-1"
     ],
-    "DA_JeweledLotus_II": [
-      "3-2",
-      "4-2"
+    "DA_Jazz19_DigOnThis": [
+      "2-1",
+      "3-2"
     ],
     "DA_19_KDACirclet": [
       "3-2",
@@ -984,25 +1049,12 @@
     "DA_19_KDAPrismaticTourPlus": [
       "3-2"
     ],
-    "DA_LevelUp": [
-      "2-1"
-    ],
-    "DA_LivingForge": [
-      "2-1"
-    ],
-    "DA_LuckyGloves": [
-      "2-1"
-    ],
-    "DA_LuckyGlovesPlus": [
+    "DA_KDA19_RunningWild": [
       "3-2",
       "4-2"
     ],
-    "DA_LuxurySubscription": [
-      "3-2"
-    ],
-    "DA_MadScience": [
-      "3-2",
-      "4-2"
+    "DA_KDA19_StarPower": [
+      "2-1"
     ],
     "DA_Augment19_Manager_ManagementTrack": [
       "3-2"
@@ -1010,31 +1062,28 @@
     "DA_Augment19_Manager_ManagementTrackPlus": [
       "4-2"
     ],
-    "DA_Min_Max": [
+    "DA_Augment19_Manager_StakeholderMeeting": [
       "3-2"
     ],
-    "DA_MoneyMonsoon": [
+    "DA_Augment19_Manager_StakeholderMeetingLate": [
       "4-2"
     ],
-    "DA_NestingAnvils": [
-      "3-2"
-    ],
-    "DA_NestingAnvilsPlus": [
-      "4-2"
-    ],
-    "DA_OneBuffTwoBuff": [
+    "DA_19_MosherCirclet": [
       "3-2",
       "4-2"
     ],
-    "DA_TrueDamage19_PainIntoPassion": [
+    "DA_19_MosherCrown": [
       "2-1"
     ],
-    "DA_PandorasBox": [
-      "3-2"
+    "DA_19_OceanSongCirclet": [
+      "3-2",
+      "4-2"
     ],
-    "DA_PandorasItemsIII": [
-      "2-1",
-      "3-2"
+    "DA_19_OceanSongCrown": [
+      "2-1"
+    ],
+    "DA_Oceansong19_EconAugment": [
+      "2-1"
     ],
     "DA_19_PentakillCirclet": [
       "3-2",
@@ -1043,32 +1092,13 @@
     "DA_19_PentakillCrown": [
       "2-1"
     ],
+    "DA_Pentakill19_GatheringStorm": [
+      "2-1"
+    ],
     "DA_19_PentakillPrismaticTour": [
       "2-1"
     ],
     "DA_19_PentakillPrismaticTourPlus": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_PrismaticDestiny": [
-      "2-1"
-    ],
-    "DA_PrismaticDestinyPlus": [
-      "3-2"
-    ],
-    "DA_PrismaticTicket": [
-      "2-1",
-      "3-2"
-    ],
-    "DA_19_PyramidScheme": [
-      "4-2"
-    ],
-    "DA_RadiantRascal": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_RadiantRelic": [
-      "2-1",
       "3-2",
       "4-2"
     ],
@@ -1079,43 +1109,9 @@
     "DA_19_RenegadeCrown": [
       "2-1"
     ],
-    "DA_19_DemonVisionCirclet": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_19_DemonVisionCrown": [
-      "2-1"
-    ],
-    "DA_Royalties": [
-      "4-2"
-    ],
-    "DA_ShimmerscaleEssence": [
-      "2-1"
-    ],
-    "DA_ShoppingSpree": [
-      "2-1"
-    ],
-    "DA_19_MosherCirclet": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_19_MosherCrown": [
-      "2-1"
-    ],
-    "DA_SoulAwakening": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_StarOfTheShow": [
-      "2-1"
-    ],
-    "DA_DangerousDuetIII": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_SweetTreats": [
-      "3-2",
-      "4-2"
+    "DA_Renegade19_HighRolling": [
+      "2-1",
+      "3-2"
     ],
     "DA_19_SwiftstrikerCirclet": [
       "3-2",
@@ -1124,29 +1120,7 @@
     "DA_19_SwiftstrikerCrown": [
       "2-1"
     ],
-    "DA_SwordOverflow": [
-      "3-2",
-      "4-2"
-    ],
-    "DA_TacticiansKitchen": [
-      "2-1"
-    ],
-    "DA_GoldenEgg": [
-      "4-2"
-    ],
-    "DA_Heavenscale19_TheImmortalJourney": [
-      "3-2"
-    ],
-    "DA_TheTraitTree": [
-      "2-1"
-    ],
-    "DA_TheTraitTreePlus": [
-      "3-2"
-    ],
-    "DA_ThreeStepsAhead": [
-      "4-2"
-    ],
-    "DA_TraitLadder": [
+    "DA_Swiftstriker19_DeathByAThousandCuts": [
       "2-1"
     ],
     "DA_19_TrueDamageCirclet": [
@@ -1156,32 +1130,81 @@
     "DA_19_TrueDamageCrown": [
       "2-1"
     ],
+    "DA_TrueDamage19_PainIntoPassion": [
+      "2-1"
+    ],
     "DA_19_TrueDamagePrismaticTour": [
       "4-2"
     ],
-    "DA_Oceansong19_EconAugment": [
-      "2-1"
-    ],
-    "DA_UpwardMobility": [
-      "2-1"
-    ],
-    "DA_UrfsGrabBag": [
+    "DA_Classical19_CombatAugment": [
+      "2-1",
       "3-2",
       "4-2"
     ],
-    "DA_VerticalityIII": [
+    "DA_19_VirtuososCirclet": [
       "3-2",
       "4-2"
     ],
-    "DA_WandOverflow": [
+    "DA_19_VirtuososCrown": [
+      "2-1"
+    ],
+    "DA_BlindBox": [
+      "2-1"
+    ],
+    "DA_BlindBoxII": [
+      "2-1"
+    ],
+    "DA_BlindBoxIIPlus": [
+      "3-2"
+    ],
+    "DA_BlindBoxPlus": [
+      "3-2"
+    ],
+    "DA_BlindBoxPlusPlus": [
+      "4-2"
+    ],
+    "DA_BundleOShroomsGold": [
+      "2-1"
+    ],
+    "DA_BundleOShroomsSilver": [
+      "2-1"
+    ],
+    "DA_CritQuintessencePlus": [
+      "3-2"
+    ],
+    "DA_FeelingLuckyPlus": [
+      "4-2"
+    ],
+    "DA_GainGoldPlus": [
+      "4-2"
+    ],
+    "DA_KeepingTempo": [
+      "2-1"
+    ],
+    "DA_KnowledgeDownloadI": [
+      "4-2"
+    ],
+    "DA_KnowledgeDownloadII": [
+      "4-2"
+    ],
+    "DA_StrangeDuet": [
       "3-2",
       "4-2"
     ],
-    "DA_WeStickTogether": [
-      "2-1"
+    "DA_StrangeDuetII": [
+      "3-2",
+      "4-2"
     ],
-    "DA_WorththeWaitII": [
-      "2-1"
-    ]
+    "DA_StrangeDuetIII": [
+      "3-2",
+      "4-2"
+    ],
+    "DA_19_PyramidScheme_Level2": [],
+    "DA_19_PyramidScheme_Level3": [],
+    "DA_19_PyramidScheme_Level4": [],
+    "DA_19_PyramidScheme_Level5": [],
+    "DA_19_PyramidScheme_Level6": [],
+    "DA_19_PyramidScheme_Level7": [],
+    "DA_19_PyramidScheme_Level8": []
   }
 }

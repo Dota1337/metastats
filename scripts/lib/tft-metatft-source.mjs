@@ -29,6 +29,8 @@
 //   Pentakill, True Damage), Platzhalter minUnits 0 (Beach Pop).
 // - tactics.tools schreibt Kennungen teils anders gross (`DA_Kda19` statt `DA_KDA19`).
 
+import { newAugmentIds, ttEvidence } from './tft-tt-whitelist.mjs';
+
 export const MT_LOCALES = Object.freeze({ en: 'en_us', de: 'de_de', ko: 'ko_kr', zh: 'zh_cn', es: 'es_es', fr: 'fr_fr' });
 export const SOURCE_LANGS = Object.freeze(Object.keys(MT_LOCALES));
 
@@ -320,7 +322,7 @@ const textOf = (index, key) => {
  * @param {Map<string, any>} [p.cdItemsById]  CommunityDragons Items (fuer vorhandene Bilder)
  * @param {(path: string) => boolean} [p.exists]  liegt public<path> schon da?
  */
-export function buildMetatftSet({ set, mt, tt, cdItemsById = new Map(), exists = () => false }) {
+export function buildMetatftSet({ set, mt, tt, cdItemsById = new Map(), exists = () => false, addTtOnly = false }) {
   const errors = [];
   const warnings = [];
   const en = mt?.en;
@@ -452,6 +454,28 @@ export function buildMetatftSet({ set, mt, tt, cdItemsById = new Map(), exists =
     });
     itemIds.push(it.apiName);
   }
+  // Items, die nur tactics.tools fuehrt (Set 19: Item Remover, Reforger, Champion
+  // Duplicator … — MetaTFT fuehrt sie nicht). Name und Text aus tactics.tools, Bild,
+  // Bauteile und Merkmale aus CDragons Eintrag gleicher Kennung.
+  if (addTtOnly) {
+    const have = new Set([...seenItems].map(x => x.toLowerCase()));
+    for (const id of Object.keys(tt?.data?.items || {})) {
+      if (have.has(id.toLowerCase())) continue;
+      const name = textOf(texts.en?.items, id);
+      if (!name) continue;
+      const cd = cdItemsById.get(id);
+      const iconPath = extraIconPath('items', set, id);
+      items.push({
+        apiName: id, name, desc: clean(textOf(texts.en?.items, `${id}_desc`) ?? ''), effects: {},
+        icon: exists(iconPath) ? iconPath : (cdIcon(id) ?? ''),
+        composition: Array.isArray(cd?.composition) ? cd.composition.filter(x => typeof x === 'string') : [],
+        tags: normalizeItemTags(cd?.tags),
+        associatedTraits: (cd?.associatedTraits || []).filter(x => typeof x === 'string'),
+      });
+      itemIds.push(id);
+      seenItems.add(id);
+    }
+  }
   for (const it of items) {
     const unknown = it.composition.filter(c => !seenItems.has(c) && !cdItemsById.has(c));
     if (unknown.length) warnings.push(`Item ${it.apiName}: unbekannte Bauteile ${unknown.join(', ')}`);
@@ -471,6 +495,32 @@ export function buildMetatftSet({ set, mt, tt, cdItemsById = new Map(), exists =
     const tier = TIER_FROM_RARITY[a.rarity];
     if (tier) augmentTiers[a.apiName] = tier;
   }
+  // Augments, die nur tactics.tools fuehrt (tft-tt-whitelist.mjs). Set 19: MetaTFT fuehrt
+  // mehrere Augments unter einer Kennung (DA_GainGold = 3 Augments) und noch die
+  // Testserver-Kennungen (DA_VIPAccess statt DA_BlindBox). Name, Text und Stufe aus
+  // tactics.tools; das Bild setzt fetch-tft-assets.mjs aus der Familie.
+  let ttOnlyAugments = 0;
+  if (addTtOnly) {
+    const ev = ttEvidence(tt?.data);
+    if (ev.augmentsOk) {
+      const { ids, unknownCase } = newAugmentIds(ev, augments.keys());
+      if (unknownCase.length) warnings.push(`Augments nur bei tactics.tools, Schreibweise geraten (AUGMENT_ID_CASE ergaenzen): ${unknownCase.join(', ')}`);
+      for (const id of ids) {
+        const name = textOf(texts.en?.augments, id);
+        if (!name) { warnings.push(`Augment ${id}: tactics.tools ohne Namen — uebergangen`); continue; }
+        const ownAug = extraIconPath('augments', set, id);
+        augments.set(id, {
+          apiName: id, name, desc: clean(textOf(texts.en?.augments, `${id}_desc`) ?? ''), effects: {},
+          icon: exists(ownAug) ? ownAug : '',
+          associatedTraits: [],
+          ttOnly: true,
+        });
+        const rank = ev.augments.get(id.toLowerCase())?.rank;
+        if (rank) augmentTiers[id] = rank;
+        ttOnlyAugments++;
+      }
+    }
+  }
   if (items.length < 50) errors.push(`nur ${items.length} Items`);
   if (augments.size < 100) errors.push(`nur ${augments.size} Augments`);
 
@@ -481,12 +531,18 @@ export function buildMetatftSet({ set, mt, tt, cdItemsById = new Map(), exists =
     const tx = texts[lang];
     const m = new Map();
     for (const it of items) {
-      const name = localName(lang, 'items', it.apiName, it.name);
+      // MetaTFT traegt teils den englischen Namen in anderen Sprachen (Set 19: Hullcrusher).
+      const mtName = localName(lang, 'items', it.apiName, it.name);
+      const ttName = lang === 'en' ? null : textOf(tx?.items, it.apiName);
+      const name = ttName && (!mtName || mtName === it.name) ? ttName : (mtName ?? ttName);
       const d = textOf(tx?.items, `${it.apiName}_desc`);
       m.set(it.apiName, { apiName: it.apiName, name: name ?? '', desc: d ? clean(d) : (lang === 'en' ? it.desc : ''), effects: {} });
     }
     for (const a of augments.values()) {
-      const name = textOf(tx?.augments, a.apiName) ?? localName(lang, 'augments', a.apiName, a.name);
+      // tactics.tools setzt bei einzelnen Namen einen Schlusspunkt (Set 19 de: „Du erhältst 28 Gold.“);
+      // mit Punkt hielte buildAugmentI18n den Namen fuer einen Satz und setzte die Kennung ein.
+      const ttName = textOf(tx?.augments, a.apiName);
+      const name = (typeof ttName === 'string' && /^[^.]*\.$/.test(ttName.trim()) ? ttName.trim().slice(0, -1) : ttName) ?? localName(lang, 'augments', a.apiName, a.name);
       const d = textOf(tx?.augments, `${a.apiName}_desc`);
       m.set(a.apiName, { apiName: a.apiName, name: name ?? '', desc: d ? clean(d) : (lang === 'en' ? a.desc : ''), effects: {} });
     }
@@ -520,7 +576,7 @@ export function buildMetatftSet({ set, mt, tt, cdItemsById = new Map(), exists =
     if (!exists(path)) iconFiles.push({ kind: 'items', id: it.apiName, path, urls: extraIconUrls('items', [it.apiName]) });
   }
   for (const a of augments.values()) {
-    if (cdIcon(a.apiName)) continue;
+    if (a.ttOnly || cdIcon(a.apiName)) continue;
     const path = extraIconPath('augments', set, a.apiName);
     if (!exists(path)) iconFiles.push({ kind: 'augments', id: a.apiName, path, urls: extraIconUrls('augments', [a.apiName]) });
   }
@@ -541,7 +597,7 @@ export function buildMetatftSet({ set, mt, tt, cdItemsById = new Map(), exists =
     counts: {
       units: champions.filter(c => !c.aliasOf).length, aliases: champions.filter(c => c.aliasOf).length,
       shop: shopUnits.length, unlocks: shopUnits.filter(c => c.unlock).length,
-      traits: traits.length, items: items.length, augments: augments.size,
+      traits: traits.length, items: items.length, augments: augments.size, ttOnlyAugments,
     },
     errors, warnings,
   };

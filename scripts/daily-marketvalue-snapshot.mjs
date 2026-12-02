@@ -104,6 +104,7 @@ import { shouldPersistPopulation } from './lib/tft-mv-population-guard.mjs';
 import { ACTIVE_REGIONS } from './lib/active-regions.mjs';
 import { loadSetStartDate, daysSinceSetStart } from './lib/current-set.mjs';
 import { fetchD2PlusEntriesDetailed, splitByActivity, rankChallengers } from './lib/tft-league-entries.mjs';
+import { regionLadderSet } from './lib/mv-ladder-set.mjs';
 import { assertContracts } from './lib/contracts.mjs';
 import { formatTimings, resetTimings, timingEnabled } from './lib/perf-timing.mjs';
 import { parseStopAt, msUntilUtc } from './lib/stop-at.mjs';
@@ -555,11 +556,11 @@ async function cleanupStaleInflight(currentSetNumber) {
     const r = await pool.query(
       `delete from tft_mv_inflight_raw
        where persisted_at < now() - ($1::text || ' hours')::interval
-          or set_number != $2`,
+          or set_number < $2::int - 1`,
       [INFLIGHT_TTL_HOURS, currentSetNumber],
     );
     if (r.rowCount > 0) {
-      console.log(`  [inflight] cleaned ${r.rowCount} stale rows (älter als ${INFLIGHT_TTL_HOURS}h ODER set != ${currentSetNumber})`);
+      console.log(`  [inflight] cleaned ${r.rowCount} stale rows (älter als ${INFLIGHT_TTL_HOURS}h ODER set < ${currentSetNumber - 1})`);
     }
   } catch (err) {
     console.error(`  [inflight] cleanupStale failed: ${err.message}`);
@@ -932,6 +933,22 @@ async function processRegion(region) {
   const { active, inactive } = splitByActivity(players, entries);
   const inactiveSet = new Set(inactive.map(p => p.puuid));
 
+  // Set dieser Region: erst das neue, wenn die Rangliste wirklich neu begonnen
+  // hat (scripts/lib/mv-ladder-set.mjs, Vorfall vn2 02.12.2026). Muss VOR der
+  // Schleife unten stehen — die ueberschreibt gamesPlayed mit dem frischen Stand.
+  const fileSet = loadCurrentSet();
+  if (fileSet == null) {
+    console.error('  [error] No current set, aborting');
+    return { region, players: players.length, snapshots: 0, failed: 1 };
+  }
+  const ladderSet = regionLadderSet({ currentSet: fileSet, players, entries, entriesLoaded: entries.size > 0 });
+  const regionSet = ladderSet.set;
+  if (regionSet !== fileSet) {
+    console.log(`  [set] ${region}: Rangliste laeuft noch im alten Set (${ladderSet.continuing}/${ladderSet.pairs} zaehlen weiter, ${ladderSet.reason}) → Marktwert bleibt Set ${regionSet}`);
+  } else if (ladderSet.pairs > 0) {
+    console.log(`  [set] ${region}: Set ${regionSet} (${ladderSet.continuing}/${ladderSet.pairs} zaehlen weiter, ${ladderSet.reason})`);
+  }
+
   // Tabellenplatz frisch aus der Challenger-Liste, die oben ohnehin geholt
   // wurde. Bis 2026-09-27 kam er aus dem Snapshot des Vortags, und der stammte
   // urspruenglich vom Discovery-Crawler — der seit 2026-08-01 steht. Der Platz
@@ -966,7 +983,7 @@ async function processRegion(region) {
   // Tag. Keine Zeile, kein Einzelabruf; taucht er in den Listen auf, laeuft er
   // ganz normal. Bewusst auch bei ausgefallenen Listen: ein alter Stand ist
   // nie ein gueltiger Wert im neuen Set, schlimmstenfalls fehlt eine Nacht.
-  const currentSet = loadCurrentSet();
+  const currentSet = regionSet;
   const staleSet = new Set(
     missing.filter(p => currentSet != null && p.lastSet != null && p.lastSet < currentSet).map(p => p.puuid),
   );
@@ -1102,26 +1119,24 @@ async function processRegion(region) {
   }
 
   // 2. Pass 1: gatherPlayer pro Spieler
-  const setNumber = loadCurrentSet();
-  if (setNumber == null) {
-    console.error('  [error] No current set, aborting');
-    return { region, players: players.length, snapshots: 0, failed: 1 };
-  }
+  // Set der Region (oben aus der Rangliste bestimmt, regionLadderSet). Der
+  // Puffer ist je Set getrennt (loadInflightForRegion filtert auf setNumber),
+  // deshalb raeumt die Pruefung unten nur Sets VOR dem Vorset weg: am Set-Start
+  // rechnen Regionen im alten und im neuen Set nebeneinander.
+  const setNumber = regionSet;
   // Set-Prüfung bei JEDEM Region-Eintritt, nicht nur beim Prozessstart: der Set
   // wird pro Region frisch von Platte gelesen, und ein Lauf kann inzwischen über
   // einen Set-Bump hinweggehen. Ohne das würden Rohdaten des alten Sets als neue
   // weiterverrechnet.
-  if (USE_INFLIGHT_RESUME && setNumber !== lastCleanupSet) {
+  if (USE_INFLIGHT_RESUME && fileSet !== lastCleanupSet) {
     // Vor dem await setzen, damit eine zweite Spur nicht parallel nochmal
-    // aufräumt. Bei einem Set-Wechsel mitten im Lauf löscht das auch den
-    // Puffer einer anderen Spur, die noch mit dem alten Set rechnet — deren
-    // Region rechnet dann ohne Resume zu Ende. Selten genug, aber sichtbar.
+    // aufräumt.
     const prevSet = lastCleanupSet;
-    lastCleanupSet = setNumber;
+    lastCleanupSet = fileSet;
     if (PARALLEL && prevSet != null) {
-      console.warn(`  [set] Set-Wechsel ${prevSet} → ${setNumber} während des Laufs — Resume-Puffer anderer Spuren mit altem Set werden verworfen`);
+      console.warn(`  [set] Set-Wechsel ${prevSet} → ${fileSet} während des Laufs — Resume-Puffer aelterer Sets werden verworfen`);
     }
-    await cleanupStaleInflight(setNumber);
+    await cleanupStaleInflight(fileSet);
   }
 
   // "Nicht bewertet"-Zeilen fuer die Abgestiegenen. Ohne Match-Abruf und vor
@@ -1407,6 +1422,9 @@ async function processRegion(region) {
     apiKey: API_KEY,
     // Fest, NICHT current_date pro Zeile — siehe backupTableName().
     snapshotDate: regionDay,
+    // Set der Region (regionLadderSet). Ohne das nimmt snapshotPlayer das Set
+    // aus tft-set.json — genau so entstand der vn2-Fehler am 02.12.2026.
+    setNumber,
   };
   // Kontoabfragen laufen über den Begrenzer der Weltregion, die sie wirklich
   // trifft: sea fragt account-v1 bei europe (getAccountRouting). Über den

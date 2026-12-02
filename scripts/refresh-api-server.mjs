@@ -115,6 +115,7 @@ import { loadPopulation, writeUnratedMarker } from './lib/tft-marketvalue-pipeli
 
 import { REGIONAL_ROUTING as REGIONAL, getAccountRouting } from './lib/regional-routing.mjs';
 import { CURRENT_SET, loadCurrentSet } from './lib/current-set.mjs';
+import { playerLadderSet } from './lib/mv-ladder-set.mjs';
 import { queryRisingCandidates, playstyleOf, risingCacheUsable, RISING_DAYS, RISING_LIMIT } from './lib/tft-rising.mjs';
 import { ACTIVE_REGIONS } from './lib/active-regions.mjs';
 import { redactReport, verifySignature } from './lib/contracts-alert.mjs';
@@ -294,8 +295,8 @@ async function markUnrated(puuid, region, setNumber, ranked, reason) {
 }
 
 async function refreshOnePlayer(puuid, region) {
-  const setNumber = loadCurrentSet();
-  if (setNumber == null) throw new Error('no current set');
+  const fileSet = loadCurrentSet();
+  if (fileSet == null) throw new Error('no current set');
   const regional = REGIONAL[region];
   if (!regional) throw new Error(`unknown region ${region}`);
 
@@ -326,6 +327,24 @@ async function refreshOnePlayer(puuid, region) {
   //     Fire-and-forget; failure shouldn't block the marketvalue compute.
   backfillPlayerCacheToSupabase(pool, puuid).catch(() => {});
 
+  // 1c) Rang vorab: er entscheidet, zu welchem Set dieser Wert gehoert. Am
+  //     Set-Start laeuft die Rangliste noch im alten Set weiter (Spielzaehler
+  //     waechst) — dann bleibt der Wert im alten Set (mv-ladder-set.mjs,
+  //     Vorfall vn2 02.12.2026).
+  const ranked = await fetchPlayerRanked(puuid, region);
+  const lastRow = await pool.query(
+    `select set_number, games_played from tft_player_marketvalue_snapshots
+      where puuid = $1 and region = $2 and rated
+      order by snapshot_date desc, created_at desc limit 1`,
+    [puuid, region],
+  );
+  const setNumber = playerLadderSet({
+    currentSet: fileSet,
+    lastSet: lastRow.rows[0]?.set_number ?? null,
+    lastGames: lastRow.rows[0]?.games_played ?? null,
+    games: ranked ? Number(ranked.wins ?? 0) + Number(ranked.losses ?? 0) : null,
+  });
+
   // 2) Read set matches
   const matches = await listSeasonMatches(pool, puuid, setNumber);
 
@@ -338,8 +357,7 @@ async function refreshOnePlayer(puuid, region) {
     return { ok: true, rated: false, reason: 'too_few_matches', sampleSize: matches.length };
   }
 
-  // 4) Pull ranked + account
-  const ranked = await fetchPlayerRanked(puuid, region);
+  // 4) Ranked (oben in 1c geholt) + account
   if (!ranked) {
     await markUnrated(puuid, region, setNumber, null, 'unranked');
     return { ok: true, rated: false, reason: 'unranked', sampleSize: matches.length };

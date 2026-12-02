@@ -12,7 +12,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { STATS_PENDING_SCRIPT, PENDING_ATTR, USER_BUCKET_ATTR, statsPendingCss } from './stats-pending.ts';
+import { STATS_PENDING_SCRIPT, PENDING_ATTR, STATS_PENDING_CSS } from './stats-pending.ts';
 import { CURRENT_SET } from '../current-set.ts';
 import {
   loadInitialFilters, filtersFromSearchParams, filtersDataKey, FILTERS_STORAGE_KEY, DAYS_MIN, DAYS_MAX,
@@ -33,26 +33,22 @@ function runScript({ path = '/tft/units', search = '', stored }) {
   return { attrs, timers };
 }
 
-// Wie der Browser danach entscheidet (UnitsClient: loadInitialFilters mit dem Server-Rang).
-function clientDiffers(stored, renderedBucket, search = '') {
+// Wie der Browser danach entscheidet (UnitsClient: loadInitialFilters).
+function clientDiffers(stored, search = '') {
   const sp = new URLSearchParams(search);
-  const server = filtersFromSearchParams(sp, renderedBucket);
+  const server = filtersFromSearchParams(sp);
   const g = globalThis;
   const prev = g.window;
   g.window = { localStorage: { getItem: k => (k === FILTERS_STORAGE_KEY && stored !== undefined ? stored : null), setItem() {} } };
   try {
-    return filtersDataKey(loadInitialFilters(sp, renderedBucket)) !== filtersDataKey(server);
+    return filtersDataKey(loadInitialFilters(sp)) !== filtersDataKey(server);
   } finally {
     if (prev === undefined) delete g.window; else g.window = prev;
   }
 }
 
-// Blendet das <style> die Zeilen aus? Nachbau der beiden Selektoren.
-function hidesRows(attrs, renderedBucket) {
-  if (attrs.has(PENDING_ATTR)) return true;
-  const ub = attrs.get(USER_BUCKET_ATTR);
-  return ub !== undefined && ub !== renderedBucket;
-}
+// Blendet das <style> die Zeilen aus? Nachbau des Selektors.
+const hidesRows = attrs => attrs.has(PENDING_ATTR);
 
 const STORED = [
   undefined,
@@ -97,14 +93,14 @@ const STORED = [
 ];
 
 test('kein ausgelassenes Merkmal: wo der Browser andere Filter einstellt, sind die Zeilen ausgeblendet', () => {
-  for (const rendered of ['diamond_plus', 'all']) {
-    for (const stored of STORED) {
-      const { attrs } = runScript({ stored });
-      if (clientDiffers(stored, rendered)) {
-        assert.ok(hidesRows(attrs, rendered), `fremde Zahlen sichtbar: Speicher ${stored}, Server-Rang ${rendered}`);
-      }
-    }
+  let differing = 0;
+  for (const stored of STORED) {
+    const { attrs } = runScript({ stored });
+    if (!clientDiffers(stored)) continue;
+    differing++;
+    assert.ok(hidesRows(attrs), `fremde Zahlen sichtbar: Speicher ${stored}`);
   }
+  assert.ok(differing > 5);
 });
 
 test('gleiche Filter wie der Server → kein Merkmal (keine unnoetige Ladeanzeige)', () => {
@@ -112,6 +108,9 @@ test('gleiche Filter wie der Server → kein Merkmal (keine unnoetige Ladeanzeig
     undefined,
     JSON.stringify({ patch: 'current', bucket: 'diamond_plus', bucketAuto: true, days: 3, region: 'all', velocity: 0 }),
     JSON.stringify({ patch: 'current', bucket: 'all', bucketAuto: true, days: 3, region: 'all', velocity: 0 }),
+    // Frueher gespeicherter Rang: zaehlt nicht, die Seite startet mit allen Raengen.
+    JSON.stringify({ bucket: 'gold', bucketAuto: false }),
+    JSON.stringify({ patch: 'current', days: 3, region: 'all', velocity: 0 }),
   ]) {
     const { attrs, timers } = runScript({ stored });
     assert.equal(attrs.size, 0, `Merkmal gesetzt bei ${stored}`);
@@ -122,17 +121,13 @@ test('gleiche Filter wie der Server → kein Merkmal (keine unnoetige Ladeanzeig
     const { attrs } = runScript({ stored: JSON.stringify({ patch: p, days: 3, region: 'all', bucketAuto: true }) });
     assert.equal(attrs.size, 0, `Merkmal gesetzt bei Patch ${p}`);
   }
-  // Ausdruecklich gewaehlter Rang = gerenderter Rang: Merkmal da, aber das <style> blendet nichts aus.
-  const { attrs } = runScript({ stored: JSON.stringify({ bucket: 'diamond_plus', bucketAuto: false }) });
-  assert.equal(attrs.get(USER_BUCKET_ATTR), 'diamond_plus');
-  assert.equal(hidesRows(attrs, 'diamond_plus'), false);
 });
 
 test('nur der Δ-Vergleich gespeichert → kein Merkmal (eigene Abfrage, die Liste bleibt dieselbe)', () => {
   for (const v of [1, 3, 7]) {
     const stored = JSON.stringify({ patch: 'current', bucket: 'diamond_plus', bucketAuto: true, days: 3, region: 'all', velocity: v });
     assert.equal(runScript({ stored }).attrs.size, 0, stored);
-    assert.equal(clientDiffers(stored, 'diamond_plus'), false, stored);
+    assert.equal(clientDiffers(stored), false, stored);
   }
 });
 
@@ -161,9 +156,7 @@ test('Notausgang: das Merkmal faellt nach dem Zeitgeber wieder weg', () => {
   assert.equal(attrs.size, 0);
 });
 
-test('CSS: Rang nur eingesetzt, wenn er sauber ist', () => {
-  assert.match(statsPendingCss('diamond_plus'), /:not\(\[data-tft-ub="diamond_plus"\]\)/);
-  assert.doesNotMatch(statsPendingCss('x"]{}</style>'), /data-tft-ub/);
-  assert.doesNotMatch(statsPendingCss(null), /data-tft-ub/);
-  assert.match(statsPendingCss(null), /html\[data-tft-pending\] \[data-e3-rows\]\{display:none!important\}/);
+test('CSS: genau die beiden Regeln, nichts aus dem Speicher', () => {
+  assert.equal(STATS_PENDING_CSS,
+    'html[data-tft-pending] [data-e3-rows]{display:none!important}html[data-tft-pending] [data-e3-wait]{display:block!important}');
 });

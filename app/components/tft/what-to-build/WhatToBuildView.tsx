@@ -234,7 +234,7 @@ export default function WhatToBuildView() {
             {(meta?.regions ?? []).map(r => <option key={r.region} value={r.region}>{regionShortLabel(r.region)}</option>)}
             {scope.region !== 'all' && !(meta?.regions ?? []).some(r => r.region === scope.region) && <option value={scope.region}>{regionShortLabel(scope.region)}</option>}
           </select>
-          <select aria-label={t('tft.filter.allRanks')} className={selectCls} value={stage ?? 'master_plus'}
+          <select aria-label={t('tft.filter.allRanks')} className={selectCls} value={stage ?? 'all'}
             onChange={e => setScope({ ...scope, ranks: e.target.value === 'all' ? [] : stageRanks(e.target.value as ExplorerRankStage) })}>
             <option value="all">{t('tft.filter.allRanks')}</option>
             {EXPLORER_RANK_STAGES.map(s => <option key={s} value={s}>{t(STAGE_LABEL[s])}</option>)}

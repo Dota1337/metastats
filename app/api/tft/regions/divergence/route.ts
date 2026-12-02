@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
-  callRpc, expandBuckets, BUCKET_GROUPS, getAvailablePatches, resolveDefaultBucket, resolveDataEnd,
+  callRpc, expandBuckets, BUCKET_GROUPS, getAvailablePatches, DEFAULT_BUCKET, resolveDataEnd,
 } from '../../../../lib/tft-supabase-reader';
 import { parsePatch, parseBoundedInt } from '../../../../lib/query-params';
 import { CURRENT_SET } from '../../../../lib/current-set';
@@ -41,13 +41,13 @@ export async function GET(request: NextRequest) {
   const days = parseBoundedInt(searchParams.get('days'), { min: 1, max: 14, fallback: 7 });
   const minGames = parseBoundedInt(searchParams.get('min'), { min: 10, max: 100000, fallback: 100 });
   // Diese Route parst ihre Buckets bewusst selbst (kein resolveFilters), teilt
-  // sich aber denselben Set-Start-Effekt: mit dem Set-Pin hat master_plus zum
-  // Set-Start null Rows. Ohne Bucket-Angabe entscheidet deshalb die Datenlage.
-  const bucketRaw = searchParams.get('bucket') || await resolveDefaultBucket();
+  // sich aber den Standard-Rang (TFT_DEFAULT_BUCKET).
+  const bucketRaw = searchParams.get('bucket') || DEFAULT_BUCKET;
   const buckets = expandBuckets(bucketRaw);
   // Label nur zurueckspiegeln, wenn es auch wirklich gegriffen hat — sonst
   // taucht ein erfundener Wert in der Antwort und im Cache-Key auf.
-  const bucketLabel = Object.hasOwn(BUCKET_GROUPS, bucketRaw) ? bucketRaw : buckets.join(',');
+  const bucketLabel = Object.hasOwn(BUCKET_GROUPS, bucketRaw) ? bucketRaw
+    : (buckets === BUCKET_GROUPS[DEFAULT_BUCKET] ? DEFAULT_BUCKET : buckets.join(','));
   const patchParam = searchParams.get('patch') || 'any';
   let patch: string | null = null;
   if (patchParam === 'current' || patchParam === 'previous') {

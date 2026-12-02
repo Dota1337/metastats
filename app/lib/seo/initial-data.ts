@@ -28,7 +28,7 @@ import { snapshotFilterOpts, withDisplayPatch } from '../stats-patch-display';
 import { compTraitFamilyKey } from '../tft-cluster';
 import { patchDeltaPair, patchDeltaQuery, type PatchDeltaRow, type PatchDeltaStart } from '../tft-patch-delta';
 import { compactDeltaRows, loadPatchDeltaBlobs } from '../patch-delta-server';
-import { filtersFromSearchParams, filtersDataKey, type Filters, type PatchInfo } from '../tft-filters';
+import { filtersFromSearchParams, filtersToApiQueryString, filtersDataKey, type Filters, type PatchInfo } from '../tft-filters';
 import { sortUnitsRareLast } from '../tft-list-sort';
 import { parseClusterKey } from '../tft-cluster';
 import { dataEndOf, leanCompRow, shownFamilyRows, type CompApiRow } from '../tft-comp-families';
@@ -183,11 +183,12 @@ async function loadStart<Row>(spec: EndpointSpec<Row>, sp: URLSearchParams): Pro
   const deadline = Date.now() + BUDGET_MS;
   const left = () => Math.max(0, deadline - Date.now());
 
-  // Filter wie die Route (Rang bei bucketAuto vom Server, aufgeloester Patch,
-  // Set). Antwortet das nicht rechtzeitig, kennen wir sie nicht sicher → keine
-  // Startdaten, der Browser fragt wie bisher mit bucketAuto=1.
-  const resolved = process.env.SEO_START_DATA === '0' ? null : await withTimeout(resolveFilters(sp), left());
-  const filters = filtersFromSearchParams(sp, resolved?.bucketLabel ?? 'diamond_plus');
+  // Filter wie der Browser (filtersFromSearchParams) und daraus dieselbe Anfrage,
+  // die er stellte: aufgeloester Patch und Set. Antwortet das nicht rechtzeitig,
+  // kennen wir sie nicht sicher → keine Startdaten, der Browser fragt selbst.
+  const filters = filtersFromSearchParams(sp);
+  const resolved = process.env.SEO_START_DATA === '0' ? null
+    : await withTimeout(resolveFilters(new URLSearchParams(filtersToApiQueryString(filters))), left());
   if (!resolved) return { filters, data: null };
 
   // Ein ausdruecklich gewaehlter Patch: keine Startdaten (bei units live,

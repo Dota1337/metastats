@@ -1,47 +1,40 @@
 /**
- * Filter in der Adresse (tft-filters.ts): ein automatisch gewaehlter Rang muss
- * den Weg ueber die Adresse ueberstehen. Die Listen schreiben ihn per
- * replaceState als `bucket=X&bucketAuto=1`; Neuladen und Zurueck-Knopf lesen
- * ihn von dort. Wird er dabei zum festen Rang, bleibt der Besucher dauerhaft
- * darauf — auch zum Set-Start, wenn der Server laengst einen anderen nimmt.
+ * Filter in der Adresse (tft-filters.ts). Rang beim Aufruf immer „alle"
+ * (TFT_DEFAULT_BUCKET, User 02.12.2026) — nur ein Rang in der Adresse gilt.
+ * Ein frueher gespeicherter Rang (localStorage) hielt Besucher dauerhaft auf
+ * Gold oder Diamond+ fest, zum Set-Start mit leeren Seiten.
  *
  * Lauf: npm test
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { filtersFromSearchParams, filtersToQueryString, filtersToApiQueryString, filtersDataKey, resolveMountFilters, FILTERS_STORAGE_KEY } from './tft-filters.ts';
+import { filtersFromSearchParams, filtersToQueryString, filtersToApiQueryString, filtersDataKey, loadInitialFilters, persistFilters, resolveMountFilters, FILTERS_STORAGE_KEY } from './tft-filters.ts';
+import { TFT_DEFAULT_BUCKET, TIER_BUCKETS } from './tft-tier-bucket.ts';
 
-const AUTO = { patch: 'current', bucket: 'diamond_plus', bucketAuto: true, days: 3, region: 'all', velocity: 0 };
+const BASE = { patch: 'current', bucket: 'all', days: 3, region: 'all', velocity: 0 };
 
-test('Rundlauf: automatischer Rang bleibt automatisch, der frische Server-Rang gewinnt', () => {
-  const sp = new URLSearchParams(filtersToQueryString(AUTO));
-  assert.equal(sp.get('bucketAuto'), '1');
-  const back = filtersFromSearchParams(sp, 'all');
-  assert.equal(back.bucketAuto, true);
-  assert.equal(back.bucket, 'all');
-  // Ohne Server-Rang: der zuletzt bestimmte aus der Adresse.
-  assert.equal(filtersFromSearchParams(sp).bucket, 'diamond_plus');
+test('ohne Rang in der Adresse: Alle Raenge, Adresse ohne bucketAuto', () => {
+  assert.equal(TFT_DEFAULT_BUCKET, 'all');
+  assert.deepEqual(filtersFromSearchParams(new URLSearchParams('')), BASE);
+  assert.deepEqual(filtersFromSearchParams(new URLSearchParams('region=euw1')), { ...BASE, region: 'euw1' });
+  assert.equal(filtersToQueryString(BASE), 'patch=current&bucket=all&days=3&region=all');
 });
 
-test('Rundlauf: ausdruecklich gewaehlter Rang bleibt gewaehlt', () => {
-  const chosen = { ...AUTO, bucket: 'master_plus', bucketAuto: false };
-  const back = filtersFromSearchParams(new URLSearchParams(filtersToQueryString(chosen)), 'all');
-  assert.equal(back.bucketAuto, false);
-  assert.equal(back.bucket, 'master_plus');
-  assert.equal(filtersDataKey(back), filtersDataKey(chosen));
+test('Rundlauf: jeder Rang der Auswahl uebersteht die Adresse', () => {
+  for (const bucket of TIER_BUCKETS) {
+    const f = { ...BASE, bucket };
+    assert.deepEqual(filtersFromSearchParams(new URLSearchParams(filtersToQueryString(f))), f, bucket);
+  }
 });
 
-test('ohne Rang in der Adresse: automatisch, Server-Rang', () => {
-  const f = filtersFromSearchParams(new URLSearchParams('region=euw1'), 'all');
-  assert.equal(f.bucketAuto, true);
-  assert.equal(f.bucket, 'all');
-  assert.equal(f.region, 'euw1');
-});
-
-test('Standardwerte ohne Adresse', () => {
-  const f = filtersFromSearchParams(new URLSearchParams(''), 'diamond_plus');
-  assert.deepEqual(f, AUTO);
+test('alte Adressen: automatischer Rang → Alle Raenge, Einzelrang → Gruppe, unbekannt → Alle Raenge', () => {
+  const b = q => filtersFromSearchParams(new URLSearchParams(q)).bucket;
+  assert.equal(b('patch=current&bucket=diamond_plus&days=3&region=all&bucketAuto=1'), 'all');
+  assert.equal(b('bucket=diamond_plus'), 'diamond_plus');
+  assert.equal(b('bucket=diamond'), 'diamond_plus');
+  assert.equal(b('bucket=master'), 'master_plus');
+  for (const raw of ['pro_pool', 'iron', 'quatsch', '', 'constructor']) assert.equal(b(`bucket=${raw}`), 'all', raw);
 });
 
 // Mount einer Liste mit Startdaten (useTftStatsList, useTftCompsData): welche
@@ -53,69 +46,73 @@ function withStorage(stored, fn) {
 }
 
 test('Mount: Adresse = Server-Ansicht → nichts aendern, kein Abruf', () => {
-  const sp = new URLSearchParams(filtersToQueryString(AUTO));
-  assert.deepEqual(withStorage(null, () => resolveMountFilters(AUTO, sp)), { filters: AUTO, change: null });
+  const sp = new URLSearchParams(filtersToQueryString(BASE));
+  assert.deepEqual(withStorage(null, () => resolveMountFilters(BASE, sp)), { filters: BASE, change: null });
 });
 
-test('Mount: gespeicherte Filter mit anderen Zahlen → laden', () => {
-  const stored = { ...AUTO, bucket: 'master_plus', bucketAuto: false, region: 'euw1' };
-  const r = withStorage(stored, () => resolveMountFilters(AUTO, new URLSearchParams('')));
+test('Mount: gespeicherter Rang gewinnt nie, gespeicherte Region schon', () => {
+  for (const bucket of [...TIER_BUCKETS, 'master', 'pro_pool']) {
+    for (const bucketAuto of [true, false]) {
+      const r = withStorage({ ...BASE, bucket, bucketAuto }, () => resolveMountFilters(BASE, new URLSearchParams('')));
+      assert.deepEqual(r, { filters: BASE, change: null }, `${bucket} ${bucketAuto}`);
+    }
+  }
+  const r = withStorage({ ...BASE, bucket: 'gold', bucketAuto: false, region: 'euw1' }, () => resolveMountFilters(BASE, new URLSearchParams('')));
   assert.equal(r.change, 'data');
   assert.equal(r.filters.region, 'euw1');
-  assert.equal(r.filters.bucket, 'master_plus');
+  assert.equal(r.filters.bucket, 'all');
+});
+
+test('Speichern: ohne Rang, alles andere kommt zurueck', () => {
+  const f = { ...BASE, bucket: 'gold', region: 'kr', days: 7, velocity: 1, deltaVs: 'base' };
+  const back = withStorage(null, () => { persistFilters(f); return [window.localStorage.getItem(FILTERS_STORAGE_KEY), loadInitialFilters(new URLSearchParams(''))]; });
+  assert.equal('bucket' in JSON.parse(back[0]), false);
+  assert.deepEqual(back[1], { ...f, bucket: 'all' });
 });
 
 test('Mount: Adresse geht vor Speicher (Zurueck-Knopf nach replaceState)', () => {
-  const stored = { ...AUTO, region: 'kr' };
-  const r = withStorage(stored, () => resolveMountFilters(AUTO, new URLSearchParams('region=euw1&days=3')));
+  const stored = { ...BASE, region: 'kr' };
+  const r = withStorage(stored, () => resolveMountFilters(BASE, new URLSearchParams('region=euw1&days=3')));
   assert.equal(r.change, 'data');
   assert.equal(r.filters.region, 'euw1');
 });
 
-test('Mount: gleicher Rang, aber ausdruecklich gewaehlt → merken, nicht laden', () => {
-  const r = withStorage(null, () => resolveMountFilters(AUTO, new URLSearchParams('bucket=diamond_plus')));
-  assert.equal(r.change, 'auto');
-  assert.equal(r.filters.bucketAuto, false);
-  assert.equal(filtersDataKey(r.filters), filtersDataKey(AUTO));
-});
-
-test('Mount: gespeicherter Auto-Rang von gestern weicht dem frischen Server-Rang', () => {
-  const stored = { ...AUTO, bucket: 'emerald_plus', bucketAuto: true };
-  const r = withStorage(stored, () => resolveMountFilters(AUTO, new URLSearchParams('')));
-  assert.equal(r.change, null);
-  assert.equal(r.filters.bucket, 'diamond_plus');
+test('Mount: Rang in der Adresse gilt (geteilter Link, Neuladen, Zurueck-Knopf)', () => {
+  const r = withStorage({ ...BASE, bucket: 'master_plus' }, () => resolveMountFilters(BASE, new URLSearchParams('bucket=gold')));
+  assert.equal(r.change, 'data');
+  assert.equal(r.filters.bucket, 'gold');
 });
 
 test('Δ-Vergleich: alte Tage-Werte in der Adresse gelten als „an", alles andere als „aus"', () => {
   for (const [raw, want] of [['1', 1], ['3', 1], ['14', 1], ['21', 1], ['0', 0], ['-2', 0], ['x', 0], ['', 0]]) {
-    assert.equal(filtersFromSearchParams(new URLSearchParams(`velocity=${raw}`), 'all').velocity, want, raw);
+    assert.equal(filtersFromSearchParams(new URLSearchParams(`velocity=${raw}`)).velocity, want, raw);
   }
-  assert.equal(new URLSearchParams(filtersToQueryString({ ...AUTO, velocity: 1 })).get('velocity'), '1');
+  assert.equal(new URLSearchParams(filtersToQueryString({ ...BASE, velocity: 1 })).get('velocity'), '1');
 });
 
 test('Δ-Vergleich: kein Teil der Listen-Abfrage und des Daten-Schluessels', () => {
-  const on = { ...AUTO, velocity: 1 };
-  assert.equal(filtersToApiQueryString(on), filtersToQueryString(AUTO));
-  assert.equal(filtersToApiQueryString(AUTO), filtersToQueryString(AUTO));
-  assert.equal(filtersDataKey(on), filtersDataKey(AUTO));
+  const on = { ...BASE, velocity: 1 };
+  assert.equal(filtersToApiQueryString(on), filtersToQueryString(BASE));
+  assert.equal(filtersToApiQueryString(BASE), filtersToQueryString(BASE));
+  assert.equal(filtersDataKey(on), filtersDataKey(BASE));
 });
 
 test('Δ-Ziel „vs Haupt-Patch": nur mit Vergleich in der Adresse, nie in der Listen-Abfrage', () => {
-  const base = { ...AUTO, velocity: 1, deltaVs: 'base' };
+  const base = { ...BASE, velocity: 1, deltaVs: 'base' };
   assert.equal(new URLSearchParams(filtersToQueryString(base)).get('vs'), 'base');
   assert.equal(new URLSearchParams(filtersToQueryString({ ...base, velocity: 0 })).get('vs'), null);
-  assert.equal(filtersToApiQueryString(base), filtersToQueryString(AUTO));
-  assert.equal(filtersDataKey(base), filtersDataKey(AUTO));
-  assert.equal(filtersFromSearchParams(new URLSearchParams('velocity=1&vs=base'), 'all').deltaVs, 'base');
-  assert.equal('deltaVs' in filtersFromSearchParams(new URLSearchParams('velocity=1&vs=x'), 'all'), false);
-  const r = withStorage(base, () => resolveMountFilters(AUTO, new URLSearchParams('')));
-  assert.equal(r.change, 'auto');
+  assert.equal(filtersToApiQueryString(base), filtersToQueryString(BASE));
+  assert.equal(filtersDataKey(base), filtersDataKey(BASE));
+  assert.equal(filtersFromSearchParams(new URLSearchParams('velocity=1&vs=base')).deltaVs, 'base');
+  assert.equal('deltaVs' in filtersFromSearchParams(new URLSearchParams('velocity=1&vs=x')), false);
+  const r = withStorage(base, () => resolveMountFilters(BASE, new URLSearchParams('')));
+  assert.equal(r.change, 'delta');
   assert.equal(r.filters.deltaVs, 'base');
 });
 
 test('Mount: gespeicherter Δ-Vergleich → uebernehmen, nicht laden', () => {
-  const r = withStorage({ ...AUTO, velocity: 7 }, () => resolveMountFilters(AUTO, new URLSearchParams('')));
-  assert.equal(r.change, 'auto');
+  const r = withStorage({ ...BASE, velocity: 7 }, () => resolveMountFilters(BASE, new URLSearchParams('')));
+  assert.equal(r.change, 'delta');
   assert.equal(r.filters.velocity, 1);
 });
 
@@ -130,13 +127,13 @@ test('Speicher: Patch eines frueheren Sets oder unbekannter Wert → aktueller P
   for (const p of ['current', 'previous', cur, `${CURRENT_SET}.2b`]) assert.equal(isStaleStoredPatch(p), false, p);
   for (const p of [old, `${CURRENT_SET - 1}.5c`, '15.24', 'Unreal', '', 'x.1']) assert.equal(isStaleStoredPatch(p), true, p);
 
-  const staleMount = withStorage({ ...AUTO, patch: old }, () => resolveMountFilters(AUTO, new URLSearchParams('')));
-  assert.deepEqual(staleMount, { filters: AUTO, change: null });
-  const keepRegion = withStorage({ ...AUTO, patch: old, region: 'euw1' }, () => resolveMountFilters(AUTO, new URLSearchParams('')));
+  const staleMount = withStorage({ ...BASE, patch: old }, () => resolveMountFilters(BASE, new URLSearchParams('')));
+  assert.deepEqual(staleMount, { filters: BASE, change: null });
+  const keepRegion = withStorage({ ...BASE, patch: old, region: 'euw1' }, () => resolveMountFilters(BASE, new URLSearchParams('')));
   assert.equal(keepRegion.filters.patch, 'current');
   assert.equal(keepRegion.filters.region, 'euw1');
-  const curMount = withStorage({ ...AUTO, patch: cur }, () => resolveMountFilters(AUTO, new URLSearchParams('')));
+  const curMount = withStorage({ ...BASE, patch: cur }, () => resolveMountFilters(BASE, new URLSearchParams('')));
   assert.equal(curMount.filters.patch, cur);
-  const linked = withStorage(null, () => resolveMountFilters(AUTO, new URLSearchParams(`patch=${old}`)));
+  const linked = withStorage(null, () => resolveMountFilters(BASE, new URLSearchParams(`patch=${old}`)));
   assert.equal(linked.filters.patch, old);
 });

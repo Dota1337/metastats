@@ -21,6 +21,7 @@ import {
   buildCompBoards, companionJson, companionPreflight, companionStats, compPositioning, parseGuideParam, pickLevelBoards,
   type CellShares, type CompanionCompDetail,
 } from '../../../../lib/companion-api';
+import { TFT_DEFAULT_BUCKET } from '../../../../lib/tft-tier-bucket';
 
 export const maxDuration = 60;
 
@@ -48,7 +49,7 @@ export async function GET(request: NextRequest) {
   const origin = request.nextUrl.origin;
   const inner = new URL('/api/tft/comps', origin);
   inner.search = new URLSearchParams({
-    slug, patch: 'current', bucket: 'master_plus', days: '3', region, bucketAuto: '1',
+    slug, patch: 'current', bucket: TFT_DEFAULT_BUCKET, days: '3', region,
     // Wie die Detailseite — nur fuer diese Anfrage gibt es den vorberechneten
     // Stand (snapshot-matrix DETAIL_MIN_GAMES), sonst rechnet die DB live.
     minGames: '30', variant: 'family',

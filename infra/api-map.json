@@ -9,9 +9,9 @@
     "routes": 88,
     "groups": 28,
     "tables": 49,
-    "rpcs": 43,
+    "rpcs": 42,
     "files": 12,
-    "edges": 426,
+    "edges": 405,
     "unused": 2,
     "unresolved": 1
   },
@@ -2148,12 +2148,6 @@
       "declared": true
     },
     {
-      "id": "fn:get_tft_set_bucket_coverage",
-      "kind": "rpc",
-      "label": "get_tft_set_bucket_coverage",
-      "declared": true
-    },
-    {
       "id": "fn:get_tft_tournament_detail",
       "kind": "rpc",
       "label": "get_tft_tournament_detail",
@@ -2365,11 +2359,6 @@
       "kind": "calls"
     },
     {
-      "from": "api:/api/companion/v1/comps",
-      "to": "fn:get_tft_set_bucket_coverage",
-      "kind": "calls"
-    },
-    {
       "from": "api:/api/companion/v1/items",
       "to": "ext:cdragon",
       "kind": "fetches"
@@ -2542,11 +2531,6 @@
     {
       "from": "api:/api/feed/tft-patches",
       "to": "fn:get_tft_available_patches",
-      "kind": "calls"
-    },
-    {
-      "from": "api:/api/feed/tft-patches",
-      "to": "fn:get_tft_set_bucket_coverage",
       "kind": "calls"
     },
     {
@@ -2785,11 +2769,6 @@
       "kind": "calls"
     },
     {
-      "from": "api:/api/tft/available-patches",
-      "to": "fn:get_tft_set_bucket_coverage",
-      "kind": "calls"
-    },
-    {
       "from": "api:/api/tft/comps",
       "to": "blob:manifest",
       "kind": "fetches"
@@ -2870,11 +2849,6 @@
       "kind": "calls"
     },
     {
-      "from": "api:/api/tft/comps",
-      "to": "fn:get_tft_set_bucket_coverage",
-      "kind": "calls"
-    },
-    {
       "from": "api:/api/tft/comps/board",
       "to": "blob:manifest",
       "kind": "fetches"
@@ -2902,11 +2876,6 @@
     {
       "from": "api:/api/tft/comps/board",
       "to": "fn:get_tft_available_patches",
-      "kind": "calls"
-    },
-    {
-      "from": "api:/api/tft/comps/board",
-      "to": "fn:get_tft_set_bucket_coverage",
       "kind": "calls"
     },
     {
@@ -2970,11 +2939,6 @@
       "kind": "calls"
     },
     {
-      "from": "api:/api/tft/comps/duel",
-      "to": "fn:get_tft_set_bucket_coverage",
-      "kind": "calls"
-    },
-    {
       "from": "api:/api/tft/comps/families",
       "to": "blob:manifest",
       "kind": "fetches"
@@ -3027,11 +2991,6 @@
     {
       "from": "api:/api/tft/comps/families",
       "to": "fn:get_tft_comp_merges",
-      "kind": "calls"
-    },
-    {
-      "from": "api:/api/tft/comps/families",
-      "to": "fn:get_tft_set_bucket_coverage",
       "kind": "calls"
     },
     {
@@ -3090,11 +3049,6 @@
       "kind": "calls"
     },
     {
-      "from": "api:/api/tft/comps/trend",
-      "to": "fn:get_tft_set_bucket_coverage",
-      "kind": "calls"
-    },
-    {
       "from": "api:/api/tft/comps/variants",
       "to": "blob:manifest",
       "kind": "fetches"
@@ -3122,11 +3076,6 @@
     {
       "from": "api:/api/tft/comps/variants",
       "to": "fn:get_tft_available_patches",
-      "kind": "calls"
-    },
-    {
-      "from": "api:/api/tft/comps/variants",
-      "to": "fn:get_tft_set_bucket_coverage",
       "kind": "calls"
     },
     {
@@ -3192,11 +3141,6 @@
     {
       "from": "api:/api/tft/detail-builds",
       "to": "fn:get_tft_item_set_combos",
-      "kind": "calls"
-    },
-    {
-      "from": "api:/api/tft/detail-builds",
-      "to": "fn:get_tft_set_bucket_coverage",
       "kind": "calls"
     },
     {
@@ -3277,11 +3221,6 @@
     {
       "from": "api:/api/tft/items",
       "to": "fn:get_tft_item_stats_list",
-      "kind": "calls"
-    },
-    {
-      "from": "api:/api/tft/items",
-      "to": "fn:get_tft_set_bucket_coverage",
       "kind": "calls"
     },
     {
@@ -3445,11 +3384,6 @@
       "kind": "calls"
     },
     {
-      "from": "api:/api/tft/meta-pulse",
-      "to": "fn:get_tft_set_bucket_coverage",
-      "kind": "calls"
-    },
-    {
       "from": "api:/api/tft/onetricks",
       "to": "blob:manifest",
       "kind": "fetches"
@@ -3472,11 +3406,6 @@
     {
       "from": "api:/api/tft/onetricks",
       "to": "fn:get_tft_available_patches",
-      "kind": "calls"
-    },
-    {
-      "from": "api:/api/tft/onetricks",
-      "to": "fn:get_tft_set_bucket_coverage",
       "kind": "calls"
     },
     {
@@ -3516,11 +3445,6 @@
     },
     {
       "from": "api:/api/tft/patch-diff",
-      "to": "fn:get_tft_set_bucket_coverage",
-      "kind": "calls"
-    },
-    {
-      "from": "api:/api/tft/patch-diff",
       "to": "fn:get_tft_trait_stats",
       "kind": "calls"
     },
@@ -3552,11 +3476,6 @@
     {
       "from": "api:/api/tft/patch-notes",
       "to": "fn:get_tft_available_patches",
-      "kind": "calls"
-    },
-    {
-      "from": "api:/api/tft/patch-notes",
-      "to": "fn:get_tft_set_bucket_coverage",
       "kind": "calls"
     },
     {
@@ -3755,11 +3674,6 @@
       "kind": "calls"
     },
     {
-      "from": "api:/api/tft/regions/divergence",
-      "to": "fn:get_tft_set_bucket_coverage",
-      "kind": "calls"
-    },
-    {
       "from": "api:/api/tft/rising",
       "to": "blob:manifest",
       "kind": "fetches"
@@ -3876,11 +3790,6 @@
     },
     {
       "from": "api:/api/tft/trait-unitcount",
-      "to": "fn:get_tft_set_bucket_coverage",
-      "kind": "calls"
-    },
-    {
-      "from": "api:/api/tft/trait-unitcount",
       "to": "fn:get_tft_trait_unitcount_stats",
       "kind": "calls"
     },
@@ -3906,11 +3815,6 @@
     },
     {
       "from": "api:/api/tft/traits",
-      "to": "fn:get_tft_set_bucket_coverage",
-      "kind": "calls"
-    },
-    {
-      "from": "api:/api/tft/traits",
       "to": "fn:get_tft_trait_stats",
       "kind": "calls"
     },
@@ -3932,11 +3836,6 @@
     {
       "from": "api:/api/tft/unit-history",
       "to": "fn:get_tft_available_patches",
-      "kind": "calls"
-    },
-    {
-      "from": "api:/api/tft/unit-history",
-      "to": "fn:get_tft_set_bucket_coverage",
       "kind": "calls"
     },
     {
@@ -3982,11 +3881,6 @@
     {
       "from": "api:/api/tft/units",
       "to": "fn:get_tft_item_set_combos",
-      "kind": "calls"
-    },
-    {
-      "from": "api:/api/tft/units",
-      "to": "fn:get_tft_set_bucket_coverage",
       "kind": "calls"
     },
     {
@@ -4251,11 +4145,6 @@
     },
     {
       "from": "fn:get_tft_region_divergence",
-      "to": "db:tft_daily_comp_stats",
-      "kind": "reads"
-    },
-    {
-      "from": "fn:get_tft_set_bucket_coverage",
       "to": "db:tft_daily_comp_stats",
       "kind": "reads"
     },

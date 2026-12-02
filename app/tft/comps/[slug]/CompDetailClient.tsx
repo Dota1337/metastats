@@ -4,7 +4,7 @@ import { withAlpha } from '../../../lib/color';
 import { CURRENT_SET } from '../../../lib/current-set';
 import { useSearchParams, usePathname } from 'next/navigation';
 import { compDetailTarget } from '../../../lib/tft-comp-path';
-import { compDetailKey, detailFiltersFrom } from '../../../lib/tft-detail-filters';
+import { compDetailKey, detailFiltersFrom, listQuery } from '../../../lib/tft-detail-filters';
 import { DETAIL_MIN_GAMES } from '../../../lib/snapshot-matrix';
 import type { CompDetailInitial } from '../../../lib/seo/comp-detail-data';
 import dynamic from 'next/dynamic';
@@ -64,6 +64,8 @@ import { descriptorTag } from '../../../lib/tft-comp-descriptor';
 import { computeRoles, namedCarries, shownItems, componentCheckFromItems, sortUnitsByImportance } from '../../../lib/tft-comp-roles';
 import { compPath } from '../../../lib/tft-comp-path';
 import { TFT_HOME } from '../../../lib/games';
+import { TFT_DEFAULT_BUCKET } from '../../../lib/tft-tier-bucket';
+import { RegionOptions } from '../../../components/tft/StatsFilterBar';
 
 // Sample-Validity-Gate: Cards unter dieser Games-Schwelle werden dezent
 // grayed-out + Low-Sample-Badge bekommen (data-skeptic-Befund 2026-06-21:
@@ -76,18 +78,6 @@ function dataEndOf(filters: unknown): string | null {
   const v = (filters as { dataEnd?: unknown } | null | undefined)?.dataEnd;
   return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
 }
-
-// Same region set as /tft/patch/winners — the regions where the daily-crawl
-// has enough volume to make comp-detail rendering meaningful.
-const REGIONS = [
-  { value: 'all',  label: 'tft.filter.allRegions' },
-  { value: 'euw1', label: 'EUW' },
-  { value: 'kr',   label: 'KR' },
-  { value: 'na1',  label: 'NA' },
-  { value: 'eun1', label: 'EUNE' },
-  { value: 'br1',  label: 'BR' },
-  { value: 'jp1',  label: 'JP' },
-] as const;
 
 // `initial`: Startdaten der Server-Huelle (page.tsx) — die Antwort, die
 // /api/tft/comps fuer die Filter der Adresse gaebe, oder null (dann fragt die
@@ -121,7 +111,7 @@ export default function TftCompDetailPage({ initial, routeKey }: { initial: Comp
     if (!pathname) return;
     const next = new URLSearchParams(search.toString());
     if (region === 'all') next.delete('region'); else next.set('region', region);
-    if (bucket === 'master_plus') next.delete('bucket'); else next.set('bucket', bucket);
+    if (bucket === TFT_DEFAULT_BUCKET) next.delete('bucket'); else next.set('bucket', bucket);
     const q = next.toString();
     const url = q ? `${pathname}?${q}` : pathname;
     if (window.location.pathname + window.location.search === url) return;
@@ -590,7 +580,7 @@ export default function TftCompDetailPage({ initial, routeKey }: { initial: Comp
           damit die Scrollleiste nicht mitzaehlt. */}
       <div className={`max-w-[1400px] ${wide ? 'min-[100rem]:max-w-[1920px] min-[100rem]:px-[clamp(1.5rem,calc((100%_-_1552px)_/_2),108px)]' : ''} mx-auto px-4 sm:px-6 py-6`}>
         <div className="flex flex-wrap items-center justify-end gap-2 mb-4">
-          <a href={withLang(TFT_HOME)} className="mr-auto inline-flex items-center py-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.comps')}</a>
+          <a href={withLang(`${TFT_HOME}${listQuery({ region, bucket, days })}`)} className="mr-auto inline-flex items-center py-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.comps')}</a>
           <a
             href={withLang(`/tft/comps?compareA=${encodeURIComponent(trendSlug ?? slug)}`)}
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-surface-raised border border-border-subtle text-fg-secondary hover:text-white hover:border-accent-a50 text-xs transition-colors"
@@ -611,11 +601,7 @@ export default function TftCompDetailPage({ initial, routeKey }: { initial: Comp
             className="bg-surface-raised border border-border-subtle rounded text-white text-xs px-2 py-1.5"
             aria-label={t('tft.filter.region')}
           >
-            {REGIONS.map(r => (
-              <option key={r.value} value={r.value}>
-                {r.value === 'all' ? t(r.label as TranslationKey) : r.label}
-              </option>
-            ))}
+            <RegionOptions />
           </select>
         </div>
 

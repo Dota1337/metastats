@@ -8,6 +8,7 @@
 import { ACTIVE_REGIONS, ACTIVE_REGIONS_WEST, ACTIVE_REGIONS_ASIA } from './active-regions';
 import { CURRENT_SET } from './current-set';
 import { TFT_RANK_GROUPS, tftStatsBucket } from './rank-groups';
+import { TFT_DEFAULT_BUCKET } from './tft-tier-bucket';
 import {
   PATCH_MIN_GAMES, establishedPatches, listWindowDays,
   META_PULSE_COMPLETE_LOOKBACK_DAYS, META_PULSE_COMPLETE_SETTLE_MS, previousPatchOf, type CrawlMetaDayRow,
@@ -83,11 +84,6 @@ export interface ResolvedFilters {
   patchFilterNoop: boolean;
   patchStartDay: string | null;  // ISO-day des displayPatch first_day, für UI-Hint
   setNumber: number | null;
-  // true wenn der Bucket NICHT vom User gewaehlt wurde, sondern serverseitig
-  // aus der Datenlage des laufenden Sets abgeleitet ist (resolveDefaultBucket).
-  // Die UI spiegelt den gelieferten Bucket in den Dropdown, damit angezeigter
-  // und tatsaechlich benutzter Rang uebereinstimmen.
-  bucketAuto: boolean;
   regionLabel: string;   // raw filter value for display ('all','west','euw1',…)
   bucketLabel: string;   // raw filter value for display
   // Days between current_date and the latest available stats day. Velocity /
@@ -160,7 +156,7 @@ export function expandBuckets(param: string | null): string[] {
   const picked = param.split(',')
     .map(s => s.trim().toLowerCase())
     .filter(s => ALLOWED_BUCKET_VALUES.has(s));
-  return picked.length > 0 ? picked : BUCKET_GROUPS.master_plus;
+  return picked.length > 0 ? picked : BUCKET_GROUPS[DEFAULT_BUCKET];
 }
 
 export interface PatchInfo {
@@ -311,71 +307,10 @@ async function resolvePatch(param: string | null): Promise<string | null> {
 // RPCs liefern damit eine leere Antwort.
 export const NO_PREVIOUS_PATCH = '__kein_vorpatch__';
 
-// ---------------------------------------------------------------------------
-// Default-Bucket aus der Datenlage des laufenden Sets
-//
-// Zum Set-Start wird die Ladder zurueckgesetzt. Gemessen 2026-08-27, einen Tag
-// nach dem Set-18-Start: Set 18 hat 0 Games in diamond/master/grandmaster/
-// challenger, aber ~400k in gold/silver/platinum/bronze. Der UI-Default
-// `diamond_plus` wuerde damit LEERE Seiten liefern, sobald wir (richtigerweise)
-// auf das laufende Set pinnen. Statt einer geratenen Karenzfrist fragen wir die
-// tatsaechliche Verteilung ab und schalten den Default so lange auf `all` —
-// und automatisch zurueck, sobald Diamond+ traegt.
-//
-// Nur der DEFAULT wird umgeschaltet. Wer im Dropdown bewusst Diamond+ waehlt,
-// bekommt Diamond+ (und ggf. eine ehrlich leere Liste).
-export const DEFAULT_BUCKET = 'diamond_plus';
-export const DEFAULT_BUCKET_FALLBACK = 'all';
-
-// Schwelle: darunter ist Diamond+ fuer das laufende Set nicht tragfaehig.
-// 20k Games ueber 7 Tage liegt klar ueber dem Rauschen der ersten
-// Diamond-Aufsteiger und weit unter einem normalen Set-Mittelfeld (Set 17
-// hatte im selben Fenster 719k).
-const DEFAULT_BUCKET_MIN_GAMES = 20_000;
-
-// 6 h, analog zum Patch-Cache: die Antwort aendert sich hoechstens einmal
-// taeglich (der Aggregator schreibt einmal pro Tag) und ist fuer alle Aufrufer
-// identisch. Negativ-Cache 60 s, damit ein Supabase-Haenger nicht 6 h lang den
-// Default festnagelt.
-const BUCKET_COVERAGE_TTL_MS = 6 * 60 * 60 * 1000;
-const BUCKET_COVERAGE_NEGATIVE_TTL_MS = 60 * 1000;
-let _bucketCoverageCache: { ts: number; bucket: string } | null = null;
-let _bucketCoverageNegativeTs = 0;
-// Laufende Abfrage, geteilt wie bei getAvailablePatches.
-let _bucketCoverageInflight: Promise<string> | null = null;
-
-export async function resolveDefaultBucket(): Promise<string> {
-  if (_bucketCoverageCache && Date.now() - _bucketCoverageCache.ts < BUCKET_COVERAGE_TTL_MS) {
-    return _bucketCoverageCache.bucket;
-  }
-  if (_bucketCoverageNegativeTs
-      && Date.now() - _bucketCoverageNegativeTs < BUCKET_COVERAGE_NEGATIVE_TTL_MS) {
-    return _bucketCoverageCache?.bucket ?? DEFAULT_BUCKET;
-  }
-  if (_bucketCoverageInflight) return _bucketCoverageInflight;
-  _bucketCoverageInflight = fetchDefaultBucket().finally(() => { _bucketCoverageInflight = null; });
-  return _bucketCoverageInflight;
-}
-
-async function fetchDefaultBucket(): Promise<string> {
-  try {
-    const rows = (await callRpc<Array<{ bucket: string; games: number | string }>>(
-      'get_tft_set_bucket_coverage', { p_set: CURRENT_SET, p_days: 7 },
-    )) || [];
-    const tiers = new Set(BUCKET_GROUPS[DEFAULT_BUCKET]);
-    let games = 0;
-    for (const r of rows) if (tiers.has(r.bucket)) games += Number(r.games) || 0;
-    const bucket = games >= DEFAULT_BUCKET_MIN_GAMES ? DEFAULT_BUCKET : DEFAULT_BUCKET_FALLBACK;
-    _bucketCoverageCache = { ts: Date.now(), bucket };
-    _bucketCoverageNegativeTs = 0;
-    return bucket;
-  } catch (e) {
-    if (_bucketCoverageCache) return _bucketCoverageCache.bucket;
-    console.error('[tft] get_tft_set_bucket_coverage failed:', (e as Error).message);
-    _bucketCoverageNegativeTs = Date.now();
-    return DEFAULT_BUCKET;
-  }
-}
+// Rang ohne Angabe: fest „alle" (User 02.12.2026). Vorher entschied die Datenlage
+// des Sets (Diamond+ ab 20.000 Spielen); Listen und Detailseiten gingen dabei
+// auseinander. Eine Quelle: tft-tier-bucket.ts.
+export const DEFAULT_BUCKET: string = TFT_DEFAULT_BUCKET;
 
 export async function resolveFilters(
   searchParams: URLSearchParams,
@@ -396,16 +331,12 @@ export async function resolveFilters(
   // dropdown option — resolves onto the snapshot. Only the resolveFilters-fed
   // stats routes are affected; regions/patch parse bucket independently and keep
   // single-tier diamond.
-  // bucketAuto: die UI sendet `bucketAuto=1` solange der Rang-Filter nicht vom
-  // User gesetzt wurde. Dann (und nur dann) entscheidet der Server anhand der
-  // Datenlage des laufenden Sets. Ein direkter API-Hit ohne ?bucket zaehlt
-  // ebenfalls als "nicht gewaehlt".
-  const bucketAuto = !searchParams.has('bucket') || searchParams.get('bucketAuto') === '1';
-  const rawBucket = bucketAuto
-    ? await resolveDefaultBucket()
-    : tftStatsBucket(searchParams.get('bucket') || DEFAULT_BUCKET);
+  // bucketAuto=1 (Adressen von vor dem 02.12.2026): der Rang darin war nicht
+  // gewaehlt, also der Standard — gleiche Regel wie filtersFromSearchParams.
   // Alte Links ?bucket=master / diamond / emerald … → die X+-Gruppe (2026-09-13).
-  const rawBucketLabel = rawBucket;
+  const rawBucketLabel = searchParams.get('bucketAuto') === '1'
+    ? DEFAULT_BUCKET
+    : tftStatsBucket(searchParams.get('bucket') || DEFAULT_BUCKET);
   const requestedDays = parseBoundedInt(searchParams.get('days'), { min: 1, max: 7, fallback: 3 });
   // Nur Aliase oder echte Patch-Form (query-params.ts); alles andere wie ohne
   // Angabe. Vorher erzeugte jeder erfundene Wert eine eigene Abfrage am Vorrat
@@ -424,7 +355,7 @@ export async function resolveFilters(
     : (regions === REGION_GROUPS.all ? 'all' : regions.join(','));
   const bucketLabel = Object.hasOwn(BUCKET_GROUPS, rawBucketLabel)
     ? rawBucketLabel
-    : (buckets === BUCKET_GROUPS.master_plus ? 'master_plus' : buckets.join(','));
+    : (buckets === BUCKET_GROUPS[DEFAULT_BUCKET] ? DEFAULT_BUCKET : buckets.join(','));
   let patches = await getAvailablePatches();
   const manifest = manifestP ? await manifestP : null;
   // Das Manifest kennt schon einen Patch, den die gemerkte Liste nicht hat →
@@ -496,7 +427,7 @@ export async function resolveFilters(
   return {
     regions, buckets, days, requestedDays,
     patch, displayPatch, patchFilter, patchFilterNoop, patchStartDay,
-    setNumber, bucketAuto, regionLabel, bucketLabel, anchorOffsetDays,
+    setNumber, regionLabel, bucketLabel, anchorOffsetDays,
     startDay: win?.startDay ?? null,
     endDay: win?.endDay ?? null,
     dataEnd,

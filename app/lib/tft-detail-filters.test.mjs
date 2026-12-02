@@ -66,10 +66,11 @@ test('Echtes Bundle: jeder Anzeigename und jede Kennung trifft genau die eigene 
 });
 
 test('Detail-Filter: Standardwerte wie die Liste, alte Raenge auf die Gruppe', () => {
-  assert.deepEqual(detailFiltersFrom(new URLSearchParams('')), { region: 'all', bucket: 'master_plus', days: 3 });
+  assert.deepEqual(detailFiltersFrom(new URLSearchParams('')), { region: 'all', bucket: 'all', days: 3 });
   assert.deepEqual(detailFiltersFrom(new URLSearchParams('bucket=diamond&days=9&region=euw1')), { region: 'euw1', bucket: 'diamond_plus', days: 7 });
-  assert.equal(detailFiltersFrom(new URLSearchParams('bucket=quatsch')).bucket, 'master_plus');
-  assert.deepEqual(traitFiltersFrom(new URLSearchParams('')), { region: 'all', bucket: 'master_plus' });
+  assert.equal(detailFiltersFrom(new URLSearchParams('bucket=quatsch')).bucket, 'all');
+  assert.deepEqual(traitFiltersFrom(new URLSearchParams('')), { region: 'all', bucket: 'all' });
+  assert.equal(traitFiltersFrom(new URLSearchParams('bucket=quatsch')).bucket, 'all');
   assert.notEqual(detailKey('A', { region: 'all', bucket: 'master_plus', days: 3 }), detailKey('A', { region: 'all', bucket: 'master_plus', days: 7 }));
 });
 
@@ -78,7 +79,7 @@ test('Comp-Detail-Schluessel: Adresse ohne Filter = Startdaten-Schluessel, Ansic
   // aus derselben Adresse; nur bei Gleichheit nimmt die Seite die Startdaten.
   const f = detailFiltersFrom(new URLSearchParams(''));
   const slug = 'DA_18_Executioner@3_DA_18_Azir';
-  assert.equal(compDetailKey(slug, f, 'family'), 'DA_18_Executioner@3_DA_18_Azir|all|master_plus|3|family');
+  assert.equal(compDetailKey(slug, f, 'family'), 'DA_18_Executioner@3_DA_18_Azir|all|all|3|family');
   assert.notEqual(compDetailKey(slug, f, 'family'), compDetailKey(slug, f, 'exact'));
   assert.equal(
     compDetailKey(slug, detailFiltersFrom(new URLSearchParams('bucket=diamond')), 'family'),

@@ -23,6 +23,7 @@ import { compactDeltaRows, loadPatchDeltaBlobs } from '../../../lib/patch-delta-
 import { compAssignForPair, NO_COMP_DAYS, type CompSide } from '../../../lib/comp-assign-server';
 import { patchDiffEntries } from '../../../lib/tft-patch-winners';
 import { publicError } from '../../../lib/public-error';
+import { TFT_DEFAULT_BUCKET } from '../../../lib/tft-tier-bucket';
 
 // /api/tft/patch-diff?patch=17.2&prev=17.1&entity=unit|item|trait
 //
@@ -49,7 +50,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'invalid entity' }, { status: 400 });
   }
   const region = searchParams.get('region');
-  const bucketParam = searchParams.get('bucket') || 'master_plus';
+  const bucketParam = searchParams.get('bucket') || TFT_DEFAULT_BUCKET;
   // Expand group names ('master_plus','all','pro_pool') to the real bucket
   // values stored in the stats tables — the RPC matches bucket = ANY(...),
   // and there are no rows literally tagged 'master_plus'.

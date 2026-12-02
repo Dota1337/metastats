@@ -8,7 +8,7 @@ import Footer from '../../../components/Footer';
 import { useI18n } from '../../../lib/i18n';
 import { loadTftAssets, tftIconUrl, tftChampionTileUrl, tftLabel, tftLocalTrait, tftTraitDisplayName, tftTraitLabelByName, findTrait, traitTierMinUnits, type TftAssetsBundle, type TftTrait, type TftTraitTier } from '../../../lib/tft-cdragon';
 import { buildExplorerUrl } from '../../../lib/tft-explorer-url';
-import { compsOfTrait, detailKey, traitFiltersFrom, traitIdsForParam } from '../../../lib/tft-detail-filters';
+import { compsOfTrait, detailKey, listQuery, traitFiltersFrom, traitIdsForParam } from '../../../lib/tft-detail-filters';
 import type { TraitDetailInitial } from '../../../lib/seo/detail-data';
 import {
   renderTraitDesc,
@@ -191,7 +191,7 @@ export default function TftTraitDetailPage({ initial }: { initial: TraitDetailIn
     <main className="min-h-screen bg-surface-page">
       <Nav active="traits" />
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6">
-        <a href={withLang("/tft/traits")} className="inline-flex items-center py-1.5 -my-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.traits')}</a>
+        <a href={withLang(`/tft/traits${listQuery({ region, bucket })}`)} className="inline-flex items-center py-1.5 -my-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.traits')}</a>
 
         {/* Header: icon + name + tier-pill row */}
         <div className="bg-surface-base border border-border-subtle rounded-lg p-5 mb-5 mt-2">

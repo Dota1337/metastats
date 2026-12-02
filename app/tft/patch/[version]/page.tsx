@@ -7,6 +7,7 @@ import { useI18n } from '../../../lib/i18n';
 import { traitPath } from '../../../lib/tft-trait-path';
 import { loadTftAssets, tftIconUrl, tftChampionTileUrl, tftLabel, type TftAssetsBundle } from '../../../lib/tft-cdragon';
 import { legacyTftBucket } from '../../../lib/rank-groups';
+import { TFT_DEFAULT_BUCKET } from '../../../lib/tft-tier-bucket';
 import { loadPatchNotes, patchNotesFor, patchEntityHref, riotPatchNotesUrl, type PatchNoteOverride } from '../../../lib/tft-patch-notes';
 import {
   ResponsiveContainer, BarChart, Bar, Cell, XAxis, YAxis,
@@ -54,7 +55,7 @@ export default function TftPatchDetailPage() {
   const search = useSearchParams();
   const version = decodeURIComponent(String(params?.version || ''));
   const [entity, setEntity] = useState<Entity>('unit');
-  const [bucket, setBucket] = useState<string>(legacyTftBucket(search.get('bucket') || 'master_plus'));
+  const [bucket, setBucket] = useState<string>(legacyTftBucket(search.get('bucket') || TFT_DEFAULT_BUCKET));
   const [diff, setDiff] = useState<DiffResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [assets, setAssets] = useState<TftAssetsBundle | null>(null);
@@ -178,7 +179,7 @@ export default function TftPatchDetailPage() {
 
         {/* Tier-Bucket filter */}
         <div className="flex flex-wrap gap-1 mb-4">
-          {(['master_plus', 'grandmaster_plus', 'challenger', 'diamond'] as const).map(b => (
+          {(['all', 'master_plus', 'grandmaster_plus', 'challenger', 'diamond'] as const).map(b => (
             <button
               key={b}
               onClick={() => setBucket(b)}

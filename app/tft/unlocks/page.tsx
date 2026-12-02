@@ -1,5 +1,5 @@
 import { unitsStart, toSearchParams } from '../../lib/seo/initial-data';
-import { statsPendingCss } from '../../lib/seo/stats-pending';
+import { STATS_PENDING_CSS } from '../../lib/seo/stats-pending';
 import type { UnitRow } from '../units/UnitsClient';
 import UnlocksClient from './UnlocksClient';
 
@@ -11,7 +11,7 @@ export default async function Page({ searchParams }: {
   const start = await unitsStart<UnitRow>(toSearchParams(await searchParams));
   return (
     <>
-      <style dangerouslySetInnerHTML={{ __html: statsPendingCss(start.filters.bucketAuto ? start.filters.bucket : null) }} />
+      <style dangerouslySetInnerHTML={{ __html: STATS_PENDING_CSS }} />
       <UnlocksClient initialFilters={start.filters} initial={start.data} />
     </>
   );

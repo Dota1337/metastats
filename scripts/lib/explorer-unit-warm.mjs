@@ -1,5 +1,5 @@
 // Vorwaermen der Unit-Detailseiten im Explorer-Dienst (Plan 19.10.2026, Teil A1):
-// die drei Abfragen der Standardansicht — alle Regionen, Master+, neuester Patch,
+// die drei Abfragen der Standardansicht — alle Regionen und Raenge, neuester Patch,
 // Builds/Items mit 3 Items — je Unit mit genug Brettern. Gleiche Form wie
 // unitExplorerQueries + UNIT_DEFAULT_FILTERS in app/components/tft/unit/useUnitExplorer.ts;
 // der Test legt beide nebeneinander (gleicher Schluessel = Treffer im Dienst).
@@ -10,8 +10,8 @@ import { COPLAY_MAX, coplayChosen, coplayPick } from '../../app/lib/tft-explorer
 export const UNIT_WARM_MIN_BOARDS = 1000;
 // Obergrenze gegen Speicher: je Unit ~340 KB Antwort (gemessen Lux 19.10.).
 export const UNIT_WARM_MAX_UNITS = 80;
-// Rang der Seite ohne ?bucket= (tierBucketFromParam → master_plus).
-const RANKS = ['CHALLENGER', 'GRANDMASTER', 'MASTER'];
+// Rang der Seite ohne ?bucket=: alle (TFT_DEFAULT_BUCKET) = keine Rang-Auswahl.
+const RANKS = [];
 
 /** Anfrage-Koerper in der Reihenfolge der Seite: Sterne, Items, Builds. */
 export function unitWarmBodies(unitId) {
@@ -38,7 +38,7 @@ export function pickItemsWarmBody(unitId) {
   return { ...pickWarmBody(unitId), tab: 'items', focus: unitId };
 }
 
-// Standardansicht von „What to build" (Plan 01.11.2026): Master+, alle Regionen,
+// Standardansicht von „What to build" (Plan 01.11.2026): alle Raenge und Regionen,
 // neuester Patch, genau 3 Items, Standard-Stern der Unit, Einzel/Duo/Trio. Gleiche
 // Form wie itemsQuery in app/lib/tft-what-to-build.ts (Test). Ohne Stern (zu wenig
 // Spiele ab 2★) ist Einzel schon der Items-Schritt aus unitWarmBodies.

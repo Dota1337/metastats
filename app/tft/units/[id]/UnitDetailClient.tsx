@@ -4,7 +4,7 @@ import { useParams, useSearchParams } from 'next/navigation';
 import Nav from '../../../components/Nav';
 import Footer from '../../../components/Footer';
 import TierFilter, { type TierBucket } from '../../../components/tft/TierFilter';
-import { detailFiltersFrom, detailKey } from '../../../lib/tft-detail-filters';
+import { detailFiltersFrom, detailKey, listQuery } from '../../../lib/tft-detail-filters';
 import type { UnitDetailInitial } from '../../../lib/seo/detail-data';
 import EmptyData from '../../../components/tft/EmptyData';
 import { useI18n } from '../../../lib/i18n';
@@ -19,17 +19,14 @@ import CompFamilyListHeader from '../../../components/tft/CompFamilyListHeader';
 import UnitAbilityCard from '../../../components/tft/unit/UnitAbilityCard';
 import UnitBuilds from '../../../components/tft/unit/UnitBuilds';
 import { ItemSlotsCard, SideCard, StarDistCard, TimelineCard, type TimelinePoint } from '../../../components/tft/unit/UnitSideCards';
+import { isBelowExplorerRanks, unitBasicBuilds, type UnitBasicSource } from '../../../lib/tft-unit-basic-builds';
 import { UNIT_DEFAULT_FILTERS, useUnitExplorer, type UnitExplorerFilters } from '../../../components/tft/unit/useUnitExplorer';
 
 type SlotEntry = { item: string; count: number };
 type SlotData = { total: number; entries: SlotEntry[] };
 
-interface UnitDetail {
+interface UnitDetail extends UnitBasicSource {
   characterId: string;
-  games: number;
-  avgPlacement: number | null;
-  top4Rate: number | null;
-  top1Rate: number | null;
   itemSlotsByTier: Record<string, Record<string, SlotData>> | null;
   /** Kopien je Stern — Standard-Stern der Item-Plaetze. */
   starGames: Record<string, number> | null;
@@ -63,7 +60,14 @@ export default function TftUnitDetailPage({ initial, info: initialInfo }: { init
   const [info, setInfo] = useState<UnitInfoFile | null>(initialInfo);
   const [timeline, setTimeline] = useState<TimelinePoint[]>([]);
   const [filters, setFilters] = useState<UnitExplorerFilters>(UNIT_DEFAULT_FILTERS);
-  const explorer = useUnitExplorer(id, region, bucket, filters);
+  const belowExplorer = isBelowExplorerRanks(bucket);
+  const explorer = useUnitExplorer(id, region, bucket, filters, !belowExplorer);
+  // Der Explorer hat zu dieser Ansicht keine Bretter → Tabellen aus der
+  // Tages-Statistik. `data` kann beim Rangwechsel kurz noch der alte Stand sein.
+  const basic = useMemo(
+    () => (data && (belowExplorer || explorer.empty) ? unitBasicBuilds(data) : null),
+    [data, belowExplorer, explorer.empty],
+  );
 
   const initialPending = !!(initial?.detail?.unit as UnitDetail | undefined)?.itemsPending;
   // Filter-Schluessel der gezeigten Daten je Block: gleich → kein Abruf.
@@ -155,7 +159,7 @@ export default function TftUnitDetailPage({ initial, info: initialInfo }: { init
           )}
           <div className="absolute inset-0 bg-gradient-to-r from-surface-base via-surface-base/85 to-surface-base/20" aria-hidden="true" />
           <div className="relative p-4 sm:p-6">
-            <a href={withLang('/tft/units')} className="inline-flex items-center py-1.5 -my-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.units')}</a>
+            <a href={withLang(`/tft/units${listQuery({ region, bucket, days })}`)} className="inline-flex items-center py-1.5 -my-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.units')}</a>
             <div className="flex flex-col md:flex-row md:items-end gap-4 md:gap-6 mt-3">
               <div className="flex items-center gap-4 min-w-0 flex-1">
                 <div className="relative shrink-0">
@@ -242,26 +246,28 @@ export default function TftUnitDetailPage({ initial, info: initialInfo }: { init
               </SideCard>
             )}
             <UnitAbilityCard unitId={id} info={info} assets={assets} />
-            <StarDistCard
+            {!(belowExplorer && data === null) && <StarDistCard
               unitId={id}
               stars={explorer.stars}
+              basic={basic?.stars ?? null}
               active={filters.star}
               onPick={s => setFilters({ ...filters, star: s })}
-            />
+            />}
             <ItemSlotsCard slotsByTier={data?.itemSlotsByTier} starGames={data?.starGames} star={filters.star} assets={assets} />
             <TimelineCard timeline={timeline} />
           </aside>
           <div className="order-1 lg:order-2 min-w-0">
-            <UnitBuilds
+            {!(belowExplorer && data === null) && <UnitBuilds
               unitId={id}
               unitName={unitName}
               region={region}
               bucket={bucket}
               assets={assets}
               data={explorer}
+              basic={basic}
               filters={filters}
               setFilters={setFilters}
-            />
+            />}
           </div>
         </div>
 

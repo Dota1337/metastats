@@ -8,6 +8,7 @@ import {
   COMPANION_API_VERSION, companionJson, companionPreflight, companionStats,
   type CompanionUnitDetail, type CompanionUnitsResponse,
 } from '../../../../lib/companion-api';
+import { TFT_DEFAULT_BUCKET } from '../../../../lib/tft-tier-bucket';
 
 export const maxDuration = 60;
 
@@ -29,7 +30,7 @@ export async function GET(request: NextRequest) {
   }
   const inner = new URL('/api/tft/units', request.nextUrl.origin);
   inner.search = new URLSearchParams({
-    region, patch: 'current', bucket: 'master_plus', days: '3', bucketAuto: '1', ...(id ? { id } : {}),
+    region, patch: 'current', bucket: TFT_DEFAULT_BUCKET, days: '3', ...(id ? { id } : {}),
   }).toString();
   const res = await unitsGET(new NextRequest(inner));
   if (!res.ok) {

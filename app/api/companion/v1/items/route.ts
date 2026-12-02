@@ -7,6 +7,7 @@ import {
   COMPANION_API_VERSION, companionJson, companionPreflight, companionStats,
   type CompanionItemDetail, type CompanionItemsResponse,
 } from '../../../../lib/companion-api';
+import { TFT_DEFAULT_BUCKET } from '../../../../lib/tft-tier-bucket';
 
 export const maxDuration = 60;
 
@@ -29,7 +30,7 @@ export async function GET(request: NextRequest) {
   const inner = new URL('/api/tft/items', request.nextUrl.origin);
   // combos=0: die App liest nur die Traeger, die Kombinations-Abfrage (0115) entfaellt.
   inner.search = new URLSearchParams({
-    region, patch: 'current', bucket: 'master_plus', days: '3', bucketAuto: '1', ...(id ? { id, combos: '0' } : {}),
+    region, patch: 'current', bucket: TFT_DEFAULT_BUCKET, days: '3', ...(id ? { id, combos: '0' } : {}),
   }).toString();
   const res = await itemsGET(new NextRequest(inner));
   if (!res.ok) {

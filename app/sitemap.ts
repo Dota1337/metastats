@@ -9,7 +9,7 @@ import { compCatalogReadEnabled, listPayloadWithCatalog } from './lib/tft-comp-c
 import { traitPath } from './lib/tft-trait-path';
 import { itemCanonicalId } from './lib/tft-item-path';
 import { compPath } from './lib/tft-comp-path';
-import { resolveDefaultBucket } from './lib/tft-supabase-reader';
+import { TFT_DEFAULT_BUCKET } from './lib/tft-tier-bucket';
 import { getLatestDdragonVersion } from './lib/ddragon-version-server';
 import { LANGS, langAlternates, langPathsEnabled, withLangPrefix } from './lib/lang-path';
 import { lolHome, TFT_HOME } from './lib/games';
@@ -62,26 +62,17 @@ const STATIC_ROUTES: Entry[] = [
   { path: '/tft/builder', priority: 0.6, changeFrequency: 'weekly' },
 ];
 
-// Rang der Standardansicht: wie die Listen (resolveDefaultBucket — Diamond+
-// erst ab genug Spielen im Set, sonst alle Raenge). Bis 02.12.2026 stand fuer
-// Units, Items und Synergien fest Diamond+ hier: am Set-Start (Set 19, noch
-// keine Diamond+-Spiele) stand keine einzige dieser Seiten in der Sitemap.
-async function defaultBucket(): Promise<string> {
-  return (await withTimeout(resolveDefaultBucket(), SOURCE_TIMEOUT_MS)) ?? 'diamond_plus';
-}
-
-// Standardansicht der Listen (alle Regionen, 3 Tage, automatischer Rang,
-// aktueller Patch) — dieselben Snapshot-Schluessel, die ein Besucher ohne Filter trifft.
+// Standardansicht der Listen (alle Regionen, 3 Tage, Standard-Rang, aktueller
+// Patch) — dieselben Snapshot-Schluessel, die ein Besucher ohne Filter trifft.
 async function listSnapshot(endpoint: 'comps' | 'units' | 'items' | 'traits', bucket?: string) {
-  const b = bucket ?? await defaultBucket();
   return withTimeout(lookupSnapshot(endpoint, {
-    patch: null, region: 'all', days: 3, bucket: b, minGames: 0, setNumber: CURRENT_SET,
+    patch: null, region: 'all', days: 3, bucket: bucket ?? TFT_DEFAULT_BUCKET, minGames: 0, setNumber: CURRENT_SET,
   }), SOURCE_TIMEOUT_MS);
 }
 
 // Die 40 Comp-Familien der Liste, verlinkt wie dort (familyLinkKey = die
 // Adresse, die die Comp-Seite als canonical nennt) — dieselbe Auswahl und
-// derselbe Rang (resolveDefaultBucket), nach denen der Publisher den
+// derselbe Rang (TFT_DEFAULT_BUCKET), nach denen der Publisher den
 // Detail-Vorrat anlegt (/api/tft/comps/families). Bis 09.11.2026 stand hier
 // familyLinkSlug: 4 von 40 Eintraegen nannten als canonical eine andere Comp.
 async function compEntries(): Promise<Loaded> {

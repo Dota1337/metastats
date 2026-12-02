@@ -20,14 +20,21 @@ test('Gruppen = expandRegions/expandBuckets der Route (alle 49)', async () => {
   }
 });
 
-test('Gruppen = Auswahl der Detailseite (Regionen + TIER_BUCKETS)', async () => {
-  const { TIER_BUCKETS } = await import('./tft-tier-bucket.ts');
-  assert.deepEqual([...TREND_BUCKET_GROUPS], [...TIER_BUCKETS]);
-  const src = readFileSync(new URL('../tft/comps/[slug]/CompDetailClient.tsx', import.meta.url), 'utf8');
-  const block = src.match(/const REGIONS = \[([\s\S]*?)\] as const;/);
-  assert.ok(block, 'REGIONS-Liste in CompDetailClient.tsx nicht gefunden');
+// Seit 02.12.2026 bietet die Detailseite mehr an, als es Dateien gibt: Gold,
+// Silber, Bronze und die kleinen Regionen rechnet die Route live.
+test('Gruppen: Teil der Auswahl der Detailseite, Standard dabei', async () => {
+  const { TIER_BUCKETS, TFT_DEFAULT_BUCKET } = await import('./tft-tier-bucket.ts');
+  assert.deepEqual(TIER_BUCKETS.filter((b) => !TREND_BUCKET_GROUPS.includes(b)), ['gold', 'silver', 'bronze']);
+  assert.deepEqual(TREND_BUCKET_GROUPS.filter((b) => !TIER_BUCKETS.includes(b)), []);
+  assert.ok(TREND_BUCKET_GROUPS.includes(TFT_DEFAULT_BUCKET));
+  const detail = readFileSync(new URL('../tft/comps/[slug]/CompDetailClient.tsx', import.meta.url), 'utf8');
+  assert.match(detail, /<RegionOptions \/>/);
+  const src = readFileSync(new URL('../components/tft/StatsFilterBar.tsx', import.meta.url), 'utf8');
+  const block = src.match(/const REGION_OPTIONS: Option\[\] = \[([\s\S]*?)\];/);
+  assert.ok(block, 'REGION_OPTIONS in StatsFilterBar.tsx nicht gefunden');
   const values = [...block[1].matchAll(/value:\s*'([^']+)'/g)].map((m) => m[1]);
-  assert.deepEqual(values, TREND_REGION_GROUPS);
+  assert.deepEqual(TREND_REGION_GROUPS.filter((r) => !values.includes(r)), []);
+  assert.equal(values[0], 'all');
 });
 
 test('trendGroupFor: Westen, pro_pool und Komma-Listen haben keine Datei', async () => {

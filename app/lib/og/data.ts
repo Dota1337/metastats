@@ -14,6 +14,7 @@ import { SITE_URL } from '../site';
 import { lookupCompDetailSnapshot } from '../comp-detail-snapshot';
 import { detailCatalogFor } from '../tft-comp-catalog-resolver';
 import { DETAIL_MIN_GAMES } from '../snapshot-matrix';
+import { TFT_DEFAULT_BUCKET } from '../tft-tier-bucket';
 import { compTraitCarry } from '../tft-cluster';
 import { computeRoles, componentCheckFromItems, namedCarries, type RoleUnit } from '../tft-comp-roles';
 import { tftLabel, tftTraitDisplayName, type TftAssetsBundle } from '../tft-cdragon';
@@ -88,11 +89,11 @@ export async function compOgData(slug: string): Promise<CompOg | null> {
   if (!parts) return null;
   const bundle = tftAssets();
   // Dieselben Filter wie die Detailseite ohne Parameter
-  // (CompDetailClient.tsx: all / master_plus / 3 Tage / DETAIL_MIN_GAMES Spiele).
+  // (detailFiltersFrom: alle Regionen / TFT_DEFAULT_BUCKET / 3 Tage / DETAIL_MIN_GAMES Spiele).
   // Comp-Katalog wie die Route (Slug ohne Comp oder keine Antwort: nur Name).
   const cat = await withTimeout(detailCatalogFor({ patchFilter: null, setNumber: CURRENT_SET, startDay: null, endDay: null, days: 3 }, slug), DATA_TIMEOUT_MS);
   const hit = cat && cat !== 'none' ? await withTimeout(lookupCompDetailSnapshot({
-    patch: null, region: 'all', days: 3, bucket: 'master_plus', minGames: DETAIL_MIN_GAMES,
+    patch: null, region: 'all', days: 3, bucket: TFT_DEFAULT_BUCKET, minGames: DETAIL_MIN_GAMES,
     setNumber: CURRENT_SET, slug, catalog: cat === 'classic' ? null : cat,
   }), DATA_TIMEOUT_MS) : null;
   const comp = (hit?.payload as { comp?: SnapComp } | undefined)?.comp ?? null;

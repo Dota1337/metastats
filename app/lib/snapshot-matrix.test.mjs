@@ -463,11 +463,10 @@ test('Patch-Diff: Live-Rueckfall der Route ruft dieselben Funktionen wie die Box
 
 test('Patch-Diff: jede Rang-Auswahl der Filterleiste hat vorgerechnete Dateien (18.10.2026)', async () => {
   const { readFileSync } = await import('node:fs');
+  const { TIER_BUCKETS } = await import('./tft-tier-bucket.ts');
   const src = readFileSync(new URL('../components/tft/StatsFilterBar.tsx', import.meta.url), 'utf8');
-  const block = src.slice(src.indexOf('const BUCKET_OPTIONS'), src.indexOf('];', src.indexOf('const BUCKET_OPTIONS')));
-  const values = [...block.matchAll(/^\s*\{ value: '([a-z_]+)'/gm)].map(m => m[1]);
-  assert.ok(values.length >= 10, `nur ${values.length} Optionen gefunden`);
-  for (const v of values) assert.ok(PATCH_DIFF_BUCKETS[v], `Rang-Auswahl ${v} fehlt in PATCH_DIFF_BUCKETS`);
+  assert.match(src, /const BUCKET_OPTIONS: Option\[\] = TIER_BUCKETS\.map/);
+  for (const v of TIER_BUCKETS) assert.ok(PATCH_DIFF_BUCKETS[v], `Rang-Auswahl ${v} fehlt in PATCH_DIFF_BUCKETS`);
   // Kern-Gruppen zuerst, alle existieren.
   for (const l of PATCH_DIFF_CORE_BUCKETS) assert.ok(PATCH_DIFF_BUCKETS[l], l);
 });

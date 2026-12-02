@@ -25,6 +25,7 @@ import {
 } from '../../../../lib/tft-comp-board';
 import type { CompanionBoardCell, CompanionEarlyBoard, CompanionPositioning } from '../../../../lib/companion-types';
 import { publicError } from '../../../../lib/public-error';
+import { TFT_DEFAULT_BUCKET } from '../../../../lib/tft-tier-bucket';
 
 export const maxDuration = 60;
 
@@ -55,7 +56,7 @@ export async function GET(request: NextRequest) {
   const slug = sp.get('slug') || '';
   if (!/^[\w@~*.-]{3,160}$/.test(slug)) return degraded('bad_slug', 400);
   const patch = /^[\w.]{1,16}$/.test(sp.get('patch') || '') ? sp.get('patch')! : 'current';
-  const bucket = /^[a-z_+]{2,24}$/.test(sp.get('bucket') || '') ? sp.get('bucket')! : 'master_plus';
+  const bucket = /^[a-z_+]{2,24}$/.test(sp.get('bucket') || '') ? sp.get('bucket')! : TFT_DEFAULT_BUCKET;
   const days = String(Math.max(1, Math.min(7, parseInt(sp.get('days') || '3', 10) || 3)));
   const region = /^[a-z0-9_]{2,20}$/.test(sp.get('region') || '') ? sp.get('region')! : 'all';
   // Carries + Item-Traeger der Familie fuer die MetaTFT-Zuordnung (wie die App).

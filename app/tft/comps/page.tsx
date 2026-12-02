@@ -1,5 +1,5 @@
 import { compsStart, toSearchParams } from '../../lib/seo/initial-data';
-import { statsPendingCss } from '../../lib/seo/stats-pending';
+import { STATS_PENDING_CSS } from '../../lib/seo/stats-pending';
 import type { CompApiRow } from '../../lib/tft-comp-families';
 import CompsClient from './CompsClient';
 
@@ -17,7 +17,7 @@ export default async function Page({ searchParams }: {
       {/* Gespeicherte Filter (E3): blendet die Server-Zahlen aus, solange das
           Vorab-Skript im Wurzel-Layout ein Merkmal gesetzt hat. Als roher Text,
           damit die Anfuehrungszeichen im Selektor unveraendert ankommen. */}
-      <style dangerouslySetInnerHTML={{ __html: statsPendingCss(start.filters.bucketAuto ? start.filters.bucket : null) }} />
+      <style dangerouslySetInnerHTML={{ __html: STATS_PENDING_CSS }} />
       <CompsClient initialFilters={start.filters} initial={start.data} />
     </>
   );

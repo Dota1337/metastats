@@ -26,16 +26,21 @@ export function SideCard({ title, children, aside }: { title: string; children: 
 }
 
 /** Verteilung der Sterne mit Ø Platz je Stufe (Explorer, Units-Reiter nach Sternen). */
-export function StarDistCard({ unitId, stars, onPick, active }: {
+export function StarDistCard({ unitId, stars, basic, onPick, active }: {
   unitId: string;
   stars: ExplorerResponse | null;
+  /** Gesetzt: Verteilung aus der Tages-Statistik, ohne Ø je Stufe und ohne Auswahl. */
+  basic: { star: number; games: number }[] | null;
   onPick: (s: number | null) => void;
   active: number | null;
 }) {
   const { t } = useI18n();
-  const rows = (stars?.rows ?? []).filter(r => r.key === unitId && r.sub != null).sort((a, b) => (a.sub ?? 0) - (b.sub ?? 0));
+  const rows: { sub: number; games: number; avg: number | null; top4: number | null }[] = basic
+    ? basic.map(b => ({ sub: b.star, games: b.games, avg: null, top4: null }))
+    : (stars?.rows ?? []).filter(r => r.key === unitId && r.sub != null)
+      .map(r => ({ sub: r.sub!, games: r.games, avg: r.avg, top4: r.top4 })).sort((a, b) => a.sub - b.sub);
   const total = rows.reduce((a, r) => a + r.games, 0);
-  if (!stars) {
+  if (!stars && !basic) {
     return (
       <SideCard title={t('tft.unit.starDist')}>
         <div className="space-y-2" aria-busy="true">{[0, 1, 2].map(i => <div key={i} className="h-7 rounded bg-surface-raised animate-pulse" />)}</div>
@@ -47,17 +52,18 @@ export function StarDistCard({ unitId, stars, onPick, active }: {
     <SideCard title={t('tft.unit.starDist')}>
       <div className="space-y-1.5">
         {rows.map(r => {
-          const s = r.sub!;
+          const s = r.sub;
           const share = r.games / total;
-          const on = active === s;
+          const on = !basic && active === s;
           return (
             <button
               key={s}
               type="button"
               aria-pressed={on}
+              disabled={!!basic}
               onClick={() => onPick(on ? null : s)}
               className={`w-full grid grid-cols-[3.25rem_1fr_3.25rem] items-center gap-2 px-1.5 py-1 rounded text-[12px] transition-colors ${
-                on ? 'bg-accent-a10 ring-1 ring-accent-a60' : 'hover:bg-surface-raised'
+                on ? 'bg-accent-a10 ring-1 ring-accent-a60' : basic ? '' : 'hover:bg-surface-raised'
               }`}
               title={`${r.games.toLocaleString('de-DE')} ${t('tft.gamesShort')}`}
             >
@@ -66,10 +72,14 @@ export function StarDistCard({ unitId, stars, onPick, active }: {
                 <span className="block h-full rounded" style={{ width: `${Math.max(2, share * 100)}%`, background: starColor(s) }} />
               </span>
               <span className="text-right tabular-nums text-white">{share < 0.001 ? '<0,1%' : `${(share * 100).toFixed(share < 0.1 ? 1 : 0)}%`}</span>
-              <span />
-              <span className="text-left text-[11px] text-fg-muted tabular-nums col-span-2">
-                Ø {r.avg.toFixed(2)} · {(r.top4 * 100).toFixed(0)}% {t('tft.top4')}
-              </span>
+              {r.avg != null && r.top4 != null && (
+                <>
+                  <span />
+                  <span className="text-left text-[11px] text-fg-muted tabular-nums col-span-2">
+                    Ø {r.avg.toFixed(2)} · {(r.top4 * 100).toFixed(0)}% {t('tft.top4')}
+                  </span>
+                </>
+              )}
             </button>
           );
         })}

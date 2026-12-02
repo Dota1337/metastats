@@ -4,7 +4,7 @@ import { useParams, useSearchParams } from 'next/navigation';
 import Nav from '../../../components/Nav';
 import Footer from '../../../components/Footer';
 import TierFilter, { type TierBucket } from '../../../components/tft/TierFilter';
-import { detailFiltersFrom, detailKey, sharedComponentItems } from '../../../lib/tft-detail-filters';
+import { detailFiltersFrom, detailKey, listQuery, sharedComponentItems } from '../../../lib/tft-detail-filters';
 import type { ItemDetailInitial } from '../../../lib/seo/detail-data';
 import EmptyData from '../../../components/tft/EmptyData';
 import { useI18n } from '../../../lib/i18n';
@@ -195,7 +195,7 @@ export default function TftItemDetailPage({ initial, texts }: { initial: ItemDet
       <Nav active="items" />
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 py-6">
         <div className="bg-surface-base border border-border-subtle rounded-lg p-5 mb-5">
-          <a href={withLang("/tft/items")} className="inline-flex items-center py-1.5 -my-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.items')}</a>
+          <a href={withLang(`/tft/items${listQuery({ region, bucket, days })}`)} className="inline-flex items-center py-1.5 -my-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.items')}</a>
           <div className="flex items-center gap-4 mt-2">
             {url ? (
               <img src={url} alt={tftLabel(itemMeta, lang)} className="w-16 h-16 rounded-lg border-2 border-accent" />

@@ -1,5 +1,5 @@
 import { unitsStart, toSearchParams } from '../../lib/seo/initial-data';
-import { statsPendingCss } from '../../lib/seo/stats-pending';
+import { STATS_PENDING_CSS } from '../../lib/seo/stats-pending';
 import UnitsClient, { type UnitRow } from './UnitsClient';
 
 // Server-Huelle der Units-Liste (SEO-Plan Schritt 3): die Standardansicht kommt
@@ -15,7 +15,7 @@ export default async function Page({ searchParams }: {
       {/* Gespeicherte Filter (E3): blendet die Server-Zahlen aus, solange das
           Vorab-Skript im Wurzel-Layout ein Merkmal gesetzt hat. Als roher Text,
           damit die Anfuehrungszeichen im Selektor unveraendert ankommen. */}
-      <style dangerouslySetInnerHTML={{ __html: statsPendingCss(start.filters.bucketAuto ? start.filters.bucket : null) }} />
+      <style dangerouslySetInnerHTML={{ __html: STATS_PENDING_CSS }} />
       <UnitsClient initialFilters={start.filters} initial={start.data} />
     </>
   );

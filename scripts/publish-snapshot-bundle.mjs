@@ -802,8 +802,7 @@ async function detailTargets() {
   try {
     // Slug-Quelle: Standardliste, 3d — das 7d-Listing ist ohne Snapshot nicht
     // abrufbar (3× 502 gemessen, 8-s-RPC-Deckel). Ohne bucket waehlt der Server
-    // den Rang wie fuer die Seite (resolveDefaultBucket: Diamond+ erst ab genug
-    // Spielen, am Set-Start alle Raenge) — fest Diamond+ fand dort nichts.
+    // den Rang wie fuer die Seite (TFT_DEFAULT_BUCKET).
     const listingUrl = buildUrl('/api/tft/comps', {
       // Ohne minGames = dieselbe Anfrage wie die Seite, trifft den mg0-Snapshot.
       patch: 'current', region: 'all', days: 3,

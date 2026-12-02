@@ -48,6 +48,7 @@ import { getDdragonVersion } from '../../../lib/ddragon-version';
 import type { TftMatchSummary } from '../../../lib/tft-match-processor';
 import type { PlayerHead } from '../../../lib/player-lookup';
 import { compPath } from '../../../lib/tft-comp-path';
+import { TFT_DEFAULT_BUCKET } from '../../../lib/tft-tier-bucket';
 
 interface SummonerData {
   summoner: { name: string; puuid: string; profileIconId: number | null; summonerLevel: number | null; tier: string | null; rank: string | null };
@@ -980,7 +981,7 @@ function ProSpecialty({ puuid, setNumber, assets, t }: {
       .catch(() => {});
   }, [puuid, setNumber]);
   useEffect(() => {
-    fetch('/api/tft/comps?region=euw1&bucket=master_plus')
+    fetch(`/api/tft/comps?region=euw1&bucket=${TFT_DEFAULT_BUCKET}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => { if (Array.isArray(d?.comps)) setCompKeys(new Set(d.comps.map((c: any) => c.clusterKey))); })
       .catch(() => {});

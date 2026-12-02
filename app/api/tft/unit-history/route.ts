@@ -10,6 +10,7 @@ import {
 } from '../../../lib/snapshot-matrix';
 import { loadPatchDiff } from '../../../lib/meta-pulse-diff-snapshot';
 import { buildUnitTimeline, UNIT_HISTORY_CLOSED_MAX_AGE_MS, UNIT_HISTORY_MAX_PATCHES } from '../../../lib/tft-unit-history';
+import { TFT_DEFAULT_BUCKET } from '../../../lib/tft-tier-bucket';
 
 // /api/tft/unit-history?characterId=X&bucket=master_plus&region=all&patches=5
 // Patch-Verlauf einer Unit (Ø-Platz, Top 4, Pickrate) ueber die letzten Patches.
@@ -62,7 +63,7 @@ export async function GET(request: NextRequest) {
   if (!characterId) return NextResponse.json({ error: 'characterId required' }, { status: 400 });
   const wanted = parseInt(searchParams.get('patches') || '', 10);
   const patchCount = Math.max(2, Math.min(UNIT_HISTORY_MAX_PATCHES, wanted || UNIT_HISTORY_MAX_PATCHES));
-  const bucket = searchParams.get('bucket') || 'master_plus';
+  const bucket = searchParams.get('bucket') || TFT_DEFAULT_BUCKET;
   const regions = expandRegions(searchParams.get('region') || 'all');
   const allRegions = listKey(regions) === listKey(ALL_REGIONS);
   if (!Object.hasOwn(PATCH_DIFF_BUCKETS, bucket) || (!allRegions && regions.length !== 1)) {

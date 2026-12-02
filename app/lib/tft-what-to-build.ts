@@ -45,8 +45,8 @@ export interface BuildScope { region: string; ranks: ExplorerRank[]; patches: st
 export const emptyBox = (unit: string): BuildBox =>
   ({ unit, combo: 1, fixed: [], compare: [], star: 'auto', trait: null, kind: 'standard' });
 
-/** Standard der Seite: wie die Unit-Seite Master+, alle Regionen, neuester Patch. */
-export const DEFAULT_SCOPE: BuildScope = { region: 'all', ranks: stageRanks('master_plus'), patches: [LATEST_PATCH] };
+/** Standard der Seite: wie die Unit-Seite alle Raenge (TFT_DEFAULT_BUCKET), alle Regionen, neuester Patch. */
+export const DEFAULT_SCOPE: BuildScope = { region: 'all', ranks: [], patches: [LATEST_PATCH] };
 
 const KINDS: BuildKind[] = ['standard', 'artifact', 'emblem', 'radiant'];
 

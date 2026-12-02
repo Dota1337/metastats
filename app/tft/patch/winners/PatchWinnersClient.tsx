@@ -12,6 +12,7 @@ import {
   ReferenceLine, Tooltip as RechartsTooltip,
 } from 'recharts';
 import { compPath } from '../../../lib/tft-comp-path';
+import { TFT_DEFAULT_BUCKET } from '../../../lib/tft-tier-bucket';
 import { patchWinnersQuery, queryString, sameQuery, PATCH_WINNERS_START } from '../../../lib/page-start-queries';
 import type { PatchWinnersStart } from '../../../lib/seo/page-start-tft';
 
@@ -61,7 +62,7 @@ export default function PatchWinnersClient({ initial }: { initial: PatchWinnersS
   const { t, lang } = useI18n();
   const [entity, setEntity] = useState<Entity>('unit');
   const [region, setRegion] = useState<string>('');
-  const [tier, setTier] = useState<Tier>('master_plus');
+  const [tier, setTier] = useState<Tier>(TFT_DEFAULT_BUCKET as Tier);
   const [fetchedWinners, setWinners] = useState<DiffEntry[]>([]);
   const [fetchedLosers, setLosers] = useState<DiffEntry[]>([]);
   const [fetchedInfo, setInfo] = useState<{ currentPatch: string | null; previousPatch: string | null }>({ currentPatch: null, previousPatch: null });

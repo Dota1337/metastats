@@ -51,11 +51,7 @@ export default function TftMetaPulsePage() {
 
   // Aufsteiger vergleicht fest 3 Tage (RISING_SHIFT) — das Δ-Feld der Listen
   // („vs Vorpatch") gibt es hier nicht, die Seite IST der Vergleich.
-  const [filters, setFilters] = useState<Filters>(() => {
-    const f = filtersFromSearchParams(new URLSearchParams(searchParams.toString()));
-    if (!searchParams.has('bucket')) f.bucket = 'master_plus';
-    return f;
-  });
+  const [filters, setFilters] = useState<Filters>(() => filtersFromSearchParams(new URLSearchParams(searchParams.toString())));
   const [compareRegions, setCompareRegions] = useState<string[]>(() => parseCompareRegions(searchParams.get('cmp')));
   const [data, setData] = useState<MetaPulse | null>(null);
   const [loading, setLoading] = useState(true);

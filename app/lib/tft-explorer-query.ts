@@ -354,7 +354,7 @@ const uniqBy = <T extends { id: string }>(arr: (T | null)[]) => {
 // Rang-Stufen der Explorer-Leiste (Plan 19.10.2026, B1): X+ = Rang X bis
 // Challenger. Eine Tabelle fuer beide Richtungen (Stufe → Raenge, Raenge →
 // Stufe), damit Knopf, alte Links und Vorwaermen nicht auseinanderlaufen.
-export type ExplorerRankStage = Exclude<TierBucket, 'all' | 'platinum_plus'>;
+export type ExplorerRankStage = Exclude<TierBucket, 'all' | 'platinum_plus' | 'gold' | 'silver' | 'bronze'>;
 export const EXPLORER_RANK_STAGES: readonly ExplorerRankStage[] = [
   'challenger', 'grandmaster_plus', 'master_plus', 'diamond_plus', 'emerald_plus',
 ];

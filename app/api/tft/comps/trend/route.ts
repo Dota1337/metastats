@@ -7,6 +7,7 @@ import { publicError } from '../../../../lib/public-error';
 import {
   addDays, trendFileCovers, trendFileKey, trendFileUsableStale, trendFileValid, trendGroupFor, trendPoints,
 } from '../../../../lib/comp-trend-files.mjs';
+import { TFT_DEFAULT_BUCKET } from '../../../../lib/tft-tier-bucket';
 
 // /api/tft/comps/trend
 //   ?slug=<cluster_key>&region=<group|exact>&bucket=<group|exact>&days=N
@@ -100,7 +101,7 @@ export async function GET(request: NextRequest) {
   if (!slug) return NextResponse.json({ error: 'slug required' }, { status: 400 });
 
   const regionParam = searchParams.get('region') || 'all';
-  const bucketParam = searchParams.get('bucket') || 'diamond_plus';
+  const bucketParam = searchParams.get('bucket') || TFT_DEFAULT_BUCKET;
   const days = Math.max(1, Math.min(60, parseInt(searchParams.get('days') || '14', 10)));
   // Family-Mode (Default für die Detail-Page-Trend-Linie): die RPC bekommt
   // ALLE Sub-Cluster der Family. ?variant=exact = Single-Slug-Sicht.
@@ -157,7 +158,7 @@ export async function GET(request: NextRequest) {
     };
 
     // Datei nur ueber die AUFGELOESTEN Listen waehlen (unbekannter Rang wird z. B.
-    // zu master_plus) — so trifft sie genau das, was die Abfrage rechnen wuerde.
+    // zu „alle") — so trifft sie genau das, was die Abfrage rechnen wuerde.
     const group = process.env.COMP_TREND_BLOB !== '0' && dataEnd ? trendGroupFor(regions, buckets) : null;
     if (group && dataEnd) {
       const file = await loadTrendFile(dataEnd, group.region, group.bucket, regions, buckets);

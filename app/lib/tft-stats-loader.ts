@@ -7,6 +7,7 @@ import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
 import { CURRENT_SET } from './current-set';
 import { TFT_RANK_GROUPS, tftStatsBucket } from './rank-groups';
+import { TFT_DEFAULT_BUCKET } from './tft-tier-bucket';
 import { isValidRegion } from './regions';
 
 interface CacheEntry<T> { data: T; mtime: number }
@@ -62,9 +63,9 @@ export const VALID_BUCKETS = new Set([
 // Alte Links mit ?bucket=master / diamond … zeigen seit 2026-09-13 die
 // Gruppe (Master+ / Diamond+ …), weil es die Einzelwahl nicht mehr gibt.
 export function normalizeBucket(b: string | null): string {
-  if (!b) return 'master_plus';
+  if (!b) return TFT_DEFAULT_BUCKET;
   const v = tftStatsBucket(b.toLowerCase());
-  return VALID_BUCKETS.has(v) ? v : 'master_plus';
+  return VALID_BUCKETS.has(v) ? v : TFT_DEFAULT_BUCKET;
 }
 
 // Rang-Gruppen ausser master_plus stehen nicht als eigener Eintrag in der

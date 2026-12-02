@@ -16,6 +16,7 @@ import {
   type RegionPattern,
 } from '../../lib/tft-region-pattern';
 import { compPath } from '../../lib/tft-comp-path';
+import { TFT_DEFAULT_BUCKET } from '../../lib/tft-tier-bucket';
 
 // W2-A Region-Meta-Divergence — Redesign 2026-06-18 (User-Feedback):
 //   Statt 3 Tabs (KR-voraus / EU-voraus / NA-voraus) eine Hauptliste mit
@@ -72,7 +73,7 @@ export default function TftRegionsPage() {
     initialMode && VALID_MODES.includes(initialMode) ? initialMode : 'all',
   );
   const [days, setDays] = useState(7);
-  const [bucket, setBucket] = useState('master_plus');
+  const [bucket, setBucket] = useState<string>(TFT_DEFAULT_BUCKET);
   const [comps, setComps] = useState<Row[]>([]);
   const [hasData, setHasData] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(false);
@@ -156,6 +157,7 @@ export default function TftRegionsPage() {
             onChange={e => setBucket(e.target.value)}
             className="bg-surface-raised border border-border-subtle rounded px-2.5 py-1 text-xs text-white focus:outline-none focus:border-accent-a60"
           >
+            <option value="all">{t('tft.filter.allRanks')}</option>
             <option value="master_plus">{t('tft.filter.masterPlus')}</option>
             <option value="grandmaster_plus">{t('tft.filter.grandmasterPlus')}</option>
             <option value="challenger">{t('tft.bucket.challenger')}</option>
@@ -176,6 +178,7 @@ export default function TftRegionsPage() {
                 row={row}
                 pattern={pattern}
                 assets={assets}
+                bucket={bucket}
                 t={t}
               />
             ))}
@@ -188,11 +191,12 @@ export default function TftRegionsPage() {
 }
 
 function RegionRowCard({
-  row, pattern, assets, t,
+  row, pattern, assets, bucket, t,
 }: {
   row: Row;
   pattern: RegionPattern;
   assets: TftAssetsBundle | null;
+  bucket: string;
   t: (k: any) => string;
 }) {
   const { withLang, lang } = useI18n();
@@ -212,7 +216,7 @@ function RegionRowCard({
 
   return (
     <a
-      href={withLang(`${compPath(row.cluster_key)}?bucket=master_plus`)}
+      href={withLang(`${compPath(row.cluster_key)}${bucket === TFT_DEFAULT_BUCKET ? '' : `?bucket=${bucket}`}`)}
       className="block bg-surface-base border border-border-subtle rounded p-3 hover:border-accent-a40 transition-colors"
     >
       <div className="flex items-center gap-3">

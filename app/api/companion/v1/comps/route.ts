@@ -16,6 +16,7 @@ import {
 } from '../../../../lib/companion-api';
 import { fetchCompMatchups } from '../../../../lib/tft-comp-matchups-server';
 import { trustedSelfOrigin } from '../../../../lib/self-origin';
+import { TFT_DEFAULT_BUCKET } from '../../../../lib/tft-tier-bucket';
 
 export const maxDuration = 60;
 
@@ -60,9 +61,9 @@ async function companionVs(
 
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
-  // Region/Bucket prueft die Comps-Route selbst; hier nur Laenge und Zeichen.
+  // Region prueft die Comps-Route selbst; hier nur Laenge und Zeichen. Rang: der
+  // Standard der Seite, `bucket` der App zaehlt wie bisher nicht.
   const region = /^[a-z0-9_]{2,20}$/.test(sp.get('region') || '') ? sp.get('region')! : 'all';
-  const bucket = /^[a-z_]{3,20}$/.test(sp.get('bucket') || '') ? sp.get('bucket')! : 'master_plus';
   const daysRaw = parseInt(sp.get('days') || '3', 10);
   const days = Number.isFinite(daysRaw) ? Math.max(1, Math.min(14, daysRaw)) : 3;
   // Tier-Skala S+–C seit 20.10.2026; ab App 0.8.5 mit ?tiers=2. Aeltere Apps
@@ -72,7 +73,7 @@ export async function GET(request: NextRequest) {
   const origin = request.nextUrl.origin;
   const inner = new URL('/api/tft/comps', origin);
   inner.search = new URLSearchParams({
-    patch: 'current', bucket, days: String(days), region, bucketAuto: '1', source: 'data',
+    patch: 'current', bucket: TFT_DEFAULT_BUCKET, days: String(days), region, source: 'data',
   }).toString();
 
   const filtersPromise = resolveFilters(inner.searchParams);
@@ -100,7 +101,7 @@ export async function GET(request: NextRequest) {
     patch: body.filters?.patch ?? null,
     filters: {
       region: body.filters?.region ?? region,
-      bucket: body.filters?.bucket ?? bucket,
+      bucket: body.filters?.bucket ?? TFT_DEFAULT_BUCKET,
       days: body.filters?.days ?? days,
     },
     generatedAt: new Date().toISOString(),

@@ -15,15 +15,14 @@ import { PUBLISHER_TOKEN_ENV, publisherHeaders } from '../../../../lib/snapshot-
 import { cachedJson, STATS_CACHE_CONTROL } from '../../../../lib/api-cache';
 import { CURRENT_SET } from '../../../../lib/current-set';
 import { tftAssets } from '../../../../lib/og/data';
-import { resolveDefaultBucket } from '../../../../lib/tft-supabase-reader';
+import { TFT_DEFAULT_BUCKET } from '../../../../lib/tft-tier-bucket';
 import { listFamilyTargets, type CompApiRow } from '../../../../lib/tft-comp-families';
 import { listPayloadWithCatalog } from '../../../../lib/tft-comp-catalog-resolver';
 
 export const maxDuration = 60;
 
 // Standardansicht der Liste — wie die Seite ohne Filter und sitemap.ts. Ohne
-// `bucket`: den Rang waehlt der Server wie fuer die Liste (resolveDefaultBucket,
-// Diamond+ erst ab genug Spielen im Set, sonst alle Raenge).
+// `bucket`: der Standard-Rang der Liste (TFT_DEFAULT_BUCKET).
 const LIST_QUERY = { patch: 'current', region: 'all', days: '3', source: 'data' };
 
 interface ListBody { comps?: unknown; filters?: { patch?: unknown } }
@@ -37,7 +36,7 @@ async function listBody(request: NextRequest, publisher: boolean): Promise<ListB
     return res.ok ? ((await res.json()) as ListBody) : null;
   }
   const hit = await lookupSnapshot('comps', {
-    patch: null, region: 'all', days: 3, bucket: await resolveDefaultBucket(), minGames: 0, setNumber: CURRENT_SET,
+    patch: null, region: 'all', days: 3, bucket: TFT_DEFAULT_BUCKET, minGames: 0, setNumber: CURRENT_SET,
   });
   // Comp-Katalog wie die Route (Staende von vor dem Katalog tragen kein compKey).
   return hit?.payload ? listPayloadWithCatalog(hit.payload as ListBody) : null;

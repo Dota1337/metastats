@@ -5,6 +5,7 @@ import { tftPatchLabel } from '../../lib/tft-patch-label';
 import { patchFamily, previousPatchOf } from '../../lib/snapshot-matrix';
 import { patchDeltaOptions } from '../../lib/tft-patch-delta';
 import type { Filters, PatchInfo } from '../../lib/tft-filters';
+import { TIER_BUCKETS, type TierBucket } from '../../lib/tft-tier-bucket';
 import { usePartialAsOf, usePartialTime } from '../../lib/usePartialAsOf';
 
 // Region / bucket option lists kept in sync with tft-supabase-reader.ts.
@@ -35,31 +36,33 @@ export function regionShortLabel(region: string): string {
   return REGION_OPTIONS.find(o => o.value === region)?.label || region.toUpperCase();
 }
 
-const BUCKET_OPTIONS: Option[] = [
-  // 'pro_pool' ("nur Pro") entfernt 2026-09-01. Der Eimer wird zwar taeglich
-  // neu berechnet (scripts/collect-tft-allranks.mjs:141/303), aber aus einer
-  // Pro-Spielerliste, die seit demselben Tag nicht mehr gepflegt wird — die
-  // Sammlung ist stillgelegt (app/lib/feature-flags.ts). Die Zahlen waeren
-  // also frisch, der Kader dahinter aber eingefroren, und nichts in der
-  // Oberflaeche haette das gezeigt. User-Entscheid: "der Filter kann auch raus."
-  //
-  // Serverseitig bleibt bucket=pro_pool gueltig (app/lib/tft-supabase-reader.ts:48/85)
-  // und der i18n-Schluessel tft.filter.proOnly bleibt stehen — Zurueckholen ist
-  // damit diese eine Zeile.
-  { value: 'all',         labelKey: 'tft.filter.allRanks' },
-  // Rangfolge von oben; X+ = Rang X bis Challenger. Einzel-Master/-GM/-Diamond/
-  // -Emerald/-Platinum gibt es nicht mehr, alte Links landen per
-  // tftStatsBucket auf der Gruppe (app/lib/rank-groups.ts, 2026-09-13).
-  { value: 'challenger',  labelKey: 'tft.bucket.challenger' },
-  { value: 'grandmaster_plus', labelKey: 'tft.filter.grandmasterPlus' },
-  { value: 'master_plus', labelKey: 'tft.filter.masterPlus' },
-  { value: 'diamond_plus', labelKey: 'tft.filter.diamondPlus' },
-  { value: 'emerald_plus', labelKey: 'tft.filter.emeraldPlus' },
-  { value: 'platinum_plus', labelKey: 'tft.filter.platinumPlus' },
-  { value: 'gold',        labelKey: 'tft.bucket.gold' },
-  { value: 'silver',      labelKey: 'tft.bucket.silver' },
-  { value: 'bronze',      labelKey: 'tft.bucket.bronze' },
-];
+// Auswahl = TIER_BUCKETS (tft-tier-bucket.ts), dieselbe Reihe wie auf den
+// Detailseiten. Der Typ verlangt zu jedem Rang eine Beschriftung.
+//
+// 'pro_pool' ("nur Pro") entfernt 2026-09-01. Der Eimer wird zwar taeglich
+// neu berechnet (scripts/collect-tft-allranks.mjs:141/303), aber aus einer
+// Pro-Spielerliste, die seit demselben Tag nicht mehr gepflegt wird — die
+// Sammlung ist stillgelegt (app/lib/feature-flags.ts). Die Zahlen waeren
+// also frisch, der Kader dahinter aber eingefroren, und nichts in der
+// Oberflaeche haette das gezeigt. User-Entscheid: "der Filter kann auch raus."
+// Die API nimmt bucket=pro_pool weiter an (tft-supabase-reader.ts).
+//
+// X+ = Rang X bis Challenger. Einzel-Master/-GM/-Diamond/-Emerald/-Platinum
+// gibt es nicht mehr, alte Links landen per tftStatsBucket auf der Gruppe
+// (app/lib/rank-groups.ts, 2026-09-13).
+const BUCKET_LABEL_KEYS: Record<TierBucket, string> = {
+  all: 'tft.filter.allRanks',
+  challenger: 'tft.bucket.challenger',
+  grandmaster_plus: 'tft.filter.grandmasterPlus',
+  master_plus: 'tft.filter.masterPlus',
+  diamond_plus: 'tft.filter.diamondPlus',
+  emerald_plus: 'tft.filter.emeraldPlus',
+  platinum_plus: 'tft.filter.platinumPlus',
+  gold: 'tft.bucket.gold',
+  silver: 'tft.bucket.silver',
+  bronze: 'tft.bucket.bronze',
+};
+const BUCKET_OPTIONS: Option[] = TIER_BUCKETS.map(value => ({ value, labelKey: BUCKET_LABEL_KEYS[value] }));
 
 const DAYS_OPTIONS = [1, 2, 3, 4, 5, 6, 7];
 
@@ -219,7 +222,7 @@ export default function StatsFilterBar({ filters, patches, dataEnd = null, onCha
         <FilterSelect
           label={t('tft.filter.bucket')}
           value={filters.bucket}
-          onChange={v => onChange({ ...filters, bucket: v, bucketAuto: false })}
+          onChange={v => onChange({ ...filters, bucket: v })}
         >
           <RankOptions />
         </FilterSelect>
@@ -311,9 +314,6 @@ export {
   filtersToApiQueryString,
   filtersDataKey,
   FILTERS_STORAGE_KEY,
-  autoBucketDefault,
-  rememberAutoBucket,
-  adoptServerBucket,
   loadInitialFilters,
   persistFilters,
 } from '../../lib/tft-filters';

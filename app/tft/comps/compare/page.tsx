@@ -6,6 +6,8 @@ import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import Nav from '../../../components/Nav';
 import Footer from '../../../components/Footer';
 import TierFilter, { type TierBucket, tierBucketFromParam } from '../../../components/tft/TierFilter';
+import { TFT_DEFAULT_BUCKET } from '../../../lib/tft-tier-bucket';
+import { listQuery } from '../../../lib/tft-detail-filters';
 import { useI18n, type TranslationKey } from '../../../lib/i18n';
 import { loadTftAssets, tftIconUrl, tftChampionTileUrl, findChampion, tftLabel, tftTraitDisplayName, type TftAssetsBundle } from '../../../lib/tft-cdragon';
 import type { Lang } from '../../../lib/lang-path';
@@ -166,7 +168,7 @@ export default function TftCompsComparePage() {
     if (!pathname) return;
     const next = new URLSearchParams(search.toString());
     if (region === 'all') next.delete('region'); else next.set('region', region);
-    if (bucket === 'master_plus') next.delete('bucket'); else next.set('bucket', bucket);
+    if (bucket === TFT_DEFAULT_BUCKET) next.delete('bucket'); else next.set('bucket', bucket);
     const q = next.toString();
     router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
   }, [region, bucket, pathname, router, search]);
@@ -252,7 +254,7 @@ export default function TftCompsComparePage() {
     <main className="min-h-screen bg-surface-page">
       <Nav active="comps" />
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6">
-        <a href={withLang("/tft/comps")} className="inline-flex items-center py-1.5 -my-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.comps')}</a>
+        <a href={withLang(`/tft/comps${listQuery({ region, bucket, days })}`)} className="inline-flex items-center py-1.5 -my-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.comps')}</a>
 
         <div className="flex flex-wrap items-center justify-between gap-3 mt-2 mb-5">
           <h1 className="text-white text-xl font-medium">{t('tft.compare.title')}</h1>

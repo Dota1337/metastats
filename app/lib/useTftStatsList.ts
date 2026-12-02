@@ -10,8 +10,7 @@
 //   - Gespeicherte Filter erst im useLayoutEffect (vor dem ersten Zeichnen).
 //     Weichen sie ab: Ladeanzeige statt fremder Zahlen (E3), Merkmal des
 //     Vorab-Skripts weg (app/lib/seo/stats-pending.ts).
-//   - Kein Abruf, wenn die gezeigten Daten schon passen (filtersDataKey) —
-//     auch nicht nach dem Rang-Abgleich mit dem Server.
+//   - Kein Abruf, wenn die gezeigten Daten schon passen (filtersDataKey).
 //   - Adresse per history.replaceState: kein Neurechnen der Server-Seite je
 //     Filterwechsel.
 //   - Schon geladene Staende bleiben je Daten-Schluessel gemerkt (vorbelegt
@@ -27,8 +26,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import {
   resolveMountFilters,
-  adoptServerBucket,
-  rememberAutoBucket,
   persistFilters,
   filtersToQueryString,
   filtersToApiQueryString,
@@ -122,8 +119,6 @@ export function useTftStatsList<Row>({ endpoint, field, initialFilters, initial,
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Absicht: Adresse und localStorage gibt es erst im Browser, Angleich vor dem ersten Zeichnen
     if (mount.change) setFilters(mount.filters);
     if (mount.change === 'data') setAwaitingStored(true);
-    const served = initial?.payload.filters?.bucket;
-    if (initialFilters.bucketAuto && typeof served === 'string') rememberAutoBucket(served);
     releaseStatsPending();
     setHydrated(true);
     // Nur beim Mount: spaetere Props (Navigation zurueck) aendern nichts.
@@ -173,19 +168,12 @@ export function useTftStatsList<Row>({ endpoint, field, initialFilters, initial,
       .then(({ d, httpOk }) => {
         if (cancelled) return;
         const nextServed = servedMetaOf(d, httpOk);
-        // Gezeigt wird der Rang, den der Server benutzt hat — so loest der
-        // Abgleich darunter keinen zweiten Abruf aus.
-        const servedBucket = typeof d.filters?.bucket === 'string' ? d.filters.bucket : filters.bucket;
-        const servedKey = filtersDataKey({ ...filters, bucket: servedBucket });
-        shownKey.current = servedKey;
+        shownKey.current = key;
         const nextRows: Row[] = d[field] || [];
         const nextPatches: PatchInfo[] = d.patches || [];
         const nextDataEnd = dataEndOf(d.filters);
         const nextPartialAt = partialAtOf(d.filters);
-        if (d.hasData && nextRows.length) loaded.current.set(servedKey, { rows: nextRows, patches: nextPatches, dataEnd: nextDataEnd, partialAt: nextPartialAt, served: nextServed });
-        // Rang, den der Server tatsaechlich benutzt hat, in den Filter spiegeln
-        // (nur solange der User keinen eigenen gewaehlt hat).
-        adoptServerBucket(d.filters?.bucket, filters, setFilters);
+        if (d.hasData && nextRows.length) loaded.current.set(key, { rows: nextRows, patches: nextPatches, dataEnd: nextDataEnd, partialAt: nextPartialAt, served: nextServed });
         setHasData(!!d.hasData);
         setRows(nextRows);
         setPatches(nextPatches);

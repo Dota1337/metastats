@@ -2,17 +2,18 @@
 // Build- und Item-Bereich der Unit-Detailseite (Logik wie metatft.com/units:
 // Stufe, Ø Platz, Place Change, Haeufigkeit — tft-unit-build-score.ts).
 // Oben die Empfehlungen auf einen Blick (Builds, Items, Artefakte, Embleme),
-// darunter die Tabellen mit Filterzeile. Zahlen aus dem Data Explorer.
+// darunter die Tabellen mit Filterzeile. Zahlen aus dem Data Explorer; hat der
+// keine Bretter, aus der Tages-Statistik (`basic`, tft-unit-basic-builds.ts).
 import { useMemo, useState } from 'react';
 import { useI18n, type TranslationKey } from '../../../lib/i18n';
 import TftItemIcon from '../TftItemIcon';
 import { tftLabel, type TftAssetsBundle } from '../../../lib/tft-cdragon';
 import { itemBucketOf, type ItemBucket } from '../../../lib/tft-item-bucket';
-import { type ExplorerRow } from '../../../lib/tft-explorer-query';
 import { buildExplorerUrl } from '../../../lib/tft-explorer-url';
 import {
   BUILD_TIER_COLORS, MIN_TIER_GAMES, buildsWithCount, isThiefsGlovesBuild, scoreBuilds, scoreItems, type Scored,
 } from '../../../lib/tft-unit-build-score';
+import type { UnitBasicBuilds, UnitBuildRow } from '../../../lib/tft-unit-basic-builds';
 import { unitFilterOf, type UnitExplorerFilters, type UnitExplorerState } from './useUnitExplorer';
 import type { ExplorerError } from '../../../lib/useTftExplorer';
 
@@ -21,6 +22,8 @@ type Kind = 'all' | ItemBucket;
 type SortKey = 'score' | 'avg' | 'pc' | 'top4' | 'top1' | 'games';
 
 const PAGE = 15;
+// Ohne Explorer gibt es keine Wahl: alle Sterne, jede Itemzahl.
+const BASIC_FILTERS: UnitExplorerFilters = { patch: null, star: null, itemCount: null };
 const fmtPct = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${(v * 100).toFixed(d)}%`);
 const fmtPc = (v: number | null) => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v).toFixed(2)}`);
 const pcClass = (v: number | null) => (v == null ? 'text-fg-muted' : v <= -0.1 ? 'text-[#3ecf8e]' : v >= 0.1 ? 'text-[#ff6b6b]' : 'text-fg-secondary');
@@ -31,7 +34,7 @@ const pcClass = (v: number | null) => (v == null ? 'text-fg-muted' : v <= -0.1 ?
 const isAugmentGranted = (id: string) => /Augment|Phantom/i.test(id);
 
 export default function UnitBuilds({
-  unitId, unitName, region, bucket, assets, data, filters, setFilters,
+  unitId, unitName, region, bucket, assets, data, basic, filters: chosen, setFilters,
 }: {
   unitId: string;
   unitName: string;
@@ -39,35 +42,47 @@ export default function UnitBuilds({
   bucket: string;
   assets: TftAssetsBundle | null;
   data: UnitExplorerState;
+  /** Gesetzt: diese Zahlen statt des Explorers, ohne Patch-, Stern- und Itemzahl-Wahl. */
+  basic: UnitBasicBuilds | null;
   filters: UnitExplorerFilters;
   setFilters: (f: UnitExplorerFilters) => void;
 }) {
   const { t, lang, withLang } = useI18n();
-  const [view, setView] = useState<View>('builds');
+  const [chosenView, setView] = useState<View>('builds');
   const [kind, setKind] = useState<Kind>('all');
   const [withItem, setWithItem] = useState<string | null>(null);
-  const [sort, setSort] = useState<SortKey>('score');
+  const [chosenSort, setSort] = useState<SortKey>('score');
+  // Ohne Explorer gibt es weder Stufe noch Place Change noch Siegrate: nach Spielen.
+  const sort: SortKey = basic && (chosenSort === 'score' || chosenSort === 'pc' || chosenSort === 'top1') ? 'games' : chosenSort;
   const [shown, setShown] = useState(PAGE);
 
   const kindOf = (id: string): ItemBucket => itemBucketOf(id, assets);
   const items = data.items;
   const builds = data.builds;
+  const filters = basic ? BASIC_FILTERS : chosen;
 
-  const scoredItems = useMemo(() => {
+  const scoredItems = useMemo((): Scored<UnitBuildRow>[] => {
+    if (basic) return basic.items.filter(s => !isAugmentGranted(s.row.key));
     if (!items?.rows || !items.summary.avg) return [];
     return scoreItems(items.rows.filter(r => !isAugmentGranted(r.key)), { games: items.summary.games, avg: items.summary.avg });
-  }, [items]);
+  }, [items, basic]);
   const maxItemGames = useMemo(() => Math.max(0, ...(items?.rows ?? []).map(r => r.games)), [items]);
-  const scoredBuilds = useMemo(() => {
+  const scoredBuilds = useMemo((): Scored<UnitBuildRow>[] => {
+    if (basic) return basic.builds.filter(s => !s.row.key.split('|').some(isAugmentGranted));
     if (!builds?.rows || !builds.summary.avg) return [];
     const rows = buildsWithCount(builds.rows, filters.itemCount).filter(r => !r.key.split('|').some(isAugmentGranted));
     return scoreBuilds(rows, { games: builds.summary.games, avg: builds.summary.avg }, maxItemGames);
-  }, [builds, filters.itemCount, maxItemGames]);
+  }, [builds, basic, filters.itemCount, maxItemGames]);
+
+  // Seltene Units haben in der Tages-Statistik keine Builds: dann gleich die Items.
+  const views: View[] = basic && scoredBuilds.length === 0 ? ['items'] : ['builds', 'items'];
+  const view: View = views.includes(chosenView) ? chosenView : 'items';
 
   // Empfehlungen: nur normale Items (wie MetaTFT), Stufe nur mit genug Spielen.
   const isStandardBuild = (key: string) => isThiefsGlovesBuild(key) || key.split('|').every(id => kindOf(id) === 'standard');
-  const recommended = scoredBuilds.filter(s => s.tier && isStandardBuild(s.row.key)).slice(0, 5);
-  const topItems = scoredItems.filter(s => s.tier && kindOf(s.row.key) === 'standard').slice(0, 5);
+  const rated = (s: Scored<UnitBuildRow>) => !!basic || !!s.tier;
+  const recommended = scoredBuilds.filter(s => rated(s) && isStandardBuild(s.row.key)).slice(0, 5);
+  const topItems = scoredItems.filter(s => rated(s) && kindOf(s.row.key) === 'standard').slice(0, 5);
   // Artefakte/Embleme: die meistgespielten (User 19.10.2026).
   const mostPlayed = (b: ItemBucket) => scoredItems.filter(s => kindOf(s.row.key) === b).sort((a, z) => z.row.games - a.row.games).slice(0, 5);
   const artifacts = mostPlayed('artifact');
@@ -79,12 +94,12 @@ export default function UnitBuilds({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scoredItems, assets]);
 
-  const sorter = (a: Scored<ExplorerRow>, b: Scored<ExplorerRow>): number => {
+  const sorter = (a: Scored<UnitBuildRow>, b: Scored<UnitBuildRow>): number => {
     switch (sort) {
       case 'avg': return a.row.avg - b.row.avg;
       case 'pc': return (a.pc ?? 99) - (b.pc ?? 99);
       case 'top4': return b.row.top4 - a.row.top4;
-      case 'top1': return b.row.top1 - a.row.top1;
+      case 'top1': return (b.row.top1 ?? -1) - (a.row.top1 ?? -1);
       case 'games': return b.row.games - a.row.games;
       default: return b.score - a.score;
     }
@@ -93,9 +108,9 @@ export default function UnitBuilds({
     ? scoredBuilds.filter(s => !withItem || s.row.key.split('|').includes(withItem))
     : scoredItems.filter(s => kind === 'all' || kindOf(s.row.key) === kind)
   ).slice().sort(sorter);
-  const ref = view === 'builds' ? builds : items;
+  const ref = basic ?? (view === 'builds' ? builds : items);
 
-  const patchOptions = (data.stars?.meta.patches ?? []).map(p => p.patch);
+  const patchOptions = basic ? [] : (data.stars?.meta.patches ?? []).map(p => p.patch);
   // 4★ nur, wenn es die Stufe fuer diese Unit in den Daten gibt (Review 19.10.).
   const starOptions: (number | null)[] = (data.stars?.rows ?? []).some(r => r.key === unitId && r.sub === 4 && r.games > 0)
     ? [null, 1, 2, 3, 4] : [null, 1, 2, 3];
@@ -108,18 +123,18 @@ export default function UnitBuilds({
     patch: filters.patch && filters.patch !== latest ? filters.patch : undefined,
   }));
   const pickItem = (id: string) => { setWithItem(id); setView('builds'); setShown(PAGE); };
-  const stale = data.loading && !!items;
+  const stale = !basic && data.loading && !!items;
 
   return (
     <div className="space-y-4">
       {/* Empfehlungen auf einen Blick */}
       <div className={`grid grid-cols-1 md:grid-cols-2 gap-3 transition-opacity ${stale ? 'opacity-60' : ''}`}>
-        <HighlightCard title={t('tft.unit.recommendedBuilds')} loading={!builds && !data.error}>
+        <HighlightCard title={t('tft.unit.recommendedBuilds')} loading={!basic && !builds && !data.error}>
           {recommended.map(s => (
             <HighlightRow key={s.row.key} icons={s.row.key.split('|')} assets={assets} s={s} t={t} onItem={pickItem} />
           ))}
         </HighlightCard>
-        <HighlightCard title={t('tft.unit.topItems')} loading={!items && !data.error}>
+        <HighlightCard title={t('tft.unit.topItems')} loading={!basic && !items && !data.error}>
           {topItems.map(s => (
             <HighlightRow key={s.row.key} icons={[s.row.key]} assets={assets} s={s} t={t} onItem={pickItem} />
           ))}
@@ -143,7 +158,7 @@ export default function UnitBuilds({
       {/* Tabellen */}
       <div className="bg-surface-base border border-border-subtle rounded-lg">
         <div role="tablist" className="flex items-center gap-1 px-3 pt-2 border-b border-border-subtle">
-          {(['builds', 'items'] as View[]).map(v => (
+          {views.map(v => (
             <button
               key={v}
               type="button"
@@ -173,20 +188,24 @@ export default function UnitBuilds({
               </select>
             </label>
           )}
-          <ChipGroup
-            label={t('tft.stars')}
-            options={starOptions}
-            value={filters.star}
-            render={v => (v == null ? t('tft.starTierAll') : '★'.repeat(v))}
-            onChange={v => setFilters({ ...filters, star: v })}
-          />
-          <ChipGroup
-            label={t('tft.itemsShort')}
-            options={[null, 1, 2, 3]}
-            value={filters.itemCount}
-            render={v => (v == null ? t('tft.starTierAll') : String(v))}
-            onChange={v => setFilters({ ...filters, itemCount: v })}
-          />
+          {!basic && (
+            <>
+              <ChipGroup
+                label={t('tft.stars')}
+                options={starOptions}
+                value={filters.star}
+                render={v => (v == null ? t('tft.starTierAll') : '★'.repeat(v))}
+                onChange={v => setFilters({ ...filters, star: v })}
+              />
+              <ChipGroup
+                label={t('tft.itemsShort')}
+                options={[null, 1, 2, 3]}
+                value={filters.itemCount}
+                render={v => (v == null ? t('tft.starTierAll') : String(v))}
+                onChange={v => setFilters({ ...filters, itemCount: v })}
+              />
+            </>
+          )}
           {view === 'items' && kinds.length > 1 && (
             <ChipGroup
               label={t('tft.explorer.x.itemKind')}
@@ -228,11 +247,11 @@ export default function UnitBuilds({
               <thead>
                 <tr className="text-fg-muted text-[11px] border-b border-border-subtle">
                   <th className="text-left font-medium px-3 py-2">{t(view === 'builds' ? 'tft.unit.build' : 'tft.unit.item')}</th>
-                  <SortTh k="score" sort={sort} setSort={setSort} label={t('tft.unit.tier')} />
+                  {!basic && <SortTh k="score" sort={sort} setSort={setSort} label={t('tft.unit.tier')} />}
                   <SortTh k="avg" sort={sort} setSort={setSort} label={t('tft.avgPlacement')} />
-                  <SortTh k="pc" sort={sort} setSort={setSort} label={t('tft.unit.placeChange')} />
+                  {!basic && <SortTh k="pc" sort={sort} setSort={setSort} label={t('tft.unit.placeChange')} />}
                   <SortTh k="top4" sort={sort} setSort={setSort} label={t('tft.top4')} className="hidden sm:table-cell" />
-                  <SortTh k="top1" sort={sort} setSort={setSort} label={t('tft.top1')} className="hidden sm:table-cell" />
+                  {!basic && <SortTh k="top1" sort={sort} setSort={setSort} label={t('tft.top1')} className="hidden sm:table-cell" />}
                   <SortTh k="games" sort={sort} setSort={setSort} label={t('tft.unit.frequency')} />
                   <th className="w-8" />
                 </tr>
@@ -241,11 +260,11 @@ export default function UnitBuilds({
                 {/* Bezugszeile: alle Bretter der Unit mit diesen Filtern */}
                 <tr className="border-b border-border-subtle bg-surface-raised/60 text-fg-secondary">
                   <td className="px-3 py-2 text-[12px]">{t('tft.unit.allBoards').replace('{unit}', unitName)}</td>
-                  <td />
+                  {!basic && <td />}
                   <td className="text-center px-2">{ref.summary.avg?.toFixed(2) ?? '—'}</td>
-                  <td className="text-center px-2 text-fg-muted">—</td>
+                  {!basic && <td className="text-center px-2 text-fg-muted">—</td>}
                   <td className="text-center px-2 hidden sm:table-cell">{fmtPct(ref.summary.top4)}</td>
-                  <td className="text-center px-2 hidden sm:table-cell">{fmtPct(ref.summary.top1)}</td>
+                  {!basic && <td className="text-center px-2 hidden sm:table-cell">{fmtPct(ref.summary.top1)}</td>}
                   <td className="text-right px-3">{ref.summary.games.toLocaleString('de-DE')}</td>
                   <td />
                 </tr>
@@ -268,11 +287,11 @@ export default function UnitBuilds({
                           )}
                         </div>
                       </td>
-                      <td className="text-center px-2"><TierBadge tier={s.tier} /></td>
+                      {!basic && <td className="text-center px-2"><TierBadge tier={s.tier} /></td>}
                       <td className="text-center px-2 text-white font-medium">{s.row.avg.toFixed(2)}</td>
-                      <td className={`text-center px-2 font-medium ${pcClass(s.pc)}`}>{fmtPc(s.pc)}</td>
+                      {!basic && <td className={`text-center px-2 font-medium ${pcClass(s.pc)}`}>{fmtPc(s.pc)}</td>}
                       <td className="text-center px-2 hidden sm:table-cell">{fmtPct(s.row.top4)}</td>
-                      <td className="text-center px-2 hidden sm:table-cell">{fmtPct(s.row.top1)}</td>
+                      {!basic && <td className="text-center px-2 hidden sm:table-cell">{fmtPct(s.row.top1)}</td>}
                       <td className="text-right px-3 whitespace-nowrap">
                         <span className="text-white">{s.row.games.toLocaleString('de-DE')}</span>
                         <span className="text-fg-muted text-[11px] ml-1.5">{fmtPct(s.share)}</span>
@@ -325,7 +344,7 @@ function HighlightCard({ title, loading = false, children }: { title: string; lo
 function HighlightRow({ icons, assets, s, t, onItem, showName = false }: {
   icons: string[];
   assets: TftAssetsBundle | null;
-  s: Scored<ExplorerRow>;
+  s: Scored<UnitBuildRow>;
   t: (k: TranslationKey) => string;
   onItem: (id: string) => void;
   showName?: boolean;
@@ -343,7 +362,9 @@ function HighlightRow({ icons, assets, s, t, onItem, showName = false }: {
       {showName && <span className="text-[12px] text-fg-secondary truncate min-w-0 flex-1">{tftLabel(assets?.items[icons[0]], lang) ?? ''}</span>}
       <div className={`grid grid-cols-3 gap-2 text-center ${showName ? '' : 'flex-1'} min-w-[11rem]`}>
         <Metric value={s.row.avg.toFixed(2)} label={t('tft.avgPlacement')} />
-        <Metric value={fmtPc(s.pc)} label={t('tft.explorer.x.delta')} title={t('tft.unit.placeChange')} className={pcClass(s.pc)} />
+        {s.pc == null
+          ? <Metric value={fmtPct(s.row.top4)} label={t('tft.top4')} />
+          : <Metric value={fmtPc(s.pc)} label={t('tft.explorer.x.delta')} title={t('tft.unit.placeChange')} className={pcClass(s.pc)} />}
         <Metric value={fmtPct(s.share)} label={t('tft.unit.playRate')} />
       </div>
     </div>
@@ -359,7 +380,7 @@ function Metric({ value, label, title, className = 'text-white' }: { value: stri
   );
 }
 
-function TierBadge({ tier }: { tier: Scored<ExplorerRow>['tier'] }) {
+function TierBadge({ tier }: { tier: Scored<UnitBuildRow>['tier'] }) {
   if (!tier) return <span className="text-fg-faint">—</span>;
   return (
     <span

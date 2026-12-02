@@ -3,6 +3,7 @@
 // Bauten beide ihre Abfrage selbst, verfehlte der Server-Schluessel still die
 // Datei der Box (route-mirror.mjs), und die Seite zeigte wieder nur das Geruest.
 // Ohne Server-Importe: die Seiten laden diese Datei auch im Browser.
+import { TFT_DEFAULT_BUCKET } from './tft-tier-bucket';
 
 export type PageQuery = Record<string, string>;
 
@@ -42,7 +43,7 @@ export function patchWinnersQuery(entity: string, bucket: string, region: string
   if (region) q.region = region;
   return q;
 }
-export const PATCH_WINNERS_START = patchWinnersQuery('unit', 'master_plus', '');
+export const PATCH_WINNERS_START = patchWinnersQuery('unit', TFT_DEFAULT_BUCKET, '');
 
 // ---------- TFT-Marktwert (/api/tft/marktwert/leaderboard + /sparklines) ----------
 

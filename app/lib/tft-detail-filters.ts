@@ -2,8 +2,7 @@
 // Eigenes Modul ohne 'use client': Server-Seite (Startdaten, SEO-Plan
 // Schritt 5) und Browser muessen dieselben Werte bilden — sonst passt der
 // Startdaten-Schluessel nicht und der Browser laedt trotzdem nach.
-import { tierBucketFromParam, type TierBucket } from './tft-tier-bucket';
-import { tftStatsBucket } from './rank-groups';
+import { TFT_DEFAULT_BUCKET, tierBucketFromParam, type TierBucket } from './tft-tier-bucket';
 import { parseClusterKey } from './tft-cluster';
 import type { TftAssetsBundle, TftItem } from './tft-cdragon';
 
@@ -21,10 +20,17 @@ export function detailFiltersFrom(sp: ParamReader): DetailFilters {
 }
 
 /** Trait-Detail: kein Rang-Schalter, Rang und Region nur aus der Adresse. */
-export interface TraitFilters { region: string; bucket: string }
+export interface TraitFilters { region: string; bucket: TierBucket }
 
 export function traitFiltersFrom(sp: ParamReader): TraitFilters {
-  return { region: sp.get('region') || 'all', bucket: tftStatsBucket(sp.get('bucket') || 'master_plus') };
+  return { region: sp.get('region') || 'all', bucket: tierBucketFromParam(sp.get('bucket')) };
+}
+
+/** Zurueck zur Liste mit der Auswahl der Detailseite. Nur bei gewaehltem Rang:
+ *  ohne Parameter nimmt die Liste ihren Standard und die gespeicherte Region. */
+export function listQuery(f: { region: string; bucket: TierBucket; days?: number }): string {
+  if (f.bucket === TFT_DEFAULT_BUCKET) return '';
+  return `?bucket=${f.bucket}&region=${encodeURIComponent(f.region)}${f.days ? `&days=${f.days}` : ''}`;
 }
 
 /** Schluessel der gezeigten Daten: gleich → kein Abruf. */

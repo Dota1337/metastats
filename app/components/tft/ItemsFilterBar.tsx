@@ -105,7 +105,7 @@ export default function ItemsFilterBar({
           className="w-full bg-surface-raised border border-border-subtle rounded-md pl-9 pr-3 py-2 text-xs text-white placeholder:text-fg-faint outline-none focus:border-accent-a60"
         />
       </div>
-      <Select label={t('tft.filter.bucket')} value={filters.bucket} onChange={v => onChange({ ...filters, bucket: v, bucketAuto: false })}>
+      <Select label={t('tft.filter.bucket')} value={filters.bucket} onChange={v => onChange({ ...filters, bucket: v })}>
         <RankOptions />
       </Select>
       <Select label={t('tft.filter.days')} value={String(filters.days)} onChange={v => onChange({ ...filters, days: Number(v) })}>

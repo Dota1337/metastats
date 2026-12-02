@@ -12,8 +12,7 @@
 //   - Erstes Rendern = Server-HTML (Filter, Zeilen, Assets, Tier-Grenzen als
 //     Props), gespeicherte Filter erst im useLayoutEffect; weichen sie ab:
 //     Ladeanzeige statt fremder Zahlen (E3).
-//   - Kein Abruf, wenn die gezeigten Daten passen — auch nicht nach dem
-//     Rang-Abgleich mit dem Server. Geladene Staende bleiben je
+//   - Kein Abruf, wenn die gezeigten Daten passen. Geladene Staende bleiben je
 //     Daten-Schluessel gemerkt (hoechstens LOADED_MAX).
 //   - Adresse per history.replaceState (kein Neurechnen der Server-Seite).
 //   - Jeder Versuch bricht nach FETCH_TIMEOUT_MS ab und zaehlt dann als
@@ -25,8 +24,6 @@ import { useSearchParams, usePathname } from 'next/navigation';
 import {
   loadInitialFilters,
   resolveMountFilters,
-  adoptServerBucket,
-  rememberAutoBucket,
   persistFilters,
   filtersToQueryString,
   filtersToApiQueryString,
@@ -163,8 +160,6 @@ export function useTftCompsData({ initialFilters, initial = null, wantFull = fal
       // eslint-disable-next-line react-hooks/set-state-in-effect -- Absicht: Adresse und localStorage gibt es erst im Browser, Angleich vor dem ersten Zeichnen
       if (mount.change) setFilters(mount.filters);
       if (mount.change === 'data' && initial) setAwaitingStored(true);
-      const served = initial?.payload.filters?.bucket;
-      if (initialFilters.bucketAuto && typeof served === 'string') rememberAutoBucket(served);
     } else if (!hasUrlFilters(params)) {
       setFilters(loadInitialFilters(params));
     }
@@ -268,10 +263,6 @@ export function useTftCompsData({ initialFilters, initial = null, wantFull = fal
         .then(d => {
           if (signal.aborted) return;
           inflight.current = null;
-          // Gezeigt wird der Rang, den der Server benutzt hat — so loest der
-          // Abgleich darunter keinen zweiten Abruf aus.
-          const servedBucket = typeof d.filters?.bucket === 'string' ? d.filters.bucket : filters.bucket;
-          const servedKey = filtersDataKey({ ...filters, bucket: servedBucket });
           const next: Loaded = {
             comps: d.comps || [],
             patches: d.patches || [],
@@ -280,12 +271,9 @@ export function useTftCompsData({ initialFilters, initial = null, wantFull = fal
             dataEnd: dataEndOf(d.filters),
             partialAt: partialAtOf(d.filters),
           };
-          if (d.hasData && next.comps.length) remember(servedKey, next);
-          shownKey.current = servedKey;
+          if (d.hasData && next.comps.length) remember(key, next);
+          shownKey.current = key;
           shownPartial.current = false;
-          // Rang, den der Server tatsaechlich benutzt hat, in den Filter spiegeln
-          // (nur solange der User keinen eigenen gewaehlt hat).
-          adoptServerBucket(d.filters?.bucket, filters, setFilters);
           setError(false);
           setHasData(!!d.hasData);
           setComps(next.comps);

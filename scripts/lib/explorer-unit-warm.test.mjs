@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { unitWarmBodies, unitsToWarm } from './explorer-unit-warm.mjs';
 import { normalizeQuery } from './explorer-normalize.mjs';
 import { parseExplorerParams, serializeExplorerQuery, toServiceBody } from '../../app/lib/tft-explorer-query.ts';
+import { TFT_DEFAULT_BUCKET } from '../../app/lib/tft-tier-bucket.ts';
 import { UNIT_DEFAULT_FILTERS, unitExplorerQueries } from '../../app/components/tft/unit/useUnitExplorer.ts';
 
 test('Vorwaermen trifft dieselben Schluessel wie die Unit-Seite (Adresse → Route → Dienst)', () => {
   const id = 'TFTX_Foo';
-  // Seite ohne ?region/?bucket: alle Regionen, master_plus, neuester Patch.
-  const page = unitExplorerQueries(id, 'all', 'master_plus', UNIT_DEFAULT_FILTERS.patch, UNIT_DEFAULT_FILTERS);
+  // Seite ohne ?region/?bucket: alle Regionen, alle Raenge, neuester Patch.
+  const page = unitExplorerQueries(id, 'all', TFT_DEFAULT_BUCKET, UNIT_DEFAULT_FILTERS.patch, UNIT_DEFAULT_FILTERS);
   const viaRoute = (q) => {
     const sp = new URLSearchParams(serializeExplorerQuery(q, { forApi: true }));
     return normalizeQuery(toServiceBody(parseExplorerParams(sp)));

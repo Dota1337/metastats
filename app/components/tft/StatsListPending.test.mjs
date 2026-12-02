@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { statsPendingCss } from '../../lib/seo/stats-pending.ts';
+import { STATS_PENDING_CSS } from '../../lib/seo/stats-pending.ts';
 
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 
@@ -42,5 +42,5 @@ test('Komponente: Merkmal aussen, Ladetext fuer Screenreader, Balken stumm', () 
   assert.match(src, /sr-only">\{t\('tft\.loading'\)\}/);
   assert.match(src, /aria-hidden="true"/);
   // Das <style> blendet genau dieses Merkmal ein.
-  assert.match(statsPendingCss(null), /\[data-e3-wait\]\{display:block!important\}/);
+  assert.match(STATS_PENDING_CSS, /\[data-e3-wait\]\{display:block!important\}/);
 });

@@ -157,7 +157,8 @@ test('Adresse hin und zurueck', () => {
   assert.deepEqual(back.scope, scope);
 });
 
-test('Ohne Angaben: Master+, alle Regionen, neuester Patch, kein Parameter', () => {
+test('Ohne Angaben: alle Raenge, alle Regionen, neuester Patch, kein Parameter', () => {
+  assert.deepEqual(DEFAULT_SCOPE.ranks, []);
   assert.equal(serializeBuildParams([], DEFAULT_SCOPE), '');
   assert.deepEqual(parseBuildParams(params('')).scope, DEFAULT_SCOPE);
 });

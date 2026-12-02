@@ -32,6 +32,8 @@ export interface UnitExplorerState {
   /** Patch, den "neuester" gerade bedeutet (aus der Antwort). */
   latestPatch: string | null;
   loading: boolean;
+  /** Geladen, aber kein einziges Brett dieser Unit (Set-Start: alter Vorrat). */
+  empty: boolean;
   error: ExplorerError | null;
   retry: () => void;
 }
@@ -96,7 +98,8 @@ export function fetchExplorer(q: ExplorerQuery): Promise<ExplorerResponse> {
   return p;
 }
 
-export function useUnitExplorer(unitId: string, region: string, bucket: string, f: UnitExplorerFilters): UnitExplorerState {
+/** `enabled` false: gar nicht fragen (Rang, den der Explorer nicht kennt). */
+export function useUnitExplorer(unitId: string, region: string, bucket: string, f: UnitExplorerFilters, enabled = true): UnitExplorerState {
   const [stars, setStars] = useState<ExplorerResponse | null>(null);
   const [items, setItems] = useState<ExplorerResponse | null>(null);
   const [builds, setBuilds] = useState<ExplorerResponse | null>(null);
@@ -120,6 +123,7 @@ export function useUnitExplorer(unitId: string, region: string, bucket: string, 
   );
 
   useEffect(() => {
+    if (!enabled) return;
     let alive = true;
     (async () => {
       try {
@@ -141,10 +145,14 @@ export function useUnitExplorer(unitId: string, region: string, bucket: string, 
       }
     })();
     return () => { alive = false; };
-  }, [queries, runKey]);
+  }, [queries, runKey, enabled]);
 
   const retry = useCallback(() => setAttempt(n => n + 1), []);
   const error = failed?.key === runKey ? failed.code : null;
   const loading = !error && doneKey !== runKey;
-  return { stars, items, builds, latestPatch, loading, error, retry };
+  // Nur beim neuesten Patch: ein leerer aelterer Patch ist eine Auswahl, kein leerer Vorrat.
+  const empty = doneKey === runKey && patch == null && stars?.summary.games === 0;
+  // Ausgeschaltet: nichts von einem vorher gewaehlten Rang stehen lassen.
+  if (!enabled) return { stars: null, items: null, builds: null, latestPatch, loading: true, empty: false, error: null, retry };
+  return { stars, items, builds, latestPatch, loading, empty, error, retry };
 }

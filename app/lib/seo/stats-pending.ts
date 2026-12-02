@@ -16,7 +16,8 @@
 // anderen Zahlen fuehrt — stats-pending.test.mjs prueft das gegen
 // loadInitialFilters.
 //
-// Gleiche Regeln wie loadInitialFilters in app/lib/tft-filters.ts.
+// Gleiche Regeln wie loadInitialFilters in app/lib/tft-filters.ts. Der Rang
+// zaehlt nicht: er kommt nie aus dem Speicher.
 import {
   FILTERS_STORAGE_KEY, URL_FILTER_KEYS, FILTER_DEFAULTS, DAYS_MIN, DAYS_MAX, PATCH_NAME_RE,
 } from '../tft-filters';
@@ -24,9 +25,6 @@ import { CURRENT_SET } from '../current-set';
 import { PREFIX_LANGS } from '../lang-path';
 
 export const PENDING_ATTR = 'data-tft-pending';
-// Ausdruecklich gewaehlter Rang aus dem Speicher; das <style> vergleicht ihn
-// mit dem Rang, den der Server gerendert hat.
-export const USER_BUCKET_ATTR = 'data-tft-ub';
 // Notausgang: laeuft React nicht an, stehen nach 8 s die Server-Zahlen da
 // statt einer ewigen Ladeanzeige.
 const RELEASE_MS = 8000;
@@ -47,30 +45,16 @@ var p=f.patch,pm=typeof p==='string'?${PATCH_NAME_RE}.exec(p):null;
 var stale=typeof p==='string'&&p!=='current'&&p!=='previous'&&(!pm||Number(pm[1])<${CURRENT_SET});
 var other=(typeof p==='string'&&!stale&&p!==${JSON.stringify(FILTER_DEFAULTS.patch)})||days!==${FILTER_DEFAULTS.days}
 ||(typeof f.region==='string'&&f.region!==${JSON.stringify(FILTER_DEFAULTS.region)});
-if(other)d.setAttribute('${PENDING_ATTR}','1');
-else if(f.bucketAuto===false&&typeof f.bucket==='string')d.setAttribute('${USER_BUCKET_ATTR}',f.bucket);
-else return;
-setTimeout(function(){d.removeAttribute('${PENDING_ATTR}');d.removeAttribute('${USER_BUCKET_ATTR}');},${RELEASE_MS});
+if(!other)return;
+d.setAttribute('${PENDING_ATTR}','1');
+setTimeout(function(){d.removeAttribute('${PENDING_ATTR}');},${RELEASE_MS});
 }catch(e){}})();`.replace(/\n/g, '');
 
-const SAFE_BUCKET = /^[a-z_]+$/;
-
-/** CSS fuer das <style> der Seite. `renderedBucket`: der Rang der Server-
- *  Zahlen, wenn er automatisch gewaehlt wurde (sonst null — dann stand ein
- *  Filter in der Adresse, und das Skript setzt kein Merkmal). */
-export function statsPendingCss(renderedBucket: string | null): string {
-  const hidden: string[] = [`html[${PENDING_ATTR}]`];
-  if (renderedBucket && SAFE_BUCKET.test(renderedBucket)) {
-    hidden.push(`html[${USER_BUCKET_ATTR}]:not([${USER_BUCKET_ATTR}="${renderedBucket}"])`);
-  }
-  const rows = hidden.map(h => `${h} [data-e3-rows]`).join(',');
-  const wait = hidden.map(h => `${h} [data-e3-wait]`).join(',');
-  return `${rows}{display:none!important}${wait}{display:block!important}`;
-}
+/** CSS fuer das <style> der Seite. */
+export const STATS_PENDING_CSS = `html[${PENDING_ATTR}] [data-e3-rows]{display:none!important}`
+  + `html[${PENDING_ATTR}] [data-e3-wait]{display:block!important}`;
 
 /** Merkmal entfernen — ab hier entscheidet React. */
 export function releaseStatsPending(): void {
-  const d = document.documentElement;
-  d.removeAttribute(PENDING_ATTR);
-  d.removeAttribute(USER_BUCKET_ATTR);
+  document.documentElement.removeAttribute(PENDING_ATTR);
 }

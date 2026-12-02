@@ -104,7 +104,7 @@ function ItemTile({ item: it, assets, rated, selected, onSelect, href, deltaInde
     `${t('tft.avgPlacement')}: ${avg != null ? avg.toFixed(2) : '—'}`,
     `${t('tft.top4')}: ${it.top4Rate != null ? `${(it.top4Rate * 100).toFixed(1)}%` : '—'}`,
     // Nach Seitensprache: der Server rendert den Text mit.
-    `${t('tft.gamesShort')}: ${it.games.toLocaleString(lang)}`,
+    `${t('tft.gamesShort')}: ${it.games > 0 ? it.games.toLocaleString(lang) : '—'}`,
   ].join('\n');
 
   return (

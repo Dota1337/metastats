@@ -86,7 +86,7 @@ const ItemDetailPanel = forwardRef<HTMLElement, {
             )}
           </div>
           <div className="text-xs text-fg-secondary mt-0.5 tabular-nums">
-            {it.games.toLocaleString(lang)} {t('tft.gamesShort')}
+            {it.games > 0 ? it.games.toLocaleString(lang) : '—'} {t('tft.gamesShort')}
           </div>
         </div>
       </div>
@@ -107,6 +107,8 @@ const ItemDetailPanel = forwardRef<HTMLElement, {
         <StatBox label={t('tft.top1')} value={pct(it.top1Rate)} />
       </div>
 
+      {/* Ohne Spiele (Set-Start) gibt es keine Traeger — kein leerer Block. */}
+      {it.games > 0 && (
       <div className="mt-4 pt-3 border-t border-border-subtle">
         <div className="flex items-center justify-between gap-2 mb-2">
           <h3 className="text-xs font-semibold text-white">{t(best ? 'tft.item.bestHolders' : 'tft.topUsers')}</h3>
@@ -175,6 +177,7 @@ const ItemDetailPanel = forwardRef<HTMLElement, {
           </div>
         )}
       </div>
+      )}
 
       {bars.length > 0 && (
         <div className="mt-4 pt-3 border-t border-border-subtle">

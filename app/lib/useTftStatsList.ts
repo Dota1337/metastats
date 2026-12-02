@@ -20,7 +20,10 @@
 //     kann als die Startdaten (bis 6 h, api-cache.ts) — die Zahlen sprangen.
 //   - Abrufe brechen nach FETCH_TIMEOUT_MS ab, sonst bliebe bei einer
 //     haengenden Anfrage die Ladeanzeige fuer immer stehen.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+//   - Set-Start (tft-set-start-rows.ts): solange das Set keinen eigenen Patch in der
+//     Liste hat, haengt die Seiten-Option setStartRows alle Eintraege des Set-Pakets
+//     ohne Zeile mit „—" an. Nur bei fehlerfreier Antwort und mit dem vollen Bundle.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import {
   resolveMountFilters,
@@ -36,6 +39,7 @@ import {
 import type { StatsInitial } from './seo/initial-data';
 import { releaseStatsPending } from './seo/stats-pending';
 import { loadTftAssets, type TftAssetsBundle } from './tft-cdragon';
+import { bundleFitsSetStart, isSetStartResponse, servedMetaOf, type ServedMeta } from './tft-set-start-rows';
 
 const FETCH_TIMEOUT_MS = 15_000;
 
@@ -44,6 +48,7 @@ interface Loaded<Row> {
   patches: PatchInfo[];
   dataEnd: string | null;
   partialAt: string | null;
+  served: ServedMeta;
 }
 
 // Letzter voller Tag der Antwort (filters.dataEnd) fuer den Δ-Vergleich —
@@ -59,7 +64,7 @@ export function partialAtOf(filters: unknown): string | null {
   return typeof v === 'string' && Number.isFinite(Date.parse(v)) ? v : null;
 }
 
-export function useTftStatsList<Row>({ endpoint, field, initialFilters, initial, extraQuery = '' }: {
+export function useTftStatsList<Row>({ endpoint, field, initialFilters, initial, extraQuery = '', setStartRows }: {
   /** z. B. '/api/tft/units' */
   endpoint: string;
   /** Feld der API-Antwort mit den Zeilen ('units' / 'items' / 'traits'). */
@@ -69,6 +74,9 @@ export function useTftStatsList<Row>({ endpoint, field, initialFilters, initial,
   /** Weitere Adress-Parameter der Seite (Items: `&item=…`). Der Hook bleibt
    *  einziger Schreiber der Adresse; Daten-Schluessel aendert das nicht. */
   extraQuery?: string;
+  /** Set-Start: Datenzeilen plus alle Eintraege des Set-Pakets ohne Zeile. Auf
+   *  Modulebene definieren (stabile Referenz). Ohne Option bleibt alles wie bisher. */
+  setStartRows?: (assets: TftAssetsBundle, rows: Row[]) => Row[];
 }) {
   const pathname = usePathname();
 
@@ -80,6 +88,11 @@ export function useTftStatsList<Row>({ endpoint, field, initialFilters, initial,
   const [dataEnd, setDataEnd] = useState<string | null>(() => dataEndOf(initial?.payload.filters));
   const [partialAt, setPartialAt] = useState<string | null>(() => partialAtOf(initial?.payload.filters));
   const [assets, setAssets] = useState<TftAssetsBundle | null>(() => initial?.assets ?? null);
+  // Set-Start braucht das volle Bundle (die Startdaten tragen nur einen Ausschnitt)
+  // und die Angaben der gezeigten Antwort (Fehler? Set? gewaehlter Patch?).
+  const [fullAssets, setFullAssets] = useState<TftAssetsBundle | null>(null);
+  const [assetsFailed, setAssetsFailed] = useState(false);
+  const [served, setServed] = useState<ServedMeta | null>(() => (initial ? servedMetaOf(initial.payload, true) : null));
   // Ohne Startdaten startet der erste Abruf sofort nach dem Mount.
   const [loading, setLoading] = useState(!initial);
   // Gespeicherte Filter weichen von der Server-Ansicht ab: Ladeanzeige statt
@@ -94,13 +107,17 @@ export function useTftStatsList<Row>({ endpoint, field, initialFilters, initial,
 
   // Volles Bundle wie bisher (neue Eintraege nach einem Filterwechsel). Bis
   // dahin reicht der Ausschnitt vom Server; ein Fehlschlag ersetzt ihn nicht.
-  useEffect(() => { loadTftAssets().then(b => { if (b) setAssets(b); }); }, []);
+  useEffect(() => {
+    loadTftAssets().then(b => {
+      if (b) { setAssets(b); setFullAssets(b); } else setAssetsFailed(true);
+    });
+  }, []);
 
   // Vor dem ersten Zeichnen: die Filter, die wirklich gelten (Adresse, sonst
   // localStorage — resolveMountFilters). Weichen sie von denen der
   // Server-Ansicht ab, laden wir. Danach entscheidet React allein.
   useLayoutEffect(() => {
-    if (initial) loaded.current.set(filtersDataKey(initialFilters), { rows: initial.payload.rows, patches: initial.payload.patches, dataEnd: dataEndOf(initial.payload.filters), partialAt: partialAtOf(initial.payload.filters) });
+    if (initial) loaded.current.set(filtersDataKey(initialFilters), { rows: initial.payload.rows, patches: initial.payload.patches, dataEnd: dataEndOf(initial.payload.filters), partialAt: partialAtOf(initial.payload.filters), served: servedMetaOf(initial.payload, true) });
     const mount = resolveMountFilters(initialFilters, new URLSearchParams(window.location.search));
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Absicht: Adresse und localStorage gibt es erst im Browser, Angleich vor dem ersten Zeichnen
     if (mount.change) setFilters(mount.filters);
@@ -140,6 +157,7 @@ export function useTftStatsList<Row>({ endpoint, field, initialFilters, initial,
       setPatches(known.patches);
       setDataEnd(known.dataEnd);
       setPartialAt(known.partialAt);
+      setServed(known.served);
     }
     if (known || key === shownKey.current) {
       setLoading(false);
@@ -151,9 +169,10 @@ export function useTftStatsList<Row>({ endpoint, field, initialFilters, initial,
     const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
     setLoading(true);
     fetch(`${endpoint}?${filtersToApiQueryString(filters)}`, { signal: ctrl.signal })
-      .then(r => r.json())
-      .then(d => {
+      .then(r => r.json().then(d => ({ d, httpOk: r.ok })))
+      .then(({ d, httpOk }) => {
         if (cancelled) return;
+        const nextServed = servedMetaOf(d, httpOk);
         // Gezeigt wird der Rang, den der Server benutzt hat — so loest der
         // Abgleich darunter keinen zweiten Abruf aus.
         const servedBucket = typeof d.filters?.bucket === 'string' ? d.filters.bucket : filters.bucket;
@@ -163,7 +182,7 @@ export function useTftStatsList<Row>({ endpoint, field, initialFilters, initial,
         const nextPatches: PatchInfo[] = d.patches || [];
         const nextDataEnd = dataEndOf(d.filters);
         const nextPartialAt = partialAtOf(d.filters);
-        if (d.hasData && nextRows.length) loaded.current.set(servedKey, { rows: nextRows, patches: nextPatches, dataEnd: nextDataEnd, partialAt: nextPartialAt });
+        if (d.hasData && nextRows.length) loaded.current.set(servedKey, { rows: nextRows, patches: nextPatches, dataEnd: nextDataEnd, partialAt: nextPartialAt, served: nextServed });
         // Rang, den der Server tatsaechlich benutzt hat, in den Filter spiegeln
         // (nur solange der User keinen eigenen gewaehlt hat).
         adoptServerBucket(d.filters?.bucket, filters, setFilters);
@@ -172,6 +191,7 @@ export function useTftStatsList<Row>({ endpoint, field, initialFilters, initial,
         setPatches(nextPatches);
         setDataEnd(nextDataEnd);
         setPartialAt(nextPartialAt);
+        setServed(nextServed);
         setLoading(false);
         setAwaitingStored(false);
       })
@@ -180,6 +200,7 @@ export function useTftStatsList<Row>({ endpoint, field, initialFilters, initial,
         shownKey.current = null;
         setHasData(false);
         setRows([]);
+        setServed(null);
         setLoading(false);
         setAwaitingStored(false);
       })
@@ -187,5 +208,15 @@ export function useTftStatsList<Row>({ endpoint, field, initialFilters, initial,
     return () => { cancelled = true; clearTimeout(timer); ctrl.abort(); };
   }, [filters, hydrated, pathname, endpoint, field]);
 
-  return { filters, setFilters, rows, hasData, patches, dataEnd, partialAt, loading, awaitingStored, assets };
+  // Set-Start: Antwort passt (ohne Bundle) → bis das volle Bundle da ist Ladeanzeige
+  // statt „Noch keine Daten"; danach, wenn das Bundle zum Set passt, die volle Liste.
+  const setStartResponse = !!setStartRows && hasData !== null && isSetStartResponse(served, patches);
+  const setStart = setStartResponse && bundleFitsSetStart(fullAssets, served);
+  const setStartPending = setStartResponse && !fullAssets && !assetsFailed;
+  const shownRows = useMemo(
+    () => (setStart && fullAssets && setStartRows ? setStartRows(fullAssets, rows) : rows),
+    [setStart, fullAssets, setStartRows, rows],
+  );
+
+  return { filters, setFilters, rows: shownRows, hasData, patches, dataEnd, partialAt, loading, awaitingStored, assets, setStart, setStartPending };
 }

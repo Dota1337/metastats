@@ -17,6 +17,8 @@ import { useI18n } from '../../lib/i18n';
 import { tftIconUrl, tftLabel, tftTraitLabelByName, traitTierMinUnits, type TftTraitTier } from '../../lib/tft-cdragon';
 import { traitPath } from '../../lib/tft-trait-path';
 import TftHero from '../../components/tft/TftHero';
+import { setStartTraitIds, withSetStartRows } from '../../lib/tft-set-start-rows';
+import type { TftAssetsBundle } from '../../lib/tft-cdragon';
 
 export interface TraitRow {
   name: string;
@@ -43,6 +45,12 @@ interface GroupedTrait {
   rare: boolean;
 }
 
+// Set-Start (tft-set-start-rows.ts): Synergien mit Stufen ohne Zeile, Werte „—".
+const traitSetStartRows = (assets: TftAssetsBundle, rows: TraitRow[]): TraitRow[] => withSetStartRows(
+  rows, setStartTraitIds(assets), r => r.name,
+  id => ({ name: id, activation: 0, games: 0, avgPlacement: null, top4Rate: null, pickRate: null }),
+);
+
 export default function TraitsClient({ initialFilters, initial }: {
   // Vom Server (page.tsx), siehe UnitsClient.tsx.
   initialFilters: Filters;
@@ -52,12 +60,13 @@ export default function TraitsClient({ initialFilters, initial }: {
   const { t, lang } = useI18n();
   // Laden, Startdaten, gespeicherte Filter: gemeinsam mit Units/Items. Die
   // Liste zeigt keine Tier-Buchstaben → keine Grenzen laden.
-  const { filters, setFilters, rows, hasData, patches, dataEnd, partialAt, loading, awaitingStored, assets } =
-    useTftStatsList<TraitRow>({ endpoint: '/api/tft/traits', field: 'traits', initialFilters, initial });
+  const { filters, setFilters, rows, hasData, patches, dataEnd, partialAt, loading, awaitingStored, assets, setStart, setStartPending } =
+    useTftStatsList<TraitRow>({ endpoint: '/api/tft/traits', field: 'traits', initialFilters, initial, setStartRows: traitSetStartRows });
   // Vergleich „vs Vorpatch" (User 18.10.2026): eigene Abfrage, die Liste bleibt
-  // dieselbe. Ohne Vorpatch-Paar (Set-Start, zu junger Patch) keine Spalte.
-  const delta = usePatchDelta({ entity: 'trait', filters, patches, dataEnd, enabled: filters.velocity > 0 });
-  const deltaOn = filters.velocity > 0 && !!delta.pair;
+  // dieselbe. Ohne Vorpatch-Paar (Set-Start, zu junger Patch) keine Spalte. Zum
+  // Set-Start stammt das Paar noch aus dem alten Set → aus.
+  const delta = usePatchDelta({ entity: 'trait', filters, patches, dataEnd, enabled: filters.velocity > 0 && !setStart });
+  const deltaOn = filters.velocity > 0 && !!delta.pair && !setStart;
   const [search, setSearch] = useState('');
 
   // Collapse per-activation rows into one entry per *display name* (not
@@ -81,8 +90,9 @@ export default function TraitsClient({ initialFilters, initial }: {
       const totalGames = list.reduce((s, r) => s + r.games, 0);
       // Meistgespielte Stufe statt der mit dem besten Schnitt — seltene
       // Hochstufen mit einer Handvoll Spielen verzerren sonst die Liste.
+      // Zeilen ohne Spiele (Set-Start) sind keine Stufe.
       const best = list.reduce<TraitRow | null>(
-        (acc, r) => (acc == null || r.games > acc.games) ? r : acc, null);
+        (acc, r) => r.games > 0 && (acc == null || r.games > acc.games) ? r : acc, null);
       const groupPick = list.reduce((s, r) => s + (r.pickRate ?? 0), 0);
       const totalTop4 = list.reduce((s, r) => s + (r.top4Rate != null ? r.top4Rate * r.games : 0), 0);
       const totalPick = list.reduce((s, r) => s + (r.pickRate != null ? r.pickRate * r.games : 0), 0);
@@ -97,9 +107,12 @@ export default function TraitsClient({ initialFilters, initial }: {
         rare: groupPick < 0.005,
       });
     }
-    // Seltene Synergien (unter 0,5 % der Spielerpartien) ans Ende.
-    return out.sort((a, b) => Number(a.rare) - Number(b.rare) || (a.bestAvg ?? 9) - (b.bestAvg ?? 9));
-  }, [rows, assets]);
+    // Seltene Synergien (unter 0,5 % der Spielerpartien) ans Ende. Ohne Wert
+    // (Set-Start) nach dem Namen in der Seitensprache.
+    const label = (g: GroupedTrait) => tftTraitLabelByName(assets, g.name, lang);
+    return out.sort((a, b) => Number(a.rare) - Number(b.rare) || (a.bestAvg ?? 9) - (b.bestAvg ?? 9)
+      || (a.bestAvg == null && b.bestAvg == null ? label(a).localeCompare(label(b), lang) : 0));
+  }, [rows, assets, lang]);
 
   const visibleGrouped = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -128,10 +141,10 @@ export default function TraitsClient({ initialFilters, initial }: {
 
         {/* Steht immer im HTML: das Vorab-Skript blendet es ueber das <style>
             der Seite ein, solange gespeicherte Filter geladen werden. */}
-        <StatsListPending show={(loading && hasData === null) || awaitingStored} />
-        {hasData === false && !awaitingStored && <EmptyData />}
+        <StatsListPending show={(loading && hasData === null) || awaitingStored || setStartPending} />
+        {hasData === false && !awaitingStored && !setStart && !setStartPending && <EmptyData />}
 
-        {hasData && visibleGrouped.length > 0 && !awaitingStored && (
+        {(hasData || setStart) && visibleGrouped.length > 0 && !awaitingStored && (
           <div data-e3-rows className="bg-surface-base border border-border-subtle rounded overflow-hidden">
             <div className={`hidden md:grid ${deltaOn ? 'grid-cols-[3rem_1fr_10rem_4rem_5rem_5rem_5rem_5rem_4rem]' : 'grid-cols-[3rem_1fr_10rem_4rem_5rem_5rem_5rem_5rem]'} gap-3 px-4 py-2.5 text-[11px] text-fg-secondary font-semibold whitespace-nowrap bg-surface-sunken`}>
               <div></div>
@@ -195,7 +208,7 @@ export default function TraitsClient({ initialFilters, initial }: {
                     <Cell label={t('tft.avgPlacement')} value={g.bestAvg?.toFixed(2) ?? '—'} accent="white" align="center" />
                     <Cell label={t('tft.pickRate')} value={g.pickRate != null ? `${(g.pickRate * 100).toFixed(1)}%` : '—'} />
                     <Cell label={t('tft.top4')} value={g.avgTop4Rate != null ? `${(g.avgTop4Rate * 100).toFixed(1)}%` : '—'} />
-                    <Cell label={t('tft.gamesShort')} value={String(g.totalGames)} accent="muted" />
+                    <Cell label={t('tft.gamesShort')} value={g.totalGames > 0 ? String(g.totalGames) : '—'} accent="muted" />
                     {deltaOn && (
                       <PatchDeltaCell
                         delta={g.bestName != null && g.bestActivation != null ? patchDeltaOf(delta.index, traitDeltaKey(g.bestName, g.bestActivation)) : null}

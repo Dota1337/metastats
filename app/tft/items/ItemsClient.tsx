@@ -27,8 +27,16 @@ import {
   filterItems, groupItemsByTier, isListedItem, itemExtraQuery, itemTierLetter,
   parseItemSort, parseItemTypes, type HolderSort, type ItemKind, type ItemRow, type ItemSortBy,
 } from '../../lib/tft-item-tier-rows';
+import { setStartItemIds, withSetStartRows } from '../../lib/tft-set-start-rows';
+import type { TftAssetsBundle } from '../../lib/tft-cdragon';
 
 export type { ItemRow };
+
+// Set-Start (tft-set-start-rows.ts): Items des Sets ohne Zeile, Werte „—".
+const itemSetStartRows = (assets: TftAssetsBundle, rows: ItemRow[]): ItemRow[] => withSetStartRows(
+  rows, setStartItemIds(assets), r => r.apiName,
+  id => ({ apiName: id, games: 0, avgPlacement: null, top4Rate: null, top1Rate: null, pickRate: null, topUsers: [] }),
+);
 
 // Ab hier steht das Fenster neben den Reihen (lg in ItemDetailPanel). Darunter ist
 // es ein Blatt, das die Seite verdeckt: dort muss Zurueck es schliessen.
@@ -57,13 +65,14 @@ export default function ItemsClient({ initialFilters, initial, initialItem = nul
   // Hier statt im Fenster: am Handy schliesst man es vor jedem Item-Wechsel.
   const [holderSort, setHolderSort] = useState<HolderSort>('delta');
 
-  const { filters, setFilters, rows: items, hasData, patches, dataEnd, partialAt, loading, awaitingStored, assets } =
+  const { filters, setFilters, rows: items, hasData, patches, dataEnd, partialAt, loading, awaitingStored, assets, setStart, setStartPending } =
     useTftStatsList<ItemRow>({
       endpoint: '/api/tft/items',
       field: 'items',
       initialFilters,
       initial,
       extraQuery: itemExtraQuery({ item: selected, sort, type }),
+      setStartRows: itemSetStartRows,
     });
 
   // Next stellt beim Zurueck-Knopf die Props des ersten Aufrufs wieder her, die
@@ -79,9 +88,10 @@ export default function ItemsClient({ initialFilters, initial, initialItem = nul
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
-  // Pfeile immer gegen den Vorpatch, wie die Tier-Ansicht der Comps.
-  const delta = usePatchDelta({ entity: 'item', filters, patches, dataEnd, prevOnly: true, enabled: !noTrendRegion(filters.region) });
-  const trendingAvailable = !!delta.pair && !noTrendRegion(filters.region);
+  // Pfeile immer gegen den Vorpatch, wie die Tier-Ansicht der Comps. Zum Set-Start
+  // stammt das Paar noch aus dem alten Set → aus.
+  const delta = usePatchDelta({ entity: 'item', filters, patches, dataEnd, prevOnly: true, enabled: !noTrendRegion(filters.region) && !setStart });
+  const trendingAvailable = !!delta.pair && !noTrendRegion(filters.region) && !setStart;
   const effectiveSort: ItemSortBy = sort === 'velocity' && !trendingAvailable ? 'avg' : sort;
 
   const tierRows = useMemo(() => groupItemsByTier(
@@ -95,10 +105,10 @@ export default function ItemsClient({ initialFilters, initial, initialItem = nul
 
   // Item im neuen Filter nicht vorhanden oder unbekannte Kennung: still zu.
   useEffect(() => {
-    if (!selected || selectedRow || loading || awaitingStored || hasData === null) return;
+    if (!selected || selectedRow || loading || awaitingStored || hasData === null || setStartPending) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Absicht: haengt an den frisch geladenen Zeilen
     setSelected(null);
-  }, [selected, selectedRow, loading, awaitingStored, hasData]);
+  }, [selected, selectedRow, loading, awaitingStored, hasData, setStartPending]);
 
   // Texte: die volle Datei (48 KB) erst, wenn jemand auf das Raster zeigt oder ein
   // Item oeffnet. Der Klick danach hat den Text sofort.
@@ -197,10 +207,10 @@ export default function ItemsClient({ initialFilters, initial, initialItem = nul
 
         {/* Steht immer im HTML: das Vorab-Skript blendet es ueber das <style>
             der Seite ein, solange gespeicherte Filter geladen werden. */}
-        <StatsListPending show={(loading && hasData === null) || awaitingStored} />
-        {hasData === false && !awaitingStored && <EmptyData />}
+        <StatsListPending show={(loading && hasData === null) || awaitingStored || setStartPending} />
+        {hasData === false && !awaitingStored && !setStart && !setStartPending && <EmptyData />}
 
-        {hasData && !awaitingStored && (
+        {(hasData || setStart) && !awaitingStored && (
           <div data-e3-rows className="lg:flex lg:items-start lg:gap-4" onPointerEnter={startTexts} onFocusCapture={startTexts}>
             <ItemTierRows
               rows={tierRows}

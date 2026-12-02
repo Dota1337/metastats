@@ -18,6 +18,7 @@ import { tierLetterOf, TIER_COLORS, TIER_TOOLTIP_KEY, type TierLetter } from '..
 import type { TranslationKey } from '../../lib/i18n';
 import TftHero from '../../components/tft/TftHero';
 import TftItemIcon from '../../components/tft/TftItemIcon';
+import { setStartUnitIds, unitMainOf, withSetStartRows } from '../../lib/tft-set-start-rows';
 
 // Ein Item der Reihe; games = Kopien der Unit mit dem Item. Werte fehlen in
 // gespeicherten Staenden von vor 0097.
@@ -56,6 +57,13 @@ const EXTRA_MIN_SHARE = 0.02;
 const BETTER_COLOR = '#3ecf8e';
 const WORSE_COLOR = 'var(--pos-loss-text)';
 
+// Set-Start (tft-set-start-rows.ts): Units des Ladens ohne Zeile, Werte „—".
+const unitSetStartRows = (assets: TftAssetsBundle, rows: UnitRow[]): UnitRow[] => withSetStartRows(
+  rows, setStartUnitIds(assets), r => r.characterId,
+  id => ({ characterId: id, games: 0, avgPlacement: null, top4Rate: null, top1Rate: null, pickRate: null }),
+  unitMainOf(assets),
+);
+
 export default function UnitsClient({ initialFilters, initial }: {
   // Vom Server (page.tsx): Filter aus der Adresse + Standard-Rang, dazu die
   // fertige Standardansicht, falls der Zwischenstand sie hatte. Server und
@@ -66,12 +74,13 @@ export default function UnitsClient({ initialFilters, initial }: {
   const { withLang } = useI18n();
   const { t, lang } = useI18n();
   // Laden, Startdaten, gespeicherte Filter: gemeinsam mit Items/Traits.
-  const { filters, setFilters, rows: units, hasData, patches, dataEnd, partialAt, loading, awaitingStored, assets } =
-    useTftStatsList<UnitRow>({ endpoint: '/api/tft/units', field: 'units', initialFilters, initial });
+  const { filters, setFilters, rows: units, hasData, patches, dataEnd, partialAt, loading, awaitingStored, assets, setStart, setStartPending } =
+    useTftStatsList<UnitRow>({ endpoint: '/api/tft/units', field: 'units', initialFilters, initial, setStartRows: unitSetStartRows });
   // Vergleich „vs Vorpatch" (User 18.10.2026): eigene Abfrage, die Liste bleibt
-  // dieselbe. Ohne Vorpatch-Paar (Set-Start, zu junger Patch) keine Spalte.
-  const delta = usePatchDelta({ entity: 'unit', filters, patches, dataEnd, enabled: filters.velocity > 0 });
-  const deltaOn = filters.velocity > 0 && !!delta.pair;
+  // dieselbe. Ohne Vorpatch-Paar (Set-Start, zu junger Patch) keine Spalte. Zum
+  // Set-Start stammt das Paar noch aus dem alten Set → aus.
+  const delta = usePatchDelta({ entity: 'unit', filters, patches, dataEnd, enabled: filters.velocity > 0 && !setStart });
+  const deltaOn = filters.velocity > 0 && !!delta.pair && !setStart;
   const [costFilter, setCostFilter] = useState<number | null>(null);
   const [traitFilter, setTraitFilter] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -213,10 +222,10 @@ export default function UnitsClient({ initialFilters, initial }: {
 
         {/* Steht immer im HTML: das Vorab-Skript blendet es ueber das <style>
             der Seite ein, solange gespeicherte Filter geladen werden. */}
-        <StatsListPending show={(loading && hasData === null) || awaitingStored} />
-        {hasData === false && !awaitingStored && <EmptyData />}
+        <StatsListPending show={(loading && hasData === null) || awaitingStored || setStartPending} />
+        {hasData === false && !awaitingStored && !setStart && !setStartPending && <EmptyData />}
 
-        {hasData && filtered.length > 0 && !awaitingStored && (
+        {(hasData || setStart) && filtered.length > 0 && !awaitingStored && (
           <div data-e3-rows className="bg-surface-base border border-border-subtle rounded overflow-hidden">
             <div className={`hidden md:grid ${deltaOn ? 'grid-cols-[2rem_3rem_1fr_5rem_5rem_5rem_5rem_5rem_4rem]' : 'grid-cols-[2rem_3rem_1fr_5rem_5rem_5rem_5rem_5rem]'} gap-3 px-4 py-2.5 text-[11px] text-fg-secondary font-semibold whitespace-nowrap bg-surface-sunken`}>
               <div></div>
@@ -283,7 +292,7 @@ export default function UnitsClient({ initialFilters, initial }: {
                     <Cell label={t('tft.pickRate')} value={u.pickRate != null ? `${(u.pickRate * 100).toFixed(1)}%` : '—'} title={top4ShareTip} />
                     <Cell label={t('tft.top4')} value={u.top4Rate != null ? `${(u.top4Rate * 100).toFixed(1)}%` : '—'} title={top4ShareTip} />
                     <Cell label={t('tft.top1')} value={u.top1Rate != null ? `${(u.top1Rate * 100).toFixed(1)}%` : '—'} title={winShareTip} />
-                    <div className="hidden md:block text-right text-fg-muted">{u.games}</div>
+                    <div className="hidden md:block text-right text-fg-muted">{u.games > 0 ? u.games : '—'}</div>
                     {deltaOn && (
                       <PatchDeltaCell delta={patchDeltaOf(delta.index, u.characterId)} pair={delta.pair} loading={delta.loading} label={deltaHeader(t, delta.pair)} />
                     )}

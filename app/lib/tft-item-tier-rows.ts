@@ -176,12 +176,15 @@ export function groupItemsByTier(
     else byTier.set(tier, [it]);
   }
   const rows: ItemTierRow[] = [];
+  // Gleich viele Spiele (zum Set-Start alle 0): nach Art wie im Art-Filter, dann Kennung.
+  const kindRank = (id: string) => ITEM_KINDS.indexOf(itemKindOf(id, assets));
   for (const tier of [...TIER_LETTERS, null]) {
     const list = byTier.get(tier);
     if (!list?.length) continue;
     list.sort(tier
       ? (a, b) => compare(a, b, sort, deltaOf)
-      : (a, b) => unratedBlock(a) - unratedBlock(b) || b.games - a.games || a.apiName.localeCompare(b.apiName));
+      : (a, b) => unratedBlock(a) - unratedBlock(b) || b.games - a.games
+        || kindRank(a.apiName) - kindRank(b.apiName) || a.apiName.localeCompare(b.apiName));
     rows.push({ tier, items: list });
   }
   return rows;

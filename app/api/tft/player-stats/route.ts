@@ -3,6 +3,7 @@ import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
 import { refreshPlayerCache, loadCachedMatches, listCachedSets } from '../../../lib/tft-player-cache';
 import { ensureRankHistoryBackfilled, type SeasonRank } from '../../../lib/tft-rank-history';
+import { liveRankSet } from '../../../lib/tft-set-state-server';
 import { getAccountRouting, parseRegion } from '../../../lib/regions';
 import { isExcludedUnit } from '../../../lib/tft-excluded';
 import { supabaseAdmin } from '../../../lib/supabase';
@@ -97,6 +98,8 @@ export async function GET(request: NextRequest) {
   // forever in our own table. We need the player's Riot ID (gameName +
   // tagLine) for the metatft URL; cheaper to look it up here than to
   // require the frontend to pass it on every call.
+  // Set des Live-Rangs dieser Region; undefined = kein Zustand gefuehrt.
+  const rankedSet = await liveRankSet(region);
   let seasonRanks: SeasonRank[] = [];
   try {
     const regional = getAccountRouting(region);
@@ -163,6 +166,7 @@ export async function GET(request: NextRequest) {
         currentSet,
         availableSets,
         seasonRanks,
+        ...(rankedSet !== undefined ? { rankedSet } : {}),
         totalMatches: seasonRow.sample_size,
         avgPlacement: Number(seasonRow.avg_placement) || 0,
         top4Rate: Number(seasonRow.top4_rate) || 0,
@@ -186,6 +190,7 @@ export async function GET(request: NextRequest) {
       currentSet,
       availableSets,
       seasonRanks,
+      ...(rankedSet !== undefined ? { rankedSet } : {}),
     });
   }
 
@@ -291,6 +296,7 @@ export async function GET(request: NextRequest) {
     currentSet,
     availableSets,
     seasonRanks,
+    ...(rankedSet !== undefined ? { rankedSet } : {}),
     ...(extras ? { extras } : {}),
     totalMatches: games,
     avgPlacement,

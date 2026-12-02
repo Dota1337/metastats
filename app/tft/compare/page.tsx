@@ -50,6 +50,7 @@ function toStats(s: any): Stats | null {
     statsSource: s.statsSource === 'season_aggregate' ? 'season_aggregate' : 'live',
     seasonAggregate: s.seasonAggregate ?? null,
     seasonRanks: Array.isArray(s.seasonRanks) ? s.seasonRanks : [],
+    rankedSet: typeof s.rankedSet === 'number' || s.rankedSet === null ? s.rankedSet : undefined,
     extras: s.extras ?? null,
   };
 }

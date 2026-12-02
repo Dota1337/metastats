@@ -14,6 +14,9 @@
 // Ein einzelner Spieler entscheidet nie: Abfaelle zaehlen nur als Mehrheit.
 
 import { rankScore } from '../../app/lib/tft-rank-score.mjs';
+import { leadingRow, openSet, runningSet, setEndedAt, setEndWindow, setIsOver } from '../../app/lib/tft-set-state.mjs';
+
+export { leadingRow, openSet, runningSet, setEndedAt, setEndWindow, setIsOver };
 
 export const PENDING_MS = 6 * 3600_000;
 export const MIN_SET_DAYS = 60;
@@ -85,29 +88,6 @@ export function nextState(row, signal, now) {
     return keep({ state: 'ended', ended: true, note: `Set beendet (${signal})` });
   }
   return keep();
-}
-
-/**
- * Die Zeile, die der Sammler einer Region fuehrt: offen oder Verdacht. Es gibt
- * hoechstens eine — zwei waeren ein Fehler, dann lieber keine.
- */
-export function leadingRow(rows) {
-  const live = rows.filter(r => r.state === 'open' || r.state === 'reset_pending');
-  return live.length === 1 ? live[0] : null;
-}
-
-/** Set, das in einer Region gerade geschrieben werden darf; null = keins. */
-export function openSet(rows) {
-  const r = leadingRow(rows);
-  return r && r.state === 'open' ? Number(r.set_number) : null;
-}
-
-/** Ist das Set in dieser Region vorbei (beendet oder abgeschlossen)? Ohne Zeile: nur vor dem aeltesten gefuehrten. */
-export function setIsOver(allRows, set, region) {
-  const row = allRows.find(r => Number(r.set_number) === Number(set) && r.region === region);
-  if (row) return ['ended', 'closing', 'closed'].includes(row.state);
-  if (!allRows.length) return false;
-  return Number(set) < Math.min(...allRows.map(r => Number(r.set_number)));
 }
 
 /**

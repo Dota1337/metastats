@@ -95,6 +95,8 @@ export interface ComparePlayer {
     statsSource: 'live' | 'season_aggregate';
     seasonAggregate: SeasonAggregate | null;
     seasonRanks: SeasonRankRow[];
+    /** Set des Live-Rangs; undefined = laufendes Set, null = gerade zurueckgesetzt. */
+    rankedSet?: number | null;
     extras: CompareExtras | null;
   } | null;
 }

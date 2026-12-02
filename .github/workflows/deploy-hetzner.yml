@@ -39,6 +39,8 @@ on:
       - 'app/lib/comp-trend-files.mjs'
       # Rang-Zahl der Spieler-Bewertung (scripts/lib/tft-player-scoring.mjs).
       - 'app/lib/tft-rank-score.mjs'
+      # Zustand eines Sets je Region (scripts/lib/tft-set-state.mjs).
+      - 'app/lib/tft-set-state.mjs'
       # Patch-Tagesregel + Sammelfenster (scripts/lib/tft-patch-day.mjs und
       # tft-crawl-window.mjs leiten hierher weiter; Sammler, Treiber, Umbenennung).
       - 'app/lib/tft-patch-day.mjs'

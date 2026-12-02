@@ -52,6 +52,8 @@ import { compPath } from '../../../lib/tft-comp-path';
 interface SummonerData {
   summoner: { name: string; puuid: string; profileIconId: number | null; summonerLevel: number | null; tier: string | null; rank: string | null };
   ranked: { tier?: string; rank?: string; leaguePoints?: number; wins?: number; losses?: number } | null;
+  /** Set, zu dem der Live-Rang gehoert; null = Rangliste gerade zurueckgesetzt. */
+  rankedSet?: number | null;
   matchIds: string[];
   region: string;
 }
@@ -413,7 +415,7 @@ export default function TftPlayerPage({ head = null }: { head?: Promise<PlayerHe
                     </div>
                   )}
                 </div>
-                <RankBlock ranked={data.ranked} seasonRanks={playerStats?.seasonRanks} />
+                <RankBlock ranked={data.ranked} rankedSet={data.rankedSet === undefined ? CURRENT_SET : data.rankedSet} seasonRanks={playerStats?.seasonRanks} />
               </div>
             </div>
 
@@ -835,21 +837,21 @@ function TftProBadge({ pro }: { pro: TftProRecord }) {
   );
 }
 
-function RankBlock({ ranked, seasonRanks }: { ranked: SummonerData['ranked']; seasonRanks?: SeasonRank[] }) {
+function RankBlock({ ranked, rankedSet, seasonRanks }: { ranked: SummonerData['ranked']; rankedSet: number | null; seasonRanks?: SeasonRank[] }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   // Je Set: Rang am Set-Ende + hoechste LP (Regel in tft-rank-kind.ts).
-  // Laufendes Set: der Live-Rang ist der aktuelle Stand.
+  // Laufendes Set der Region (rankedSet): der Live-Rang ist der aktuelle Stand.
   const live = { tier: ranked?.tier ?? null, rank: ranked?.rank ?? null, lp: ranked?.leaguePoints ?? null };
   const rows = [...(seasonRanks || [])];
-  if (live.tier && !rows.some(s => s.set_number === CURRENT_SET)) {
-    rows.push({ set_number: CURRENT_SET, set_label: `TFTSet${CURRENT_SET}`, queue_id: 1100, peak_tier: null, peak_division: null, peak_lp: null, peak_rating_label: null, total_games: null, source: 'riot' });
+  if (live.tier && rankedSet != null && !rows.some(s => s.set_number === rankedSet)) {
+    rows.push({ set_number: rankedSet, set_label: `TFTSet${rankedSet}`, queue_id: 1100, peak_tier: null, peak_division: null, peak_lp: null, peak_rating_label: null, total_games: null, source: 'riot' });
   }
   // Je Set zwei Werte (User 2026-10-07): hoechste LP und Rang am Set-Ende.
   // Laufendes Set: Ende noch offen ("—"), hoechste LP inkl. Live-Rang.
   const pastSeasons = rows
     .map(s => {
-      const current = s.set_number === CURRENT_SET;
+      const current = s.set_number === rankedSet;
       return { s, max: setMaxLp(s, current ? live : undefined), end: current ? null : setEndRank(s) };
     })
     .filter(x => x.end != null || x.max != null)

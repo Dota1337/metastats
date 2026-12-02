@@ -8,10 +8,10 @@
   "counts": {
     "routes": 88,
     "groups": 28,
-    "tables": 47,
-    "rpcs": 42,
+    "tables": 49,
+    "rpcs": 43,
     "files": 12,
-    "edges": 407,
+    "edges": 415,
     "unused": 2,
     "unresolved": 1
   },
@@ -1185,7 +1185,8 @@
         "app/lib/current-set.ts",
         "app/lib/riot-fetch.ts",
         "app/lib/tft-player-cache.ts",
-        "app/lib/tft-rank-history.ts"
+        "app/lib/tft-rank-history.ts",
+        "app/lib/tft-set-state-server.ts"
       ],
       "used": true,
       "usedBy": [
@@ -1383,7 +1384,8 @@
       "group": "tft",
       "file": "app/api/tft/summoner/route.ts",
       "via": [
-        "app/lib/riot-fetch.ts"
+        "app/lib/riot-fetch.ts",
+        "app/lib/tft-set-state-server.ts"
       ],
       "used": true,
       "usedBy": [
@@ -1787,6 +1789,12 @@
       "declared": true
     },
     {
+      "id": "db:tft_player_set_rank",
+      "kind": "table",
+      "label": "tft_player_set_rank",
+      "declared": true
+    },
+    {
       "id": "db:tft_position_comp_cell",
       "kind": "table",
       "label": "tft_position_comp_cell",
@@ -1820,6 +1828,12 @@
       "id": "db:tft_public_comps",
       "kind": "table",
       "label": "tft_public_comps",
+      "declared": true
+    },
+    {
+      "id": "db:tft_set_region_state",
+      "kind": "table",
+      "label": "tft_set_region_state",
       "declared": true
     },
     {
@@ -2201,6 +2215,12 @@
       "id": "fn:search_tft_player_names_exact",
       "kind": "rpc",
       "label": "search_tft_player_names_exact",
+      "declared": true
+    },
+    {
+      "id": "fn:tft_set_rank_observe",
+      "kind": "rpc",
+      "label": "tft_set_rank_observe",
       "declared": true
     },
     {
@@ -3513,6 +3533,16 @@
     },
     {
       "from": "api:/api/tft/player-stats",
+      "to": "db:tft_player_set_rank",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/player-stats",
+      "to": "db:tft_set_region_state",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/player-stats",
       "to": "ext:dakgg",
       "kind": "fetches"
     },
@@ -3535,6 +3565,11 @@
       "from": "api:/api/tft/player-stats",
       "to": "file:tft-set.json",
       "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/player-stats",
+      "to": "fn:tft_set_rank_observe",
+      "kind": "calls"
     },
     {
       "from": "api:/api/tft/player-tournaments",
@@ -3718,8 +3753,23 @@
     },
     {
       "from": "api:/api/tft/summoner",
+      "to": "db:tft_player_set_rank",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/summoner",
+      "to": "db:tft_set_region_state",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/summoner",
       "to": "ext:riot-api",
       "kind": "fetches"
+    },
+    {
+      "from": "api:/api/tft/summoner",
+      "to": "fn:tft_set_rank_observe",
+      "kind": "calls"
     },
     {
       "from": "api:/api/tft/tournaments",
@@ -4239,6 +4289,16 @@
     {
       "from": "fn:search_tft_player_names_exact",
       "to": "db:tft_player_names",
+      "kind": "reads"
+    },
+    {
+      "from": "fn:tft_set_rank_observe",
+      "to": "db:tft_player_set_rank",
+      "kind": "reads"
+    },
+    {
+      "from": "fn:tft_set_rank_observe",
+      "to": "db:tft_set_region_state",
       "kind": "reads"
     },
     {

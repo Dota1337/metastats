@@ -1,6 +1,7 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { getAccountRouting, getRegionalRouting, isValidRegion, normalizeRegion, parseRegion } from '../../../lib/regions';
 import { riotFetch } from '../../../lib/riot-fetch';
+import { liveRankSet, observeLiveRank } from '../../../lib/tft-set-state-server';
 
 // Lightweight TFT summoner endpoint — resolves Riot ID to puuid, pulls TFT
 // solo (1100) ranked entry and the latest match IDs. The match details are
@@ -133,6 +134,12 @@ export async function GET(request: NextRequest) {
       ? rankedAll.find(r => r.queueType === TFT_RANKED_SOLO_QUEUE) || null
       : null;
 
+    // Set des Live-Rangs: Regionen setzen ihre Rangliste zu verschiedenen Zeiten
+    // zurueck. Den Rang haelt die Seite fuer den Hoechststand des Sets fest.
+    const rankedSet = await liveRankSet(region);
+    const playerRegion = region;
+    runAfter(() => observeLiveRank(puuid, playerRegion, soloRanked));
+
     // Spielerbezogene Antwort — nichts, was eine Zwischenspeicherung verträgt.
     // Ohne diese Zeile setzt Next gar keine Angabe, und dann entscheidet jede
     // Zwischenstation selbst; der 400er-Zweig oben (Z. 36) macht es seit jeher
@@ -147,6 +154,7 @@ export async function GET(request: NextRequest) {
         rank: soloRanked?.rank || null,
       },
       ranked: soloRanked,
+      ...(rankedSet !== undefined ? { rankedSet } : {}),
       matchIds,
       region,
     }, { headers: { 'Cache-Control': 'no-store' } });
@@ -154,4 +162,9 @@ export async function GET(request: NextRequest) {
     console.error('TFT summoner error:', err);
     return NextResponse.json({ error: 'Server Fehler', code: 'server_error' }, { status: 500 });
   }
+}
+
+// Ausserhalb eines Requests (Test) gibt es kein after().
+function runAfter(fn: () => Promise<unknown>) {
+  try { after(fn); } catch { /* Beobachtung entfaellt */ }
 }

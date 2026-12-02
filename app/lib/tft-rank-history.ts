@@ -25,9 +25,18 @@
 // vergangene Sets ohne Spielzahl nimmt fillFromLogs den letzten Eintrag des
 // Verlaufs (Spiele gesamt). Kein Verlauf → bleibt leer, nie 0. Rueckbau:
 // `update ... set total_games=null where source='dakgg'`.
+//
+// Beendete Sets bleiben stehen (User 02.12.2026): welches Set in einer Region
+// laeuft, sagt tft_set_region_state (0126), nicht CURRENT_SET allein. Ein
+// Neuabruf fuellt bei beendeten Sets nur noch leere Felder (freezeOverSets).
+// Riots eigene Raenge (tft_player_set_rank) liegen beim Lesen ueber den
+// MetaTFT-/dak.gg-Werten (overlaySetRanks). Ohne Zustand gilt CURRENT_SET.
 
 import { after } from 'next/server';
 import { CURRENT_SET, CURRENT_SET_STARTED_AT_MS } from './current-set';
+import { freezeOverSets, overlaySetRanks } from './tft-set-rank-merge';
+import { loadSetRanks, loadSetStates, type SetStateRow } from './tft-set-state-server';
+import { runningSet, setEndedAt, setEndWindow } from './tft-set-state.mjs';
 
 const SUPA_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPA_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -70,6 +79,9 @@ export interface SeasonRank {
   end_lp?: number | null;
   total_games: number | null;
   source: string;
+  /** Herkunft ('riot', 'metatft', 'dakgg'); leer = wie source. */
+  peak_src?: string | null;
+  end_src?: string | null;
 }
 
 interface BackfillOpts {
@@ -127,7 +139,7 @@ export async function ensureRankHistoryBackfilled(
     });
   }
 
-  return loadRankHistory(puuid);
+  return loadRankHistory(puuid, region);
 }
 
 async function runLater(fn: () => Promise<unknown>) {
@@ -143,8 +155,10 @@ async function refreshRankHistory(puuid: string, region: string, gameName: strin
   try {
     // allSettled statt catch(() => []): ein MetaTFT-Ausfall darf nicht wie
     // "keine Daten" aussehen, sonst ersetzt dakgg gespeicherte Hoechstraenge.
+    const states = await loadSetStates();
+    const liveSet = runningSet(states, region, CURRENT_SET);
     const [mt, dk] = await Promise.allSettled([
-      fetchMetatft(region, gameName, tagLine),
+      fetchMetatft(region, gameName, tagLine, states),
       fetchDakggSeasons(region, gameName, tagLine),
     ]);
     if (mt.status === 'rejected' && dk.status === 'rejected') {
@@ -155,11 +169,13 @@ async function refreshRankHistory(puuid: string, region: string, gameName: strin
       mt.status === 'fulfilled' ? mt.value : [],
       dk.status === 'fulfilled' ? dk.value : [],
       existing,
+      liveSet,
     );
-    if (merged.length > 0) await upsertRankHistoryRows(puuid, region, merged);
+    const writable = freezeOverSets(merged, existing, states, region);
+    if (writable.length > 0) await upsertRankHistoryRows(puuid, region, writable);
     // dakgg-Zeilen fuers laufende Set sind ein Tagesstand, kein Hoechstrang.
-    if (existing.some(r => r.source === 'dakgg' && r.set_number >= CURRENT_SET)) {
-      await deleteRows(puuid, `source=eq.dakgg&set_number=gte.${CURRENT_SET}`);
+    if (existing.some(r => r.source === 'dakgg' && r.set_number >= liveSet)) {
+      await deleteRows(puuid, `source=eq.dakgg&set_number=gte.${liveSet}`);
     }
     if (mt.status === 'rejected' || dk.status === 'rejected') {
       const failed = mt.status === 'rejected' ? `metatft: ${errMsg(mt.reason)}` : `dakgg: ${errMsg((dk as PromiseRejectedResult).reason)}`;
@@ -177,15 +193,16 @@ function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-export async function loadRankHistory(puuid: string): Promise<SeasonRank[]> {
-  return applyRankOverrides(puuid, await loadRankHistoryRaw(puuid));
+export async function loadRankHistory(puuid: string, region: string): Promise<SeasonRank[]> {
+  const [rows, setRanks, states] = await Promise.all([loadRankHistoryRaw(puuid), loadSetRanks(puuid, region), loadSetStates()]);
+  return applyRankOverrides(puuid, overlaySetRanks(rows, setRanks, states, region), runningSet(states, region, CURRENT_SET));
 }
 
 /**
  * Korrekturen einsetzen und Zeilen ohne echten Rang entfernen (UNRANKED ist
  * kein Rang — dakgg liefert es fuer Sets ohne Ranglisten-Spiele). Laufendes
  * Set bleibt auch ohne Endrang drin: dort setzt die Oberflaeche den Live-Rang
- * ein. Exportiert fuer Tests.
+ * ein — ebenso ein von Riot gemessener Master+-Hoechststand. Exportiert fuer Tests.
  */
 export function applyRankOverrides(puuid: string, rows: SeasonRank[], currentSet = CURRENT_SET): SeasonRank[] {
   const out = [...rows];
@@ -204,11 +221,12 @@ export function applyRankOverrides(puuid: string, rows: SeasonRank[], currentSet
     if (i >= 0) out[i] = row; else out.push(row);
   }
   return out
-    .filter(r => isRealTier(r.end_tier) || (r.set_number >= currentSet && isRealTier(r.peak_tier)))
+    .filter(r => isRealTier(r.end_tier) || (r.set_number >= currentSet && isRealTier(r.peak_tier))
+      || (r.peak_src === 'riot' && APEX_TIERS.has((r.peak_tier || '').toUpperCase())))
     .sort((a, b) => b.set_number - a.set_number || (b.set_label || '').localeCompare(a.set_label || ''));
 }
 
-async function loadRankHistoryRaw(puuid: string): Promise<SeasonRank[]> {
+async function loadRankHistoryRaw(puuid: string): Promise<(SeasonRank & { fetched_at?: string | null })[]> {
   const r = await fetch(
     `${SUPA_URL}/rest/v1/tft_player_rank_history?puuid=eq.${encodeURIComponent(puuid)}&queue_id=eq.${STANDARD_RANKED_QUEUE}&select=*&order=set_number.desc`,
     { headers: supaHeaders() },
@@ -294,7 +312,7 @@ function supaHeaders() {
 // ── Metatft client ─────────────────────────────────────────────────────────
 
 async function fetchMetatft(
-  region: string, gameName: string, tagLine: string,
+  region: string, gameName: string, tagLine: string, states: SetStateRow[],
 ): Promise<SeasonRank[]> {
   if (!gameName || !tagLine) return [];
   const url = `${METATFT_URL}/${region}/${encodeURIComponent(gameName)}/${encodeURIComponent(tagLine)}`;
@@ -314,7 +332,13 @@ async function fetchMetatft(
   const data = await r.json();
   // MetaTFT meldet Fehler auch mit HTTP 200 und einem error-Feld.
   if (data?.error) throw new Error(`metatft error: ${String(data.error).slice(0, 100)}`);
-  return parseMetatftProfile(data, CURRENT_SET, CURRENT_SET_STARTED_AT_MS);
+  // Set der Region statt der Seite: `ranked` gilt erst als das neue Set, wenn
+  // das alte hier beendet ist UND der Stand danach entstand. Laeuft das alte
+  // noch (la1 am 02.12.), gehoert `ranked` zu ihm.
+  const set = runningSet(states, region, CURRENT_SET);
+  const startedAt = setEndedAt(states, set - 1, region)
+    ?? (set === CURRENT_SET ? CURRENT_SET_STARTED_AT_MS : RANK_SCHEMA_AT_MS);
+  return parseMetatftProfile(data, set, startedAt);
 }
 
 /** Exportiert fuer Tests. */
@@ -488,18 +512,39 @@ type LeagueLog = [number, string, string, number, number, number?];
  *  - Ohne Abfall (Set kaum oder gar nicht gespielt) erkennt man den Uebertrag
  *    nur am Vergleich: fuehrende Eintraege gleich dem Vorset-Ende fallen weg.
  */
-function cleanLeagueLogs(logs: LeagueLog[], prevLast?: LeagueLog | null): LeagueLog[] {
+function cleanLeagueLogs(logs: LeagueLog[], prevLast?: LeagueLog | null, end?: LogEnd): LeagueLog[] {
   const seen = new Set<string>();
-  const rows = logs
+  let rows = logs
     .filter(l => Array.isArray(l) && Number.isFinite(l[0]) && typeof l[1] === 'string')
     .filter(l => { const k = `${l[0]}|${l[1]}|${l[3]}|${l[4]}`; if (seen.has(k)) return false; seen.add(k); return true; })
     .sort((a, b) => a[0] - b[0]);
+  if (end) rows = cutAtSetEnd(rows, end);
   let start = 0;
   for (let i = 1; i < Math.min(rows.length, 5); i++) {
     if (Number(rows[i][4]) < Number(rows[i - 1][4])) start = i;
   }
   while (prevLast && start < rows.length && sameLogState(rows[start], prevLast)) start++;
   return rows.slice(start);
+}
+
+/** Ende des Sets in der Region des Spielers (setEndWindow); null/undefined = nicht begrenzen. */
+type LogEnd = { lastFull: number | null; ended: number } | null | undefined;
+
+// dak.gg wechselt die Saison fuer alle Regionen zur selben Minute, Riot nicht:
+// im Verlauf von Set 18 stehen bei kr schon Set-19-Spiele. Nach der ersten
+// leeren Rangliste gehoert nichts mehr dazu; zwischen letzter voller und erster
+// leerer entscheidet die Spielzahl (faellt auf weniger als die Haelfte).
+function cutAtSetEnd(rows: LeagueLog[], end: NonNullable<LogEnd>): LeagueLog[] {
+  const out: LeagueLog[] = [];
+  let maxGames = 0;
+  for (const r of rows) {
+    if (r[0] > end.ended) break;
+    const games = Number(r[4]);
+    if (end.lastFull != null && r[0] > end.lastFull && games * 2 < maxGames) break;
+    if (end.lastFull != null && r[0] <= end.lastFull) maxGames = games;
+    out.push(r);
+  }
+  return out;
 }
 
 function sameLogState(a: LeagueLog, b: LeagueLog): boolean {
@@ -516,9 +561,9 @@ function latestLog(logs: LeagueLog[]): LeagueLog | null {
  * Hoechster Master+-Stand eines Sets aus dem LP-Verlauf. Exportiert fuer Tests.
  * Die Endstufe kommt nie von hier, nur die End-LP (endFromLeagueLogs).
  */
-export function peakFromLeagueLogs(logs: LeagueLog[], prevLast?: LeagueLog | null): { tier: string; lp: number } | null {
+export function peakFromLeagueLogs(logs: LeagueLog[], prevLast?: LeagueLog | null, end?: LogEnd): { tier: string; lp: number } | null {
   let best: { tier: string; lp: number } | null = null;
-  for (const l of cleanLeagueLogs(logs, prevLast)) {
+  for (const l of cleanLeagueLogs(logs, prevLast, end)) {
     const tier = l[1].toUpperCase();
     const lp = Number(l[3]);
     if (!APEX_TIERS.has(tier) || !Number.isFinite(lp)) continue;
@@ -532,8 +577,8 @@ export function peakFromLeagueLogs(logs: LeagueLog[], prevLast?: LeagueLog | nul
  * sie faellt im Set gelegentlich um 1). Nur Uebertrag oder leer → null, nie 0.
  * Exportiert fuer Tests.
  */
-export function gamesFromLeagueLogs(logs: LeagueLog[], prevLast?: LeagueLog | null): number | null {
-  const rows = cleanLeagueLogs(logs, prevLast);
+export function gamesFromLeagueLogs(logs: LeagueLog[], prevLast?: LeagueLog | null, end?: LogEnd): number | null {
+  const rows = cleanLeagueLogs(logs, prevLast, end);
   const g = rows.length ? Number(rows[rows.length - 1][4]) : NaN;
   return Number.isFinite(g) && g > 0 ? g : null;
 }
@@ -545,10 +590,10 @@ export function gamesFromLeagueLogs(logs: LeagueLog[], prevLast?: LeagueLog | nu
  * MetaTFT-Enden = letzter Eintrag). Nur Uebertrag oder leer → null.
  * Exportiert fuer Tests.
  */
-export function endFromLeagueLogs(logs: LeagueLog[], prevLast: LeagueLog | null | undefined, endTier: string | null | undefined): number | null {
+export function endFromLeagueLogs(logs: LeagueLog[], prevLast: LeagueLog | null | undefined, endTier: string | null | undefined, end?: LogEnd): number | null {
   const tier = (endTier || '').toUpperCase();
   if (!APEX_TIERS.has(tier)) return null;
-  const rows = cleanLeagueLogs(logs, prevLast);
+  const rows = cleanLeagueLogs(logs, prevLast, end);
   const last = rows[rows.length - 1];
   if (!last || last[1].toUpperCase() !== tier) return null;
   const lp = Number(last[3]);
@@ -596,8 +641,10 @@ export async function fillFromLogs(
   const res = { peak: 0, games: 0, end: 0, none: 0, failed: 0 };
   if (!gameName || !tagLine) return res;
   const until = Date.now() + deadlineMs;
+  const states = await loadSetStates();
+  const liveSet = runningSet(states, region, CURRENT_SET);
   const rows = (await loadRankHistoryRaw(puuid))
-    .filter(r => r.set_label && r.set_number < CURRENT_SET)
+    .filter(r => r.set_label && r.set_number < liveSet)
     .sort((a, b) => a.set_number - b.set_number || a.set_label!.localeCompare(b.set_label!));
   const latest = new Map<string, LeagueLog | null>();
   const latestOf = async (label: string) => {
@@ -625,23 +672,30 @@ export async function fillFromLogs(
     const season = toDakSeason(r.set_label!);
     if (!season) continue;
     try {
-      const logs = await fetchDakggLeagueLogs(region, gameName, tagLine, season, needPeak ? LOG_MAX_PAGES : 1);
+      const end = setEndWindow(states, r.set_number, region);
+      let logs = await fetchDakggLeagueLogs(region, gameName, tagLine, season, needPeak || end ? LOG_MAX_PAGES : 1);
       latest.set(r.set_label!, latestLog(logs));
-      const prevLast = i > 0 ? await latestOf(rows[i - 1].set_label!) : null;
+      // Regionen, die spaeter enden als dak.ggs Saisonwechsel: der Rest des Sets
+      // steht dort schon unter der naechsten Saison.
+      if (end) logs = [...logs, ...await fetchDakggLeagueLogs(region, gameName, tagLine, `set${r.set_number + 1}`)];
+      // Was vor dem Ende des Vorsets liegt, gehoert zum Vorset.
+      const from = setEndedAt(states, r.set_number - 1, region);
+      if (from !== null) logs = logs.filter(l => Array.isArray(l) && l[0] > from);
+      const prevLast = i > 0 && from === null ? await latestOf(rows[i - 1].set_label!) : null;
       const patch: Partial<SeasonRank> = {};
       if (needPeak) {
-        const peak = peakFromLeagueLogs(logs, prevLast);
+        const peak = peakFromLeagueLogs(logs, prevLast, end);
         Object.assign(patch, peak
           ? { peak_tier: peak.tier, peak_division: null, peak_lp: peak.lp, peak_rating_label: LOG_LABEL }
           : { peak_rating_label: LOG_NONE });
         if (peak) res.peak++; else res.none++;
       }
       if (needGames) {
-        const games = gamesFromLeagueLogs(logs, prevLast);
+        const games = gamesFromLeagueLogs(logs, prevLast, end);
         if (games != null) { patch.total_games = games; res.games++; }
       }
       if (needEnd) {
-        const lp = endFromLeagueLogs(logs, prevLast, r.end_tier);
+        const lp = endFromLeagueLogs(logs, prevLast, r.end_tier, end);
         if (lp != null) { patch.end_lp = lp; res.end++; }
       }
       if (Object.keys(patch).length) await patchRankRow(puuid, r.set_label!, patch);

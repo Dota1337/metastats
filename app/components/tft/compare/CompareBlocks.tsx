@@ -403,9 +403,10 @@ export function SetRanksBlock({ players, currentSet }: { players: Loaded[]; curr
     const m = new Map<number, SetRankDisplay>();
     for (const [s, r] of rows) { const d = setRankDisplay(r); if (d) m.set(s, d); }
     // Laufendes Set: der Live-Rang ist der aktuelle Stand.
-    const cur = withLiveRank(rows.get(currentSet), currentSet, currentRank(p));
+    const rankedSet = p.stats?.rankedSet === undefined ? currentSet : p.stats.rankedSet;
+    const cur = rankedSet == null ? undefined : withLiveRank(rows.get(rankedSet), rankedSet, currentRank(p));
     const live = cur ? setRankDisplay(cur) : null;
-    if (live) m.set(currentSet, live);
+    if (live && rankedSet != null) m.set(rankedSet, live);
     return m;
   });
   const sets = [...new Set(peaks.flatMap(m => [...m.keys()]))].sort((a, b) => b - a).slice(0, MAX_SETS);

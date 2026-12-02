@@ -1062,6 +1062,7 @@
         "scripts/lib/explorer-unit-warm.mjs",
         "scripts/publish-comp-trends.mjs",
         "scripts/lib/tft-player-scoring.mjs",
+        "scripts/lib/tft-set-state.mjs",
         "scripts/lib/tft-patch-day.mjs"
       ],
       "manualDispatch": true,

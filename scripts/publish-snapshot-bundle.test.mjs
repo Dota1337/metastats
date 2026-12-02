@@ -3,7 +3,25 @@
 // alles, was der Teil-Lauf nicht selbst publiziert hat, war weg.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeBaseError, patchFingerprint, reusableEntry, REUSE_MAX_AGE_MS, pinDataEnd, pauseAfterFetch, fetchStats, PACE } from './publish-snapshot-bundle.mjs';
+import { mergeBaseError, patchFingerprint, reusableEntry, REUSE_MAX_AGE_MS, pinDataEnd, pauseAfterFetch, fetchStats, PACE, applicablePerms, deadEndpointNames } from './publish-snapshot-bundle.mjs';
+
+// Set-Start 02.12.2026: ohne Vorpatch brach jeder Lauf an der 50-%-Regel ab.
+test('Set-Start: ohne Vorpatch fallen die previous-Abfragen weg, current bleibt', () => {
+  const perms = [{ patch: 'current', bucket: 'all' }, { patch: 'previous', bucket: 'all' }, { patch: '19.1', bucket: 'all' }];
+  assert.deepEqual(applicablePerms(perms, { current: '19.1', previous: null }).map(p => p.patch), ['current', '19.1']);
+  assert.equal(applicablePerms(perms, { current: '19.2', previous: '19.1' }).length, 3);
+  assert.deepEqual(applicablePerms(perms, { current: null, previous: null }).map(p => p.patch), ['19.1']);
+});
+
+test('Toter Endpunkt: nur wenn eine Abfrage Daten haette liefern muessen', () => {
+  const dead = s => deadEndpointNames({ x: s });
+  assert.deepEqual(dead({ ok: 0, total: 1, empty: 1, optionalErrors: 0 }), []);       // detail-builds, Master+ leer
+  assert.deepEqual(dead({ ok: 0, total: 1, empty: 0, optionalErrors: 1 }), []);       // nur optionaler Fehler
+  assert.deepEqual(dead({ ok: 0, total: 4, empty: 2, optionalErrors: 0 }), ['x']);    // zwei echte Ausfaelle
+  assert.deepEqual(dead({ ok: 1, total: 4, empty: 0, optionalErrors: 0 }), []);
+  assert.deepEqual(dead({ ok: 0, total: 40 }), ['x']);                                 // comps-detail ohne Zaehler
+  assert.deepEqual(dead({ ok: 0, total: 0 }), []);
+});
 
 test('Bremse: kurze Pause normal, nach langsamem Abruf so lange wie er dauerte (gedeckelt)', () => {
   const p = { pauseMs: 250, slowMs: 8_000, slowPauseMaxMs: 20_000 };

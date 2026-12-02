@@ -368,6 +368,8 @@ function buildUrl(apiPath, p) {
     bucket: p.bucket,
     source: 'data',
   });
+  // Ohne Rang waehlt der Server ihn selbst (sonst stuende „bucket=undefined“ in der Adresse).
+  if (!p.bucket) qs.delete('bucket');
   if (p.minGames > 0) qs.set('minGames', String(p.minGames));
   if (DATA_END) qs.set('end', DATA_END);
   setPartialParams(qs);
@@ -626,6 +628,25 @@ function resolvePermPatch(perm, patches) {
     : perm.patch === 'previous' ? patches.previous : perm.patch;
 }
 
+// Nur Abfragen mit aufloesbarem Patch. Am Set-Start gibt es keinen Vorpatch
+// (resolvePatches: previous=null) — die 'previous'-Haelfte der Matrix ist dann
+// nicht anwendbar, kein Fehlversuch. Als „uebersprungen“ standen sie bis
+// 02.12.2026 im Nenner der 50-%-Regel: hochgeladen/(hochgeladen+530) erreicht
+// ohne Diamond+-Daten nie 0,5, der Lauf brach ohne Manifest ab.
+export function applicablePerms(perms, patches) {
+  return perms.filter(p => resolvePermPatch(p, patches));
+}
+
+// Tot ist ein Endpunkt erst, wenn mindestens eine Abfrage Daten haette liefern
+// muessen (weder gemessen leer noch optional) und keine durchkam. Sonst bliebe
+// die Unit am Set-Start dauerhaft „failed“: detail-builds hat nur eine
+// optionale Master+-Abfrage, und Master+ ist dann leer.
+export function deadEndpointNames(endpointStats) {
+  return Object.entries(endpointStats)
+    .filter(([, s]) => s.total - (s.empty ?? 0) - (s.optionalErrors ?? 0) > 0 && s.ok === 0)
+    .map(([name]) => name);
+}
+
 /**
  * Patch-Drift zwischen Key und Body. Der Key kodiert `resolvedPatch`, der Body
  * traegt ihn nochmal in `filters.patch`. Am 2026-08-17 gemessen: mehrere Blobs
@@ -779,11 +800,13 @@ async function detailTargets() {
     console.log(`  ✗ comps-detail: /api/tft/comps/families: ${err?.message || err} — alte Auswahl`);
   }
   try {
-    // Slug-Quelle: Default-Bucket der UI (diamond_plus), 3d — das 7d-Listing
-    // ist ohne Snapshot nicht abrufbar (3× 502 gemessen, 8-s-RPC-Deckel).
+    // Slug-Quelle: Standardliste, 3d — das 7d-Listing ist ohne Snapshot nicht
+    // abrufbar (3× 502 gemessen, 8-s-RPC-Deckel). Ohne bucket waehlt der Server
+    // den Rang wie fuer die Seite (resolveDefaultBucket: Diamond+ erst ab genug
+    // Spielen, am Set-Start alle Raenge) — fest Diamond+ fand dort nichts.
     const listingUrl = buildUrl('/api/tft/comps', {
       // Ohne minGames = dieselbe Anfrage wie die Seite, trifft den mg0-Snapshot.
-      patch: 'current', region: 'all', days: 3, bucket: 'diamond_plus',
+      patch: 'current', region: 'all', days: 3,
     });
     const listing = await fetchPayload(listingUrl);
     const comps = Array.isArray(listing?.comps) ? listing.comps : [];
@@ -988,7 +1011,11 @@ async function main() {
     if (ENDPOINT_FILTER && endpoint !== ENDPOINT_FILTER) continue;
     // comps-detail wird separat behandelt (Top-N-Slugs aus Listing-Phase).
     if (endpoint === 'comps-detail') continue;
-    const perms = PARTIAL_RUN ? spec.permutations.filter(isPartialRunPerm) : spec.permutations;
+    const planned = PARTIAL_RUN ? spec.permutations.filter(isPartialRunPerm) : spec.permutations;
+    const perms = applicablePerms(planned, patches);
+    if (perms.length < planned.length) {
+      console.log(`[${ts()}] ${endpoint}: ${planned.length - perms.length} Abfragen ohne Patch (kein Vorpatch) ausgelassen`);
+    }
     if (perms.length === 0) continue;
     const t0 = Date.now();
     console.log(`[${ts()}] === ${endpoint}: ${perms.length} permutations ===`);
@@ -1000,6 +1027,8 @@ async function main() {
     );
 
     let endpointOk = 0;
+    let endpointEmpty = 0;
+    let endpointOptionalErrors = 0;
     for (let i = 0; i < results.length; i++) {
       const r = results[i];
       const p = perms[i];
@@ -1010,7 +1039,7 @@ async function main() {
         continue;
       }
       if (r?.error) {
-        if (p.optional) totalOptionalErrors++; else totalErrors++;
+        if (p.optional) { totalOptionalErrors++; endpointOptionalErrors++; } else totalErrors++;
         console.log(`  ✗ ${endpoint}${p.optional ? ' (optional)' : ''} ${p.patch}/${p.region}/${p.days}d/${p.bucket}: ${r.error}`);
         // Carry-Over: der alte Eintrag bleibt bestehen, statt aus dem Lookup zu
         // fallen. Der Patch-Guard in snapshot-lookup.ts sortiert einen Body aus,
@@ -1026,7 +1055,7 @@ async function main() {
       }
       if (r?.skipped) {
         totalSkipped++;
-        if (r.reason === 'empty payload') totalEmpty++;
+        if (r.reason === 'empty payload') { totalEmpty++; endpointEmpty++; }
         continue;
       }
       if (r?.uploaded || DRY_RUN) {
@@ -1043,7 +1072,7 @@ async function main() {
       }
     }
     const dt = ((Date.now() - t0) / 1000).toFixed(1);
-    endpointStats[endpoint] = { ok: endpointOk, total: perms.length };
+    endpointStats[endpoint] = { ok: endpointOk, total: perms.length, empty: endpointEmpty, optionalErrors: endpointOptionalErrors };
     console.log(`[${ts()}] ${endpoint}: ${endpointOk}/${perms.length} ok in ${dt}s`);
   }
 
@@ -1172,9 +1201,7 @@ async function main() {
   // Nenner fuer beide Quoten: nur Permutationen, die ueberhaupt Daten liefern
   // konnten (ohne die gemessenen Leer-Payloads).
   const gauged = attempted - totalEmpty;
-  const deadEndpoints = Object.entries(endpointStats)
-    .filter(([, s]) => s.total > 0 && s.ok === 0)
-    .map(([name]) => name);
+  const deadEndpoints = deadEndpointNames(endpointStats);
 
   // Teil-Lauf behaelt die Basis wie MERGE — die Abbruch-Guards des Voll-Laufs
   // gelten nicht.

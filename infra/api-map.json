@@ -9,9 +9,9 @@
     "routes": 88,
     "groups": 28,
     "tables": 49,
-    "rpcs": 42,
+    "rpcs": 44,
     "files": 12,
-    "edges": 405,
+    "edges": 409,
     "unused": 2,
     "unresolved": 1
   },
@@ -2016,6 +2016,12 @@
       "declared": true
     },
     {
+      "id": "fn:get_tft_comp_list_precomputed_v2",
+      "kind": "rpc",
+      "label": "get_tft_comp_list_precomputed_v2",
+      "declared": true
+    },
+    {
       "id": "fn:get_tft_comp_marked_days",
       "kind": "rpc",
       "label": "get_tft_comp_marked_days",
@@ -2067,6 +2073,12 @@
       "id": "fn:get_tft_comp_stats_list_v2",
       "kind": "rpc",
       "label": "get_tft_comp_stats_list_v2",
+      "declared": true
+    },
+    {
+      "id": "fn:get_tft_comp_totals",
+      "kind": "rpc",
+      "label": "get_tft_comp_totals",
       "declared": true
     },
     {
@@ -2810,6 +2822,11 @@
     },
     {
       "from": "api:/api/tft/comps",
+      "to": "fn:get_tft_comp_list_precomputed_v2",
+      "kind": "calls"
+    },
+    {
+      "from": "api:/api/tft/comps",
       "to": "fn:get_tft_comp_matchups",
       "kind": "calls"
     },
@@ -2846,6 +2863,11 @@
     {
       "from": "api:/api/tft/comps",
       "to": "fn:get_tft_comp_stats_list_v2",
+      "kind": "calls"
+    },
+    {
+      "from": "api:/api/tft/comps",
+      "to": "fn:get_tft_comp_totals",
       "kind": "calls"
     },
     {
@@ -4009,6 +4031,11 @@
       "kind": "reads"
     },
     {
+      "from": "fn:get_tft_comp_list_precomputed_v2",
+      "to": "db:tft_comp_list_precomputed",
+      "kind": "reads"
+    },
+    {
       "from": "fn:get_tft_comp_marked_days",
       "to": "db:tft_daily_crawl_meta",
       "kind": "reads"
@@ -4070,6 +4097,11 @@
     },
     {
       "from": "fn:get_tft_comp_stats_list_v2",
+      "to": "db:tft_daily_comp_stats",
+      "kind": "reads"
+    },
+    {
+      "from": "fn:get_tft_comp_totals",
       "to": "db:tft_daily_comp_stats",
       "kind": "reads"
     },

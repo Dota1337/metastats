@@ -651,8 +651,12 @@ export function precomputeCovers(o: {
     && t.patchKeys.includes(o.patchKey);
 }
 // = ADAPTIVE_FLOOR der Route: die Comps-Seite fragt ohne ?minGames und damit
-// mit 30. Jede hoehere Schwelle bedient die Route durch Nachfiltern.
+// mit 30. Jede hoehere Schwelle bedient die Route durch Nachfiltern. Gilt nur
+// fuer Zeilen MIT Brett — gezaehlt wird ab dem ersten Spiel (totals, 0130).
 export const COMP_PRECOMPUTE_MIN_GAMES = 30;
+// Jedes Spiel zaehlt in seiner Comp, gelistet wird sie ab so vielen Spielen im
+// gewaehlten Filter (User 02.12.2026). Nie als Sieb auf einzelne Zeilen anwenden.
+export const COMP_LIST_MIN_GAMES = 100;
 // Ein Eintrag, der aelter ist, gilt als verwaist (Publisher laeuft nicht mehr).
 export const COMP_PRECOMPUTE_MAX_AGE_MS = 72 * 60 * 60 * 1000;
 
@@ -1092,8 +1096,15 @@ export function patchDiffWindowArgs(
   const days = patchDayCount(p);
   return days >= 1 ? { p_days: days, p_end_day: String(p.last_day).slice(0, 10) } : null;
 }
-// Mindestspiele je Seite im Vergleich; die Comp-Funktion filtert selbst damit.
+// Mindestspiele je Seite, damit ein Vergleich ANGEZEIGT wird.
 export const PATCH_DIFF_MIN_GAMES = 50;
+// Mindestspiele je Cluster in der Comp-Abfrage. Katalog-Tage ab dem ersten Spiel:
+// die Liste summiert daraus ganze Comps (jedes Spiel zaehlt, 02.12.2026). Die
+// klassische Zaehlart behaelt die Grenze — ab 1 waeren es ueber 4.600 Cluster je
+// Tag, PostgREST liefert hoechstens 1000 Zeilen.
+export function compDiffMinGames(assign: CompAssign | null | undefined): number {
+  return assign === 'catalog' ? 1 : PATCH_DIFF_MIN_GAMES;
+}
 export const PATCH_DIFF_MAX_AGE_MS = 36 * 60 * 60 * 1000;
 export const PATCH_DIFF_CLOSED_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 // Die Rang-Auswahlen der Gewinner-Seite (all/diamond/master_plus/
@@ -1259,7 +1270,7 @@ export function isValidPatchDiff(snap: unknown, want: {
   } else if (want.requireWindow || Number(s.days) !== PATCH_DIFF_P_DAYS) {
     return false;
   }
-  if (Number(s.minGames) !== PATCH_DIFF_MIN_GAMES) return false;
+  if (Number(s.minGames) !== (want.entity === 'comp' ? compDiffMinGames(want.assign) : PATCH_DIFF_MIN_GAMES)) return false;
   if (want.exactDays != null
     && (Number(s.days) !== want.exactDays || String(s.lastDay ?? '').slice(0, 10) !== String(want.lastDay).slice(0, 10))) {
     return false;

@@ -56,16 +56,21 @@ test('aggregiert je Aktivierungs-Level und sortiert aufsteigend', () => {
   assert.ok(Math.abs(shares - 1) < 1e-9, `Anteile summieren auf ${shares}`);
 });
 
-test('Sub-Cluster unter der Mindestgröße fallen raus — auch aus dem Nenner', () => {
-  // Der subtile Teil: ein ausgefilterter Sub-Cluster darf den Anteils-Nenner
-  // nicht mehr erhöhen, sonst summieren sich die Anteile auf < 1 und die
-  // Level-Verteilung sieht künstlich flach aus.
+test('Stufe unter der Mindestgröße bekommt keine Karte, zählt aber im Nenner', () => {
+  // User 02.12.2026: eine Mindestzahl entscheidet nur, was gezeigt wird. Die
+  // 100 Spiele der kleinen Stufe und ohne aktiven Trait (Stufe 0) bleiben im Nenner.
   const out = buildLevelOutcome([
     row('TFT17_Stargazer@6_TFT17_Lulu', 900),
     row('TFT17_Stargazer@2_TFT17_Lulu', 29),
+    row('TFT17_Stargazer@0_TFT17_Lulu', 71),
   ]);
   assert.deepEqual(out.map(r => r.level), [6]);
-  assert.equal(out[0].share, 1);
+  assert.equal(out[0].share, 0.9);
+});
+
+test('viele kleine Zeilen einer Stufe zählen zusammen', () => {
+  const out = buildLevelOutcome(Array.from({ length: 40 }, (_, i) => row(`TFT17_Stargazer@4_TFT17_Lulu~Aug${'abcdefghij'[i % 10]}${'abcdefghij'[Math.floor(i / 10)]}`, 1)));
+  assert.deepEqual(out.map(r => [r.level, r.games]), [[4, 40]]);
 });
 
 test('Mindestgröße ist parametrisierbar', () => {
@@ -79,14 +84,14 @@ test('leere oder komplett ausgefilterte Eingabe liefert eine leere Liste', () =>
   assert.deepEqual(buildLevelOutcome([row('TFT17_Stargazer@6_TFT17_Lulu', 5)]), []);
 });
 
-test('unparsebare Cluster-Keys werden übersprungen statt als Level 0 geführt', () => {
+test('unparsebare Cluster-Keys werden übersprungen, Stufe 0 zählt nur im Nenner', () => {
   const out = buildLevelOutcome([
     row('kaputt-ohne-at', 900),
     row('TFT17_Stargazer@0_TFT17_Lulu', 900),
     row('TFT17_Stargazer@6_TFT17_Lulu', 900),
   ]);
   assert.deepEqual(out.map(r => r.level), [6]);
-  assert.equal(out[0].share, 1);
+  assert.equal(out[0].share, 0.5);
 });
 
 test('star3Games zählt nur die *3-Sub-Cluster des Levels', () => {
@@ -163,7 +168,7 @@ test('typicalUnits: Counts werden über Sub-Cluster desselben Levels gemergt und
   assert.deepEqual(counts, [...counts].sort((a, b) => b - a), 'absteigend nach count');
 });
 
-test('Property: Anteile summieren auf 1, Raten bleiben in [0,1]', () => {
+test('Property: Anteile messen alle Spiele, Raten bleiben in [0,1]', () => {
   const arbSpec = fc.record({
     level: fc.integer({ min: 1, max: 9 }),
     star: fc.integer({ min: 2, max: 3 }),
@@ -177,8 +182,10 @@ test('Property: Anteile summieren auf 1, Raten bleiben in [0,1]', () => {
     ));
     const out = buildLevelOutcome(members);
     if (out.length === 0) return;
-    const shareSum = out.reduce((t, r) => t + r.share, 0);
-    assert.ok(Math.abs(shareSum - 1) < 1e-9, `Anteilssumme ${shareSum}`);
+    const all = specs.reduce((t, s) => t + s.games, 0);
+    for (const r of out) assert.ok(Math.abs(r.share - r.games / all) < 1e-9, `Anteil ${r.share}`);
+    // Nur Stufen unter 30 Spielen haben keine Karte.
+    assert.ok(all - out.reduce((t, r) => t + r.games, 0) < 30 * 9);
     for (const r of out) {
       assert.ok(r.top4Rate >= 0 && r.top4Rate <= 1, `top4Rate ${r.top4Rate}`);
       assert.ok(r.top1Rate >= 0 && r.top1Rate <= 1, `top1Rate ${r.top1Rate}`);

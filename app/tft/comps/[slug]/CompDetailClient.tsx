@@ -800,7 +800,8 @@ export default function TftCompDetailPage({ initial, routeKey }: { initial: Comp
                       <h2 className="text-fg-secondary text-xs uppercase tracking-widest mb-3">{t('tft.comp.levelOutcome')}</h2>
                       <div className="space-y-3">
                         {rows.map(row => {
-                          const share = totalGames > 0 ? (row.games / totalGames) * 100 : 0;
+                          // Anteil an ALLEN Spielen der Comp, auch denen ohne Karte.
+                          const share = row.share * 100;
                           const star3Share = row.games > 0 ? (row.star3Games / row.games) * 100 : 0;
                           const isBest = row.avgPlacement === bestAvg;
                           const accentColor = isBest ? '#3ecf8e' : '#7B61FF';

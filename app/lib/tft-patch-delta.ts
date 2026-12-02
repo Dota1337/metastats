@@ -219,8 +219,8 @@ export function patchDeltaOf(index: PatchDeltaIndex | null, key: string): PatchD
 
 /** Summe ueber mehrere Comp-Cluster, jede Seite fuer sich (Σ Platz / Σ Spiele
  *  ueber alle passenden Zeilen, nicht nur Schluessel, die es auf beiden Seiten
- *  gibt). Die Box-Dateien fuehren Cluster erst ab PATCH_DIFF_MIN_GAMES (50)
- *  Spielen je Patch — der Rest einer Familie fehlt auf beiden Seiten gleich. */
+ *  gibt). In Katalog-Zaehlart stehen alle Cluster ab dem ersten Spiel drin,
+ *  klassisch erst ab PATCH_DIFF_MIN_GAMES (compDiffMinGames). */
 export function sumDeltaKeys(index: PatchDeltaIndex, keys: Iterable<string>): PatchDelta | null {
   const now: PatchDeltaSum = { g: 0, s: 0 };
   const prev: PatchDeltaSum = { g: 0, s: 0 };

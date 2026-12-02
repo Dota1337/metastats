@@ -17,7 +17,7 @@ import { isExcludedUnit, isExcludedItem, setContainsExcludedItem } from '../../.
 import { lookupSnapshot, isSnapshotPublisher } from '../../../lib/snapshot-lookup';
 import { lookupCompDetailSnapshot } from '../../../lib/comp-detail-snapshot';
 import { compTraitFamilyKey, parseClusterKey, parseFamilyKey } from '../../../lib/tft-cluster';
-import { COMP_ROW_FLOOR, minorCompRow, planCompTotals, type CompTotalsRow } from '../../../lib/tft-comp-minor-rows';
+import { COMP_ROW_FLOOR, minorCompRow, parseCompTotals, planCompTotals, type CompTotals, type CompTotalsRow } from '../../../lib/tft-comp-minor-rows';
 import { isFragmentTraitName } from '../../../lib/tft-classify-comp';
 import { computeShares } from '../../../lib/tft-shares';
 import {
@@ -44,6 +44,7 @@ import {
   type CompCatalogView,
 } from '../../../lib/tft-comp-catalog-resolver';
 import {
+  COMP_LIST_MIN_GAMES,
   COMP_PRECOMPUTE_BUCKETS,
   listKey,
   precomputeCovers,
@@ -92,8 +93,8 @@ async function readPrecomputedList(
   latestDay: string | undefined,
   requestedMinGames: number,
   timeoutMs: number = PRECOMPUTED_TIMEOUT_MS,
-): Promise<{ fresh: CompRow[] | null; stale: CompRow[] | null }> {
-  const none = { fresh: null, stale: null };
+): Promise<{ fresh: CompRow[] | null; stale: CompRow[] | null; totals: CompTotals | null }> {
+  const none = { fresh: null, stale: null, totals: null };
   if (process.env.TFT_COMP_PRECOMPUTED_DISABLED === '1') return none;
   // Region alle immer, West/Asien nur in den schweren Fenstern (Plan 2026-10-29).
   if (filters.setNumber == null || !precomputeCovers({
@@ -109,27 +110,57 @@ async function readPrecomputedList(
   try {
     // Volle Tage (0095): mit Endtag sucht die Abfrage den Eintrag genau dieses
     // Fensters (window_end = Endtag), ohne wie bisher den des letzten Datentags.
-    const found = await callRpc<Array<{ last_day: string; window_end?: string | null; min_games: number; computed_at: string; comp_rows: CompRow[] }>>(
-      'get_tft_comp_list_precomputed',
-      {
-        p_patch_key: filters.patchFilter ?? '',
-        p_set: filters.setNumber,
-        p_regions_key: listKey(filters.regions),
-        p_buckets_key: listKey(filters.buckets),
-        ...rpcWindowArgs(filters),
-      },
-      timeoutMs,
-    );
+    type Entry = { last_day: string; window_end?: string | null; min_games: number; computed_at: string; comp_rows: CompRow[]; totals?: unknown };
+    const entryArgs = {
+      p_patch_key: filters.patchFilter ?? '',
+      p_set: filters.setNumber,
+      p_regions_key: listKey(filters.regions),
+      p_buckets_key: listKey(filters.buckets),
+      ...rpcWindowArgs(filters),
+    };
+    // v2 (0130) liefert die Summen aller Zeilen mit; ohne die Migration die alte
+    // Funktion, die Summen kommen dann aus loadCompTotals.
+    const found = await callRpc<Entry[]>('get_tft_comp_list_precomputed_v2', entryArgs, timeoutMs)
+      .catch(err => {
+        if (!isMissingRpc(err)) throw err;
+        return callRpc<Entry[]>('get_tft_comp_list_precomputed', entryArgs, timeoutMs);
+      });
     const e = found?.[0];
     const rows = e && Array.isArray(e.comp_rows) && e.comp_rows.length > 0 ? e.comp_rows : null;
     // Nicht mehr frisch, aber vorhanden: bleibt als Notreserve, falls die
     // Live-Abfrage gleich scheitert (naechtliche Vollauslastung der DB).
-    if (!precomputedEntryUsable(e, { latestDay, endDay: filters.endDay, requestedMinGames, now: Date.now() })) return { fresh: null, stale: rows };
-    return { fresh: rows, stale: rows };
+    if (!precomputedEntryUsable(e, { latestDay, endDay: filters.endDay, requestedMinGames, now: Date.now() })) return { fresh: null, stale: rows, totals: null };
+    return { fresh: rows, stale: rows, totals: parseCompTotals(e?.totals) };
   } catch (err) {
     console.error('[tft/comps] precomputed read failed, live fallback:', (err as Error).message);
     return none;
   }
+}
+
+// PostgREST meldet eine fehlende Funktion mit 404 / PGRST202.
+const isMissingRpc = (err: unknown) => /HTTP 404|PGRST202/.test(String((err as Error)?.message ?? err));
+
+// Spiele und Platzierungen ALLER Zeilen des Fensters, ab dem ersten Spiel.
+// get_tft_comp_totals (0130) liefert sie als ein jsonb. Ohne die Migration
+// for_diff — dessen Antwort kappt PostgREST bei 1000 Zeilen; eine gekappte
+// Antwort ist keine Summe (null → die Liste zaehlt wie vor 0130).
+const RPC_ROW_CAP = 1000;
+async function loadCompTotals(filters: ResolvedFilters, timeoutMs?: number): Promise<CompTotals | null> {
+  const args = {
+    p_regions: filters.regions,
+    p_buckets: filters.buckets,
+    ...rpcWindowArgs(filters),
+    p_patch: filters.patchFilter,
+    p_set: filters.setNumber,
+  };
+  try {
+    return parseCompTotals(await callRpc<unknown>('get_tft_comp_totals', args, timeoutMs));
+  } catch (err) {
+    if (!isMissingRpc(err)) throw err;
+  }
+  const rows = await callRpc<Array<CompTotalsRow & { participants?: number }>>('get_tft_comp_stats_for_diff', { ...args, p_min_games: 1 }, timeoutMs);
+  if (!Array.isArray(rows) || rows.length >= RPC_ROW_CAP) return null;
+  return { participants: Number(rows[0]?.participants) || 0, rows };
 }
 
 // Die Paar-Abfrage kennt keinen Rang und keinen Slug: der naechtliche
@@ -326,6 +357,9 @@ export async function GET(request: NextRequest) {
   const adaptiveMinFor = (participants: number) =>
     Math.max(ADAPTIVE_FLOOR, Math.min(defaultMinGames, Math.round(ADAPTIVE_SHARE * participants)));
   const effectiveMinFor = (participants: number) => adaptiveMin ? adaptiveMinFor(participants) : minGames;
+  // Die angepasste Schwelle entscheidet nur, welche Zeile ihr eigenes Brett zeigt.
+  // Gelistet wird eine Comp ab 100 Spielen (User 02.12.2026), gezaehlt ab dem ersten.
+  const listMin = adaptiveMin ? COMP_LIST_MIN_GAMES : minGames;
 
   const publisher = isSnapshotPublisher(request);
   // Letzter gespeicherter Stand derselben Anfrage, falls die Live-Abfrage
@@ -428,7 +462,10 @@ export async function GET(request: NextRequest) {
         ...rpcWindowArgs(filters),
         p_patch: filters.patchFilter,
         p_set: filters.setNumber,
-        p_min_games: minGames,
+        // Katalog-Modus: jedes Spiel der Comp zaehlt, die Schwelle gilt der Summe
+        // (unten). Klassisch bleibt sie je Zeile — ein klassischer Tag hat ab dem
+        // ersten Spiel bis zu 168 Schluessel je Comp.
+        p_min_games: compCtx ? 1 : minGames,
         ...(compFams
           ? { p_cluster_traits: traitsOfFamilies(compFams), p_cluster_families: compFams }
           : { p_cluster_prefix: `${detailTrait}@` }),
@@ -441,6 +478,9 @@ export async function GET(request: NextRequest) {
       const compRows = compCtx
         ? rows.filter(r => !isFragmentTraitClusterKey(r.cluster_key) && compKeyOf(compCtx.view, r.cluster_key) === compCtx.key).sort(byGames)
         : null;
+      if (compRows && compRows.reduce((s, r) => s + Number(r.games), 0) < minGames) {
+        return cachedJson({ filters, hasData: false, comp: null }, { cache: cacheControl });
+      }
       const compAnchor = compRows
         ? compRows.find(r => familyKeyForMerge(r.cluster_key) === compCtx!.key) ?? compRows[0] ?? null
         : null;
@@ -503,10 +543,9 @@ export async function GET(request: NextRequest) {
       // Fragment-Traits).
       const minForList = effectiveMinFor(Number(participants));
       // Knoepfe und genaue Ansicht: die Zeilen, die die Liste einzeln zeigt. Die
-      // Detailseite fragt mit fester Schwelle (DETAIL_MIN_GAMES) — die gilt fuer
-      // die Summen, die auch die Liste ueber ihre kleinen Zeilen rechnet, aber
-      // nicht fuer die Bretter: sonst gaebe es Knoepfe, die die Liste nicht kennt
-      // (Lunar@2, Master+, 1 Tag, 67 Spiele bei Schwelle 70).
+      // Summen zaehlen dagegen jede Zeile der Comp, wie in der Liste — fuer die
+      // Bretter gaebe es sonst Knoepfe, die die Liste nicht kennt (Lunar@2,
+      // Master+, 1 Tag, 67 Spiele bei Schwelle 70).
       const shownRowMin = adaptiveMinFor(Number(participants));
       // Varianten-Knoepfe im Katalog-Modus (aus den Zeilen hier, ohne eigene Abfrage).
       let variants: CompVariant[] | null = null;
@@ -533,7 +572,7 @@ export async function GET(request: NextRequest) {
           ? compPartVariants(compRows, k => compPartOf(compCtx.view, k))
           : compVariants(compRows.filter(r => Number(r.games) >= shownRowMin), boardSet);
         if (variantMode === 'family') {
-          const members = [compAnchor, ...compRows.filter(r => r !== compAnchor && Number(r.games) >= minForList)];
+          const members = [compAnchor, ...compRows.filter(r => r !== compAnchor)];
           familySlugs = members.map(m => m.cluster_key);
           mergedRow = members[0];
           if (members.length > 1) {
@@ -878,37 +917,31 @@ export async function GET(request: NextRequest) {
     const listMinGames = adaptiveMin ? ADAPTIVE_FLOOR : minGames;
     let staleRows: CompRow[] | null = null;
     let servedStale = false;
-    // Kleine Zeilen in der Comp-Summe (tft-comp-minor-rows, 0103): die Schwelle
-    // gilt fuer die Comp, nicht fuer die einzelne Zeile. Die Live-Liste kommt
-    // weiter mit Schwelle je Zeile (0083, Tempo); Spiele und Platzierungen ALLER
-    // Zeilen ab COMP_ROW_FLOOR holt parallel die schlanke for_diff-Abfrage
-    // (gemessen 84–125 ms je Region, keine Units/Items). Notschalter
+    // Kleine Zeilen in der Comp-Summe (tft-comp-minor-rows): jedes Spiel zaehlt,
+    // die Schwelle gilt fuer die Comp. Die Live-Liste kommt weiter mit Schwelle je
+    // Zeile (0083, Tempo); Spiele und Platzierungen ALLER Zeilen holt parallel die
+    // schlanke Summen-Abfrage (keine Units/Items). Notschalter
     // COMP_LIST_MINOR_ROWS=0 → Antwort wie vor 0103.
     const minorWanted = source === 'data' && process.env.COMP_LIST_MINOR_ROWS !== '0'
-      && (adaptiveMin || minGames > COMP_ROW_FLOOR);
-    let lightRows: Promise<CompTotalsRow[] | null> | null = null;
-    const lightList = () => callRpc<CompTotalsRow[]>('get_tft_comp_stats_for_diff', {
-      p_regions: filters.regions,
-      p_buckets: filters.buckets,
-      ...rpcWindowArgs(filters),
-      p_patch: filters.patchFilter,
-      p_set: filters.setNumber,
-      p_min_games: COMP_ROW_FLOOR,
-    }, publisherRpcTimeoutMs).catch((err: unknown) => {
-      // Publisher: lieber scheitern als den Vorrat mit den alten Summen fuellen.
-      if (publisher) throw err;
-      console.error('[api/tft/comps] Kleine Zeilen nicht geladen, Summen ohne sie:', (err as Error)?.message ?? err);
-      return null;
-    });
+      && (adaptiveMin || minGames > 1);
+    let totalsLoad: Promise<CompTotals | null> | null = null;
+    const startTotals = () => {
+      if (!minorWanted || totalsLoad) return;
+      totalsLoad = loadCompTotals(filters, publisherRpcTimeoutMs).catch((err: unknown) => {
+        // Publisher: lieber scheitern als den Vorrat mit den alten Summen fuellen.
+        if (publisher) throw err;
+        console.error('[api/tft/comps] Kleine Zeilen nicht geladen, Summen ohne sie:', (err as Error)?.message ?? err);
+        return null;
+      });
+      // Sofort als behandelt markieren: gewartet wird erst nach der Hauptliste
+      // (unten). Scheitert die Nebenabfrage beim Publisher vorher, meldete Node
+      // sonst eine unbehandelte Ablehnung (Sentry 29.10.2026). Das await unten
+      // wirft unveraendert, der Publisher scheitert weiter laut.
+      totalsLoad.catch(() => {});
+    };
+    let rowsComplete = false;
     const liveList = () => {
-      if (minorWanted && !lightRows) {
-        lightRows = lightList();
-        // Sofort als behandelt markieren: gewartet wird erst nach der Hauptliste
-        // (unten). Scheitert die Nebenabfrage beim Publisher vorher, meldete Node
-        // sonst eine unbehandelte Ablehnung (Sentry 29.10.2026). Das await unten
-        // wirft unveraendert, der Publisher scheitert weiter laut.
-        lightRows.catch(() => {});
-      }
+      startTotals();
       return callRpc<CompRow[]>('get_tft_comp_stats_list_v2', {
         p_regions: filters.regions,
         p_buckets: filters.buckets,
@@ -931,7 +964,16 @@ export async function GET(request: NextRequest) {
     // Rollback ist genau dieser eine Bezeichner — 0027 bleibt deployed.
     const rows = await (source === 'data'
       ? readPrecomputedList(filters, patches[0]?.last_day, listMinGames, publisher ? 25_000 : PRECOMPUTED_TIMEOUT_MS)
-          .then(r => { staleRows = r.stale; return r.fresh ?? liveList(); })
+          .then(r => {
+            staleRows = r.stale;
+            if (!r.fresh) return liveList();
+            // Vorgerechnet: alle Zeilen ab COMP_ROW_FLOOR mit Brett, dazu die
+            // Summen aller Zeilen. Eintraege von vor 0130 tragen keine Summen.
+            rowsComplete = true;
+            if (r.totals && minorWanted) totalsLoad = Promise.resolve(r.totals);
+            else startTotals();
+            return r.fresh;
+          })
       : liveList()
     ).catch((err: unknown) => {
       // Notreserve nur fuer Besucher. Der Publisher muss scheitern, sonst
@@ -939,47 +981,58 @@ export async function GET(request: NextRequest) {
       if (publisher || !staleRows) throw err;
       console.error('[api/tft/comps] Live-Liste fehlgeschlagen, alte vorberechnete Liste:', (err as Error)?.message ?? err);
       servedStale = true;
+      rowsComplete = true;
       return staleRows;
     });
 
-    // Ohne vollen Treffer kennt nur die schlanke Abfrage die Teilnahmen.
-    const pendingLight = (lightRows as Promise<CompTotalsRow[] | null> | null);
-    const lightLoaded = pendingLight ? await pendingLight : null;
-    const participants = rows[0]?.participants
-      || (lightLoaded as Array<CompTotalsRow & { participants?: number }> | null)?.[0]?.participants || 0;
+    // Ohne vollen Treffer kennt nur die schlanke Abfrage die Teilnahmen. Alte
+    // Notreserve: ihre Zeilen sind die einzige Quelle — frische Summen gehoeren
+    // zu einem anderen Stand.
+    const pendingTotals = (servedStale ? null : totalsLoad) as Promise<CompTotals | null> | null;
+    const totals = pendingTotals ? await pendingTotals : null;
+    const participants = rows[0]?.participants || totals?.participants || 0;
     const effectiveMinGames = effectiveMinFor(Number(participants));
 
-    // Vorgerechnete Liste (auch als Notreserve): enthaelt schon alle Zeilen ab
-    // COMP_ROW_FLOOR mit Units — dann reicht die Aufteilung hier.
-    const rowsComplete = servedStale || !pendingLight;
-    const light: CompTotalsRow[] | null = !minorWanted ? null : rowsComplete ? rows : lightLoaded;
+    const groupOf = (key: string) => (isFragmentTraitClusterKey(key) ? null
+      : catalog ? compKeyOf(catalog, key) : compTraitFamilyKey(key));
+    const light: CompTotalsRow[] | null = !minorWanted ? null : totals?.rows ?? (rowsComplete ? rows : null);
     const plan = light
-      ? planCompTotals(light, key => (isFragmentTraitClusterKey(key) ? null
-        : catalog ? compKeyOf(catalog, key) : compTraitFamilyKey(key)), effectiveMinGames)
+      ? planCompTotals(light, groupOf, { rowMin: effectiveMinGames, listMin, familyOf: compTraitFamilyKey })
       : null;
     const fillSet = new Set(plan?.fillKeys ?? []);
+    // Brett der Comps, deren Zeilen alle unter der Schwelle liegen: genau diese
+    // Zeilen voll nachladen (0103 p_cluster_keys), soweit die vorgerechnete Liste
+    // sie nicht schon hat. Die alte Notreserve laedt nichts nach.
+    const haveRow = new Set(rows.map(r => r.cluster_key));
+    const missingFill = servedStale ? [] : (plan?.fillKeys ?? []).filter(k => !haveRow.has(k));
     let fillRows: CompRow[] = [];
-    if (plan && plan.fillKeys.length > 0 && !rowsComplete) {
-      // Brett der Comps, deren Zeilen alle unter der Schwelle liegen: genau
-      // diese Zeilen voll nachladen (0103 p_cluster_keys).
+    if (missingFill.length > 0) {
       fillRows = await callRpc<CompRow[]>('get_tft_comp_stats_list_v2', {
         p_regions: filters.regions,
         p_buckets: filters.buckets,
         ...rpcWindowArgs(filters),
         p_patch: filters.patchFilter,
         p_set: filters.setNumber,
-        p_min_games: COMP_ROW_FLOOR,
-        p_cluster_keys: plan.fillKeys,
+        p_min_games: 1,
+        p_cluster_keys: missingFill,
       }, publisherRpcTimeoutMs).catch((err: unknown) => {
         if (publisher) throw err;
         console.error('[api/tft/comps] Bretter kleiner Comps nicht geladen:', (err as Error)?.message ?? err);
         return [];
       });
     }
+    // Katalog-Modus: Comps unter der Listen-Schwelle fallen hier weg (Zeilen ohne
+    // Comp bleiben, die Seite blendet sie aus). Klassisch legt erst die Seite
+    // Zwei-Carry-Familien zusammen — dort bleibt jede volle Zeile stehen.
+    const listedRow = (key: string) => {
+      if (!catalog || !plan) return true;
+      const g = groupOf(key);
+      return g == null || plan.listed.has(g);
+    };
     const fullRows = [
-      ...rows.filter(r => Number(r.games) >= effectiveMinGames || (rowsComplete && fillSet.has(r.cluster_key))),
-      ...fillRows.filter(r => fillSet.has(r.cluster_key) && Number(r.games) < effectiveMinGames),
-    ];
+      ...rows.filter(r => Number(r.games) >= effectiveMinGames || fillSet.has(r.cluster_key)),
+      ...fillRows.filter(r => fillSet.has(r.cluster_key) && !haveRow.has(r.cluster_key)),
+    ].filter(r => listedRow(r.cluster_key));
     const shownAnchors = new Set(fullRows.map(r => r.cluster_key));
 
     const dataComps = applyCompCatalog(fullRows
@@ -1013,10 +1066,12 @@ export async function GET(request: NextRequest) {
         ...partialFields(filters),
       },
       patches,
-      minGames: effectiveMinGames,
+      // Schwelle der Comp (gelistet ab) bzw. ohne Summen die Schwelle je Zeile.
+      minGames: plan ? listMin : effectiveMinGames,
       // Gesetzt = die Schwelle gilt je Comp; kleine Zeilen ab diesem Wert
-      // stecken als minorRows in den Summen (fehlt in Staenden vor 0103).
-      ...(plan ? { rowMinGames: COMP_ROW_FLOOR } : {}),
+      // stecken als minorRows in den Summen (fehlt in Staenden vor 0103, 30 in
+      // Staenden vor 0130, 1 = jedes Spiel zaehlt).
+      ...(plan ? { rowMinGames: totals ? 1 : COMP_ROW_FLOOR } : {}),
       // Stand des Comp-Katalogs (null = klassisch). Vorrat-Leser erkennen
       // daran, ob die Zeilen schon ihre Comp tragen.
       catalogId: catalog?.id ?? null,

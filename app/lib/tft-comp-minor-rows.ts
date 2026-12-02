@@ -1,19 +1,21 @@
-// Kleine Zeilen in der Comp-Summe der Liste (User 20.10.2026, Plan in
-// .claude/plan-current.md). Die Liste filterte jede Tageszeile
+// Kleine Zeilen in der Comp-Summe der Liste. Die Liste filterte jede Tageszeile
 // (Trait@Stufe_Carry) gegen die Listen-Schwelle, bevor sie ihrer Comp
 // zugeordnet wurde: Juggernaut·Ashe zeigte 213 statt 586 Spiele und einen
-// geschoenten Ø (euw1/Diamond+/3 Tage). Jetzt entscheidet die Summe der Comp.
+// geschoenten Ø (euw1/Diamond+/3 Tage, User 20.10.2026). Seit 02.12.2026 zaehlt
+// JEDES Spiel ab dem ersten („Die Spiele sollen doch nicht wegfallen … erst ab
+// 100 Spielen listen"): eine Mindestzahl entscheidet nur, ob die Comp gelistet
+// wird, nie welche Spiele in ihre Summe eingehen.
 //
 // Die vollen Zeilen (mit Units und Items) bleiben, wie sie sind — Brett,
 // Varianten, Rollen und die Seiten, die einzelne Zeilen zeigen (Trait, Item),
-// aendern sich nicht. Die kleinen Zeilen (ab COMP_ROW_FLOOR, unter der
-// Schwelle) kommen schlank als `minorRows` an der meistgespielten Zeile ihrer
-// Comp mit und zaehlen nur in deren Summen (buildCompFamilies).
+// aendern sich nicht. Alle uebrigen Zeilen der Comp kommen schlank als
+// `minorRows` an ihrer meistgespielten Zeile mit (je klassischer Familie eine
+// Sammelzeile) und zaehlen nur in deren Summen (buildCompFamilies).
 
-// Untergrenze je Zeile. MUSS gleich DETAIL_MIN_GAMES (Detailseite) und
-// COMP_PRECOMPUTE_MIN_GAMES (vorgerechnete Liste) sein — sonst zaehlen Liste
-// und Detail verschieden bzw. die vorgerechnete Liste taugt nicht mehr
-// (tft-comp-minor-rows.test.mjs prueft das).
+// Untergrenze je Zeile MIT Brett. MUSS gleich DETAIL_MIN_GAMES (ab so vielen
+// Spielen zeigt die Detailseite eine Comp) und COMP_PRECOMPUTE_MIN_GAMES
+// (vorgerechnete Liste) sein (tft-comp-minor-rows.test.mjs prueft das). Keine
+// Grenze fuer die Summe.
 export const COMP_ROW_FLOOR = 30;
 
 /** Schlanke Zeile: nur, was in die Summe der Comp eingeht. */
@@ -26,7 +28,7 @@ export interface MinorCompRow {
   pickRate: number | null;
 }
 
-/** Zeile mit Spielen und Platzierungen (get_tft_comp_stats_for_diff oder volle Zeile). */
+/** Zeile mit Spielen und Platzierungen (get_tft_comp_totals oder volle Zeile). */
 export interface CompTotalsRow {
   cluster_key: string;
   games: number | string;
@@ -35,45 +37,85 @@ export interface CompTotalsRow {
   top1: number | string;
 }
 
-export interface CompTotalsPlan<R extends CompTotalsRow> {
-  /** Zeilen unter der Schwelle, die als volle Zeile kommen muessen: das Brett
-   *  einer Comp, deren Zeilen alle darunter liegen, deren Summe aber nicht. */
+/** Summen aller Zeilen eines Fensters (get_tft_comp_totals, 0130). */
+export interface CompTotals {
+  participants: number;
+  rows: CompTotalsRow[];
+}
+
+/** jsonb von get_tft_comp_totals bzw. tft_comp_list_precomputed.totals; null =
+ *  fehlt oder unbrauchbar. Zeile = [cluster_key, games, sum_placement, top4, top1]. */
+export function parseCompTotals(raw: unknown): CompTotals | null {
+  const t = raw as { participants?: unknown; rows?: unknown } | null | undefined;
+  if (!t || typeof t !== 'object' || !Array.isArray(t.rows) || !(Number(t.participants) >= 0)) return null;
+  const rows: CompTotalsRow[] = [];
+  for (const r of t.rows) {
+    if (!Array.isArray(r) || r.length < 5 || typeof r[0] !== 'string') return null;
+    rows.push({ cluster_key: r[0], games: Number(r[1]), sum_placement: Number(r[2]), top4: Number(r[3]), top1: Number(r[4]) });
+  }
+  return { participants: Number(t.participants), rows };
+}
+
+export interface CompTotalsPlan {
+  /** Zeilen unter `rowMin`, die als volle Zeile kommen muessen: das Brett einer
+   *  Comp, deren Zeilen alle darunter liegen, deren Summe aber gelistet wird. */
   fillKeys: string[];
-  /** Kleine Zeilen je Anker (cluster_key der meistgespielten Zeile der Comp). */
-  minorByAnchor: Map<string, R[]>;
+  /** Kleine Zeilen je Anker (cluster_key der meistgespielten Zeile der Comp),
+   *  je klassischer Familie zu einer Sammelzeile summiert. */
+  minorByAnchor: Map<string, CompTotalsRow[]>;
+  /** Comps (Werte von groupOf) mit mindestens `listMin` Spielen. */
+  listed: Set<string>;
 }
 
 /**
- * Teilt die Zeilen ab `floor` je Comp auf. `groupOf` liefert die Comp einer
- * Zeile (Katalog-Comp bzw. klassische Familie), null = gehoert zu keiner.
- * Comps mit Summe unter `threshold` fallen weg wie bisher.
+ * Teilt ALLE Zeilen eines Fensters je Comp auf — keine Zeile faellt wegen ihrer
+ * eigenen Spielzahl heraus. `groupOf` liefert die Comp einer Zeile (Katalog-
+ * Comp bzw. klassische Familie), null = gehoert zu keiner. `listMin` Spiele der
+ * Comp entscheiden, ob sie gelistet wird; Zeilen ab `rowMin` bringen ihr Brett
+ * mit, die uebrigen zaehlen nur in die Summe. `familyOf` buendelt sie: die
+ * Sammelzeile traegt die Kennung ihrer meistgespielten Zeile, deren Familie
+ * steht damit weiter in memberKeys (Vorpatch-Vergleich).
  */
-export function planCompTotals<R extends CompTotalsRow>(
-  rows: R[],
+export function planCompTotals(
+  rows: CompTotalsRow[],
   groupOf: (clusterKey: string) => string | null,
-  threshold: number,
-  floor: number = COMP_ROW_FLOOR,
-): CompTotalsPlan<R> {
-  const groups = new Map<string, R[]>();
+  opts: { rowMin: number; listMin: number; familyOf: (clusterKey: string) => string },
+): CompTotalsPlan {
+  const groups = new Map<string, CompTotalsRow[]>();
   for (const r of rows) {
-    if (!(Number(r.games) >= floor)) continue;
+    if (!(Number(r.games) > 0)) continue;
     const g = groupOf(r.cluster_key);
     if (g == null) continue;
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g)!.push(r);
   }
   const fillKeys: string[] = [];
-  const minorByAnchor = new Map<string, R[]>();
-  for (const list of groups.values()) {
+  const minorByAnchor = new Map<string, CompTotalsRow[]>();
+  const listed = new Set<string>();
+  for (const [group, list] of groups) {
     const total = list.reduce((s, r) => s + Number(r.games), 0);
-    if (total < threshold) continue;
+    if (total < opts.listMin) continue;
+    listed.add(group);
     const sorted = [...list].sort((a, b) => Number(b.games) - Number(a.games) || (a.cluster_key < b.cluster_key ? -1 : 1));
     const anchor = sorted[0];
-    if (Number(anchor.games) < threshold) fillKeys.push(anchor.cluster_key);
-    const minor = sorted.filter(r => r !== anchor && Number(r.games) < threshold);
-    if (minor.length > 0) minorByAnchor.set(anchor.cluster_key, minor);
+    if (Number(anchor.games) < opts.rowMin) fillKeys.push(anchor.cluster_key);
+    const bundles = new Map<string, CompTotalsRow>();
+    for (const r of sorted) {
+      if (r === anchor || Number(r.games) >= opts.rowMin) continue;
+      const fam = opts.familyOf(r.cluster_key);
+      const b = bundles.get(fam);
+      if (!b) {
+        bundles.set(fam, { cluster_key: r.cluster_key, games: Number(r.games), sum_placement: Number(r.sum_placement), top4: Number(r.top4), top1: Number(r.top1) });
+        continue;
+      }
+      b.games = Number(b.games) + Number(r.games);
+      b.sum_placement = Number(b.sum_placement) + Number(r.sum_placement);
+      b.top4 = Number(b.top4) + Number(r.top4);
+      b.top1 = Number(b.top1) + Number(r.top1);
+    }
+    if (bundles.size > 0) minorByAnchor.set(anchor.cluster_key, [...bundles.values()]);
   }
-  return { fillKeys: fillKeys.sort(), minorByAnchor };
+  return { fillKeys: fillKeys.sort(), minorByAnchor, listed };
 }
 
 export function minorCompRow(r: CompTotalsRow, participants: number): MinorCompRow {

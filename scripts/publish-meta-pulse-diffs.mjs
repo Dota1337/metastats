@@ -55,6 +55,7 @@ import {
   PATCH_DIFF_BUCKETS,
   PATCH_DIFF_CORE_BUCKETS,
   PATCH_DIFF_MIN_GAMES,
+  compDiffMinGames,
   PATCH_DIFF_WINDOW,
   patchDiffWindowArgs,
   patchDiffPath,
@@ -293,7 +294,7 @@ async function main() {
                 try {
                   const params = [regions, [...buckets], win.p_days, p.patch, want.set, win.p_end_day];
                   let named = '';
-                  if (isComp) { named += ', p_min_games => $7::int, p_assign => $8::text'; params.push(PATCH_DIFF_MIN_GAMES, assign); }
+                  if (isComp) { named += ', p_min_games => $7::int, p_assign => $8::text'; params.push(compDiffMinGames(assign), assign); }
                   if (mixedClassic) { named += ', p_min_row_games => $9::int'; params.push(comp.minRowGames); }
                   const { rows, ms } = await guardedQuery(
                     `select ${PATCH_DIFF_COLUMNS[entity].join(', ')} from ${PATCH_DIFF_RPC[entity]}(
@@ -313,7 +314,7 @@ async function main() {
                     regions,
                     buckets: [...buckets],
                     days: win.p_days,
-                    minGames: PATCH_DIFF_MIN_GAMES,
+                    minGames: isComp ? compDiffMinGames(assign) : PATCH_DIFF_MIN_GAMES,
                     window: PATCH_DIFF_WINDOW,
                     ...(comp ?? {}),
                     rows: normalizePatchDiffRows(entity, rows),

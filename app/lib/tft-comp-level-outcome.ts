@@ -44,13 +44,14 @@ export interface LevelOutcomeRow {
  *  Level neben den Stats auch die Top-Units des Boards (gemergt aus den
  *  typical_units_merged-Arrays der Sub-Cluster mit gleicher Aktivierung).
  *  User-Wortlaut 2026-06-21: „Für Spieler ist nur interessant, welche Units
- *  auf welchem Level gespielt werden". Filter: Sub-Cluster mit < minGames
- *  ausgelassen (Singleton-Noise). Sortiert by Aktivierungs-Level asc — so
+ *  auf welchem Level gespielt werden". Jede Zeile zaehlt in ihre Stufe und in
+ *  die Gesamtzahl (auch ohne aktiven Trait, Stufe 0); minGames entscheidet nur,
+ *  welche Stufe eine Karte bekommt. Sortiert by Aktivierungs-Level asc — so
  *  liest sich die Card-Reihe wie eine Power-Curve (klein → maxed-out).
  */
 export function buildLevelOutcome(
   members: CompRowLike[],
-  minGamesPerSubCluster = 30,
+  minGamesPerLevel = 30,
 ): LevelOutcomeRow[] {
   if (members.length === 0) return [];
   const byLevel = new Map<number, {
@@ -63,10 +64,10 @@ export function buildLevelOutcome(
   }>();
   let total = 0;
   for (const m of members) {
-    if (Number(m.games) < minGamesPerSubCluster) continue;
     const parts = parseClusterKey(m.cluster_key);
-    if (!parts || parts.level <= 0) continue;
+    if (!parts) continue;
     total += Number(m.games);
+    if (parts.level <= 0) continue;
     const cur = byLevel.get(parts.level) || {
       games: 0, sumPlacement: 0, top4: 0, top1: 0, star3Games: 0,
       typicalUnitsArrays: [],
@@ -86,6 +87,7 @@ export function buildLevelOutcome(
     byLevel.set(parts.level, cur);
   }
   return [...byLevel.entries()]
+    .filter(([, v]) => v.games >= minGamesPerLevel)
     .map(([level, v]): LevelOutcomeRow => {
       // Merge typical_units über alle Sub-Cluster mit gleichem Aktivierungs-
       // Level. Cooccurrence-Filter 15 % von Level-games (analog Aggregator)

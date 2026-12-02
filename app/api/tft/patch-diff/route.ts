@@ -11,6 +11,7 @@ import {
   sumPatchDiffLevels,
   PATCH_DIFF_BUCKETS,
   PATCH_DIFF_MIN_GAMES,
+  compDiffMinGames,
   PATCH_DIFF_P_DAYS,
   compMinRowGames,
   type CompAssign,
@@ -174,7 +175,7 @@ const LIVE_RPC: Record<Entity, (args: Record<string, unknown>, ms: number) => Pr
   unit: (args, ms) => callRpc<RpcRows>('get_tft_unit_stats', args, ms),
   item: (args, ms) => callRpc<RpcRows>('get_tft_item_stats_list', args, ms),
   trait: (args, ms) => callRpc<RpcRows>('get_tft_trait_stats', args, ms),
-  comp: (args, ms) => callRpc<RpcRows>('get_tft_comp_stats_for_diff', { ...args, p_min_games: PATCH_DIFF_MIN_GAMES }, ms),
+  comp: (args, ms) => callRpc<RpcRows>('get_tft_comp_stats_for_diff', { ...args, p_min_games: compDiffMinGames(args.p_assign as CompAssign | undefined) }, ms),
 };
 
 const LIVE_TIMEOUT_MS = 20000;

@@ -855,7 +855,10 @@ test('Zaehlart: Datei ohne Feld gilt als klassisch, andere Zaehlart faellt durch
   assert.equal(isValidPatchDiff(pdComp, { ...pdWant, assign: 'classic', markedDays: 0 }), true);
   assert.equal(isValidPatchDiff(pdComp, { ...pdWant, assign: 'catalog', markedDays: 9 }), false);
   assert.equal(isValidPatchDiff({ ...pdComp, assign: 'catalog', markedDays: 9 }, pdWant), false);
-  assert.equal(isValidPatchDiff({ ...pdComp, assign: 'catalog', markedDays: 9 }, { ...pdWant, assign: 'catalog', markedDays: 9 }), true);
+  // Katalog-Zaehlart enthaelt jeden Cluster ab dem ersten Spiel (02.12.2026);
+  // eine Datei mit der alten Grenze ist keine Summe und wird neu gerechnet.
+  assert.equal(isValidPatchDiff({ ...pdComp, assign: 'catalog', markedDays: 9, minGames: 1 }, { ...pdWant, assign: 'catalog', markedDays: 9 }), true);
+  assert.equal(isValidPatchDiff({ ...pdComp, assign: 'catalog', markedDays: 9 }, { ...pdWant, assign: 'catalog', markedDays: 9 }), false);
   // Units kennen keine Zaehlart.
   assert.equal(isValidPatchDiff({ ...PD_SNAP, assign: 'catalog' }, { ...PD_WANT, assign: 'classic' }), true);
   assert.equal(isValidMetaPulseDiff(MP_SNAP, { ...MP_WANT, assign: 'catalog', markedDays: 9 }), false);

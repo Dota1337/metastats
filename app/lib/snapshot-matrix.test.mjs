@@ -112,6 +112,26 @@ test('Patches: duenner Patch faellt raus, sind alle duenn bleibt die rohe Liste'
   assert.deepEqual(establishedPatches([thin]), [thin]);
 });
 
+test('Patches je Set (02.12.2026): erster Patch des laufenden Sets sofort, alte Sets raus', () => {
+  const s19 = { patch: '19.1', set_number: 19, first_day: '2026-12-01', last_day: '2026-12-01', total_matches: 60_696 };
+  const s18 = [
+    { patch: '18.7', set_number: 18, first_day: '2026-11-17', last_day: '2026-11-30', total_matches: 2_760_696 },
+    { patch: '18.6', set_number: 18, first_day: '2026-11-04', last_day: '2026-11-16', total_matches: 4_110_640 },
+  ];
+  // Set-Start: 19.1 unter der Schwelle, trotzdem einziger Patch.
+  assert.deepEqual(establishedPatches([s19, ...s18], undefined, 19).map(p => p.patch), ['19.1']);
+  // Ohne Set (Patch-Notes-Archiv): alte Regel ueber alle Sets.
+  assert.deepEqual(establishedPatches([s19, ...s18]).map(p => p.patch), ['18.7', '18.6']);
+  // Set-Wechsel vor dem ersten Sammeltag: kein Set-19-Patch → alte Liste.
+  assert.deepEqual(establishedPatches(s18, undefined, 19).map(p => p.patch), ['18.7', '18.6']);
+  // Spaeter im Set: Schwelle gilt innerhalb des Sets (19.2 duenn → 19.1 bleibt current).
+  const s19b = { patch: '19.2', set_number: 19, first_day: '2026-12-16', last_day: '2026-12-16', total_matches: 9_000 };
+  const s19full = { ...s19, total_matches: 3_000_000 };
+  assert.deepEqual(establishedPatches([s19b, s19full, ...s18], undefined, 19).map(p => p.patch), ['19.1']);
+  // set_number als Text (PostgREST/pg) zaehlt genauso.
+  assert.deepEqual(establishedPatches([{ ...s19, set_number: '19' }, ...s18], undefined, 19).map(p => p.patch), ['19.1']);
+});
+
 test('Jobs: data_start ist je Fall eindeutig und 18.2 faellt auf einen Eintrag je Gruppe zusammen', () => {
   const jobs = compPrecomputeJobs({ patches: PATCHES, setNumber: 18, today: TODAY });
   const groups = Object.keys(COMP_PRECOMPUTE_BUCKETS).length;
@@ -646,6 +666,28 @@ test('Volle Tage: Luecke einer Region macht den Tag nicht vollstaendig (data-ske
   // Keine (fertigen) Zeilen → keine Aussage.
   assert.equal(fullDayComplete([], REG3, at('2026-10-01T15:00:00Z')), null);
   assert.equal(fullDayComplete([metaRow('kr', '2026-09-30', null)], REG3, at('2026-10-01T15:00:00Z')), null);
+});
+
+test('Voller Tag am Set-Start (02.12.2026): nur Regionen, die das laufende Set spielen', () => {
+  const row = (region, day, fin, set) => ({ region, day, finished_at: fin, set_number: set });
+  const rows = [
+    row('euw1', '2026-11-30', '2026-12-01T10:00:00Z', 18),
+    row('kr', '2026-11-30', '2026-12-01T10:00:00Z', 18),
+    row('vn2', '2026-11-30', '2026-12-01T10:00:00Z', 18),
+    // 01.12.: kr + vn2 spielen Set 19, euw1 hat keine Zeile.
+    row('kr', '2026-12-01', '2026-12-02T08:00:00Z', 19),
+    row('vn2', '2026-12-01', '2026-12-02T09:00:00Z', 19),
+  ];
+  const now = at('2026-12-02T12:00:00Z');
+  // Ohne Set: euw1 lebt (30.11.) und fehlt am 01.12. → 30.11.
+  assert.equal(fullDayComplete(rows, REG3, now), '2026-11-30');
+  // Mit Set 19: euw1 spielt Set 19 noch nicht und haelt nichts fest.
+  assert.equal(fullDayComplete(rows, REG3, now, 0, 19), '2026-12-01');
+  // vn2 ohne Set-19-Zeile zaehlt (noch) nicht mit — erst ab seinem ersten Set-19-Tag.
+  const partial = rows.filter(r => !(r.region === 'vn2' && r.day === '2026-12-01'));
+  assert.equal(fullDayComplete(partial, REG3, now, 0, 19), '2026-12-01');
+  // Ohne Zeile des laufenden Sets: alte Regel.
+  assert.equal(fullDayComplete(rows.filter(r => r.set_number === 18), REG3, now, 0, 19), '2026-11-30');
 });
 
 // Datenlage 15.10.: 18.4 seit 08.10., neuester Tag 14.10. (halb), voll bis 13.10.

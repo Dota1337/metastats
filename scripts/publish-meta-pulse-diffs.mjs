@@ -33,6 +33,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import pg from 'pg';
 import { put } from '@vercel/blob';
 import { ACTIVE_REGIONS } from './lib/active-regions.mjs';
+import { CURRENT_SET } from './lib/current-set.mjs';
 import {
   establishedPatches,
   listWindowDays,
@@ -156,7 +157,8 @@ async function main() {
   const { rows: raw } = await pool.query(
     'select patch, set_number, first_day::text as first_day, last_day::text as last_day, total_matches from get_tft_available_patches(30)',
   );
-  const allPatches = establishedPatches(raw);
+  // Nur Patches des laufenden Sets, wie getAvailablePatches (seit 02.12.2026).
+  const allPatches = establishedPatches(raw, undefined, CURRENT_SET);
   // Vorpatch-Regel wie die Route (previousPatchOf): ein Kurz-Patch wird
   // uebersprungen. Die Liste reicht deshalb mindestens bis zum Vorpatch des
   // Vorpatches — die Seite vergleicht den gewaehlten Vorpatch wieder mit

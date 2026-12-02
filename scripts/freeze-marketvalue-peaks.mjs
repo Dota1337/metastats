@@ -170,6 +170,18 @@ const keepIfLower = (col) =>
 // Spieler) 106 s und 204 Tsd. gelesene Bloecke statt 207 s / 554 Tsd. fuer das
 // ganze Fenster; ohne den Filter las die Liste trotzdem das ganze Set (177 s).
 const listFilter = ' and s.puuid = any($4::text[])';
+
+// Hoechster Rang des Sets (Migration 0125, User 02.12.2026): Stufe, dann
+// Division, dann LP; bei Gleichstand der frueheste Tag. Unabhaengig vom
+// Marktwert — die Marktwert-Spitze liegt bei ~11 % der Spieler nicht auf dem
+// hoechsten Rang. Nur nach oben, wie final_value.
+const TIER_IDX = (col) => `case ${col} when 'CHALLENGER' then 9 when 'GRANDMASTER' then 8 when 'MASTER' then 7 when 'DIAMOND' then 6 when 'EMERALD' then 5 when 'PLATINUM' then 4 when 'GOLD' then 3 when 'SILVER' then 2 when 'BRONZE' then 1 when 'IRON' then 0 else -1 end`;
+const DIV_IDX = (col) => `case ${col} when 'I' then 4 when 'II' then 3 when 'III' then 2 when 'IV' then 1 else 0 end`;
+const rankKey = (tier, div, lp) => `(${TIER_IDX(tier)}, ${DIV_IDX(div)}, coalesce(${lp}, 0))`;
+const RANK_HIGHER = `${rankKey('excluded.peak_rank_tier', 'excluded.peak_rank_division', 'excluded.peak_rank_lp')} > ${rankKey(`${T}.peak_rank_tier`, `${T}.peak_rank_division`, `${T}.peak_rank_lp`)}`;
+const newRank = (col) => `case when ${RANK_HIGHER} then excluded.${col} else ${T}.${col} end`;
+const RANK_COLS = ['peak_rank_tier', 'peak_rank_division', 'peak_rank_lp', 'peak_rank_date'];
+
 const peaksSql = (withList) => `
 with cand as (
   select distinct puuid
@@ -198,20 +210,34 @@ peak as (
    where s.set_number = $1 and s.sample_size >= $2 and s.rated
      and ($3::date is null or s.snapshot_date >= $3::date)${withList ? listFilter : ''}
    order by s.puuid, s.final_value desc, s.snapshot_date asc
+),
+rpeak as (
+  select distinct on (s.puuid)
+         s.puuid, s.tier, s.rank, s.lp, s.snapshot_date
+    from tft_player_marketvalue_snapshots s
+    join cand c on c.puuid = s.puuid
+   where s.set_number = $1 and s.rated
+     and ($3::date is null or s.snapshot_date >= $3::date)${withList ? listFilter : ''}
+   order by s.puuid, ${TIER_IDX('s.tier')} desc, ${DIV_IDX('s.rank')} desc,
+            coalesce(s.lp, 0) desc, s.snapshot_date asc
 )
 insert into ${T} (
   puuid, set_number, region, game_name, tag_line, snapshot_date,
   tier, rank, lp, ladder_rank,
   base_value, multiplier, final_value, sample_size, damping,
-  low_confidence, snapshot_count, first_snapshot_date, last_snapshot_date
+  low_confidence, snapshot_count, first_snapshot_date, last_snapshot_date,
+  ${RANK_COLS.join(', ')}
 )
 select p.puuid, $1, p.region, p.game_name, p.tag_line, p.snapshot_date,
        p.tier, p.rank, p.lp, p.ladder_rank,
        p.base_value, p.multiplier, p.final_value, p.sample_size, p.damping,
-       (p.damping < 1), c.snapshot_count, c.first_snapshot_date, c.last_snapshot_date
+       (p.damping < 1), c.snapshot_count, c.first_snapshot_date, c.last_snapshot_date,
+       r.tier, r.rank, r.lp, r.snapshot_date
   from peak p
   join cov c on c.puuid = p.puuid
+  left join rpeak r on r.puuid = p.puuid
 on conflict (puuid, set_number) do update set
+  ${RANK_COLS.map(c => `${c} = ${newRank(c)}`).join(',\n  ')},
   ${[
     'region', 'game_name', 'tag_line', 'snapshot_date', 'tier', 'rank', 'lp',
     'ladder_rank', 'base_value', 'multiplier', 'sample_size', 'damping', 'low_confidence',
@@ -223,9 +249,11 @@ on conflict (puuid, set_number) do update set
   last_snapshot_date  = greatest(excluded.last_snapshot_date, ${T}.last_snapshot_date)
 where (greatest(excluded.final_value, ${T}.final_value), excluded.snapshot_count,
        least(excluded.first_snapshot_date, ${T}.first_snapshot_date),
-       greatest(excluded.last_snapshot_date, ${T}.last_snapshot_date))
+       greatest(excluded.last_snapshot_date, ${T}.last_snapshot_date),
+       ${RANK_COLS.map(newRank).join(',\n       ')})
       is distinct from
-      (${T}.final_value, ${T}.snapshot_count, ${T}.first_snapshot_date, ${T}.last_snapshot_date)
+      (${T}.final_value, ${T}.snapshot_count, ${T}.first_snapshot_date, ${T}.last_snapshot_date,
+       ${RANK_COLS.map(c => `${T}.${c}`).join(', ')})
 `;
 
 // Bewusst kopiert statt importiert: dieselbe Funktion steht bereits in

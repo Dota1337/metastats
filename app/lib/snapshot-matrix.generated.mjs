@@ -273,11 +273,18 @@ export function addDays(day, n) {
  * ausgefallene Regionen halten den Tag nicht fest. Eine Zeile zaehlt erst nach
  * settleMs (finished_at wird vor den Comp-Zeilen geschrieben,
  * tft-supabase-writer.mjs). null = keine Aussage → altes Fenster.
+ *
+ * currentSet (seit 02.12.2026): Hat das laufende Set schon Zeilen, zaehlen nur
+ * diese — und nur Regionen, die es schon spielen. Riot startet ein Set nicht
+ * ueberall am selben Tag (01.12.: 8 von 15 Regionen); ohne das blieb der erste
+ * Set-19-Tag fuer immer „unvollstaendig“ und die Listen leer. Ohne Zeilen des
+ * laufenden Sets (Set-Wechsel vor dem ersten Sammeltag) gilt die alte Regel.
  */
-export function fullDayComplete(rows, regions, nowMs, settleMs = META_PULSE_COMPLETE_SETTLE_MS) {
+export function fullDayComplete(rows, regions, nowMs, settleMs = META_PULSE_COMPLETE_SETTLE_MS, currentSet = null) {
     const wanted = new Set(regions);
     const daysBy = new Map();
-    for (const r of rows) {
+    const own = currentSet == null ? [] : rows.filter(r => r.set_number != null && Number(r.set_number) === currentSet);
+    for (const r of own.length > 0 ? own : rows) {
         if (!wanted.has(r.region) || !r.finished_at)
             continue;
         const fin = Date.parse(r.finished_at);
@@ -434,9 +441,17 @@ export function patchFilterCoversWindow(o) {
 // Spielen auf — viel zu duenn fuer die Comp-Liste. Darunter zaehlt er nicht als
 // „current". Sind alle darunter (Set-Start), bleibt die rohe Liste.
 export const PATCH_MIN_GAMES = 100_000;
-export function establishedPatches(rows, min = PATCH_MIN_GAMES) {
-    const established = rows.filter(r => Number(r.total_matches) >= min);
-    return established.length > 0 ? established : rows;
+// set (seit 02.12.2026, User: „Entferne die alten Patches + Set 18 … alle Daten
+// zu Set 19 inklusive die ersten Daten“): Hat das laufende Set schon Patches,
+// zeigt die Liste NUR diese, die Schwelle gilt innerhalb des Sets — der erste
+// Patch eines Sets ist also sofort „current“, auch mit wenigen Spielen. Ohne
+// Patch des laufenden Sets (Set-Wechsel vor dem ersten Sammeltag) gilt die alte
+// Regel ueber alle Sets. Ohne set (Patch-Notes-Archiv) ebenfalls.
+export function establishedPatches(rows, min = PATCH_MIN_GAMES, set = null) {
+    const own = set == null ? [] : rows.filter(r => r.set_number != null && Number(r.set_number) === set);
+    const pool = own.length > 0 ? own : rows;
+    const established = pool.filter(r => Number(r.total_matches) >= min);
+    return established.length > 0 ? established : pool;
 }
 // ---------------------------------------------------------------------------
 // Vorpatch-Regel F7(c) (2026-10-05)

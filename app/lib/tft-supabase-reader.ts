@@ -224,31 +224,37 @@ function manifestAheadOf(days: number, rows: PatchInfo[]): boolean {
   return true;
 }
 
-export async function getAvailablePatches(days = 30): Promise<PatchInfo[]> {
+// Seit 02.12.2026 nur Patches des laufenden Sets (establishedPatches mit
+// CURRENT_SET, User: „Entferne die alten Patches + Set 18“). allSets: das
+// Patch-Notes-Archiv und sein Feed behalten alle Sets. Der Zwischenspeicher
+// haelt die rohe Liste, gefiltert wird je Aufruf.
+export async function getAvailablePatches(days = 30, opts: { allSets?: boolean } = {}): Promise<PatchInfo[]> {
+  const view = (raw: PatchInfo[]) => establishedPatches(raw, PATCH_MIN_GAMES, opts.allSets ? null : CURRENT_SET);
   const hit = _patchCache.get(days);
-  if (hit && Date.now() - hit.ts < PATCH_CACHE_TTL_MS && !manifestAheadOf(days, hit.rows)) {
-    return hit.rows;
+  if (hit && Date.now() - hit.ts < PATCH_CACHE_TTL_MS && !manifestAheadOf(days, view(hit.rows))) {
+    return view(hit.rows);
   }
   // Negative-Cache: wenn der letzte Call gerade fehlgeschlagen ist, NICHT
   // sofort wieder probieren — sonst blockiert jede Listing-Request 30-60s
   // bis zum nächsten Cloudflare-522. Für 60s leere Liste ausliefern, dann
   // Retry.
   if (_patchCacheNegativeTs && Date.now() - _patchCacheNegativeTs < PATCH_NEGATIVE_CACHE_TTL_MS) {
-    return hit?.rows ?? [];
+    return hit ? view(hit.rows) : [];
   }
   const running = _patchInflight.get(days);
-  if (running) return running;
+  if (running) return running.then(view);
   const p = fetchAvailablePatches(days).finally(() => _patchInflight.delete(days));
   _patchInflight.set(days, p);
-  return p;
+  return p.then(view);
 }
 
 async function fetchAvailablePatches(days: number): Promise<PatchInfo[]> {
   try {
     const rows = (await callRpc<PatchInfo[]>('get_tft_available_patches', { p_days: days })) || [];
-    // Never return empty: if every patch is below the floor (e.g. right after a
-    // set launch) keep the raw list so the page still shows the best available.
-    const entry = { ts: Date.now(), rows: establishedPatches(rows, PATCH_MIN_GAMES) };
+    // Roh gemerkt; die Schwelle (und der Set-Filter) kommt in getAvailablePatches.
+    // Never return empty: establishedPatches keeps the raw list if every patch
+    // is below the floor.
+    const entry = { ts: Date.now(), rows };
     _patchCache.set(days, entry);
     _patchCacheNegativeTs = 0;
     return entry.rows;
@@ -616,7 +622,7 @@ async function visitorDataEnd(manifest?: Promise<ManifestWindow | null>): Promis
 async function completeDayFromCrawlMeta(publisher: boolean): Promise<string | null> {
   const rows = await crawlMetaRows(publisher);
   if (!rows) return null;
-  return fullDayComplete(rows, REGION_GROUPS.all, Date.now(), publisher ? 0 : META_PULSE_COMPLETE_SETTLE_MS);
+  return fullDayComplete(rows, REGION_GROUPS.all, Date.now(), publisher ? 0 : META_PULSE_COMPLETE_SETTLE_MS, CURRENT_SET);
 }
 
 // Variant of resolvePatch that takes the patch-list as input (avoids a second

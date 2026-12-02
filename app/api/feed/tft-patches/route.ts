@@ -22,7 +22,7 @@ function escapeXml(s: string): string {
 }
 
 export async function GET(_request: NextRequest) {
-  const patches = await getAvailablePatches(120);
+  const patches = await getAvailablePatches(120, { allSets: true });
   const items: string[] = [];
 
   // Ein Blob je Patch, auch fuer den Vorgaenger des letzten gezeigten Patches.

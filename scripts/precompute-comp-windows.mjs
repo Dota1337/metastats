@@ -176,7 +176,7 @@ async function pinDataEnd(runStart) {
   const today = runStart.toISOString().slice(0, 10);
   try {
     const { rows } = await client.query(
-      `select region, day::text as day, finished_at
+      `select region, day::text as day, finished_at, set_number
          from tft_daily_crawl_meta
         where day >= $1::date and region = any($2::text[])`,
       [addDays(today, -(META_PULSE_COMPLETE_LOOKBACK_DAYS + 2)), ACTIVE_REGIONS],
@@ -185,8 +185,11 @@ async function pinDataEnd(runStart) {
       region: r.region,
       day: r.day,
       finished_at: r.finished_at ? new Date(r.finished_at).toISOString() : null,
+      set_number: r.set_number,
     }));
-    return fullDayComplete(meta, ACTIVE_REGIONS, runStart.getTime(), 0);
+    // Wie der Leser (tft-supabase-reader.ts completeDayFromCrawlMeta): am
+    // Set-Start zaehlen nur Regionen, die das laufende Set schon spielen.
+    return fullDayComplete(meta, ACTIVE_REGIONS, runStart.getTime(), 0, CURRENT_SET);
   } catch (e) {
     console.error(`[precompute] crawl_meta nicht lesbar, altes Fenster: ${e.message}`);
     return null;
@@ -227,7 +230,8 @@ async function main() {
   const { rows: rawPatches } = await client.query(
     'select patch, set_number, first_day::text as first_day, last_day::text as last_day, total_matches from get_tft_available_patches(30)',
   );
-  const patches = establishedPatches(rawPatches);
+  // Nur Patches des laufenden Sets, wie getAvailablePatches (seit 02.12.2026).
+  const patches = establishedPatches(rawPatches, undefined, CURRENT_SET);
   if (patches.length === 0) {
     console.error('[precompute] keine Patches gefunden — nichts zu tun');
     return 1;

@@ -506,13 +506,20 @@ async function resolvePatches() {
   // der API-Antwort: die Seite haelt ihre Patch-Liste bis zu 6 h im Speicher
   // und kann Nachzuegler-Spiele der Nacht noch nicht kennen.
   const fingerprints = await loadDbFingerprints();
-  if (!current || !previous) {
+  // Antwortete die API ohne Vorpatch, GIBT es keinen (Set-Start: nur 19.1 in
+  // der Liste) — dann kein Rueckfall, sonst schrieb er jede Nacht den alten
+  // Vorpatch (18.x) wieder ins Manifest (02.12.2026). Rueckfall nur bei
+  // gescheitertem Abruf, und nur auf einen Vorpatch desselben Sets.
+  const setOfPatch = (p) => Number(/^(\d+)\./.exec(p || '')?.[1]);
+  if (!current || (!previous && !prev)) {
     // Manifest-Fallback: wenn Supabase-RPC fuer Patches haengt, lesen wir die
     // patches aus dem zuletzt veroeffentlichten Manifest (shared memoized load).
     const m = await loadOldManifest();
     if (m?.patches) {
       if (!current && m.patches.current) current = m.patches.current;
-      if (!previous && m.patches.previous) previous = m.patches.previous;
+      if (!previous && !prev && m.patches.previous && setOfPatch(m.patches.previous) === setOfPatch(current)) {
+        previous = m.patches.previous;
+      }
       console.log(`[${ts()}] Manifest-fallback patches: current=${current}, previous=${previous}`);
     }
   }

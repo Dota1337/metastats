@@ -51,7 +51,7 @@ export async function GET() {
   try {
     // 180 days = roughly the lifetime of a TFT set; gives us all patches
     // of the current set plus the tail end of the previous one.
-    const rows = await getAvailablePatches(180);
+    const rows = await getAvailablePatches(180, { allSets: true });
     // crawl_meta traegt seit 06.10.2026 nur TFT-Namen (Tag-Regel aus Riots
     // Terminplan). tftPatchLabel normalisiert nur noch die Schreibweise, so
     // dass Kopfzeile, Link und Datumsliste dieselbe Bezeichnung tragen.

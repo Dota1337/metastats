@@ -1348,6 +1348,21 @@
       "via": "spawn"
     },
     {
+      "from": "scripts/check-mv-readers.test.mjs",
+      "to": "scripts/lib/tft-set-close.mjs",
+      "via": "spawn"
+    },
+    {
+      "from": "scripts/check-mv-readers.test.mjs",
+      "to": "scripts/lib/tft-set-contract.mjs",
+      "via": "spawn"
+    },
+    {
+      "from": "scripts/check-mv-readers.test.mjs",
+      "to": "scripts/close-tft-set.mjs",
+      "via": "spawn"
+    },
+    {
       "from": "scripts/close-tft-set.mjs",
       "to": "scripts/freeze-marketvalue-peaks.mjs",
       "via": "spawn"

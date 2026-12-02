@@ -9,7 +9,7 @@
 //       alles in einer Transaktion und nimmt es wieder zurueck.
 //   node scripts/close-tft-set.mjs --copy --set 18 [--regions …]
 //       gleicht Box und Supabase ab (beide Richtungen, nur Unterschiede).
-//   node scripts/close-tft-set.mjs --close [--max 4]
+//   node scripts/close-tft-set.mjs --close [--max 4] [--after-hours 24]
 //       Job nach den Marktwert-Hoechstwerten (zweites ExecStart von
 //       metastats-marketvalue-peaks.service). Schliesst jede Region, deren Set seit
 //       24 h beendet und nicht angehalten (hold) ist:
@@ -57,7 +57,7 @@ const COPY = args.includes('--copy');
 const CLOSE = args.includes('--close');
 const MAX = Number.parseInt(argVal('--max') ?? '4', 10);
 /** So lange nach dem Ende: Tagesliste, Marktwert-Kopie und Profilaufrufe sind durch. */
-const CLOSE_AFTER_MS = 24 * 3600_000;
+const CLOSE_AFTER_MS = Math.max(0, Number.parseFloat(argVal('--after-hours') ?? '24')) * 3600_000;
 const ARCHIVE = process.env.TFT_SET_ARCHIVE_DIR || '/mnt/HC_Volume_105869432/archiv-tabellen';
 if (!isLocalPg(process.env.DATABASE_URL)) { console.error('Nur auf der Box: DATABASE_URL zeigt nicht auf die lokale Datenbank'); process.exit(1); }
 if (!CLOSE && (!Number.isInteger(SET) || (!BUILD && !COPY))) { console.error('Aufruf: --close, oder --build | --copy mit --set N'); process.exit(1); }

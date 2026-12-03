@@ -98,6 +98,7 @@ import {
   syncKeptPopulation,
   snapshotPlayer,
   writeUnratedMarker,
+  makeNullPopulation,
 } from './lib/tft-marketvalue-pipeline.mjs';
 import { computeBaseValue } from './lib/tft-marketvalue.mjs';
 import { shouldPersistPopulation } from './lib/tft-mv-population-guard.mjs';
@@ -650,28 +651,9 @@ async function cleanupRegionInflight(region) {
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Synthetic-null-pop für me1-Bypass
-// ─────────────────────────────────────────────────────────────────────────────
-
-function makeNullPop() {
-  // Alle MADs = 0 → zOf() returns null für jedes Signal → wSum = 0 →
-  // skillScoreRaw = 0 → multiplier = 1 + 0.65·tanh(0) = 1.0. Saubere
-  // "kein Skill-Score" Aussage statt erfundener Werte.
-  const nullStat = { median: 0, mad: 0, n: 0 };
-  return {
-    medians: {
-      performance: nullStat,
-      metaRelative: nullStat,
-      consistency: nullStat,
-      flexMastery: nullStat,
-      survival: nullStat,
-      eco: nullStat,
-      boardStrength: nullStat,
-    },
-    expectedDmg: {},
-  };
-}
+// Synthetic-null-pop (me1-Bypass und Vergleichsgruppe unter MV_MIN_COHORT):
+// makeNullPopulation aus lib/tft-marketvalue-pipeline.mjs.
+const makeNullPop = makeNullPopulation;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Iteration: alle D2+ Spieler einer Region deren letzter Snapshot < today
@@ -1415,6 +1397,11 @@ async function processRegion(region) {
         supaUrl: SUPA_URL, supaKey: SUPA_KEY,
       });
       console.log(`  [pop] persisted — ${popCohort.length} players, ${compMetaSize} comps (${decision.reason})`);
+    } else if (decision.nullPop) {
+      // Keine brauchbare Gruppe und die Kohorte ist unter der Mindestgroesse
+      // (Set-Start): wie me1 ohne Vergleichsgruppe rechnen, nichts speichern.
+      pop = makeNullPop();
+      console.log(`  [pop] ohne Vergleichsgruppe — Faktor 1,0 (${decision.reason})`);
     } else {
       // Behalten: gegen die gespeicherte Gruppe rechnen, genau wie der
       // Refresh-Knopf der API. scoreSkill nimmt dann expectedDmg der

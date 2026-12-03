@@ -41,6 +41,9 @@ on:
       - 'app/lib/tft-rank-score.mjs'
       # Zustand eines Sets je Region (scripts/lib/tft-set-state.mjs).
       - 'app/lib/tft-set-state.mjs'
+      # Mindestgroesse der Marktwert-Vergleichsgruppe (scripts/lib/tft-mv-population-guard.mjs,
+      # tft-marketvalue-pipeline.mjs).
+      - 'app/lib/tft-mv-min-cohort.mjs'
       # Patch-Tagesregel + Sammelfenster (scripts/lib/tft-patch-day.mjs und
       # tft-crawl-window.mjs leiten hierher weiter; Sammler, Treiber, Umbenennung).
       - 'app/lib/tft-patch-day.mjs'

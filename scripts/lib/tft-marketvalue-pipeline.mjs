@@ -16,6 +16,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { computeBaseValue } from './tft-marketvalue.mjs';
 import { extractRawMetrics, scoreSkill } from './tft-skill-score.mjs';
+import { usablePopulationCount } from '../../app/lib/tft-mv-min-cohort.mjs';
 import { refreshPlayerMatchCache, listSeasonMatches } from './tft-match-cache-pg.mjs';
 import { upsertSeasonStats } from './tft-season-aggregator.mjs';
 import { timed, bump } from './perf-timing.mjs';
@@ -189,10 +190,36 @@ async function mirrorPopulation({ supaUrl, supaKey } = {}, row) {
 }
 
 /**
+ * Vergleichsgruppe ohne Werte: alle MADs = 0 → zOf() liefert fuer jedes Signal
+ * null → Faktor 1 + 0,65·tanh(0) = 1,0. Saubere "kein Skill-Score"-Aussage statt
+ * erfundener Werte. Fuer me1 (zu klein) und jede Region, solange ihre Gruppe
+ * unter MV_MIN_COHORT liegt.
+ */
+export function makeNullPopulation() {
+  const nullStat = { median: 0, mad: 0, n: 0 };
+  return {
+    medians: {
+      performance: nullStat,
+      metaRelative: nullStat,
+      consistency: nullStat,
+      flexMastery: nullStat,
+      survival: nullStat,
+      eco: nullStat,
+      boardStrength: nullStat,
+    },
+    expectedDmg: {},
+  };
+}
+
+/**
  * Gespeicherte Vergleichsgruppe einer Region (Hetzner). null, wenn es keine gibt.
  * playerCount + computedAt braucht die Speicher-Entscheidung
  * (tft-mv-population-guard.mjs), pop + compMeta der Behalten-Pfad und der
  * Aktualisieren-Knopf in refresh-api-server.mjs.
+ *
+ * Eine Gruppe unter MV_MIN_COHORT (100) gilt als keine: dann rechnen alle Wege
+ * ohne Vergleichsgruppe (Faktor 1,0), statt einen Spieler an einer Handvoll
+ * anderer zu messen.
  */
 export async function loadPopulation(pool, region, setNumber) {
   const r = await pool.query(
@@ -202,6 +229,7 @@ export async function loadPopulation(pool, region, setNumber) {
   );
   if (!r.rows[0]) return null;
   const row = r.rows[0];
+  if (!usablePopulationCount(row.player_count)) return null;
   return {
     pop: { medians: row.medians, expectedDmg: row.expected_dmg },
     compMeta: new Map(Object.entries(row.comp_meta || {})),

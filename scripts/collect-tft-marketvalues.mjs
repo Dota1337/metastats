@@ -44,6 +44,7 @@ import {
   countRatedPopulation,
   syncKeptPopulation,
   snapshotPlayer,
+  makeNullPopulation,
 } from './lib/tft-marketvalue-pipeline.mjs';
 import { shouldPersistPopulation } from './lib/tft-mv-population-guard.mjs';
 import { rankChallengers, fetchChallengerLadder } from './lib/tft-league-entries.mjs';
@@ -350,6 +351,10 @@ async function main() {
       supaUrl: SUPA_URL, supaKey: SUPA_KEY,
     });
     console.log(`  comp-benchmark: ${compMeta.size} comps · population persisted (${decision.reason})`);
+  } else if (decision.nullPop) {
+    // Keine brauchbare Gruppe, Kohorte unter der Mindestgroesse: Faktor 1,0.
+    console.log(`\n[2/3] Ohne Vergleichsgruppe (${decision.reason})`);
+    pop = makeNullPopulation();
   } else {
     console.log(`\n[2/3] Keep stored population (${stored.playerCount} players)`);
     for (const raw of cohort) applyMeta(raw, stored.compMeta);

@@ -7,6 +7,7 @@ import { processTftMatch } from '../../../lib/tft-match-processor';
 import { supabaseAdmin } from '../../../lib/supabase';
 import { classifyComp as classifyCompUnified } from '../../../lib/tft-classify-comp';
 import { riotFetch } from '../../../lib/riot-fetch';
+import { usablePopulationCount } from '../../../lib/tft-mv-min-cohort.mjs';
 
 // /api/tft/marktwert?name=Caps#EUW&region=euw1
 //
@@ -174,11 +175,13 @@ export async function GET(request: NextRequest) {
     const setMatches = selfMatches.filter(m => m.setNumber === setNumber);
     const { data: ps } = await supabaseAdmin
       .from('tft_mv_population_stats')
-      .select('medians, expected_dmg, comp_meta')
+      .select('medians, expected_dmg, comp_meta, player_count')
       .eq('region', region).eq('set_number', setNumber).maybeSingle();
 
+    // Gruppe unter MV_MIN_COHORT gilt als keine (gleiche Regel wie die Box,
+    // scripts/lib/tft-marketvalue-pipeline.mjs loadPopulation): Faktor 1,0.
     let multiplier = 1, sampleSize = setMatches.length, damping = 1, signals: unknown[] = [];
-    if (ps) {
+    if (ps && usablePopulationCount(ps.player_count)) {
       const compMeta = new Map<string, CompMetaEntry>(Object.entries((ps.comp_meta || {}) as Record<string, CompMetaEntry>));
       const raw = extractRawMetrics(setMatches as any, ranked ? { wins: ranked.wins, losses: ranked.losses } : null, compMeta);
       const sk = scoreSkill(raw, { medians: ps.medians, expectedDmg: ps.expected_dmg } as any);

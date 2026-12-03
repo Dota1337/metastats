@@ -9,6 +9,12 @@
 // und die naechste Bewertung mass jeden Spieler an diesem Rest.
 //
 // Die Regel, in dieser Reihenfolge:
+//   0. Mindestgroesse (app/lib/tft-mv-min-cohort.mjs, 100): eine gespeicherte
+//      Gruppe darunter zaehlt als keine. Eine Kohorte darunter wird nie
+//      gespeichert — gibt es keine brauchbare gespeicherte Gruppe, rechnet der
+//      Lauf ohne Vergleichsgruppe (nullPop: Faktor 1,0, reiner Rang-Wert).
+//      Anlass: Set-Start 19 (03.12.2026), die ersten Diamant-II-Spieler haetten
+//      sonst gegen eine Handvoll anderer gerechnet.
 //   1. keine gespeicherte Gruppe                      → speichern
 //   2. Kohorte >= gespeicherte Gruppengroesse          → speichern
 //   3. Kohorte >= Haelfte der bewerteten Spieler ab D2 → speichern
@@ -18,6 +24,8 @@
 //   5. sonst behalten; ab 72 h Alter mit Warnung im Log
 //
 // Reine Funktion ohne DB, damit sie sich ohne Box testen laesst.
+
+import { MV_MIN_COHORT, usablePopulationCount } from '../../app/lib/tft-mv-min-cohort.mjs';
 
 export const KEEP_ESCAPE_HOURS = 36;
 export const KEEP_WARN_HOURS = 72;
@@ -29,12 +37,26 @@ export const ESCAPE_MIN_COHORT = 500;
  *   stored: { playerCount: number|null, computedAt: Date|string|null } | null,
  *   ratedD2Plus: number|null,
  *   nowMs?: number,
+ *   minCohort?: number,
  * }} input
- * @returns {{ persist: boolean, reason: string, ageHours: number|null, warn: boolean }}
+ * @returns {{ persist: boolean, nullPop: boolean, reason: string, ageHours: number|null, warn: boolean }}
+ *   nullPop=true: weder speichern noch die gespeicherte Gruppe nehmen, sondern
+ *   ohne Vergleichsgruppe rechnen (Faktor 1,0).
  */
-export function shouldPersistPopulation({ cohort, stored, ratedD2Plus, nowMs = Date.now() }) {
+export function shouldPersistPopulation({ cohort, stored, ratedD2Plus, nowMs = Date.now(), minCohort = MV_MIN_COHORT }) {
   if (!Number.isFinite(cohort) || cohort < 0) throw new Error(`[pop-guard] ungueltige Kohorte: ${cohort}`);
-  if (!stored) return { persist: true, reason: 'keine gespeicherte Gruppe', ageHours: null, warn: false };
+  const r = decide({ cohort, stored, ratedD2Plus, nowMs, minCohort });
+  return { nullPop: false, ...r };
+}
+
+function decide({ cohort, stored, ratedD2Plus, nowMs, minCohort }) {
+  const storedUsable = Boolean(stored) && usablePopulationCount(stored.playerCount, minCohort);
+  if (!storedUsable) {
+    if (cohort >= minCohort) {
+      return { persist: true, reason: stored ? `gespeicherte Gruppe unter ${minCohort} Spielern` : 'keine gespeicherte Gruppe', ageHours: null, warn: false };
+    }
+    return { persist: false, nullPop: true, reason: `Kohorte ${cohort} < ${minCohort}, keine brauchbare Gruppe → ohne Vergleichsgruppe`, ageHours: null, warn: false };
+  }
 
   const computedMs = stored.computedAt == null ? NaN : new Date(stored.computedAt).getTime();
   const ageHours = Number.isFinite(computedMs) ? (nowMs - computedMs) / 3_600_000 : null;
@@ -44,7 +66,8 @@ export function shouldPersistPopulation({ cohort, stored, ratedD2Plus, nowMs = D
   if (!Number.isFinite(storedCount) || storedCount <= 0 || cohort >= storedCount) {
     return { persist: true, reason: `Kohorte ${cohort} >= gespeichert ${Number.isFinite(storedCount) ? storedCount : '—'}`, ageHours, warn: false };
   }
-  if (d2 > 0 && cohort >= 0.5 * d2) {
+  // Nie eine Gruppe unter der Mindestgroesse ueber eine brauchbare schreiben.
+  if (d2 > 0 && cohort >= 0.5 * d2 && cohort >= minCohort) {
     return { persist: true, reason: `Kohorte ${cohort} >= Haelfte von ${d2} bewerteten`, ageHours, warn: false };
   }
   // Unbekanntes Alter zaehlt als alt: eine Gruppe ohne Zeitstempel darf nicht

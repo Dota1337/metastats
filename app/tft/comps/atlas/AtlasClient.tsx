@@ -11,7 +11,7 @@ import StatsFilterBar from '../../../components/tft/StatsFilterBar';
 import TftHero from '../../../components/tft/TftHero';
 import type { CompFamily } from '../../../components/tft/CompFamilyRow';
 import { useI18n, type TranslationKey } from '../../../lib/i18n';
-import { showUnlockLock, tftChampionTileUrl, tftLabel, tftTraitDisplayName, type TftAssetsBundle } from '../../../lib/tft-cdragon';
+import { tftChampionTileUrl, tftLabel, tftTraitDisplayName, type TftAssetsBundle } from '../../../lib/tft-cdragon';
 import { namedCarries } from '../../../lib/tft-comp-roles';
 import { dedupeByCarry, familyCost, visibleFamilies, familyLinkKey, type CompApiRow, type CompSortBy } from '../../../lib/tft-comp-families';
 import type { PatchDeltaPair, PatchDeltaStart } from '../../../lib/tft-patch-delta';
@@ -243,8 +243,9 @@ function AtlasTile({
         </div>
         {/* Ausserhalb des Sechseck-Zuschnitts, sonst schnitte HEX_CLIP die Ecke ab. */}
         <UnitUnlockLock assets={assets} id={lead} className="top-0 right-0 w-[36%]" />
+        {/* Ø-Platz immer unten rechts (User 03.12.2026: einheitlich, oben rechts sitzt das Schloss). */}
         {avg != null && (
-          <span className={`absolute ${showUnlockLock(assets, lead) ? '-bottom-1' : '-top-1'} -right-2 px-1 rounded bg-surface-base/90 border border-border-subtle text-xs font-semibold text-white tabular-nums`}>
+          <span className="absolute -bottom-1 -right-2 px-1 rounded bg-surface-base/90 border border-border-subtle text-xs font-semibold text-white tabular-nums">
             {avg.toFixed(2)}
           </span>
         )}

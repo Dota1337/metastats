@@ -9,9 +9,9 @@
     "routes": 88,
     "groups": 28,
     "tables": 49,
-    "rpcs": 44,
+    "rpcs": 43,
     "files": 12,
-    "edges": 416,
+    "edges": 458,
     "unused": 2,
     "unresolved": 1
   },
@@ -411,7 +411,8 @@
         "app/lib/ddragon-version-server.ts",
         "app/lib/lol-champion-stats-snapshot.ts",
         "app/lib/meta-pulse-diff-snapshot.ts",
-        "app/lib/snapshot-lookup.ts"
+        "app/lib/snapshot-lookup.ts",
+        "app/lib/tft-set-state-server.ts"
       ],
       "used": true,
       "usedBy": [
@@ -565,7 +566,8 @@
       "via": [
         "app/lib/current-set.ts",
         "app/lib/meta-pulse-diff-snapshot.ts",
-        "app/lib/snapshot-lookup.ts"
+        "app/lib/snapshot-lookup.ts",
+        "app/lib/tft-set-state-server.ts"
       ],
       "used": true,
       "usedBy": [
@@ -953,7 +955,8 @@
         "app/lib/current-set.ts",
         "app/lib/meta-pulse-diff-snapshot.ts",
         "app/lib/riot-fetch.ts",
-        "app/lib/snapshot-lookup.ts"
+        "app/lib/snapshot-lookup.ts",
+        "app/lib/tft-set-state-server.ts"
       ],
       "used": true,
       "usedBy": [
@@ -969,7 +972,8 @@
       "via": [
         "app/lib/current-set.ts",
         "app/lib/riot-fetch.ts",
-        "app/lib/tft-classify-comp.ts"
+        "app/lib/tft-classify-comp.ts",
+        "app/lib/tft-set-state-server.ts"
       ],
       "used": true,
       "usedBy": [
@@ -984,7 +988,8 @@
       "group": "tft/marktwert",
       "file": "app/api/tft/marktwert/history/route.ts",
       "via": [
-        "app/lib/current-set.ts"
+        "app/lib/current-set.ts",
+        "app/lib/tft-set-state-server.ts"
       ],
       "used": true,
       "usedBy": [
@@ -1001,7 +1006,8 @@
       "via": [
         "app/lib/current-set.ts",
         "app/lib/meta-pulse-diff-snapshot.ts",
-        "app/lib/snapshot-lookup.ts"
+        "app/lib/snapshot-lookup.ts",
+        "app/lib/tft-set-state-server.ts"
       ],
       "used": true,
       "usedBy": [
@@ -1015,7 +1021,8 @@
       "group": "tft/marktwert",
       "file": "app/api/tft/marktwert/lookup/route.ts",
       "via": [
-        "app/lib/current-set.ts"
+        "app/lib/current-set.ts",
+        "app/lib/tft-set-state-server.ts"
       ],
       "used": true,
       "usedBy": [
@@ -1029,7 +1036,8 @@
       "group": "tft/marktwert",
       "file": "app/api/tft/marktwert/movers/route.ts",
       "via": [
-        "app/lib/current-set.ts"
+        "app/lib/current-set.ts",
+        "app/lib/tft-set-state-server.ts"
       ],
       "used": true,
       "usedBy": [
@@ -1070,7 +1078,8 @@
       "via": [
         "app/lib/current-set.ts",
         "app/lib/meta-pulse-diff-snapshot.ts",
-        "app/lib/snapshot-lookup.ts"
+        "app/lib/snapshot-lookup.ts",
+        "app/lib/tft-set-state-server.ts"
       ],
       "used": true,
       "usedBy": [
@@ -1298,6 +1307,7 @@
         "app/lib/current-set.ts",
         "app/lib/meta-pulse-diff-snapshot.ts",
         "app/lib/snapshot-lookup.ts",
+        "app/lib/tft-set-state-server.ts",
         "app/lib/tft-supabase-reader.ts"
       ],
       "used": true,
@@ -1315,7 +1325,8 @@
         "app/lib/current-set.ts",
         "app/lib/meta-pulse-diff-snapshot.ts",
         "app/lib/snapshot-lookup.ts",
-        "app/lib/tft-hetzner-matches.ts"
+        "app/lib/tft-hetzner-matches.ts",
+        "app/lib/tft-set-state-server.ts"
       ],
       "used": true,
       "usedBy": [
@@ -1410,7 +1421,8 @@
       "via": [
         "app/lib/current-set.ts",
         "app/lib/meta-pulse-diff-snapshot.ts",
-        "app/lib/snapshot-lookup.ts"
+        "app/lib/snapshot-lookup.ts",
+        "app/lib/tft-set-state-server.ts"
       ],
       "used": true,
       "usedBy": [
@@ -1513,7 +1525,8 @@
       "via": [
         "app/lib/current-set.ts",
         "app/lib/meta-pulse-diff-snapshot.ts",
-        "app/lib/snapshot-lookup.ts"
+        "app/lib/snapshot-lookup.ts",
+        "app/lib/tft-set-state-server.ts"
       ],
       "used": true,
       "usedBy": [
@@ -1530,7 +1543,8 @@
       "via": [
         "app/lib/current-set.ts",
         "app/lib/meta-pulse-diff-snapshot.ts",
-        "app/lib/snapshot-lookup.ts"
+        "app/lib/snapshot-lookup.ts",
+        "app/lib/tft-set-state-server.ts"
       ],
       "used": true,
       "usedBy": [
@@ -2124,12 +2138,6 @@
       "declared": true
     },
     {
-      "id": "fn:get_tft_marketvalue_history",
-      "kind": "rpc",
-      "label": "get_tft_marketvalue_history",
-      "declared": true
-    },
-    {
       "id": "fn:get_tft_marketvalue_movers",
       "kind": "rpc",
       "label": "get_tft_marketvalue_movers",
@@ -2587,6 +2595,16 @@
     },
     {
       "from": "api:/api/homepage-stats",
+      "to": "db:tft_player_set_rank",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/homepage-stats",
+      "to": "db:tft_set_region_state",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/homepage-stats",
       "to": "ext:ddragon",
       "kind": "fetches"
     },
@@ -2609,6 +2627,11 @@
       "from": "api:/api/homepage-stats",
       "to": "file:tft-set.json",
       "kind": "reads"
+    },
+    {
+      "from": "api:/api/homepage-stats",
+      "to": "fn:tft_set_rank_observe",
+      "kind": "calls"
     },
     {
       "from": "api:/api/img/[...p]",
@@ -2707,8 +2730,23 @@
     },
     {
       "from": "api:/api/marktwert",
+      "to": "db:tft_player_set_rank",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/marktwert",
+      "to": "db:tft_set_region_state",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/marktwert",
       "to": "file:tft-set.json",
       "kind": "reads"
+    },
+    {
+      "from": "api:/api/marktwert",
+      "to": "fn:tft_set_rank_observe",
+      "kind": "calls"
     },
     {
       "from": "api:/api/marktwert/history",
@@ -3292,6 +3330,16 @@
     },
     {
       "from": "api:/api/tft/leaderboard",
+      "to": "db:tft_player_set_rank",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/leaderboard",
+      "to": "db:tft_set_region_state",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/leaderboard",
       "to": "ext:riot-api",
       "kind": "fetches"
     },
@@ -3301,13 +3349,33 @@
       "kind": "reads"
     },
     {
+      "from": "api:/api/tft/leaderboard",
+      "to": "fn:tft_set_rank_observe",
+      "kind": "calls"
+    },
+    {
       "from": "api:/api/tft/marktwert",
       "to": "db:tft_mv_population_stats",
       "kind": "reads"
     },
     {
       "from": "api:/api/tft/marktwert",
+      "to": "db:tft_player_marketvalue_peaks",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/marktwert",
       "to": "db:tft_player_marketvalue_snapshots",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/marktwert",
+      "to": "db:tft_player_set_rank",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/marktwert",
+      "to": "db:tft_set_region_state",
       "kind": "reads"
     },
     {
@@ -3326,19 +3394,49 @@
       "kind": "reads"
     },
     {
+      "from": "api:/api/tft/marktwert",
+      "to": "fn:tft_set_rank_observe",
+      "kind": "calls"
+    },
+    {
+      "from": "api:/api/tft/marktwert/history",
+      "to": "db:tft_player_marketvalue_snapshots",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/marktwert/history",
+      "to": "db:tft_player_set_rank",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/marktwert/history",
+      "to": "db:tft_set_region_state",
+      "kind": "reads"
+    },
+    {
       "from": "api:/api/tft/marktwert/history",
       "to": "file:tft-set.json",
       "kind": "reads"
     },
     {
       "from": "api:/api/tft/marktwert/history",
-      "to": "fn:get_tft_marketvalue_history",
+      "to": "fn:tft_set_rank_observe",
       "kind": "calls"
     },
     {
       "from": "api:/api/tft/marktwert/leaderboard",
       "to": "blob:manifest",
       "kind": "fetches"
+    },
+    {
+      "from": "api:/api/tft/marktwert/leaderboard",
+      "to": "db:tft_player_set_rank",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/marktwert/leaderboard",
+      "to": "db:tft_set_region_state",
+      "kind": "reads"
     },
     {
       "from": "api:/api/tft/marktwert/leaderboard",
@@ -3351,13 +3449,43 @@
       "kind": "calls"
     },
     {
+      "from": "api:/api/tft/marktwert/leaderboard",
+      "to": "fn:tft_set_rank_observe",
+      "kind": "calls"
+    },
+    {
       "from": "api:/api/tft/marktwert/lookup",
       "to": "db:tft_player_marketvalue_snapshots",
       "kind": "reads"
     },
     {
       "from": "api:/api/tft/marktwert/lookup",
+      "to": "db:tft_player_set_rank",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/marktwert/lookup",
+      "to": "db:tft_set_region_state",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/marktwert/lookup",
       "to": "file:tft-set.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/marktwert/lookup",
+      "to": "fn:tft_set_rank_observe",
+      "kind": "calls"
+    },
+    {
+      "from": "api:/api/tft/marktwert/movers",
+      "to": "db:tft_player_set_rank",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/marktwert/movers",
+      "to": "db:tft_set_region_state",
       "kind": "reads"
     },
     {
@@ -3368,6 +3496,11 @@
     {
       "from": "api:/api/tft/marktwert/movers",
       "to": "fn:get_tft_marketvalue_movers",
+      "kind": "calls"
+    },
+    {
+      "from": "api:/api/tft/marktwert/movers",
+      "to": "fn:tft_set_rank_observe",
       "kind": "calls"
     },
     {
@@ -3392,12 +3525,27 @@
     },
     {
       "from": "api:/api/tft/marktwert/sparklines",
+      "to": "db:tft_player_set_rank",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/marktwert/sparklines",
+      "to": "db:tft_set_region_state",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/marktwert/sparklines",
       "to": "file:tft-set.json",
       "kind": "reads"
     },
     {
       "from": "api:/api/tft/marktwert/sparklines",
       "to": "fn:get_tft_marketvalue_sparklines",
+      "kind": "calls"
+    },
+    {
+      "from": "api:/api/tft/marktwert/sparklines",
+      "to": "fn:tft_set_rank_observe",
       "kind": "calls"
     },
     {
@@ -3717,6 +3865,16 @@
     },
     {
       "from": "api:/api/tft/regions/divergence",
+      "to": "db:tft_player_set_rank",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/regions/divergence",
+      "to": "db:tft_set_region_state",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/regions/divergence",
       "to": "file:tft-set.json",
       "kind": "reads"
     },
@@ -3728,6 +3886,11 @@
     {
       "from": "api:/api/tft/regions/divergence",
       "to": "fn:get_tft_region_divergence",
+      "kind": "calls"
+    },
+    {
+      "from": "api:/api/tft/regions/divergence",
+      "to": "fn:tft_set_rank_observe",
       "kind": "calls"
     },
     {
@@ -3747,8 +3910,23 @@
     },
     {
       "from": "api:/api/tft/rising",
+      "to": "db:tft_player_set_rank",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/rising",
+      "to": "db:tft_set_region_state",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/rising",
       "to": "file:tft-set.json",
       "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/rising",
+      "to": "fn:tft_set_rank_observe",
+      "kind": "calls"
     },
     {
       "from": "api:/api/tft/search-players",
@@ -3812,6 +3990,16 @@
     },
     {
       "from": "api:/api/tft/tournaments",
+      "to": "db:tft_player_set_rank",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/tournaments",
+      "to": "db:tft_set_region_state",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/tournaments",
       "to": "file:tft-set.json",
       "kind": "reads"
     },
@@ -3823,6 +4011,11 @@
     {
       "from": "api:/api/tft/tournaments",
       "to": "fn:get_tft_tournaments",
+      "kind": "calls"
+    },
+    {
+      "from": "api:/api/tft/tournaments",
+      "to": "fn:tft_set_rank_observe",
       "kind": "calls"
     },
     {
@@ -3967,6 +4160,16 @@
     },
     {
       "from": "api:/api/tournaments",
+      "to": "db:tft_player_set_rank",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tournaments",
+      "to": "db:tft_set_region_state",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tournaments",
       "to": "ext:lolesports",
       "kind": "fetches"
     },
@@ -3976,9 +4179,24 @@
       "kind": "reads"
     },
     {
+      "from": "api:/api/tournaments",
+      "to": "fn:tft_set_rank_observe",
+      "kind": "calls"
+    },
+    {
       "from": "api:/api/tournaments/standings",
       "to": "blob:manifest",
       "kind": "fetches"
+    },
+    {
+      "from": "api:/api/tournaments/standings",
+      "to": "db:tft_player_set_rank",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tournaments/standings",
+      "to": "db:tft_set_region_state",
+      "kind": "reads"
     },
     {
       "from": "api:/api/tournaments/standings",
@@ -3989,6 +4207,11 @@
       "from": "api:/api/tournaments/standings",
       "to": "file:tft-set.json",
       "kind": "reads"
+    },
+    {
+      "from": "api:/api/tournaments/standings",
+      "to": "fn:tft_set_rank_observe",
+      "kind": "calls"
     },
     {
       "from": "api:/api/transfer-predictions",
@@ -4182,11 +4405,6 @@
     },
     {
       "from": "fn:get_tft_latest_marketvalues",
-      "to": "db:tft_player_marketvalue_snapshots",
-      "kind": "reads"
-    },
-    {
-      "from": "fn:get_tft_marketvalue_history",
       "to": "db:tft_player_marketvalue_snapshots",
       "kind": "reads"
     },

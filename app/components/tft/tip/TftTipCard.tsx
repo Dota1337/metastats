@@ -35,9 +35,10 @@ interface Data {
 
 function useTipData(spec: TipSpec): Data {
   const [d, setD] = useState<Data>({ assets: null, unitInfo: null, itemTexts: null, ready: false, extraReady: false });
+  // Kein Zuruecksetzen noetig: jede geoeffnete Karte ist eine neue Instanz
+  // (TftTipHost, key je Oeffnen).
   useEffect(() => {
     let alive = true;
-    setD({ assets: null, unitInfo: null, itemTexts: null, ready: false, extraReady: false });
     loadTftAssetsForSet(spec.set, CURRENT_SET).then(assets => { if (alive) setD(s => ({ ...s, assets, ready: true })); });
     const unit = spec.kind === 'unit' ? loadUnitInfo(spec.set) : Promise.resolve(null);
     const item = spec.kind === 'item' ? loadItemTexts(spec.set) : Promise.resolve(null);

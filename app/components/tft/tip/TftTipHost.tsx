@@ -33,12 +33,12 @@ const CARD_ID = 'tft-tip-card';
 interface OpenState { spec: TipSpec; rect: DOMRect; key: number; note: string | null }
 
 export default function TftTipHost() {
+  // `open` wird nur in Ereignissen im Browser gesetzt — auf dem Server bleibt es
+  // null, das Portal entsteht also nie beim Server-Rendern.
   const [open, setOpen] = useState<OpenState | null>(null);
-  const [mounted, setMounted] = useState(false);
   const pathname = usePathname();
   const closeRef = useRef<() => void>(() => {});
 
-  useEffect(() => { setMounted(true); }, []);
   useEffect(() => { closeRef.current(); }, [pathname]);
 
   useEffect(() => {
@@ -203,7 +203,7 @@ export default function TftTipHost() {
     };
   }, []);
 
-  if (!mounted || !open) return null;
+  if (!open) return null;
   return createPortal(
     <Positioned key={open.key} rect={open.rect}>
       <Suspense fallback={null}>

@@ -11,7 +11,7 @@
     "tables": 49,
     "rpcs": 44,
     "files": 12,
-    "edges": 409,
+    "edges": 416,
     "unused": 2,
     "unresolved": 1
   },
@@ -2337,6 +2337,11 @@
     },
     {
       "from": "api:/api/companion/v1/comps",
+      "to": "file:tft-assets-*.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/comps",
       "to": "file:tft-assets.json",
       "kind": "reads"
     },
@@ -2377,6 +2382,11 @@
     },
     {
       "from": "api:/api/companion/v1/items",
+      "to": "file:tft-assets-*.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/items",
       "to": "file:tft-assets.json",
       "kind": "reads"
     },
@@ -2402,6 +2412,11 @@
     },
     {
       "from": "api:/api/companion/v1/lobby",
+      "to": "file:tft-assets-*.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/lobby",
       "to": "file:tft-assets.json",
       "kind": "reads"
     },
@@ -2427,6 +2442,11 @@
     },
     {
       "from": "api:/api/companion/v1/lookups",
+      "to": "file:tft-assets-*.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/lookups",
       "to": "file:tft-assets.json",
       "kind": "reads"
     },
@@ -2444,6 +2464,11 @@
       "from": "api:/api/companion/v1/player",
       "to": "ext:cdragon",
       "kind": "fetches"
+    },
+    {
+      "from": "api:/api/companion/v1/player",
+      "to": "file:tft-assets-*.json",
+      "kind": "reads"
     },
     {
       "from": "api:/api/companion/v1/player",
@@ -2464,6 +2489,11 @@
       "from": "api:/api/companion/v1/search",
       "to": "ext:cdragon",
       "kind": "fetches"
+    },
+    {
+      "from": "api:/api/companion/v1/search",
+      "to": "file:tft-assets-*.json",
+      "kind": "reads"
     },
     {
       "from": "api:/api/companion/v1/search",
@@ -2489,6 +2519,11 @@
       "from": "api:/api/companion/v1/units",
       "to": "ext:cdragon",
       "kind": "fetches"
+    },
+    {
+      "from": "api:/api/companion/v1/units",
+      "to": "file:tft-assets-*.json",
+      "kind": "reads"
     },
     {
       "from": "api:/api/companion/v1/units",

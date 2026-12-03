@@ -151,8 +151,9 @@ export function readableForKey(key: string, table: CompNameTable = TABLE): strin
 /**
  * Kennung, die eine Comp-Seite Google als ihre eigentliche Adresse nennt
  * (canonical, app/tft/comps/[slug]/page.tsx). `catalogComp` = Comp des Katalogs
- * fuer die Kennung der Adresse (compKeyForDefaultView): string = diese Comp,
- * null/undefined = keine Zuordnung → die Familie der Adresse selbst.
+ * fuer die Kennung der Adresse, als Adress-Kennung (compLinkForDefaultView: ihr
+ * label, sonst ihr Name): string = diese, null/undefined = keine Zuordnung →
+ * die Familie der Adresse selbst.
  *
  * Links muessen GENAU auf diese Kennung zeigen (familyLinkKey/compLinkKey in
  * tft-comp-families.ts), sonst meldet die Search Console „Duplikat – Google hat

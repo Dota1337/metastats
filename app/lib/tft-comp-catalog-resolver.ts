@@ -181,12 +181,13 @@ export async function compCatalogForFilters(
 }
 
 /**
- * Comp einer Kennung in der Standardansicht (laufendes Set, 3 Tage) fuer
- * Seitentitel und canonical: undefined = kein Katalog oder nicht rechtzeitig
+ * Adress-Kennung der Comp einer Kennung in der Standardansicht (laufendes Set,
+ * 3 Tage) fuer Seitentitel, canonical und Vorschaubild: ihr label (compLinkOf),
+ * sonst der Name der Comp. undefined = kein Katalog oder nicht rechtzeitig
  * (dann wie bisher), null = Familie ohne Comp. Wartet hoechstens `timeoutMs`;
  * das Laden laeuft weiter und ist beim naechsten Aufruf gemerkt.
  */
-export async function compKeyForDefaultView(key: string, set: number, timeoutMs = 400): Promise<string | null | undefined> {
+export async function compLinkForDefaultView(key: string, set: number, timeoutMs = 400): Promise<string | null | undefined> {
   if (!compCatalogReadEnabled()) return undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<undefined>(res => { timer = setTimeout(() => res(undefined), timeoutMs); });
@@ -195,7 +196,9 @@ export async function compKeyForDefaultView(key: string, set: number, timeoutMs 
       compCatalogForFilters({ patchFilter: null, setNumber: set, startDay: null, endDay: null, days: 3 }),
       timeout,
     ]);
-    return view ? compKeyOf(view, key) : undefined;
+    if (!view) return undefined;
+    const comp = compKeyOf(view, key);
+    return comp ? compLinkOf(view, comp) : null;
   } finally {
     clearTimeout(timer);
   }
@@ -220,6 +223,17 @@ export async function detailCatalogFor(
 export function compKeyOf(view: CompCatalogView, key: string): string | null {
   const fam = parseFamilyKey(key) ? key : compTraitFamilyKey(key);
   return view.lookup.get(fam) ?? null;
+}
+
+/**
+ * Adress-Kennung einer Comp (Plan 03.12.2026 Punkt 2): ihr label (meistgespielte
+ * eigene Familie, Migration 0131), wenn es im Fenster auf genau diese Comp
+ * zurueckfuehrt — sonst landete die Adresse auf einer anderen Comp. Ohne label
+ * (Kataloge vor dem 04.12.2026) oder bei Abweichung: der Name der Comp.
+ */
+export function compLinkOf(view: CompCatalogView, compKey: string): string {
+  const label = view.comps.get(compKey)?.label;
+  return label && view.lookup.get(label) === compKey ? label : compKey;
 }
 
 /** Teil-Comp einer Kennung in einer zusammengelegten Comp; null = nicht zusammengelegt. */
@@ -254,19 +268,21 @@ export function compsWithTrait(view: CompCatalogView, trait: string): string[] {
 }
 
 /**
- * Comp-Zeilen der Listen-API mit `compKey` versehen (null = ohne Comp). Ohne
- * Katalog (Notschalter, Set ohne Kataloge) wird ein vorhandenes `compKey`
- * entfernt — die Seite gruppiert dann klassisch.
+ * Comp-Zeilen der Listen-API mit `compKey` versehen (null = ohne Comp) und mit
+ * `compLink`, der Adress-Kennung der Comp (compLinkOf). Ohne Katalog
+ * (Notschalter, Set ohne Kataloge) werden vorhandene Felder entfernt — die
+ * Seite gruppiert dann klassisch.
  */
-export function applyCompCatalog<T extends { clusterKey?: string | null; slug?: string | null; compKey?: string | null }>(
+export function applyCompCatalog<T extends { clusterKey?: string | null; slug?: string | null; compKey?: string | null; compLink?: string | null }>(
   comps: T[],
   view: CompCatalogView | null,
 ): T[] {
   // Felder eines anderen Stands (Vorrat) fallen weg.
   const clean = (c: T): T => {
-    if (!('compKey' in c) && !('compPart' in c) && !('compParts' in c)) return c;
+    if (!('compKey' in c) && !('compLink' in c) && !('compPart' in c) && !('compParts' in c)) return c;
     const rest: Partial<T> & { compPart?: unknown; compParts?: unknown } = { ...c };
     delete rest.compKey;
+    delete rest.compLink;
     delete rest.compPart;
     delete rest.compParts;
     return rest as T;
@@ -279,6 +295,7 @@ export function applyCompCatalog<T extends { clusterKey?: string | null; slug?: 
     return {
       ...clean(c),
       compKey,
+      ...(compKey ? { compLink: compLinkOf(view, compKey) } : {}),
       // Zusammengelegt: aus welcher Teil-Comp die Zeile stammt und alle Teile
       // (Hauptbrett und Vorpatch-Vergleich der Liste, tft-comp-families).
       ...(parts ? { compPart: compPartOf(view, key), compParts: parts } : {}),

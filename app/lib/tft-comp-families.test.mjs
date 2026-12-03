@@ -244,3 +244,27 @@ test('listFamilyTargets: linkKey ist der Familien-Schluessel, slug bleibt fuer d
   assert.equal(targets[0].linkKey, targets[0].familyKey);
   assert.match(targets[0].slug, /^DA_18_Executioner@4_DA_18_Ezreal/);
 });
+
+// Adress-Kennung der Comp (label, Plan 03.12.2026 Punkt 2): Links nennen das
+// label, gruppiert wird weiter nach dem Namen der Comp.
+test('Katalog-Comp mit label: Link und Sitemap nennen das label, Gruppe bleibt der Name', () => {
+  const comp = 'DA_Pentakill19__DA_Locke19';
+  const label = 'DA_Pentakill19__DA_Kayle19';
+  assert.equal(familyLinkKey({ familyKey: comp, linkKey: label }), label);
+  assert.equal(compLinkKey({ compKey: comp, compLink: label, slug: 'DA_Pentakill19@3_DA_Kayle19' }), label);
+  assert.equal(compLinkKey({ compKey: comp, slug: 'DA_Pentakill19@3_DA_Kayle19' }), comp, 'ohne label: Name');
+  const rows = [
+    { slug: 'DA_Pentakill19@3_DA_Kayle19', games: 900 },
+    { slug: 'DA_Pentakill19@3_DA_Locke19', games: 120 },
+  ].map(r => ({
+    ...r, clusterKey: r.slug, avgPlacement: 4, top4Rate: 0.5, winRate: 0.1, pickRate: 0.01, typicalUnits: [],
+    compKey: comp, compLink: label,
+  }));
+  const targets = listFamilyTargets(rows, null);
+  assert.equal(targets.length, 1);
+  assert.equal(targets[0].familyKey, comp);
+  assert.equal(targets[0].linkKey, label);
+  // Ohne label in den Zeilen (Katalog vor 0131): wie bisher der Name.
+  const old = listFamilyTargets(rows.map(({ compLink, ...r }) => r), null);
+  assert.equal(old[0].linkKey, comp);
+});

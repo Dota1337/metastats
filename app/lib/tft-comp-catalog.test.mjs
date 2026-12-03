@@ -101,6 +101,64 @@ test('Namen bleiben ueber Kataloge, wenn die Kerne zu mindestens 70 % gleich sin
   assert.equal(aliasMap(cat).get(SPELL2.fam), SPELL.fam);
 });
 
+// Adress-Name (label, Plan 03.12.2026 Punkt 2): meistgespielte eigene Familie.
+// Familie mit anderer Spielzahl, gleiche Anteile je Unit.
+const scaled = (f, games) => ({
+  ...f, games,
+  units: Object.fromEntries(Object.entries(f.units).map(([id, x]) => [id, { g: Math.round((x.g / f.games) * games), s3: Math.round((x.s3 / f.games) * games) }])),
+});
+
+// Gleicher Trait, andere Carry, Core im Spellweaver-Core → Mitglied.
+const LEB = fam('DA_18_Spellweaver__DA_18_LeBlanc', 900, {
+  DA_18_LeBlanc: [1], DA_18_Veigar: [0.9], DA_18_Ornn: [0.9], DA_18_Alistar: [0.85], DA_18_Lux: [0.4],
+});
+
+test('label: meistgespielte eigene Familie mit dem Trait des Namens', () => {
+  const cat = buildCatalog([SPELL, BLACK, LEB, FAST]);
+  for (const c of cat.comps) assert.equal(c.label, c.key, 'Name ist selbst die meistgespielte Familie');
+  // Mitglied mit gleichem Trait und mehr Spielen als die Namens-Familie → label wechselt auf sie.
+  const big = buildCatalog([SPELL, BLACK, scaled(LEB, 30000), FAST]);
+  const spell = big.comps.find(c => c.members.includes(LEB.fam));
+  assert.equal(spell.key, SPELL.fam);
+  assert.equal(spell.label, LEB.fam);
+  assert.ok(aliasMap(big).get(spell.label) === spell.key, 'label loest auf dieselbe Comp auf');
+  // Mitglied mit ANDEREM Trait bleibt aussen vor, auch mit mehr Spielen (Ueberschrift nennt den Trait des Namens).
+  const other = buildCatalog([SPELL, scaled(BLACK, 30000), FAST]);
+  const host = other.comps.find(c => c.members.includes(BLACK.fam));
+  assert.equal(host.label, host.key);
+});
+
+test('label beim Einfrieren: bleibt ab der Haelfte der Spiele, wechselt bei klarem Vorsprung', () => {
+  const prev = buildCatalog([SPELL, scaled(LEB, 30000), FAST]);
+  const host = prev.comps.find(c => c.members.includes(LEB.fam)).key;
+  assert.equal(prev.comps.find(c => c.key === host).label, LEB.fam);
+  // Heute knapp vorn die Namens-Familie: altes label bleibt (16000 ≥ 0,5 × 17000).
+  const near = buildCatalog([scaled(SPELL, 17000), scaled(LEB, 16000), FAST], { prev, freeze: true });
+  assert.equal(near.comps.find(c => c.key === host).label, LEB.fam);
+  // Klarer Vorsprung (900 < 0,5 × 15000): label wechselt.
+  const clear = buildCatalog([SPELL, LEB, FAST], { prev, freeze: true });
+  assert.equal(clear.comps.find(c => c.key === host).label, SPELL.fam);
+  // Ohne Spiele im Fenster: frueheres label bleibt.
+  const quiet = buildCatalog([FAST], { prev, freeze: true });
+  assert.equal(quiet.comps.find(c => c.key === host).label, LEB.fam);
+});
+
+test('label: frueheres label, das keine eigene Familie mehr ist, wird ignoriert', () => {
+  const prev = { version: 1, comps: buildCatalog([SPELL, FAST]).comps.map(c => ({ ...c, label: 'X__fremd' })) };
+  const cat = buildCatalog([SPELL, FAST], { prev, freeze: true });
+  for (const c of cat.comps) assert.equal(c.label, c.key);
+});
+
+test('Pruefsumme: ohne label wie bisher, label zaehlt mit', () => {
+  const cat = buildCatalog([SPELL, FAST]);
+  const bare = { ...cat, comps: cat.comps.map(({ label, ...c }) => c) };
+  const other = { ...cat, comps: cat.comps.map((c, i) => (i === 0 ? { ...c, label: 'X__y' } : c)) };
+  assert.notEqual(catalogHash(cat), catalogHash(bare));
+  assert.notEqual(catalogHash(cat), catalogHash(other));
+  // Katalog ohne label (vor 04.12.2026): Pruefsumme aus denselben Feldern wie vorher.
+  assert.equal(catalogHash(bare), catalogHash({ ...bare, comps: bare.comps.map(c => ({ ...c, label: null })) }));
+});
+
 test('Pruefsumme haengt nicht an der Reihenfolge, wohl aber am Inhalt', () => {
   const cat = buildCatalog([SPELL, BLACK, FAST]);
   const shuffled = { ...cat, comps: [...cat.comps].reverse().map(c => ({ ...c, core: [...c.core].reverse() })) };
@@ -179,7 +237,7 @@ test('carryKeys: benutzte Namen fallen nie weg; zweimal anwenden aendert nichts'
   assert.equal(alias.get('S__a'), 'T__a');
   assert.equal(alias.get('Q__x'), 'Q__x');
   assert.equal(alias.get('Q__y'), 'Q__y', 'uebernommene Comps nehmen keine anderen auf');
-  assert.deepEqual(cat.comps.find(c => c.key === 'Q__x'), { key: 'Q__x', core: ['x', 'y', 'z', 'w'], reroll: ['x'], carries: ['x'], targetLevel: 7, members: ['Q__x'], adopted: [], games: 0 });
+  assert.deepEqual(cat.comps.find(c => c.key === 'Q__x'), { key: 'Q__x', core: ['x', 'y', 'z', 'w'], reroll: ['x'], carries: ['x'], targetLevel: 7, members: ['Q__x'], adopted: [], games: 0, label: 'Q__x' });
   assert.equal(catalogHash(carryKeys(structuredClone(cat), used)), catalogHash(cat));
   assert.equal(catalogHash(carryKeys(make(), [...used].reverse())), catalogHash(cat), 'unabhaengig von der Reihenfolge');
   assert.equal(catalogHash(carryKeys(make(), [])), catalogHash(make()));

@@ -87,9 +87,9 @@ async function storeCatalog(client, { set, patch, catalog, families, from, to })
     }
     for (const c of catalog.comps) {
       await client.query(
-        `insert into public.tft_comp_catalog_entry (catalog_id, comp_key, core, reroll, carries, target_level, members, adopted, games)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [id, c.key, c.core, c.reroll, c.carries, c.targetLevel, c.members, c.adopted, c.games]);
+        `insert into public.tft_comp_catalog_entry (catalog_id, comp_key, core, reroll, carries, target_level, members, adopted, games, label)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [id, c.key, c.core, c.reroll, c.carries, c.targetLevel, c.members, c.adopted, c.games, c.label ?? null]);
     }
     await client.query('commit');
     return { stored: true, hash, id };

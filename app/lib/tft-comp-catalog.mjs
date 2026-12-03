@@ -37,7 +37,9 @@ const PLAYABLE_UNIT_ID_RE = /^(?:TFT\d+|Set\d+|DA)_(?:\d+_)?[A-Z]/;
  * adopted: uebrige klassische Familien des Eingabefensters, deren typisches
  *   Brett (Units in >=50 % ihrer Spiele) per assignBoard hier landet — nur fuer
  *   das Umlegen klassischer Tage, nie fuer neue Bretter.
- * @typedef {{ key: string, core: string[], reroll: string[], carries: string[], targetLevel: number | null, members: string[], adopted: string[], games: number }} CatalogComp
+ * label: Familie, nach der Adresse, canonical, Titel, Sitemap und Vorschaubild
+ *   der Comp heissen (pickLabels); fehlt in Katalogen vor dem 04.12.2026.
+ * @typedef {{ key: string, core: string[], reroll: string[], carries: string[], targetLevel: number | null, members: string[], adopted: string[], games: number, label?: string | null }} CatalogComp
  * @typedef {{ version: number, comps: CatalogComp[] }} Catalog
  */
 
@@ -202,8 +204,53 @@ export function buildCatalog(families, opts = {}) {
   comps.sort((x, y) => y.games - x.games || x.key.localeCompare(y.key));
   const catalog = { version: CATALOG_RULES.version, comps };
   adoptFamilies(families, catalog, opts);
-  if (opts.names?.comps?.length) carryNames(comps, opts.names, new Map(families.map(f => [f?.fam, f?.games || 0])));
+  const famGames = new Map(families.map(f => [f?.fam, f?.games || 0]));
+  if (opts.names?.comps?.length) carryNames(comps, opts.names, famGames);
+  const before = (opts.freeze && opts.prev?.comps?.length ? opts.prev : opts.names)?.comps || [];
+  pickLabels(comps, famGames, new Map(before.filter(c => c?.label).map(c => [c.key, c.label])));
   return catalog;
+}
+
+// Ein frueheres label bleibt, solange es mindestens diesen Anteil der Spiele
+// der meistgespielten eigenen Familie hat.
+export const LABEL_KEEP_SHARE = 0.5;
+
+/**
+ * Adress-Name je Comp (User 03.12.2026, Plan Punkt 2): die meistgespielte
+ * eigene Familie (der Name selbst, Mitglied oder fest zugeordnet) MIT DEM
+ * TRAIT DES NAMENS im Eingabefenster. Der Name (key) bleibt die Kennung fuer
+ * Gruppierung, Zeilen und Δ; er kann nach carryNames oder dem Einfrieren eine
+ * Unit tragen, die kaum noch mitspielt (03.12.: pentakill-locke zeigte Kayle &
+ * Mordekaiser, bodyguard-yuumi Bretter ohne Yuumi, 9 von 40 Adressen).
+ * Nur der Carry wechselt: die Ueberschrift der Seite nennt den Trait des
+ * Namens (tft-comp-heading.ts). Ohne diese Grenze haetten am 03.12. 12 von 36
+ * neuen Adressen einen anderen Trait als die Ueberschrift genannt
+ * (classical-jhin unter „Jazz · Jhin & Vladimir“).
+ * Ein frueheres label (Vortag beim Einfrieren, sonst Vorgaenger-Katalog mit
+ * demselben Namen) bleibt, solange es eine eigene Familie ist und
+ * LABEL_KEEP_SHARE der Spiele der besten hat — sonst wechselte die Adresse bei
+ * jedem knappen Tageswechsel. Ohne Spiele im Fenster: frueheres label, sonst
+ * der Name. Gleichstand: alphabetisch.
+ * @param {CatalogComp[]} comps
+ * @param {Map<string, number>} famGames
+ * @param {Map<string, string>} prevLabels Name → frueheres label
+ */
+function pickLabels(comps, famGames, prevLabels) {
+  for (const c of comps) {
+    const trait = splitFamilyKey(c.key)[0];
+    const own = [...new Set([c.key, ...c.members, ...(c.adopted || [])])]
+      .filter(f => splitFamilyKey(f)[0] === trait)
+      .sort();
+    let best = null;
+    let bestGames = 0;
+    for (const f of own) {
+      const g = famGames.get(f) || 0;
+      if (g > bestGames) { best = f; bestGames = g; }
+    }
+    const prev = prevLabels.get(c.key);
+    const keep = prev && own.includes(prev) && (famGames.get(prev) || 0) >= LABEL_KEEP_SHARE * bestGames;
+    c.label = keep ? prev : best ?? c.key;
+  }
 }
 
 /**
@@ -387,7 +434,8 @@ export function carryKeys(catalog, used) {
       h.adopted = [...(h.adopted || []), u.key];
       continue;
     }
-    catalog.comps.push({ key: u.key, core: [...(u.core || [])], reroll: [...(u.reroll || [])], carries: [...(u.carries || [])], targetLevel: u.targetLevel ?? null, members: [u.key], adopted: [], games: 0 });
+    // Uebernommener alter Name: Adresse = der Name selbst (er ist seine einzige Familie).
+    catalog.comps.push({ key: u.key, core: [...(u.core || [])], reroll: [...(u.reroll || [])], carries: [...(u.carries || [])], targetLevel: u.targetLevel ?? null, members: [u.key], adopted: [], games: 0, label: u.key });
   }
   return catalog;
 }
@@ -467,9 +515,10 @@ export function mergedAliasMap(catalogs) {
  * @param {Catalog} catalog
  */
 export function catalogHash(catalog) {
+  // label nur, wenn gesetzt: Kataloge von vor dem 04.12.2026 behalten ihre Pruefsumme.
   const norm = (catalog?.comps || [])
     .map(c => [c.key, [...c.core].sort(), [...c.reroll].sort(), [...c.carries].sort(), c.targetLevel ?? null,
-      [...c.members].sort(), [...(c.adopted || [])].sort()])
+      [...c.members].sort(), [...(c.adopted || [])].sort(), ...(c.label ? [c.label] : [])])
     .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   const s = JSON.stringify([catalog?.version ?? null, norm]);
   // Zwei FNV-1a-32 mit verschiedenem Start — reicht als Pruefsumme und braucht

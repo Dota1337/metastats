@@ -30,6 +30,8 @@ export interface CompApiRow extends FamilyComp {
   // string = gehoert zu dieser Comp, null = ohne Comp (erscheint nicht),
   // fehlt = klassisch (kein Katalog) → Familie aus dem Cluster-Schluessel.
   compKey?: string | null;
+  // Adress-Kennung der Comp (label, compLinkOf): Links und canonical nennen sie.
+  compLink?: string | null;
   // Zusammengelegte Comp (0109): Teil-Comp der Zeile und alle Teil-Comps.
   compPart?: string | null;
   compParts?: string[];
@@ -349,8 +351,12 @@ export function buildCompFamilies(
     // Praesenz-Schwelle, obwohl sie auf diesem Board die Items tragen.
     const boardRoles = computeRoles(sumUnits([variantsBySort[0].typicalUnits]),
       variantsBySort[0].games || 0, roleOpts);
+    const linkKey = catalogMode
+      ? (rawByFamily.get(familyKey) || []).find(v => typeof v.compLink === 'string')?.compLink ?? undefined
+      : undefined;
     out.push({
       familyKey,
+      ...(linkKey && linkKey !== familyKey ? { linkKey } : {}),
       // Katalog-Modus: alle klassischen Familien der Comp-Zeilen (der Δ-Vergleich
       // summiert ueber sie, attachPatchDeltas), die Comp zuerst.
       memberKeys: catalogMode
@@ -463,24 +469,25 @@ export function familyLinkSlug(f: { familyKey: string; mainComp: LinkVariant; va
 
 /**
  * Link-Ziel einer Familie (Liste, Unterzeilen, Atlas, Unit-/Item-Seiten,
- * Sitemap): ihr Gruppen-Schluessel — im Katalog-Modus die Comp (rowFamilyKey),
- * sonst die Anker-Familie. Genau diese Kennung nennt die Seite als canonical
+ * Sitemap): im Katalog-Modus die Adress-Kennung der Comp (linkKey = ihr label,
+ * Plan 03.12.2026 Punkt 2), sonst ihr Gruppen-Schluessel (Comp oder
+ * Anker-Familie). Genau diese Kennung nennt die Seite als canonical
  * (compCanonicalKey, tft-comp-path.ts). familyLinkSlug bleibt fuer den
  * Publisher und den Waechter expectCompRedirect (braucht eine Kennung mit @),
  * ist als Link-Ziel aber falsch: hat keine Zeile die Familie der Comp, zeigte
  * er auf eine Seite, die eine ANDERE Comp als canonical nennt.
  */
-export function familyLinkKey(f: { familyKey: string }): string {
-  return f.familyKey;
+export function familyLinkKey(f: { familyKey: string; linkKey?: string }): string {
+  return f.linkKey ?? f.familyKey;
 }
 
 /**
- * Link-Ziel einer einzelnen Zeile aus /api/tft/comps (Trait-Seite): ihre
- * Katalog-Comp, sonst ihre Familie. Zeilen ohne Comp (compKey === null, Seite
- * steht auf noindex) behalten ihren bisherigen Link.
+ * Link-Ziel einer einzelnen Zeile aus /api/tft/comps (Trait-Seite): die
+ * Adress-Kennung ihrer Katalog-Comp (compLink), sonst ihre Familie. Zeilen ohne
+ * Comp (compKey === null, Seite steht auf noindex) behalten ihren bisherigen Link.
  */
-export function compLinkKey(c: { compKey?: string | null; slug?: string | null; clusterKey?: string | null }): string {
-  if (typeof c.compKey === 'string') return c.compKey;
+export function compLinkKey(c: { compKey?: string | null; compLink?: string | null; slug?: string | null; clusterKey?: string | null }): string {
+  if (typeof c.compKey === 'string') return typeof c.compLink === 'string' ? c.compLink : c.compKey;
   const key = c.slug || c.clusterKey || '';
   return c.compKey === null ? key : familyKeyOf(key) ?? key;
 }

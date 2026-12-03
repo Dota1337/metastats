@@ -47,7 +47,8 @@ export function familiesFromInputRows(rows) {
   return [...fams.values()];
 }
 
-const COMP_COLS = `comp_key as key, core, reroll, carries, target_level as "targetLevel", members, adopted, games`;
+// label: Adress-Name der Comp (Migration 0131), null in Katalogen davor.
+const COMP_COLS = `comp_key as key, core, reroll, carries, target_level as "targetLevel", members, adopted, games, label`;
 
 /**
  * @param {import('pg').Client} client
@@ -157,9 +158,9 @@ export function createCatalogStore(client) {
         }
         for (const c of catalog.comps) {
           await client.query(
-            `insert into public.tft_comp_catalog_entry (catalog_id, comp_key, core, reroll, carries, target_level, members, adopted, games)
-             values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-            [id, c.key, c.core, c.reroll, c.carries, c.targetLevel, c.members, c.adopted || [], c.games]);
+            `insert into public.tft_comp_catalog_entry (catalog_id, comp_key, core, reroll, carries, target_level, members, adopted, games, label)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+            [id, c.key, c.core, c.reroll, c.carries, c.targetLevel, c.members, c.adopted || [], c.games, c.label ?? null]);
         }
         await client.query('commit');
         return { catalogId: Number(id), hash, day, patch: family, scope: 'day', catalog, stored: true };

@@ -85,7 +85,12 @@ function dataEndOf(filters: unknown): string | null {
 // /api/tft/comps fuer die Filter der Adresse gaebe, oder null (dann fragt die
 // Seite wie bisher selbst). `routeKey`: interne Kennung der Adresse (page.tsx,
 // lesbarer Name schon aufgeloest — Familien-Kennung oder Cluster-Kennung).
-export default function TftCompDetailPage({ initial, routeKey }: { initial: CompDetailInitial | null; routeKey: string }) {
+// `fallbackTitle`: Name der Comp fuer ein unsichtbares h1, solange die Kopfzone
+// (CompCard, traegt das h1) fehlt — ohne Startdaten hatte das erste HTML sonst
+// keine Ueberschrift (03.12.2026: bodyguard-yuumi). Es bleibt immer genau eines.
+export default function TftCompDetailPage({ initial, routeKey, fallbackTitle = null }: {
+  initial: CompDetailInitial | null; routeKey: string; fallbackTitle?: string | null;
+}) {
   const { t, withLang, lang } = useI18n();
   const search = useSearchParams();
   const pathname = usePathname();
@@ -607,6 +612,7 @@ export default function TftCompDetailPage({ initial, routeKey }: { initial: Comp
           </select>
         </div>
 
+        {!comp && fallbackTitle && <h1 className="sr-only">{fallbackTitle}</h1>}
         {dataState === 'empty' && <EmptyData />}
         {dataState === 'error' && (
           <ApiUnavailable

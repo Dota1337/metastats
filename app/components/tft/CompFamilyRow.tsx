@@ -31,6 +31,8 @@ export interface FamilyComp {
 
 export interface CompFamily {
   familyKey: string;           // <trait>__<carry> (bei zusammengelegten Familien der Anker)
+  // Adress-Kennung der Katalog-Comp (label, compLinkOf), fehlt = familyKey.
+  linkKey?: string;
   // Alle Teil-Familien (<trait>__<carry>), bei zusammengelegten der Anker zuerst.
   memberKeys?: string[];
   // Zusammengelegte Comp (0109): alle Teil-Comps, Grund-Comp zuerst.

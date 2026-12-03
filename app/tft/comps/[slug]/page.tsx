@@ -6,7 +6,8 @@ import { tftKnownInBundle } from '../../../lib/seo/names';
 import { decodeSlug } from '../../../lib/og/slugs';
 import { compNameFromSlug, tftAssets } from '../../../lib/og/data';
 import { compCanonicalKey, compPath, compRouteKey } from '../../../lib/tft-comp-path';
-import { compKeyForDefaultView } from '../../../lib/tft-comp-catalog-resolver';
+import { compLinkForDefaultView } from '../../../lib/tft-comp-catalog-resolver';
+import { getServerLang } from '../../../lib/server-lang';
 import { compHeadingText, type HeadingComp } from '../../../lib/tft-comp-heading';
 import { CURRENT_SET } from '../../../lib/current-set';
 import type { Lang } from '../../../lib/lang-path';
@@ -26,6 +27,9 @@ import CompDetailClient from './CompDetailClient';
 // ohne Filter in der Adresse fragen dasselbe ab. cache() vergleicht die
 // Argumente nach Identitaet — deshalb die Abfrage als Text, nie URLSearchParams.
 const startFor = cache((routeKey: string, query: string) => compDetailStart(routeKey, new URLSearchParams(query)));
+// Adress-Kennung der Comp (label, sonst Name; null = ohne Comp) — Titel,
+// canonical und h1-Ersatz fragen sie je Anfrage nur einmal ab.
+const linkFor = cache((routeKey: string) => compLinkForDefaultView(routeKey, CURRENT_SET));
 
 function headingComp(value: unknown): HeadingComp | null {
   const c = value as Partial<HeadingComp> | null | undefined;
@@ -34,21 +38,23 @@ function headingComp(value: unknown): HeadingComp | null {
 
 // Titel + canonical (bis 09.11.2026 in layout.tsx). canonical und noindex aus
 // der Katalog-Zuordnung (hoechstens 400 ms), nie aus den Startdaten — die
-// fehlen bei Zeitlimit, grossem Stand oder ?variant=exact. Der NAME kommt aus
-// den Startdaten der Standardansicht mit derselben Regel wie die Ueberschrift
-// (compHeadingText), sonst Trait + Schluessel-Carry aus der Kennung. Fuer
+// fehlen bei Zeitlimit, grossem Stand oder ?variant=exact. canonical = die
+// Adress-Kennung der Comp (ihr label seit 0131, Plan 03.12.2026 Punkt 2): alte
+// Adressen wie pentakill-locke liefern weiter 200 und nennen die neue. Der
+// NAME kommt aus den Startdaten der Standardansicht mit derselben Regel wie die
+// Ueberschrift (compHeadingText), sonst Trait + Carry der canonical-Kennung. Fuer
 // Googlebot wartet der Kopf darauf (htmlLimitedBots, next.config.ts), Besucher
 // bekommen ihn nachgestreamt.
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const key = compRouteKey(decodeSlug((await params).slug));
-  const [comp, start] = await Promise.all([compKeyForDefaultView(key, CURRENT_SET), startFor(key, '')]);
-  const shown = compCanonicalKey(key, comp);
+  const [link, start] = await Promise.all([linkFor(key), startFor(key, '')]);
+  const shown = compCanonicalKey(key, link);
   const heading = headingComp(start?.detail.comp);
   const bundle = tftAssets();
   const name = (lang: Lang) =>
     (heading ? compHeadingText(heading, bundle, lang) : null) || compNameFromSlug(shown, lang) || shown;
   return pageMetadata('tft.comp', compPath(shown), name, {
-    noindex: tftKnownInBundle('comp', key) === false || comp === null,
+    noindex: tftKnownInBundle('comp', key) === false || link === null,
   });
 }
 
@@ -58,5 +64,12 @@ export default async function Page({ params, searchParams }: {
 }) {
   const routeKey = compRouteKey(decodeSlug((await params).slug));
   const initial = await startFor(routeKey, toSearchParams(await searchParams).toString());
-  return <CompDetailClient key={routeKey} routeKey={routeKey} initial={initial} />;
+  // Ohne Startdaten fehlt die Kopfzone mit dem h1 im ersten HTML: Name wie im
+  // Titel ohne Startdaten (Trait + Carry der canonical-Kennung), unsichtbar.
+  let fallbackTitle: string | null = null;
+  if (!initial) {
+    const [link, lang] = await Promise.all([linkFor(routeKey), getServerLang()]);
+    fallbackTitle = compNameFromSlug(compCanonicalKey(routeKey, link), lang);
+  }
+  return <CompDetailClient key={routeKey} routeKey={routeKey} initial={initial} fallbackTitle={fallbackTitle} />;
 }

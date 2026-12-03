@@ -134,16 +134,21 @@ test('Pruefung: Startdaten-Spiegel', () => {
   const ok = (snap, name, key, set = null) => isValidRouteMirror(snap, name, key, { set, now: NOW });
   const snap = (name, key, body, extra = {}) => ({ v: 1, name, key, builtAt: ago(60_000), body, ...extra });
 
-  const mv = snap('tftMarktwert', 'region-euw1', { region: 'euw1', limit: 100, players: [{ puuid: 'p' }] }, { set: S });
+  const mv = snap('tftMarktwert', 'region-euw1', { region: 'euw1', set: S, limit: 100, players: [{ puuid: 'p' }] }, { set: S });
   assert.equal(ok(mv, 'tftMarktwert', 'region-euw1', S), true);
   assert.equal(ok(mv, 'tftMarktwert', 'region-euw1', S + 1), false); // anderes Set
   assert.equal(ok({ ...mv, body: { ...mv.body, region: 'kr' } }, 'tftMarktwert', 'region-euw1', S), false);
   assert.equal(ok({ ...mv, body: { ...mv.body, limit: 50 } }, 'tftMarktwert', 'region-euw1', S), false);
   assert.equal(ok({ ...mv, body: { ...mv.body, players: [] } }, 'tftMarktwert', 'region-euw1', S), false);
+  // Datei ohne Set der Region (vor 03.12.2026 abgelegt) gilt nicht.
+  assert.equal(ok({ ...mv, body: { ...mv.body, set: undefined } }, 'tftMarktwert', 'region-euw1', S), false);
+  assert.equal(ROUTE_MIRRORS.tftMarktwert.emptyOk && ROUTE_MIRRORS.tftMarktwert.mvSet, true);
   assert.equal(ok({ ...mv, builtAt: ago(27 * 3600_000) }, 'tftMarktwert', 'region-euw1', S), false);
 
-  const sp = snap('tftMarktwertSparks', 'region-euw1', { region: 'euw1', series: { p: [1, 2] } }, { set: S });
+  const sp = snap('tftMarktwertSparks', 'region-euw1', { region: 'euw1', set: S, series: { p: [1, 2] } }, { set: S });
   assert.equal(ok(sp, 'tftMarktwertSparks', 'region-euw1', S), true);
+  assert.equal(ok({ ...sp, body: { region: 'euw1', series: { p: [1, 2] } } }, 'tftMarktwertSparks', 'region-euw1', S), false);
+  assert.equal(ROUTE_MIRRORS.tftMarktwertSparks.emptyOk && ROUTE_MIRRORS.tftMarktwertSparks.mvSet, true);
   assert.equal(ok({ ...sp, body: { region: 'euw1', series: {} } }, 'tftMarktwertSparks', 'region-euw1', S), false);
 
   const lm = snap('lolMarktwert', 'default', { players: [{ id: 1 }], tierStats: {}, filter: { region: 'all', tier: 'all' } });

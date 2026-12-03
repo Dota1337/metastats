@@ -1,4 +1,3 @@
-import { CURRENT_SET } from '../../../lib/current-set';
 import { NextRequest, NextResponse } from 'next/server';
 import { computeBaseValue } from '../../../lib/tft-marketvalue/base-value';
 import { extractRawMetrics, scoreSkill, type CompMetaEntry } from '../../../lib/tft-marketvalue/skill-score';
@@ -8,6 +7,7 @@ import { supabaseAdmin } from '../../../lib/supabase';
 import { classifyComp as classifyCompUnified } from '../../../lib/tft-classify-comp';
 import { riotFetch } from '../../../lib/riot-fetch';
 import { usablePopulationCount } from '../../../lib/tft-mv-min-cohort.mjs';
+import { mvSetForRegion } from '../../../lib/tft-mv-set';
 
 // /api/tft/marktwert?name=Caps#EUW&region=euw1
 //
@@ -43,6 +43,9 @@ export async function GET(request: NextRequest) {
   const apiKey = process.env.RIOT_API_KEY_TFT;
   if (!apiKey) return NextResponse.json({ error: 'Riot API Key fehlt' }, { status: 503 });
   const regional = getRegionalRouting(region);
+  // Set der aktuellen Werte DIESER Region (app/lib/tft-mv-set.ts): Riot setzt
+  // die Regionen zu verschiedenen Zeiten zurueck.
+  const mvSetP = mvSetForRegion(region);
 
   // Resolve account first — we need the puuid both for the snapshot lookup
   // and (as a fallback) for the live calc. Account lookup is the only Riot
@@ -51,6 +54,7 @@ export async function GET(request: NextRequest) {
   if (!accRes.ok) return NextResponse.json({ error: 'Spieler nicht gefunden' }, { status: 404 });
   const account = await accRes.json();
   const puuid = account.puuid;
+  const mvSet = await mvSetP;
 
   // 1) Snapshot path — fast, no rate-limit cost.
   if (!forceLive) {
@@ -62,7 +66,7 @@ export async function GET(request: NextRequest) {
       // Set weiter (gemessen 27.08.2026: Multiplikator aus 510 Spielen, einen
       // Tag nach dem Set-18-Start). Ohne Treffer faellt die Route auf die
       // Live-Rechnung zurueck, die ihr Set aus den Matches des Spielers zieht.
-      .eq('set_number', CURRENT_SET)
+      .eq('set_number', mvSet)
       .eq('puuid', puuid)
       .eq('region', region)
       .order('snapshot_date', { ascending: false })
@@ -148,7 +152,7 @@ export async function GET(request: NextRequest) {
       .select('ladder_rank')
       .eq('puuid', puuid)
       .eq('region', region)
-      .eq('set_number', CURRENT_SET)
+      .eq('set_number', mvSet)
       .eq('rated', true)
       .not('ladder_rank', 'is', null)
       .order('snapshot_date', { ascending: false })
@@ -166,9 +170,17 @@ export async function GET(request: NextRequest) {
 
   let marketValue: Record<string, unknown>;
   if (!base.rated) {
+    // Neues Set, noch kein Wert (User 03.12.2026: „mit dem Start eines neuen
+    // Set … etwas wie noch keinen Marktwert"): der Spieler hatte in einem
+    // frueheren Set einen Wert, im laufenden Set der Region noch keine Zeile
+    // (sonst haette der Snapshot-Weg oben geantwortet). Bei ?live=1 ist der
+    // Snapshot-Weg uebersprungen → dort nicht behaupten.
+    const newSet = !forceLive && await hadEarlierSetValue(puuid, region, mvSet);
     marketValue = {
       baseValue: 0, multiplier: 1, finalValue: 0, rated: false,
-      notRatedReason: base.notRatedReason, sampleSize: selfMatches.length, damping: 1, agents: [],
+      notRatedReason: newSet ? 'new_set' : base.notRatedReason,
+      ...(newSet ? { setNumber: mvSet } : {}),
+      sampleSize: selfMatches.length, damping: 1, agents: [],
     };
   } else {
     const setNumber = selfMatches.reduce((mx, m) => Math.max(mx, m.setNumber || 0), 0);
@@ -200,6 +212,22 @@ export async function GET(request: NextRequest) {
     source: 'live',
     region,
   });
+}
+
+/** Hatte der Spieler in dieser Region in einem frueheren Set einen Hoechstwert? Wirft nie. */
+async function hadEarlierSetValue(puuid: string, region: string, set: number): Promise<boolean> {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('tft_player_marketvalue_peaks')
+      .select('set_number')
+      .eq('puuid', puuid)
+      .eq('region', region)
+      .lt('set_number', set)
+      .limit(1);
+    return !error && Array.isArray(data) && data.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 // Wrapper auf die unifizierte Klassifikations-Library. processed-match output

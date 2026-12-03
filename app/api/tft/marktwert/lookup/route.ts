@@ -3,6 +3,8 @@ import { CURRENT_SET } from '../../../../lib/current-set';
 import { supabaseAdmin } from '../../../../lib/supabase';
 import { cachedJson } from '../../../../lib/api-cache';
 import { parseRegion, REGION_ALL } from '../../../../lib/regions';
+import { ACTIVE_REGIONS } from '../../../../lib/active-regions';
+import { mvSetsForRegions } from '../../../../lib/tft-mv-set';
 
 // /api/tft/marktwert/lookup?region=euw1&puuids=a,b,c
 //
@@ -19,6 +21,9 @@ import { parseRegion, REGION_ALL } from '../../../../lib/regions';
 // region=all (weltweite Rangliste): dieselbe puuid kann in mehreren Regionen
 // stehen (gemessen 6 unter den Master+-Spielern), deshalb heissen die
 // Schluessel dort "region:puuid" statt nur "puuid".
+//
+// Set je Region (app/lib/tft-mv-set.ts): Riot setzt die Regionen zu
+// verschiedenen Zeiten zurueck; jede Zeile zaehlt nur im Set ihrer Region.
 
 const MAX_PUUIDS = 50;
 const WINDOW_DAYS = 14;
@@ -36,10 +41,13 @@ export async function GET(request: NextRequest) {
   }
 
   const since = new Date(Date.now() - WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10);
+  const sets = await mvSetsForRegions(isWorld ? ACTIVE_REGIONS : [region]);
+  const setOf = (r: string) => sets.get(r) ?? CURRENT_SET;
+  const wanted = [...new Set(isWorld ? [...sets.values(), CURRENT_SET] : [setOf(region)])];
   let query = supabaseAdmin
     .from('tft_player_marketvalue_snapshots')
-    .select('region, puuid, final_value, snapshot_date, rated')
-    .eq('set_number', CURRENT_SET)
+    .select('region, puuid, final_value, snapshot_date, rated, set_number')
+    .in('set_number', wanted)
     .in('puuid', puuids)
     .gte('snapshot_date', since);
   if (!isWorld) query = query.eq('region', region);
@@ -61,6 +69,7 @@ export async function GET(request: NextRequest) {
   for (const row of data || []) {
     const key = isWorld ? `${row.region}:${row.puuid}` : row.puuid;
     if (done.has(key)) continue;
+    if (Number(row.set_number) !== setOf(row.region)) continue;
     if (row.rated === false) { done.add(key); continue; }
     if (typeof row.final_value === 'number') { values[key] = row.final_value; done.add(key); }
   }

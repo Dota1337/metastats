@@ -1,4 +1,4 @@
-import { CURRENT_SET } from '../../../../lib/current-set';
+import { mvSetForRegion } from '../../../../lib/tft-mv-set';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '../../../../lib/supabase';
 import { cachedJson } from '../../../../lib/api-cache';
@@ -24,7 +24,8 @@ import { readRouteMirror, withSnapshotHeader } from '../../../../lib/route-mirro
 
 export async function GET(request: NextRequest) {
   // Top 100 je Region ohne Rang-Filter: fertige Datei der Box (route-mirror.mjs
-  // tftMarktwert), sonst live.
+  // tftMarktwert), sonst live. Die Datei gilt nur, solange ihr Set das der
+  // Region ist (route-mirror-read.ts).
   const mirrored = await readRouteMirror('tftMarktwert', request);
   if (mirrored) return withSnapshotHeader(cachedJson(mirrored), 'tftMarktwert', true);
 
@@ -37,12 +38,14 @@ export async function GET(request: NextRequest) {
   // the post-filter trims the non-matching tiers.
   const fetchLimit = tier ? limit * 4 : limit;
 
+  const set = await mvSetForRegion(region);
   const { data, error } = await supabaseAdmin.rpc('get_tft_latest_marketvalues', {
     p_region: region,
     p_limit: fetchLimit,
-    // Nur das laufende Set: die Snapshots reichen ueber Set-Grenzen hinweg,
-    // die neueste Zeile eines Spielers kann sonst aus dem alten Set stammen.
-    p_set: CURRENT_SET,
+    // Nur das laufende Set DIESER Region (app/lib/tft-mv-set.ts): die Snapshots
+    // reichen ueber Set-Grenzen hinweg, und Riot setzt die Regionen zu
+    // verschiedenen Zeiten zurueck.
+    p_set: set,
   });
 
   if (error) {
@@ -71,5 +74,6 @@ export async function GET(request: NextRequest) {
   }
   players = players.slice(0, limit);
 
-  return withSnapshotHeader(cachedJson({ region, limit, count: players.length, players }), 'tftMarktwert', false);
+  // hasData: leere Antwort am Set-Start wird nicht als Datei abgelegt (emptyOk).
+  return withSnapshotHeader(cachedJson({ region, set, hasData: players.length > 0, limit, count: players.length, players }), 'tftMarktwert', false);
 }

@@ -1,24 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '../../../../lib/supabase';
 import { cachedJson } from '../../../../lib/api-cache';
-import { CURRENT_SET_START_DATE } from '../../../../lib/current-set';
 import { publicError } from '../../../../lib/public-error';
+import { mvSetForRegion } from '../../../../lib/tft-mv-set';
 
 // /api/tft/marktwert/history?puuid=...&region=euw1&days=30
 // /api/tft/marktwert/history?puuid=...&region=euw1&from=2026-04-15
 //
-// Returns the daily-snapshot time-series for one player, newest first.
-// Used by the line-chart on the player page. Calls the RPC defined in
-// supabase/migrations/0007_tft_player_marketvalue_snapshots.sql.
+// Returns the daily-snapshot time-series for one player, newest first in the
+// DB, oldest→newest in the answer. Used by the line-chart on the player page.
 //
 // `from` (ISO YYYY-MM-DD) wins over `days` when both are present. The
 // player-page hero uses it to scope the sparkline to the current TFT set.
 //
-// Der Set-Schnitt gilt aber fuer JEDEN Aufrufer, nicht nur fuer den, der
-// `from` mitschickt: der Multiplikator kommt aus der Population des laufenden
-// Sets. Eine Linie ueber den Set-Wechsel hinweg vergleicht zwei verschiedene
-// Grundgesamtheiten und zeigt am Wechseltag einen Sprung, der keine
-// Leistungsaenderung ist. Der Spielervergleich fragt z.B. pauschal 30 Tage.
+// Nur Zeilen des Sets, das in der Region gerade laeuft (app/lib/tft-mv-set.ts),
+// und nur bewertete. Bis 03.12.2026 schnitt die Route per Datum am Set-Start
+// (public/tft-set.json): Riot setzt die Regionen aber ueber 18 Stunden verteilt
+// zurueck, und am 01.12. lagen 139.272 Set-18-Zeilen nach dem Stichtag — die
+// Linie begann im neuen Set mit alten Werten. Der Multiplikator kommt aus der
+// Vergleichsgruppe EINES Sets; eine Linie ueber den Wechsel zeigte einen Sprung,
+// der keine Leistungsaenderung ist. Gilt fuer jeden Aufrufer (der
+// Spielervergleich fragt pauschal 30 Tage). Index
+// idx_tft_mv_region_set_puuid_date_rated (Migration 0089).
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -36,38 +39,28 @@ export async function GET(request: NextRequest) {
     days = Math.max(1, Math.min(365, parseInt(searchParams.get('days') || '30', 10)));
   }
 
-  // Schnitt am Set-Start. Ist das Datum unbekannt, bleibt das Fenster wie
-  // angefragt — lieber eine zu lange Linie als gar keine.
-  if (CURRENT_SET_START_DATE) {
-    const startMs = new Date(CURRENT_SET_START_DATE + 'T00:00:00Z').getTime();
-    const todayMs = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z').getTime();
-    const sinceSetStart = Math.floor((todayMs - startMs) / 86_400_000) + 1;
-    if (sinceSetStart >= 1) days = Math.min(days, sinceSetStart);
-  }
-
   if (!puuid) return NextResponse.json({ error: 'puuid fehlt' }, { status: 400 });
 
-  const { data, error } = await supabaseAdmin.rpc('get_tft_marketvalue_history', {
-    p_puuid: puuid,
-    p_region: region,
-    p_days: days,
-  });
+  // Gleiches Fenster wie die fruehere RPC: snapshot_date >= heute - days.
+  const since = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+  const set = await mvSetForRegion(region);
+  const { data, error } = await supabaseAdmin
+    .from('tft_player_marketvalue_snapshots')
+    .select('snapshot_date, tier, rank, lp, ladder_rank, base_value, multiplier, final_value, sample_size')
+    .eq('region', region)
+    .eq('set_number', set)
+    .eq('puuid', puuid)
+    .eq('rated', true)
+    .gte('snapshot_date', since)
+    .order('snapshot_date', { ascending: false })
+    .limit(400);
 
   if (error) {
     return NextResponse.json({ error: publicError('tft/marktwert/history', error, 'db_error') }, { status: 500 });
   }
 
-  // RPC returns newest first; the chart wants oldest→newest for left→right
-  // rendering. Reverse here so the consumer doesn't need to.
-  // Der Tages-Deckel oben ist nur die Grobmaske: die RPC rechnet ihr Fenster
-  // ab heute rueckwaerts und liefert dabei noch den Vortag des Set-Starts mit
-  // (gemessen 2026-08-27: days=2 lieferte den 25.08.). Der Schnitt muss
-  // deshalb am Datum selbst passieren.
-  const cutoff = CURRENT_SET_START_DATE;
-  const inSet = (d: unknown) => !cutoff || String(d).slice(0, 10) >= cutoff;
-
+  // Newest first from the DB; the chart wants oldest→newest for left→right.
   const series = (data || [])
-    .filter((row: any) => inSet(row.snapshot_date))
     .map((row: any) => ({
       date: row.snapshot_date,
       tier: row.tier,
@@ -81,5 +74,5 @@ export async function GET(request: NextRequest) {
     }))
     .reverse();
 
-  return cachedJson({ region, puuid, days, series });
+  return cachedJson({ region, puuid, set, days, series });
 }

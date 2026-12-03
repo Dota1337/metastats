@@ -1648,6 +1648,14 @@ const translations = {
     'Valor de mercado disponible desde Master+.',
     'Valeur de march\u00E9 disponible \u00E0 partir de Master+.'
   ),
+  'tft.marketValue.newSet': t6(
+    'Noch kein Marktwert in Set {n}.',
+    'No market value in Set {n} yet.',
+    '\uC138\uD2B8 {n} \uC2DC\uC7A5 \uAC00\uCE58\uB294 \uC544\uC9C1 \uC5C6\uC2B5\uB2C8\uB2E4.',
+    '\u7B2C{n}\u8D5B\u5B63\u5C1A\u65E0\u5E02\u573A\u4EF7\u503C\u3002',
+    'A\u00FAn sin valor de mercado en el Set {n}.',
+    'Pas encore de valeur de march\u00E9 dans le Set {n}.'
+  ),
   'tft.marketValue.notRated': t6(
     'Noch nicht bewertet.',
     'Not rated yet.',

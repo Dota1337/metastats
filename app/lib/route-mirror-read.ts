@@ -7,6 +7,7 @@ import { fetchBlob } from './meta-pulse-diff-snapshot';
 import { isSnapshotPublisher } from './snapshot-lookup';
 import { CURRENT_SET } from './current-set';
 import { ACTIVE_REGIONS } from './active-regions';
+import { mvSetForRegion } from './tft-mv-set';
 import {
   ROUTE_MIRRORS, isValidRouteMirror, routeMirrorKey, routeMirrorKeys, routeMirrorPath,
 } from './route-mirror.mjs';
@@ -34,6 +35,11 @@ async function readMirror<T>(name: RouteMirrorName, query: MirrorQuery): Promise
   const snap = await fetchBlob(routeMirrorPath(name, key));
   if (!isValidRouteMirror(snap, name, key, { set: CURRENT_SET })) return null;
   const { body, builtAt } = snap as { body: T; builtAt: string };
+  // Marktwert-Dateien: nur solange ihr Set das der Region ist (app/lib/tft-mv-set.ts).
+  if ((ROUTE_MIRRORS[name] as { mvSet?: boolean }).mvSet) {
+    const region = /(?:^|__)region-([a-z0-9]+)/.exec(key)?.[1];
+    if (!region || Number((body as { set?: unknown }).set) !== await mvSetForRegion(region)) return null;
+  }
   return { body, builtAt };
 }
 

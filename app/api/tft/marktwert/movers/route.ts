@@ -1,4 +1,4 @@
-import { CURRENT_SET } from '../../../../lib/current-set';
+import { mvSetForRegion } from '../../../../lib/tft-mv-set';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '../../../../lib/supabase';
 import { cachedJson } from '../../../../lib/api-cache';
@@ -25,14 +25,16 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'direction must be up|down' }, { status: 400 });
   }
 
+  const set = await mvSetForRegion(region);
   const { data, error } = await supabaseAdmin.rpc('get_tft_marketvalue_movers', {
     p_region: region,
     p_window: window_,
     p_direction: direction,
     p_limit: limit,
-    // Nur das laufende Set: die Snapshots reichen ueber Set-Grenzen hinweg,
-    // die neueste Zeile eines Spielers kann sonst aus dem alten Set stammen.
-    p_set: CURRENT_SET,
+    // Nur das laufende Set DIESER Region (app/lib/tft-mv-set.ts): die Snapshots
+    // reichen ueber Set-Grenzen hinweg, und Riot setzt die Regionen zu
+    // verschiedenen Zeiten zurueck.
+    p_set: set,
   });
 
   if (error) {
@@ -52,5 +54,5 @@ export async function GET(request: NextRequest) {
     deltaPct: Number(row.delta_pct),
   }));
 
-  return cachedJson({ region, direction, window: window_, count: movers.length, movers });
+  return cachedJson({ region, set, direction, window: window_, count: movers.length, movers });
 }

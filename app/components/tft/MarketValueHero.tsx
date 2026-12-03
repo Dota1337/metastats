@@ -14,6 +14,8 @@ interface MarketValueResponse {
     finalValue: number;
     rated: boolean;
     notRatedReason?: string;
+    /** Bei notRatedReason 'new_set': das laufende Set der Region. */
+    setNumber?: number;
     sampleSize: number;
     damping: number;
     agents: SkillSignal[];
@@ -298,7 +300,9 @@ export default function MarketValueHero({ fullName, region, lang }: MarketValueH
       <div className="bg-surface-base border border-border-subtle rounded-lg p-3 sm:p-5 mb-3 sm:mb-5">
         <div className="text-fg-secondary text-xs uppercase tracking-widest mb-2">{t('tft.marketValue')}</div>
         <div className="text-fg-secondary text-base">
-          {reason === 'below_master' ? t('tft.marketValue.belowMaster') : t('tft.marketValue.notRated')}
+          {reason === 'new_set' && data?.marketValue.setNumber
+            ? (t('tft.marketValue.newSet') as string).replace('{n}', String(data.marketValue.setNumber))
+            : reason === 'below_master' ? t('tft.marketValue.belowMaster') : t('tft.marketValue.notRated')}
         </div>
         <PeakDropdown peaks={peaks} lang={lang} />
       </div>

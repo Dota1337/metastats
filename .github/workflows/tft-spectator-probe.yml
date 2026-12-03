@@ -7,8 +7,12 @@ name: TFT Spectator probe daily
 # Gruen + still: weiter alles 404.
 # Gruen + Issue: erste echte Antwort — Issue mit Label spectator-tft-live und
 #   anonymisierter Beispielantwort, sofern keins offen ist.
-# Rot: 401/403 oder 0 Spieler geprueft — Schluessel oder Riot-Ausfall, nicht
-#   "Riot filtert noch".
+# Gruen + Warnhinweis: Rangliste in allen Stufen leer (frischer Set-Start).
+# Rot: 401/403, Rangliste nicht abrufbar oder 0 Spieler geprueft — Schluessel
+#   oder Riot-Ausfall, nicht "Riot filtert noch".
+#
+# Die Spieler kommen von Challenger abwaerts bis Eisen (nach einem Set-Wechsel
+# sind die oberen Stufen tagelang leer), der Lauf wartet hoechstens 8 min.
 
 on:
   schedule:

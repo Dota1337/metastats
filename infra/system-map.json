@@ -1091,6 +1091,7 @@
         "scripts/publish-comp-trends.mjs",
         "scripts/lib/tft-player-scoring.mjs",
         "scripts/lib/tft-set-state.mjs",
+        "scripts/lib/tft-mv-population-guard.mjs",
         "scripts/lib/tft-patch-day.mjs"
       ],
       "manualDispatch": true,

@@ -76,80 +76,148 @@ const LADDER_GROUPS = ladderGroups(LOL_LADDER);
 // Eintraege; wir brauchen hoechstens 500 und brechen deshalb frueh ab.
 const DIVISION_PAGE_GUARD = 5;
 
+// Zeitlimit je Riot-Abruf (inkl. Wiederholung nach 429). Ohne Limit haelt eine
+// haengende Region die ganze Antwort bis zum Funktions-Ende fest.
+const FETCH_TIMEOUT_MS = 10_000;
+
+// Nur die Felder, die die Antwort braucht — gemerkte Stufen bleiben so klein.
+interface LadderEntry {
+  puuid: string;
+  tier: string;
+  rank: string | null;
+  leaguePoints: number;
+  wins: number;
+  losses: number;
+}
+
+// Gemerkte Liga-Stufen (Welt-Ansicht), Schluessel Region:Rang:Division. Jede
+// Seite ist ein eigener Cache-Schluessel; ohne diesen Speicher holte jede Seite
+// erneut alle Stufen. So lange wie die Antwort selbst gecacht wird.
+const LEAGUE_MEMO_MS = 300_000;
+const leagueMemo = new Map<string, { at: number; entries: LadderEntry[] }>();
+
 // Holt eine komplette Liga-Stufe und sortiert sie nach LP. Gibt null zurueck,
-// wenn Riot einen Fehler liefert — der Aufrufer macht daraus einen 502.
-async function fetchBucket(region: string, apiKey: string, tier: string, division: string | null): Promise<any[] | null> {
-  const out: any[] = [];
-  if (division === null) {
-    const res = await riotFetch(`https://${region}.api.riotgames.com/tft/league/v1/${tier.toLowerCase()}`, apiKey);
-    if (!res.ok) return null;
-    const league = await res.json();
-    out.push(...(league.entries || []).map((e: any) => ({ ...e, tier })));
-  } else {
-    for (let p = 1; p <= DIVISION_PAGE_GUARD; p++) {
-      const url = `https://${region}.api.riotgames.com/tft/league/v1/entries/${tier}/${division}?page=${p}`;
-      const res = await riotFetch(url, apiKey);
-      if (!res.ok) return null;
-      const arr = await res.json();
-      const list = Array.isArray(arr) ? arr : [];
-      out.push(...list.map((e: any) => ({ ...e, tier, rank: e.rank || division })));
-      if (list.length < RIOT_PAGE) break;
+// wenn Riot einen Fehler liefert oder das Zeitlimit reisst — der Aufrufer
+// macht daraus einen 502 (Region) oder laesst die Region weg (Welt).
+async function fetchBucket(
+  region: string, apiKey: string, tier: string, division: string | null,
+  opts: { memo?: boolean } = {},
+): Promise<LadderEntry[] | null> {
+  const key = `${region}:${tier}:${division ?? ''}`;
+  if (opts.memo) {
+    const hit = leagueMemo.get(key);
+    if (hit && Date.now() - hit.at < LEAGUE_MEMO_MS) return hit.entries;
+  }
+  const slim = (e: any, rank: string | null): LadderEntry => ({
+    puuid: e.puuid, tier, rank, leaguePoints: e.leaguePoints, wins: e.wins, losses: e.losses,
+  });
+  const out: LadderEntry[] = [];
+  // Ausfall mit Grund ins Log (Vercel), ohne Schluessel oder Adresse.
+  const fail = (why: string) => {
+    console.warn(`[tft/leaderboard] ${region} ${tier} ${division ?? ''}: ${why}`);
+    return null;
+  };
+  try {
+    const init = { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) };
+    if (division === null) {
+      const res = await riotFetch(`https://${region}.api.riotgames.com/tft/league/v1/${tier.toLowerCase()}`, apiKey, init);
+      if (!res.ok) return fail(`HTTP ${res.status}`);
+      const league = await res.json();
+      out.push(...(league.entries || []).map((e: any) => slim(e, null)));
+    } else {
+      for (let p = 1; p <= DIVISION_PAGE_GUARD; p++) {
+        const url = `https://${region}.api.riotgames.com/tft/league/v1/entries/${tier}/${division}?page=${p}`;
+        const res = await riotFetch(url, apiKey, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+        if (!res.ok) return fail(`HTTP ${res.status} (Seite ${p})`);
+        const arr = await res.json();
+        const list = Array.isArray(arr) ? arr : [];
+        out.push(...list.map((e: any) => slim(e, e.rank || division)));
+        if (list.length < RIOT_PAGE) break;
+      }
+    }
+  } catch (e: any) {
+    return fail(e?.name === 'TimeoutError' ? `Zeitlimit ${FETCH_TIMEOUT_MS} ms` : String(e?.name || 'Fehler'));
+  }
+  const entries = out.filter(e => e.puuid).sort((a, b) => b.leaguePoints - a.leaguePoints);
+  if (opts.memo) leagueMemo.set(key, { at: Date.now(), entries });
+  return entries;
+}
+
+// Abstieg von oben (Regions- und Welt-Ansicht gemeinsam): Gruppe fuer Gruppe,
+// bis `need` Eintraege beisammen sind. Jede angefasste Stufe wird komplett
+// geholt (bis zum Seitenwaechter), deshalb ist die Reihenfolge Rang ->
+// Division -> LP durchgaengig echt. groupsLeft = Leiter nicht zu Ende gelaufen,
+// die Gesamtzahl ist dann unbekannt. null = ein Abruf ist gescheitert oder
+// die Frist (deadline, ms seit Epoche) ist vorbei.
+async function descendLadder(
+  region: string, apiKey: string, groups: { tier: string; division: string | null }[][], need: number,
+  opts: { memo?: boolean; deadline?: number } = {},
+): Promise<{ entries: LadderEntry[]; groupsLeft: boolean } | null> {
+  const entries: LadderEntry[] = [];
+  let groupsLeft = false;
+  for (const group of groups) {
+    if (entries.length >= need) { groupsLeft = true; break; }
+    if (opts.deadline && Date.now() > opts.deadline) return null;
+    const buckets = await Promise.all(group.map(b => fetchBucket(region, apiKey, b.tier, b.division, opts)));
+    for (const b of buckets) {
+      if (b === null) return null;
+      entries.push(...b);
     }
   }
-  return out.filter((e: any) => e.puuid).sort((a: any, b: any) => b.leaguePoints - a.leaguePoints);
+  return { entries, groupsLeft };
+}
+
+// Reihenfolge ueber Regionen hinweg: Rang, dann Division, dann LP. LP sind nur
+// innerhalb derselben Stufe vergleichbar.
+const TIER_ORDER = new Map<string, number>(LOL_LADDER.map((t, i) => [t, i]));
+const DIVISION_ORDER: Record<string, number> = { I: 0, II: 1, III: 2, IV: 3 };
+function compareLadder(a: LadderEntry, b: LadderEntry): number {
+  return (TIER_ORDER.get(a.tier) ?? 99) - (TIER_ORDER.get(b.tier) ?? 99)
+    || (APEX_TIERS.has(a.tier) ? 0 : DIVISION_ORDER[a.rank ?? ''] ?? 9) - (APEX_TIERS.has(b.tier) ? 0 : DIVISION_ORDER[b.rank ?? ''] ?? 9)
+    || b.leaguePoints - a.leaguePoints;
 }
 
 // Weltweite Rangliste (region=all, 2026-09-27). Riot hat keine
 // regionsuebergreifende Abfrage; die Apex-Ligen kommen aber je Region als eine
 // komplette Liste, also genuegen 15 Regionen x hoechstens 3 Ligen = 45 Abrufe.
-// Tiefer (Diamant, Smaragd) waeren es bis zu 300 — deshalb nur Challenger bis
-// Master. Sortiert wird Rang vor LP: LP sind nur innerhalb einer Liga
-// vergleichbar.
+// Sortiert wird Rang vor LP: LP sind nur innerhalb einer Liga vergleichbar.
 const ALL_REGION_TIERS: Record<string, string[]> = {
-  [ALL_TIERS]: ['CHALLENGER', 'GRANDMASTER', 'MASTER'],
   MASTER_PLUS: ['CHALLENGER', 'GRANDMASTER', 'MASTER'],
   GRANDMASTER_PLUS: ['CHALLENGER', 'GRANDMASTER'],
   CHALLENGER: ['CHALLENGER'],
 };
 
-// Jede Seite ist ein eigener Cache-Schluessel. Ohne diesen Speicher holte jede
-// Seite erneut alle 45 Ligen; so teilen sich die Seiten einer warmen Funktion
-// denselben Abzug, genauso lange, wie die Antwort selbst gecacht wird.
-const LEAGUE_MEMO_MS = 300_000;
-const leagueMemo = new Map<string, { at: number; entries: any[] }>();
-
-async function fetchApexLeague(region: string, apiKey: string, tier: string): Promise<any[] | null> {
-  const key = `${region}:${tier}`;
-  const hit = leagueMemo.get(key);
-  if (hit && Date.now() - hit.at < LEAGUE_MEMO_MS) return hit.entries;
-  const bucket = await fetchBucket(region, apiKey, tier, null).catch(() => null);
-  if (bucket === null) return null;
-  const entries = bucket.map((e: any) => ({ ...e, region }));
-  leagueMemo.set(key, { at: Date.now(), entries });
-  return entries;
-}
+// "Alle" weltweit (03.12.2026): steigt je Region ab wie die Regions-Ansicht,
+// 15 Regionen parallel, hoechstens 10 Seiten. Bis dahin las "Alle" nur
+// Challenger bis Master und war nach jedem Set-Start tagelang leer (gemessen
+// 03.12.: 0 Spieler weltweit, euw1 ab Smaragd I, kr ab Diamant III). Je Region
+// reichen die besten `need` Eintraege: wer weltweit unter den ersten `need`
+// steht, steht es auch in seiner Region. Eine Region, die scheitert oder die
+// Frist reisst, fehlt; die Antwort ist dann degraded (kurz gecacht, kein Spiegel).
+const WORLD_DESCENT_DEADLINE_MS = 40_000;
 
 async function allRegionsResponse(tier: string, rawPage: string | null, apiKey: string) {
+  const isAll = tier === ALL_TIERS;
   const tiers = ALL_REGION_TIERS[tier];
-  if (!tiers) return bad(`Tier ${tier} nicht fuer alle Regionen unterstuetzt.`, 'bad_tier');
-  const page = Math.max(1, Math.min(MAX_PAGE, parseInt(rawPage || '1', 10) || 1));
+  if (!isAll && !tiers) return bad(`Tier ${tier} nicht fuer alle Regionen unterstuetzt.`, 'bad_tier');
+  const page = Math.max(1, Math.min(isAll ? MAX_PAGE_ALL : MAX_PAGE, parseInt(rawPage || '1', 10) || 1));
   const startIdx = (page - 1) * PAGE_SIZE;
+  const need = startIdx + PAGE_SIZE;
 
-  const results = await Promise.all(
-    tiers.flatMap(tr => ACTIVE_REGIONS.map(r => fetchApexLeague(r, apiKey, tr))),
-  );
+  const groups = isAll ? LADDER_GROUPS : ladderGroups(tiers);
+  const deadline = Date.now() + WORLD_DESCENT_DEADLINE_MS;
+  // Apex-Gruppen (Challenger/GM+/M+) ganz ablaufen: die Liste ist je Region komplett.
+  const walks = await Promise.all(ACTIVE_REGIONS.map(r =>
+    descendLadder(r, apiKey, groups, isAll ? need : Infinity, { memo: true, deadline }).catch(() => null)));
   // Faellt eine Region aus, zeigen wir den Rest, cachen die Antwort aber nur
   // kurz — sonst fehlte die Region fuenf Minuten lang.
-  const failed = results.some(b => b === null);
-  const all: any[] = [];
-  for (let i = 0; i < tiers.length; i++) {
-    const inTier = results
-      .slice(i * ACTIVE_REGIONS.length, (i + 1) * ACTIVE_REGIONS.length)
-      .flatMap(b => b ?? []);
-    inTier.sort((a, b) => b.leaguePoints - a.leaguePoints);
-    all.push(...inTier);
-  }
+  const failed = walks.some(w => w === null);
+  const all = walks.flatMap((w, i) => (w?.entries ?? []).map(e => ({ ...e, region: ACTIVE_REGIONS[i] })));
+  all.sort(compareLadder);
   const slice = all.slice(startIdx, startIdx + PAGE_SIZE);
+  // Echte Gesamtzahl nur, wenn jede Region ihre Leiter zu Ende gelaufen ist.
+  const totalPlayers = failed || walks.some(w => w?.groupsLeft) ? null : all.length;
+  const hasNextPage = page < (isAll ? MAX_PAGE_ALL : MAX_PAGE) && all.length > startIdx + PAGE_SIZE;
 
   // Namen je Zeile ueber die Konto-Region des Spielers.
   const idMap: Record<string, { gameName: string; tagLine: string }> = {};
@@ -160,21 +228,21 @@ async function allRegionsResponse(tier: string, rawPage: string | null, apiKey: 
     } catch {}
   }));
 
-  const players = slice.map((e: any, idx: number) => ({
+  const players = slice.map((e, idx) => ({
     rank: startIdx + idx + 1,
     puuid: e.puuid,
     region: e.region,
     gameName: idMap[`${e.region}:${e.puuid}`]?.gameName || null,
     tagLine: idMap[`${e.region}:${e.puuid}`]?.tagLine || null,
     tier: e.tier,
-    division: null,
+    division: APEX_TIERS.has(e.tier) ? null : e.rank,
     leaguePoints: e.leaguePoints,
     wins: e.wins,
     losses: e.losses,
   }));
 
   return withSnapshotHeader(cachedJson(
-    { region: REGION_ALL, tier, division: null, page, pageSize: PAGE_SIZE, hasNextPage: page < MAX_PAGE && startIdx + PAGE_SIZE < all.length, totalPlayers: all.length, players },
+    { region: REGION_ALL, tier, division: null, page, pageSize: PAGE_SIZE, hasNextPage, totalPlayers, players },
     { cache: STATS_CACHE_CONTROL_FRESH, degraded: failed || players.length === 0 },
   ), 'leaderboard', false);
 }
@@ -223,21 +291,12 @@ export async function GET(request: NextRequest) {
     let totalPlayers: number | null = null;
 
     if (isDescent) {
-      // Von oben nach unten sammeln, bis die angeforderte Seite voll ist.
-      // Jede angefasste Stufe wird komplett geholt (bis zum Seitenwaechter),
-      // deshalb ist die Reihenfolge Rang -> Division -> LP durchgaengig echt
-      // und die laufende Platznummer belastbar.
+      // Von oben nach unten sammeln, bis die angeforderte Seite voll ist
+      // (descendLadder) — die laufende Platznummer ist damit belastbar.
       const need = startIdx + PAGE_SIZE;
-      const collected: any[] = [];
-      let groupsLeft = false;
-      for (const group of isAll ? LADDER_GROUPS : ladderGroups(groupTiers)) {
-        if (collected.length >= need) { groupsLeft = true; break; }
-        const buckets = await Promise.all(group.map(b => fetchBucket(region, apiKey, b.tier, b.division)));
-        for (const b of buckets) {
-          if (b === null) return NextResponse.json({ error: 'Riot API Fehler' }, { status: 502 });
-          collected.push(...b);
-        }
-      }
+      const walk = await descendLadder(region, apiKey, isAll ? LADDER_GROUPS : ladderGroups(groupTiers), need);
+      if (!walk) return NextResponse.json({ error: 'Riot API Fehler' }, { status: 502 });
+      const { entries: collected, groupsLeft } = walk;
       slice = collected.slice(startIdx, startIdx + PAGE_SIZE);
       // Nur wenn die komplette Leiter abgelaufen wurde, ist die Zahl echt.
       totalPlayers = groupsLeft ? null : collected.length;

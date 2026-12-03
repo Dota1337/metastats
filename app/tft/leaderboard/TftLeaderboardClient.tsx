@@ -116,7 +116,8 @@ export default function TftLeaderboardClient({ initial }: { initial: TftLeaderbo
   const totalPlayers = start ? (typeof start.totalPlayers === 'number' ? start.totalPlayers : null) : fetchedTotalPlayers;
   const loading = !start && fetchedLoading;
   const error = start ? null : fetchedError;
-  const isDescent = !isWorld && (isAll || DESCENT_TIERS.includes(tier));
+  // "Alle" steigt auch weltweit von oben ab (seit 03.12.2026), hoechstens 10 Seiten.
+  const isDescent = isAll || (!isWorld && DESCENT_TIERS.includes(tier));
   // Rangnummer nur dort, wo sie echt ist: in den Apex-Ligen und in der
   // Alle-Raenge-Ansicht, die von oben abwaerts vollstaendige Stufen sammelt.
   const showRank = isApex || isAll;

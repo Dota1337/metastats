@@ -643,17 +643,33 @@ export function quietPathsFor(c, day) {
     .map(([path]) => path));
 }
 
+/** Gruene Laeufe in Folge, ab denen ein Vertrag im neuen Set als erfuellt gilt. */
+export const QUIET_MET_STREAK = 2;
+
 /**
- * Merk-Stand „im neuen Set einmal erfuellt“: gilt nur fuer dasselbe Set, ein
- * neues Set beginnt leer. `results` sind die fertigen Ergebnisse dieses Laufs.
+ * Merk-Stand „im neuen Set erfuellt“: gilt nur fuer dasselbe Set, ein neues
+ * Set beginnt leer. Erfuellt erst nach QUIET_MET_STREAK gruenen Laeufen in
+ * Folge — ein einzelnes Gruen kann noch an Zeilen des Vorsets haengen
+ * (04.12.2026: tft/ladder-daily zaehlte die Set-18-Zeilen vom 02.12.). Rot
+ * (waehrend der Ruhe: skipped) setzt die Folge zurueck, error laesst sie stehen.
+ * `results` sind die fertigen Ergebnisse dieses Laufs.
  */
 export function nextQuietState(prev, set, contracts, results, at) {
-  const met = prev && prev.set === set && prev.met && typeof prev.met === 'object' ? { ...prev.met } : {};
+  const same = prev && prev.set === set;
+  const met = same && prev.met && typeof prev.met === 'object' ? { ...prev.met } : {};
+  const streak = same && prev.streak && typeof prev.streak === 'object' ? { ...prev.streak } : {};
   const byId = new Map(results.map(x => [x.id, x]));
   for (const c of contracts) {
-    if (c.setStartQuietDays && !met[c.id] && byId.get(c.id)?.status === 'ok') met[c.id] = at;
+    if (!c.setStartQuietDays || met[c.id]) continue;
+    const status = byId.get(c.id)?.status;
+    if (status === 'ok') {
+      streak[c.id] = (streak[c.id] || 0) + 1;
+      if (streak[c.id] >= QUIET_MET_STREAK) { met[c.id] = at; delete streak[c.id]; }
+    } else if (status === 'skipped' || status === 'broken' || status === 'warn') {
+      delete streak[c.id];
+    }
   }
-  return { set, met };
+  return { set, met, streak };
 }
 
 /** Set-Nummer fuer den Merk-Stand (tft-set.json), null ohne Datei. */

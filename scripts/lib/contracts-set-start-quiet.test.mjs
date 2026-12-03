@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  applySetStartQuiet, checkContract, inSetStartWindow, nextQuietState, quietPathsFor, setStartDay,
+  QUIET_MET_STREAK, applySetStartQuiet, checkContract, inSetStartWindow, nextQuietState, quietPathsFor, setStartDay,
 } from './contracts.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -55,15 +55,21 @@ test('quietPathsFor: je Pfad eigenes Fenster', () => {
   assert.deepEqual([...quietPathsFor(c, null)], []);
 });
 
-test('nextQuietState: merkt erstes Erfuellen je Set, neues Set beginnt leer', () => {
+test('nextQuietState: erfuellt erst nach zwei gruenen Laeufen in Folge, je Set', () => {
+  assert.equal(QUIET_MET_STREAK, 2);
   const contracts = [LOBBIES, { id: 'ohne-ruhe' }, { id: 'b', setStartQuietDays: 14 }];
   const s1 = nextQuietState(null, 19, contracts, [
     { id: LOBBIES.id, status: 'skipped' }, { id: 'ohne-ruhe', status: 'ok' }, { id: 'b', status: 'ok' },
   ], 'T1');
-  assert.deepEqual(s1, { set: 19, met: { b: 'T1' } });
-  const s2 = nextQuietState(s1, 19, contracts, [{ id: LOBBIES.id, status: 'ok' }, { id: 'b', status: 'broken' }], 'T2');
-  assert.deepEqual(s2, { set: 19, met: { b: 'T1', [LOBBIES.id]: 'T2' } }, 'erstes Datum bleibt, rot loescht nichts');
-  assert.deepEqual(nextQuietState(s2, 20, contracts, [], 'T3'), { set: 20, met: {} });
+  assert.deepEqual(s1, { set: 19, met: {}, streak: { b: 1 } }, 'ein Gruen reicht nicht (Vorset-Zeilen)');
+  // ladder-daily 04.12.: gruen an Vorset-Zeilen, dann rot (waehrend der Ruhe skipped) → Folge weg.
+  const s2 = nextQuietState(s1, 19, contracts, [{ id: LOBBIES.id, status: 'ok' }, { id: 'b', status: 'skipped' }], 'T2');
+  assert.deepEqual(s2, { set: 19, met: {}, streak: { [LOBBIES.id]: 1 } });
+  const s3 = nextQuietState(s2, 19, contracts, [{ id: LOBBIES.id, status: 'ok' }, { id: 'b', status: 'error' }], 'T3');
+  assert.deepEqual(s3, { set: 19, met: { [LOBBIES.id]: 'T3' }, streak: {} }, 'zweites Gruen → erfuellt; error laesst stehen');
+  const s4 = nextQuietState(s3, 19, contracts, [{ id: LOBBIES.id, status: 'broken' }], 'T4');
+  assert.equal(s4.met[LOBBIES.id], 'T3', 'einmal erfuellt bleibt erfuellt');
+  assert.deepEqual(nextQuietState(s4, 20, contracts, [], 'T5'), { set: 20, met: {}, streak: {} }, 'neues Set beginnt leer');
 });
 
 // Endpunkt: gemessen leere Spiegel-Ansichten zaehlen nur im Fenster.

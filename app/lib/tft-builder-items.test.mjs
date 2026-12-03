@@ -206,3 +206,17 @@ test('Emblem Set 19: Synergie-Kennung am Item schlaegt den Namen, Schreibweise e
   assert.equal(emblemTraitOf(b, 'DA_KDA19_Emblem'), 'K/DA');
   assert.equal(emblemTraitOf(b, 'DA_Phantom19_Emblem'), null);
 });
+
+test('Builder: K/DA zaehlt Sterne (Set 19), andere Synergien Units', () => {
+  const b19 = read('../../public/tft-assets-19.json');
+  const board = [
+    { characterId: 'DA_Neeko19', items: [], star: 3 },
+    { characterId: 'DA_Gragas19', items: [], star: 2 },
+    { characterId: 'DA_Evelynn19', items: [] },
+  ];
+  const c = boardTraitCounts(b19, board);
+  assert.equal(c.get('K/DA'), 3 + 2 + 1);
+  // Zweite Kopie zaehlt nicht doppelt, der hoehere Stern gilt.
+  assert.equal(boardTraitCounts(b19, [...board, { characterId: 'DA_Gragas19', items: [], star: 3 }]).get('K/DA'), 3 + 3 + 1);
+  for (const [name, n] of c) if (name !== 'K/DA') assert.ok(n <= 3, name);
+});

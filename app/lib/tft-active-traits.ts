@@ -13,8 +13,8 @@
 //   - Tier-less Traits (MFUndetermined, CarouselMarket) müssen geskipt werden
 //   - bundle.champions[id]?.traits ?? [] guard für ungeknown Champions
 
-import { findChampion, findTrait, tftTraitDisplayName, type TftAssetsBundle, type TftTrait } from './tft-cdragon';
-import { parseClusterKey } from './tft-cluster';
+import { findChampion, findTrait, isStarLevelTrait, tftTraitDisplayName, traitTierMinUnits, type TftAssetsBundle, type TftTrait } from './tft-cdragon';
+import { isThreeStarUnit, parseClusterKey } from './tft-cluster';
 import { traitTierFromBundle, type TraitTier } from './tft-trait-style';
 
 export interface ActiveTrait {
@@ -38,6 +38,24 @@ interface TypicalUnit {
   characterId: string;
   count?: number | unknown;
   multiplicity?: number;
+  gamesWithUnit?: unknown;
+  star3Games?: unknown;
+}
+
+// Sternsummen-Traits (K/DA, isStarLevelTrait): die Comp-Daten kennen keine
+// Sternsumme je Brett. Schluessel-Trait: Stufe @N des Cluster-Keys → Schwelle
+// dieser Stufe (Riots tier_current, Untergrenze, wie der Stufen-Block).
+// Neben-Trait: Schaetzung aus den 3★-Abzeichen, sonst 2★ je Unit — eine
+// Schaetzung, gemessen eher zu hoch (Plan 03.12.2026: @5 Neeko 16,5 statt 13–14).
+function estimateStarSum(units: readonly TypicalUnit[]): number {
+  const seen = new Set<string>();
+  let sum = 0;
+  for (const u of units) {
+    if (seen.has(u.characterId)) continue;
+    seen.add(u.characterId);
+    sum += isThreeStarUnit(u) ? 3 : 2;
+  }
+  return sum;
 }
 
 // Display-Name → apiName Reverse-Lookup mit Slug-Hint-Disambiguation.
@@ -80,6 +98,7 @@ export function computeActiveTraits(
   // 1) Pro Unit: aggregiere Trait-Counts + tracke contributing Units pro Trait.
   const traitCounts = new Map<string, number>(); // apiName → count
   const traitContrib = new Map<string, Array<{ characterId: string; stack: number }>>();
+  const traitUnits = new Map<string, TypicalUnit[]>();
   for (const unit of typicalUnits) {
     const champ = findChampion(bundle, unit.characterId);
     const champTraits = champ?.traits ?? [];
@@ -93,14 +112,21 @@ export function computeActiveTraits(
       traitCounts.set(apiName, (traitCounts.get(apiName) || 0) + stack);
       if (!traitContrib.has(apiName)) traitContrib.set(apiName, []);
       traitContrib.get(apiName)!.push({ characterId: unit.characterId, stack });
+      if (!traitUnits.has(apiName)) traitUnits.set(apiName, []);
+      traitUnits.get(apiName)!.push(unit);
     }
   }
 
   // 2) Pro Trait: bestimme aktiven Style
   const active: ActiveTrait[] = [];
-  for (const [apiName, count] of traitCounts.entries()) {
+  for (const [apiName, unitCount] of traitCounts.entries()) {
     const trait = findTrait(bundle, apiName);
     if (!trait?.tiers || trait.tiers.length === 0) continue; // skip tier-less
+    let count = unitCount;
+    if (isStarLevelTrait(trait)) {
+      const fromKey = apiName === slugTrait && parts?.level ? traitTierMinUnits(bundle, apiName, parts.level) : null;
+      count = fromKey ?? estimateStarSum(traitUnits.get(apiName) || []);
+    }
     const matchingTiers = trait.tiers.filter(t => count >= t.minUnits);
     if (matchingTiers.length === 0) continue; // nicht aktiv
     const current = matchingTiers.reduce((a, b) => (a.style > b.style ? a : b));

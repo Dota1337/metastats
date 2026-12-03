@@ -11,7 +11,7 @@
 //   und bei FloraFatalis/Juggernaut/Primal bricht das ID-Schema (Synergie
 //   DA_FloraFatalis18 usw.) — gemessen 18.10.2026, 20 von 20 ueber den Namen.
 
-import type { TftAssetsBundle } from './tft-cdragon';
+import { isStarLevelTrait, type TftAssetsBundle } from './tft-cdragon';
 import type { ItemTexts } from './tft-item-texts';
 import { BOARD_CELLS, MAX_ITEMS_PER_UNIT } from './tft-board';
 import { isElderwoodPlant } from './tft-elderwood-plants';
@@ -98,7 +98,7 @@ export function itemTeamSize(texts: ItemTexts | null, itemId: string): number {
   return TACTICIAN_RE.test(itemId) ? 1 : 0;
 }
 
-export interface BoardUnit { characterId: string; items: readonly string[] }
+export interface BoardUnit { characterId: string; items: readonly string[]; star?: number }
 // Uebersetzt einen Platzhalter-Trait (Set 17: Miss Fortunes Haltung); null =
 // der Platz zaehlt fuer keine Synergie.
 export type TraitResolver<P extends BoardUnit> = (p: P, rawTrait: string) => string | null;
@@ -169,6 +169,15 @@ export function boardTraitCounts<P extends BoardUnit>(
     }
   }
   const rules = unitRules(bundle);
+  // Sternsummen-Traits (K/DA): Sterne statt Units; je Champion der hoechste.
+  const starTraitNames = new Set(
+    Object.values(bundle.traits || {}).filter((t: any) => isStarLevelTrait(t)).map((t: any) => t.name as string),
+  );
+  const starOf = new Map<string, number>();
+  for (const p of placements) {
+    const s = Number(p.star) >= 1 ? Number(p.star) : 1;
+    starOf.set(p.characterId, Math.max(starOf.get(p.characterId) ?? 1, s));
+  }
   const seen = new Set<string>();
   for (const p of placements) {
     if (seen.has(p.characterId)) continue;
@@ -183,7 +192,10 @@ export function boardTraitCounts<P extends BoardUnit>(
     }
     for (const tr of emblemTraits.get(p.characterId) || []) names.add(tr);
     const weights = rules.get(p.characterId)?.traits;
-    for (const n of names) counts.set(n, (counts.get(n) || 0) + (weights?.get(n) ?? 1));
+    for (const n of names) {
+      const per = starTraitNames.has(n) ? (starOf.get(p.characterId) ?? 1) : 1;
+      counts.set(n, (counts.get(n) || 0) + (weights?.get(n) ?? 1) * per);
+    }
   }
   return counts;
 }

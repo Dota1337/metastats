@@ -54,3 +54,31 @@ test('Stufe und Farbe bleiben am hoechsten erreichten Style', () => {
   assert.equal(e9.minUnits, 9);
   assert.equal(e9.tier, 'gold');
 });
+
+// K/DA (Set 19) zaehlt die Sternsumme seiner Units (Anlass 03.12.2026: die
+// Comp-Seiten zeigten die Unit-Zahl). Echtes Set-19-Bundle.
+import { readFileSync } from 'node:fs';
+const B19 = JSON.parse(readFileSync(new URL('../../public/tft-assets-19.json', import.meta.url), 'utf8'));
+const KDA = ['DA_Neeko19', 'DA_Gragas19', 'DA_Evelynn19', 'DA_Kaisa19', 'DA_Leona19'];
+const kdaOf = (list) => list.find(t => t.apiName === 'DA_KDA19');
+
+test('K/DA als Schluessel-Trait: Schwelle der Stufe aus dem Cluster-Key', () => {
+  // @5 = fuenfte Stufe = 13 Sterne, egal wie viele Units.
+  const t = kdaOf(computeActiveTraits(KDA.map(id => ({ characterId: id })), 'DA_KDA19@5_DA_Neeko19', B19));
+  assert.equal(t.count, 13);
+  assert.equal(t.minUnits, 13);
+  assert.equal(t.nextStyleMinUnits, 15);
+});
+
+test('K/DA als Neben-Trait: Schaetzung 2★ je Unit, 3★ mit Abzeichen', () => {
+  const units = KDA.map(id => ({ characterId: id, gamesWithUnit: 100, star3Games: id === 'DA_Neeko19' ? 80 : 5 }));
+  const t = kdaOf(computeActiveTraits(units, 'DA_Other19@2_DA_Neeko19', B19));
+  assert.equal(t.count, 3 + 4 * 2);
+  assert.equal(t.minUnits, 10);
+});
+
+test('normaler Trait zaehlt weiter Units', () => {
+  const units = KDA.map(id => ({ characterId: id, gamesWithUnit: 100, star3Games: 90 }));
+  const list = computeActiveTraits(units, 'DA_KDA19@5_DA_Neeko19', B19);
+  for (const t of list) if (t.apiName !== 'DA_KDA19') assert.ok(t.count <= KDA.length, t.apiName);
+});

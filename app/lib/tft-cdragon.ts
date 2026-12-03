@@ -367,6 +367,15 @@ export function findTrait(bundle: TftAssetsBundle | null, id: string | null | un
   return getOrBuildLowerMap(bundle, traitByLowerCache, bundle.traits).get(id.toLowerCase()) ?? null;
 }
 
+/** Zaehlt der Trait die Sternsumme seiner Units statt der Units? Set 19: K/DA
+ *  ("release new songs based on their total star level", Stufen 3/5/7/10/13/
+ *  15/21). Erkannt am Bundle-Text, keine Namensliste; "based on their star
+ *  level" (Hyperpop: Hype je Unit) zaehlt nicht dazu. */
+const STAR_LEVEL_TRAIT_RE = /based on their total star level/i;
+export function isStarLevelTrait(trait: { desc?: string | null } | null | undefined): boolean {
+  return STAR_LEVEL_TRAIT_RE.test(String(trait?.desc || ''));
+}
+
 /** Riots `tier_current` (und der `@n` im Cluster-Key) ist die STUFE, 1-basiert,
  *  nicht die Unit-Zahl: Riftbeast 3/5/7/10 → Stufe 3 = 7 Riftbeasts. Lookup nach
  *  Position, gegen echte Bretter geprueft (18.10.2026: 90 von 91 Trait-Stufen,

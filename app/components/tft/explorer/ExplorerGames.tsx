@@ -7,6 +7,7 @@ import { EXPLORER_RANKS, roundLabel, type ExplorerGame, type ExplorerRank } from
 import { itemImg, itemName, traitImg, traitName, unitImg, unitName, type ExplorerOptions } from './explorer-options';
 import { RANK_LABEL } from './ExplorerScope';
 import { tipAttrs, tipEnabled } from '../../../lib/tft-tip';
+import { UnitLockFrame } from '../UnitUnlockLock';
 
 // Spiele-Reiter: die neuesten Bretter der Auswahl (der Dienst liefert 20),
 // je Brett Platz, Spieler mit Link auf seine Seite, Traits und Units.
@@ -78,7 +79,7 @@ export default function ExplorerGames({
                   <div key={`${u.id}-${i}`} className="flex flex-col items-center w-10" title={tipEnabled() ? undefined : name}>
                     <span className="text-[9px] leading-none text-gold-earnings h-2.5">{'★'.repeat(Math.min(u.s, 4))}</span>
                     {src
-                      ? <img src={src} alt={name} loading="lazy" className="w-10 h-10 rounded object-cover" style={{ boxShadow: `inset 0 0 0 1.5px ${costColor(cost(u.id))}` }} {...tipAttrs('unit', u.id, { star: u.s })} />
+                      ? <UnitLockFrame assets={assets} id={u.id}><img src={src} alt={name} loading="lazy" className="w-10 h-10 rounded object-cover" style={{ boxShadow: `inset 0 0 0 1.5px ${costColor(cost(u.id))}` }} {...tipAttrs('unit', u.id, { star: u.s })} /></UnitLockFrame>
                       : <span className="w-10 h-10 rounded bg-surface-overlay" />}
                     <span className="flex gap-px mt-0.5 h-3.5">
                       {u.it.map((it, k) => {

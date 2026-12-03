@@ -13,6 +13,7 @@ import type { TftMatchSummary, TftParticipantSummary } from '../../../lib/tft-ma
 import { formatStage } from '../../../lib/tft-stage';
 import { CURRENT_SET } from '../../../lib/current-set';
 import { tipAttrs, tipEnabled } from '../../../lib/tft-tip';
+import UnitUnlockLock from '../../../components/tft/UnitUnlockLock';
 
 // Permanent URL for one TFT match. Reuses the same match-shaped data as the
 // inline expansion in MatchCard but laid out vertically for shareability —
@@ -262,6 +263,7 @@ function UnitTile({ unit, assets, set }: { unit: any; assets: TftAssetsBundle | 
           {url
             ? <img src={url} alt={name} className="w-full h-full object-cover" />
             : <div className="w-full h-full bg-surface-overlay" />}
+          <UnitUnlockLock assets={assets} id={unit.characterId} />
           {unit.tier > 1 && (
             <div
               className="absolute bottom-0 left-1/2 -translate-x-1/2 text-[9px] leading-tight px-1 rounded-t bg-black/70 font-bold"

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { withAlpha } from '../../lib/color';
 import { useRouter } from 'next/navigation';
 import type { TftAssetsBundle } from '../../lib/tft-cdragon';
-import { tftIconUrl, tftChampionTileUrl, findChampion, findItem, tftLabel, tftTraitDisplayName, tftTraitDescription, tftChampionTooltip, formatTftDesc } from '../../lib/tft-cdragon';
+import { showUnlockLock, tftIconUrl, tftChampionTileUrl, findChampion, findItem, tftLabel, tftTraitDisplayName, tftTraitDescription, tftChampionTooltip, formatTftDesc } from '../../lib/tft-cdragon';
 import { costColor as costColorOf } from '../../lib/tft-ui';
 import { tierLetterOf, TIER_COLORS } from '../../lib/tft-tier-letter';
 import { CURRENT_SET } from '../../lib/current-set';
@@ -17,6 +17,7 @@ import { loadCompGuidesBundle, findCompGuide, difficultyColor, guideStyleFromUni
 import { shownItems, coreFlexMap, forcedCoreIds, sortUnitsByImportance } from '../../lib/tft-comp-roles';
 import CoreFlexGroups from './CoreFlexGroups';
 import { tipAttrs } from '../../lib/tft-tip';
+import UnitUnlockLock from './UnitUnlockLock';
 
 interface CompVelocity {
   deltaAvgPlace: number | null;
@@ -308,6 +309,7 @@ export default function CompCard({
                       style={{ borderColor: isCarry ? '#c39bff' : (ch ? costColorOf(ch.cost) : 'var(--border-subtle)') }}
                     >
                       {url && <img src={url} alt={tftLabel(ch, lang) || u.characterId} className="w-full h-full object-cover rounded-sm" />}
+                      <UnitUnlockLock assets={assets} id={u.characterId} />
                       {showThreeStar && (
                         <div className="absolute -top-1 -left-1 bg-star3-badge text-black text-[11px] font-bold rounded-full px-[4px] h-[18px] min-w-[18px] flex items-center justify-center shadow leading-none">
                           3★
@@ -315,7 +317,7 @@ export default function CompCard({
                       )}
                       {showDouble && (
                         <div
-                          className="absolute -top-1 -right-1 bg-accent-fill text-white text-[8px] font-bold rounded-full w-4 h-4 flex items-center justify-center shadow"
+                          className={`absolute ${showUnlockLock(assets, u.characterId) ? '-bottom-1' : '-top-1'} -right-1 bg-accent-fill text-white text-[8px] font-bold rounded-full w-4 h-4 flex items-center justify-center shadow`}
                           title="Two-Tanky-Variante"
                         >
                           ×2

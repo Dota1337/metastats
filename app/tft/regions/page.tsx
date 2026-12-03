@@ -18,6 +18,7 @@ import {
 import { compPath } from '../../lib/tft-comp-path';
 import { TFT_DEFAULT_BUCKET } from '../../lib/tft-tier-bucket';
 import { tipAttrs } from '../../lib/tft-tip';
+import { UnitLockFrame } from '../../components/tft/UnitUnlockLock';
 
 // W2-A Region-Meta-Divergence — Redesign 2026-06-18 (User-Feedback):
 //   Statt 3 Tabs (KR-voraus / EU-voraus / NA-voraus) eine Hauptliste mit
@@ -222,7 +223,9 @@ function RegionRowCard({
     >
       <div className="flex items-center gap-3">
         {carryUrl ? (
-          <img src={carryUrl} alt="" className="w-10 h-10 rounded border-2 border-[#c39bff]/60 object-cover flex-shrink-0" {...tipAttrs('unit', parts?.carry, { star: parts?.carryStar === 3 ? 3 : null })} />
+          <UnitLockFrame assets={assets} id={parts?.carry}>
+            <img src={carryUrl} alt="" className="w-10 h-10 rounded border-2 border-[#c39bff]/60 object-cover flex-shrink-0" {...tipAttrs('unit', parts?.carry, { star: parts?.carryStar === 3 ? 3 : null })} />
+          </UnitLockFrame>
         ) : (
           <div className="w-10 h-10 rounded bg-surface-overlay flex-shrink-0" />
         )}

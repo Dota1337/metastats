@@ -15,6 +15,7 @@ import {
 } from 'recharts';
 import { compPath } from '../../../lib/tft-comp-path';
 import { tipAttrs } from '../../../lib/tft-tip';
+import { UnitLockFrame } from '../../../components/tft/UnitUnlockLock';
 
 // Per-patch winners/losers page. Diffs the current patch against the
 // previous one using /api/tft/patch-diff. Three entity tabs (units / items
@@ -316,7 +317,7 @@ function DiffRow({ entry, entity, assets }: { entry: DiffEntry; entity: Entity; 
     const champ = assets?.champions[entry.key];
     const churl = tftChampionTileUrl(assets, champ);
     imageEl = churl
-      ? <img src={churl} alt={tftLabel(champ, lang) || ''} className="w-9 h-9 rounded object-cover" {...tipAttrs('unit', entry.key)} />
+      ? <UnitLockFrame assets={assets} id={entry.key} className="justify-self-start"><img src={churl} alt={tftLabel(champ, lang) || ''} className="w-9 h-9 rounded object-cover" {...tipAttrs('unit', entry.key)} /></UnitLockFrame>
       : <div className="w-9 h-9 rounded bg-surface-overlay" />;
     displayName = tftLabel(champ, lang) || entry.key.replace(/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?/, '');
     href = `/tft/units/${encodeURIComponent(entry.key)}`;
@@ -334,7 +335,7 @@ function DiffRow({ entry, entity, assets }: { entry: DiffEntry; entity: Entity; 
     const carry = m && assets ? assets.champions[m[3]] : null;
     const churl = tftChampionTileUrl(assets, carry);
     imageEl = churl
-      ? <img src={churl} alt={tftLabel(carry, lang) || ''} className="w-9 h-9 rounded border border-[#c39bff]/60 object-cover" {...tipAttrs('unit', m?.[3])} />
+      ? <UnitLockFrame assets={assets} id={m?.[3]} className="justify-self-start"><img src={churl} alt={tftLabel(carry, lang) || ''} className="w-9 h-9 rounded border border-[#c39bff]/60 object-cover" {...tipAttrs('unit', m?.[3])} /></UnitLockFrame>
       : <div className="w-9 h-9 rounded bg-surface-overlay" />;
     displayName = m
       ? `${tftLabel(trait, lang) || m[1].replace(/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?/, '')} · ${tftLabel(carry, lang) || m[3].replace(/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?/, '')}`

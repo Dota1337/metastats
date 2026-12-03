@@ -13,6 +13,7 @@ import {
 import type { RisingPlayer, RisingRank } from '../../lib/tft-hetzner-matches';
 import { tftProfileHref } from '../../lib/tft-player-search';
 import { tipAttrs } from '../../lib/tft-tip';
+import { UnitLockFrame } from '../../components/tft/UnitUnlockLock';
 import { queryString, risingQuery, sameQuery, RISING_START } from '../../lib/page-start-queries';
 import type { RisingStart } from '../../lib/seo/page-start-tft';
 
@@ -198,7 +199,7 @@ export default function RisingClient({ initial }: { initial: RisingStart | null 
                               {u.star >= 2 ? '★'.repeat(Math.min(u.star, 4)) : ''}
                             </span>
                             {tile
-                              ? <img src={tile} alt={tftLabel(champ, lang) || ''} {...tipAttrs('unit', u.characterId, { star: u.star, title: tftLabel(champ, lang) || '' })} className="w-9 h-9 rounded border border-border-subtle" />
+                              ? <UnitLockFrame assets={assets} id={u.characterId}><img src={tile} alt={tftLabel(champ, lang) || ''} {...tipAttrs('unit', u.characterId, { star: u.star, title: tftLabel(champ, lang) || '' })} className="w-9 h-9 rounded border border-border-subtle" /></UnitLockFrame>
                               : <div className="w-9 h-9 rounded border border-border-subtle bg-surface-overlay" />}
                             <div className="flex gap-px mt-0.5 h-3">
                               {u.items.slice(0, 3).map((it, j) => {

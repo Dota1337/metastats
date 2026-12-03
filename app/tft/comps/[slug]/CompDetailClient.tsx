@@ -67,6 +67,7 @@ import { TFT_HOME } from '../../../lib/games';
 import { TFT_DEFAULT_BUCKET } from '../../../lib/tft-tier-bucket';
 import { RegionOptions } from '../../../components/tft/StatsFilterBar';
 import { tipAttrs, tipEnabled } from '../../../lib/tft-tip';
+import UnitUnlockLock, { UnitLockFrame } from '../../../components/tft/UnitUnlockLock';
 
 // Sample-Validity-Gate: Cards unter dieser Games-Schwelle werden dezent
 // grayed-out + Low-Sample-Badge bekommen (data-skeptic-Befund 2026-06-21:
@@ -860,11 +861,12 @@ export default function TftCompDetailPage({ initial, routeKey }: { initial: Comp
                                       <div key={u.characterId} className="flex flex-col items-center gap-1 flex-shrink-0">
                                         <a
                                           href={withLang(`/tft/units/${encodeURIComponent(u.characterId)}?bucket=${bucket}`)}
-                                          className="w-10 h-10 rounded-md border-2 overflow-hidden block hover:scale-110 transition-transform shadow-sm"
+                                          className="w-10 h-10 rounded-md border-2 overflow-hidden block hover:scale-110 transition-transform shadow-sm relative"
                                           style={{ borderColor: isCarry ? '#c39bff' : costColor(cost) }}
                                           {...tipAttrs('unit', u.characterId, { title: tftLabel(ch, lang) || u.characterId })}
                                         >
                                           {url && <img src={url} alt={tftLabel(ch, lang) || ''} className="w-full h-full object-cover" />}
+                                          <UnitUnlockLock assets={assets} id={u.characterId} />
                                         </a>
                                         {items.length > 0 && (
                                           <div className="flex items-center gap-[2px]">
@@ -1194,7 +1196,9 @@ function MatchupColumn({ title, color, edges, assets, bucket, t }: {
                 className="flex items-start gap-2 hover:opacity-80 transition"
               >
                 {url ? (
-                  <img src={url} alt="" className="w-7 h-7 rounded border border-[#c39bff]/50 flex-shrink-0 mt-0.5" {...tipAttrs('unit', parts?.carry, { star: parts?.carryStar === 3 ? 3 : null })} />
+                  <UnitLockFrame assets={assets} id={parts?.carry}>
+                    <img src={url} alt="" className="w-7 h-7 rounded border border-[#c39bff]/50 flex-shrink-0 mt-0.5" {...tipAttrs('unit', parts?.carry, { star: parts?.carryStar === 3 ? 3 : null })} />
+                  </UnitLockFrame>
                 ) : (
                   <div className="w-7 h-7 rounded bg-surface-overlay flex-shrink-0 mt-0.5" />
                 )}

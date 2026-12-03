@@ -15,6 +15,7 @@ import {
 import { deltaClass } from './ExplorerSummary';
 import { RANK_LABEL } from './ExplorerScope';
 import { tipAttrs } from '../../../lib/tft-tip';
+import { UnitLockFrame } from '../UnitUnlockLock';
 import ExplorerGames from './ExplorerGames';
 
 const TAB_LABEL: Record<ExplorerTab, TranslationKey> = {
@@ -240,7 +241,7 @@ export default function ExplorerResults({
     if (tab === 'units') {
       const cost = options.unitById.get(r.key)?.cost ?? 1;
       const src = unitImg(options, assets, r.key);
-      icons = src ? <img src={src} alt="" loading="lazy" className="w-8 h-8 shrink-0 rounded object-cover" style={{ boxShadow: `inset 0 0 0 1.5px ${costColor(cost)}` }} {...tipAttrs('unit', r.key)} /> : null;
+      icons = src ? <UnitLockFrame assets={assets} id={r.key}><img src={src} alt="" loading="lazy" className="w-8 h-8 shrink-0 rounded object-cover" style={{ boxShadow: `inset 0 0 0 1.5px ${costColor(cost)}` }} {...tipAttrs('unit', r.key)} /></UnitLockFrame> : null;
     } else if (tab === 'items' || tab === 'builds') {
       icons = <span className="flex gap-0.5 shrink-0">{r.key.split('|').map((i, n) => { const s = itemImg(options, assets, i); return s ? <img key={`${i}${n}`} src={s} alt="" loading="lazy" className="w-7 h-7 rounded" {...tipAttrs('item', i)} /> : null; })}</span>;
     } else if (tab === 'traits' || tab === 'comps') {
@@ -250,7 +251,7 @@ export default function ExplorerResults({
       if (tab === 'comps') {
         const carry = r.key.split('__')[1];
         const cs = carry ? unitImg(options, assets, carry) : null;
-        icons = <span className="flex items-center gap-1 shrink-0">{icons}{cs && <img src={cs} alt="" loading="lazy" className="w-7 h-7 rounded object-cover" {...tipAttrs('unit', carry)} />}</span>;
+        icons = <span className="flex items-center gap-1 shrink-0">{icons}{cs && <UnitLockFrame assets={assets} id={carry}><img src={cs} alt="" loading="lazy" className="w-7 h-7 rounded object-cover" {...tipAttrs('unit', carry)} /></UnitLockFrame>}</span>;
       }
     }
     return (

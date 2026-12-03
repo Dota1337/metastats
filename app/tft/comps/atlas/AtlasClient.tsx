@@ -11,7 +11,7 @@ import StatsFilterBar from '../../../components/tft/StatsFilterBar';
 import TftHero from '../../../components/tft/TftHero';
 import type { CompFamily } from '../../../components/tft/CompFamilyRow';
 import { useI18n, type TranslationKey } from '../../../lib/i18n';
-import { tftChampionTileUrl, tftLabel, tftTraitDisplayName, type TftAssetsBundle } from '../../../lib/tft-cdragon';
+import { showUnlockLock, tftChampionTileUrl, tftLabel, tftTraitDisplayName, type TftAssetsBundle } from '../../../lib/tft-cdragon';
 import { namedCarries } from '../../../lib/tft-comp-roles';
 import { dedupeByCarry, familyCost, visibleFamilies, familyLinkKey, type CompApiRow, type CompSortBy } from '../../../lib/tft-comp-families';
 import type { PatchDeltaPair, PatchDeltaStart } from '../../../lib/tft-patch-delta';
@@ -21,6 +21,7 @@ import { costColor, HEX_CLIP } from '../../../lib/tft-ui';
 import { familyTierLetter, TIER_COLORS, TIER_LETTERS, TIER_NONE_COLOR, TIER_TOOLTIP_KEY, type TierLetter } from '../../../lib/tft-tier-letter';
 import type { StatsInitial } from '../../../lib/seo/initial-data';
 import { tipAttrs, tipEnabled } from '../../../lib/tft-tip';
+import UnitUnlockLock from '../../../components/tft/UnitUnlockLock';
 import type { Filters } from '../../../lib/tft-filters';
 import { useTftCompsData } from '../../../lib/useTftCompsData';
 
@@ -240,8 +241,10 @@ function AtlasTile({
             {url && <img src={url} alt="" className="w-full h-full object-cover" loading="lazy" />}
           </div>
         </div>
+        {/* Ausserhalb des Sechseck-Zuschnitts, sonst schnitte HEX_CLIP die Ecke ab. */}
+        <UnitUnlockLock assets={assets} id={lead} className="top-0 right-0 w-[36%]" />
         {avg != null && (
-          <span className="absolute -top-1 -right-2 px-1 rounded bg-surface-base/90 border border-border-subtle text-xs font-semibold text-white tabular-nums">
+          <span className={`absolute ${showUnlockLock(assets, lead) ? '-bottom-1' : '-top-1'} -right-2 px-1 rounded bg-surface-base/90 border border-border-subtle text-xs font-semibold text-white tabular-nums`}>
             {avg.toFixed(2)}
           </span>
         )}

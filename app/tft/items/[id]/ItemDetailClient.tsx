@@ -19,6 +19,7 @@ import CompFamilyRow from '../../../components/tft/CompFamilyRow';
 import CompFamilyListHeader, { type CompHeaderSort } from '../../../components/tft/CompFamilyListHeader';
 import StatsListPending from '../../../components/tft/StatsListPending';
 import { tipAttrs } from '../../../lib/tft-tip';
+import { UnitLockFrame } from '../../../components/tft/UnitUnlockLock';
 
 /** Kombination aus /api/tft/items?id= (itemSetCombos, Migration 0115). */
 interface ItemCombo { items: string[]; games: number; avgPlacement: number | null; top4Rate: number | null }
@@ -324,7 +325,9 @@ export default function TftItemDetailPage({ initial, texts }: { initial: ItemDet
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             {churl ? (
-                              <img src={churl} alt={tftLabel(ch, lang)} className="w-7 h-7 rounded border-2 object-cover flex-shrink-0" style={{ borderColor: costColorOf(cost) }} {...tipAttrs('unit', u.characterId)} />
+                              <UnitLockFrame assets={assets} id={u.characterId}>
+                                <img src={churl} alt={tftLabel(ch, lang)} className="w-7 h-7 rounded border-2 object-cover flex-shrink-0" style={{ borderColor: costColorOf(cost) }} {...tipAttrs('unit', u.characterId)} />
+                              </UnitLockFrame>
                             ) : (
                               <div className="w-7 h-7 rounded bg-surface-overlay flex-shrink-0" />
                             )}

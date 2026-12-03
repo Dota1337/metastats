@@ -20,6 +20,7 @@ import TftHero from '../../components/tft/TftHero';
 import { heroPatch } from '../../lib/tft-patch-label';
 import TftItemIcon from '../../components/tft/TftItemIcon';
 import { tipAttrs } from '../../lib/tft-tip';
+import UnitUnlockLock from '../../components/tft/UnitUnlockLock';
 import { setStartUnitIds, unitMainOf, withSetStartRows } from '../../lib/tft-set-start-rows';
 import { twinLabels } from '../../lib/tft-twin-labels';
 
@@ -302,8 +303,9 @@ export default function UnitsClient({ initialFilters, initial }: {
                     <div className="md:hidden">
                       <TierBadge letter={letter} t={t} />
                     </div>
-                    <div className="w-10 h-10 rounded-md border-2 overflow-hidden flex-shrink-0 shadow-sm" style={{ borderColor: costColor }} {...tipAttrs('unit', u.characterId)}>
+                    <div className="w-10 h-10 rounded-md border-2 overflow-hidden flex-shrink-0 shadow-sm relative" style={{ borderColor: costColor }} {...tipAttrs('unit', u.characterId)}>
                       {url && <img src={url} alt={labelOf(u.characterId)} className="w-full h-full object-cover" />}
+                      <UnitUnlockLock assets={assets} id={u.characterId} />
                     </div>
                     <div className="min-w-0 flex-1 md:flex-initial flex flex-col md:flex-row md:items-center gap-1 md:gap-3">
                       {/* From lg up an invisible copy of the longest name shares the

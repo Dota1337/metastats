@@ -14,6 +14,7 @@ import { HEX_CLIP, costColor, starColor as starColorOf } from '../../lib/tft-ui'
 import { isElderwoodPlant, plantAllowance, plantName, plantRules, plantStar, trimPlants, type PlantRules } from '../../lib/tft-elderwood-plants';
 import { loadItemTexts, itemTextFor, type ItemTexts } from '../../lib/tft-item-texts';
 import { openTip, tipAttrs } from '../../lib/tft-tip';
+import UnitUnlockLock, { UnitLockFrame } from '../../components/tft/UnitUnlockLock';
 import { CELL_HEAT_COLOR, cellHeatOpacity, formatPermille, loadMetatftCells, type MetatftCells } from '../../lib/tft-metatft-cells';
 import { TFT_BUILDER_CELL_STATS_ENABLED } from '../../lib/feature-flags';
 import { MAX_ITEMS_PER_UNIT, RETIRED_ITEM_IDS, boardTraitCounts, emblemTraitOf, itemBlock, itemTeamSize, slotsUsed, teamLimit, teamSlotsUsed } from '../../lib/tft-builder-items';
@@ -1073,6 +1074,8 @@ export default function BuilderClient({ initialAssets }: {
                     {'★'.repeat(star)}
                   </div>
                 )}
+                {/* Schloss (Unlock-Unit) ebenfalls ausserhalb des Zuschnitts, rechts oben am Rand. */}
+                {p && <UnitUnlockLock assets={assets} id={p.characterId} className="top-[10%] right-0 w-[30%] z-10" />}
                 {p && p.items.length > 0 && (
                   <div className="absolute left-0 right-0 z-10 flex justify-center pointer-events-none" style={{ top: '74%', columnGap: '3%' }}>
                     {p.items.map((iid, idx) => {
@@ -1308,6 +1311,7 @@ export default function BuilderClient({ initialAssets }: {
                       {...tipAttrs('unit', c.characterId, { title: tooltip })}
                     >
                       {url && <img src={url} alt={c.label} loading={idx < TILES_EAGER ? undefined : 'lazy'} className="w-full h-full object-cover" />}
+                      <UnitUnlockLock assets={assets} id={c.characterId} />
                       <span className="absolute bottom-0 left-0 right-0 text-[9px] text-center text-white bg-black/60 truncate px-0.5">
                         {c.label}
                       </span>
@@ -1335,7 +1339,11 @@ export default function BuilderClient({ initialAssets }: {
                     const url = tftChampionTileUrl(assets, champ);
                     return (
                       <>
-                        {url && <img src={url} alt={plantName(selectedPlacement.characterId, lang) || tftLabel(champ, lang) || ''} className="w-10 h-10 rounded object-cover" style={{ border: `2px solid ${costColor(champ?.cost ?? 1)}` }} />}
+                        {url && (
+                          <UnitLockFrame assets={assets} id={selectedPlacement.characterId}>
+                            <img src={url} alt={plantName(selectedPlacement.characterId, lang) || tftLabel(champ, lang) || ''} className="w-10 h-10 rounded object-cover" style={{ border: `2px solid ${costColor(champ?.cost ?? 1)}` }} />
+                          </UnitLockFrame>
+                        )}
                         <div className="text-white text-sm font-medium">{plantName(selectedPlacement.characterId, lang) || tftLabel(champ, lang) || selectedPlacement.characterId}</div>
                       </>
                     );

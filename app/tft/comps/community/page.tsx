@@ -10,6 +10,7 @@ import { toStarLevel, type BoardPlacement } from '../../../lib/tft-public-comps'
 import { boardTraitCounts } from '../../../lib/tft-builder-items';
 import { isElderwoodPlant, plantName, plantRules, plantStar } from '../../../lib/tft-elderwood-plants';
 import { tipAttrs } from '../../../lib/tft-tip';
+import UnitUnlockLock from '../../../components/tft/UnitUnlockLock';
 
 interface CommunityComp {
   id: string;
@@ -113,9 +114,10 @@ export default function TftCommunityGalleryPage() {
                     <a
                       href={withLang(`/tft/units/${encodeURIComponent(c.carryUnit)}`)}
                       {...tipAttrs('unit', c.carryUnit, { title: tftLabel(carry, lang) || c.carryUnit })}
-                      className="flex-shrink-0 hover:scale-105 transition-transform"
+                      className="flex-shrink-0 hover:scale-105 transition-transform relative"
                     >
                       <img src={carryUrl} alt={tftLabel(carry, lang) || ''} className="w-10 h-10 rounded border border-[#c39bff]/60" />
+                      <UnitUnlockLock assets={assets} id={c.carryUnit} />
                     </a>
                   )}
                   <div className="flex-1 min-w-0">
@@ -183,6 +185,9 @@ export default function TftCommunityGalleryPage() {
                         {...tipAttrs('unit', p.characterId, { star, title: unitName })}
                       >
                         {url && <img src={url} alt={unitName} className="w-full h-full object-cover" />}
+                        {/* Schloss kleiner und UNTER der Sternen-Pille: bei 3★/4★ reicht
+                            die Pille in die Ecke, die Sterne bleiben lesbar. */}
+                        <UnitUnlockLock assets={assets} id={p.characterId} className="top-0 right-0 w-[30%] !z-0" />
                         {/* Sterne wie auf dem Builder-Brett: Pille oben mittig. */}
                         {star && (
                           <div

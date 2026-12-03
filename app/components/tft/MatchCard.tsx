@@ -9,6 +9,7 @@ import { useI18n } from '../../lib/i18n';
 import { traitPath } from '../../lib/tft-trait-path';
 import { CURRENT_SET } from '../../lib/current-set';
 import { tipAttrs, tipEnabled } from '../../lib/tft-tip';
+import UnitUnlockLock from './UnitUnlockLock';
 
 interface Props {
   match: TftMatchSummary;
@@ -243,6 +244,7 @@ function UnitTile({ unit, assets, set, small, interactive }: { unit: any; assets
       {url
         ? <img src={url} alt={name} className="w-full h-full object-cover" />
         : <div className="w-full h-full bg-surface-overlay" />}
+      <UnitUnlockLock assets={assets} id={unit.characterId} />
       {unit.tier > 1 && (
         <div
           className="absolute bottom-0 left-1/2 -translate-x-1/2 text-[9px] leading-tight px-1 rounded-t bg-black/70 font-bold"

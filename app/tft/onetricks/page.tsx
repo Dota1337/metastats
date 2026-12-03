@@ -6,6 +6,7 @@ import Footer from '../../components/Footer';
 import { useI18n } from '../../lib/i18n';
 import { loadTftAssets, tftChampionTileUrl, tftLabel, findChampion, findTrait, type TftAssetsBundle } from '../../lib/tft-cdragon';
 import { tipAttrs } from '../../lib/tft-tip';
+import { UnitLockFrame } from '../../components/tft/UnitUnlockLock';
 
 import { ONETRICK_REGIONS } from '../../lib/tft-onetrick-regions.mjs';
 import { tftProfileHref } from '../../lib/tft-player-search';
@@ -153,7 +154,9 @@ export default function TftOneTricksPage() {
                         className="flex items-center gap-2 bg-surface-raised border border-border-subtle rounded p-2 hover:border-accent-a40"
                       >
                         {tftChampionTileUrl(assets, carry) && (
-                          <img src={tftChampionTileUrl(assets, carry)!} alt="" className="w-8 h-8 rounded border border-[#c39bff]/60 flex-shrink-0" {...tipAttrs('unit', parts?.carry)} />
+                          <UnitLockFrame assets={assets} id={parts?.carry}>
+                            <img src={tftChampionTileUrl(assets, carry)!} alt="" className="w-8 h-8 rounded border border-[#c39bff]/60 flex-shrink-0" {...tipAttrs('unit', parts?.carry)} />
+                          </UnitLockFrame>
                         )}
                         <div className="flex-1 min-w-0">
                           <div className="text-white text-[11px] truncate">

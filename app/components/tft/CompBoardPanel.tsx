@@ -8,6 +8,7 @@ import { plantName } from '../../lib/tft-elderwood-plants';
 import { parseLevelling } from '../../lib/tft-comp-guides';
 import { useI18n } from '../../lib/i18n';
 import { tipAttrs } from '../../lib/tft-tip';
+import UnitUnlockLock from './UnitUnlockLock';
 import type { CompBoardResponse } from '../../api/tft/comps/board/route';
 import type { CompanionEarlyBoard } from '../../lib/companion-types';
 
@@ -178,14 +179,20 @@ function HexBoard({
         if (!unit) {
           return <div key={cell} className="absolute bg-surface-raised" style={style} aria-hidden="true" />;
         }
+        // Zuschnitt auf zwei Ebenen (Rand + Inhalt) statt auf der Zelle selbst:
+        // sonst schnitte HEX_CLIP das Schloss oben rechts ab. Die Zelle selbst
+        // faengt keine Zeiger-Ereignisse, nur die zugeschnittenen Ebenen — die
+        // Infokarte reagiert also weiter nur innerhalb des Sechsecks.
+        const { clipPath: _clip, ...box } = style;
         return (
           <div
             key={cell}
-            className="absolute"
-            style={{ ...style, backgroundColor: costColor(champ?.cost ?? 1) }}
+            className="absolute pointer-events-none"
+            style={box}
             {...tipAttrs('unit', unit, { title: name })}
           >
-            <div className="absolute inset-[2px] sm:inset-[3px] bg-surface-overlay overflow-hidden" style={{ clipPath: HEX_CLIP }}>
+            <div className="absolute inset-0 pointer-events-auto" style={{ clipPath: HEX_CLIP, backgroundColor: costColor(champ?.cost ?? 1) }} />
+            <div className="absolute inset-[2px] sm:inset-[3px] bg-surface-overlay overflow-hidden pointer-events-auto" style={{ clipPath: HEX_CLIP }}>
               {url && <img src={url} alt={name} className="w-full h-full object-cover" loading="lazy" />}
               <span
                 className={`absolute inset-x-0 bottom-[17%] px-0.5 text-center font-semibold leading-none text-white truncate ${
@@ -197,6 +204,7 @@ function HexBoard({
                 {name}
               </span>
             </div>
+            <UnitUnlockLock assets={assets} id={unit} className="top-0 right-0 w-[36%]" />
           </div>
         );
       }))}
@@ -230,11 +238,12 @@ function EarlyUnitTile({ apiName, assets }: { apiName: string; assets: TftAssets
   return (
     <a
       href={withLang(`/tft/units/${encodeURIComponent(apiName)}`)}
-      className={`block w-8 h-8 rounded border-2 overflow-hidden bg-surface-overlay hover:scale-105 transition${cost === 0 ? ' border-border-subtle' : ''}`}
+      className={`relative block w-8 h-8 rounded border-2 overflow-hidden bg-surface-overlay hover:scale-105 transition${cost === 0 ? ' border-border-subtle' : ''}`}
       style={cost === 0 ? undefined : { borderColor: costColor(cost) }}
       {...tipAttrs('unit', apiName, { title: name })}
     >
       {url && <img src={url} alt={name} className="w-full h-full object-cover" loading="lazy" />}
+      <UnitUnlockLock assets={assets} id={apiName} />
     </a>
   );
 }

@@ -11,6 +11,7 @@ import { useI18n, type TranslationKey } from '../../lib/i18n';
 import { costColor } from '../../lib/tft-ui';
 import TftItemIcon from './TftItemIcon';
 import { tipAttrs, tipEnabled } from '../../lib/tft-tip';
+import UnitUnlockLock from './UnitUnlockLock';
 import { compEmblemsFromUnits } from '../../lib/tft-comp-outcome';
 import type {
   CompEmblem, CompEmblems, CompOutcome, Effect, ItemGrade, ItemGroup, ItemOutcome, UnitOutcome,
@@ -216,11 +217,12 @@ function UnitTile({ cid, assets, size = 'w-10 h-10' }: { cid: string; assets: Tf
   const url = tftChampionTileUrl(assets, ch);
   return (
     <span
-      className={`${size} rounded-md border-2 overflow-hidden block flex-shrink-0 bg-surface-overlay`}
+      className={`${size} rounded-md border-2 overflow-hidden block flex-shrink-0 bg-surface-overlay relative`}
       style={{ borderColor: costColor(ch?.cost ?? 1) }}
       {...tipAttrs('unit', cid, { title: tftLabel(ch, lang) || cid })}
     >
       {url && <img src={url} alt={tftLabel(ch, lang) || ''} className="w-full h-full object-cover" />}
+      <UnitUnlockLock assets={assets} id={cid} />
     </span>
   );
 }

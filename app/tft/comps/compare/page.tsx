@@ -21,6 +21,7 @@ import { familyParts, MATCHUP_MIN_N, type MatchupVerdict } from '../../../lib/tf
 import { compPath } from '../../../lib/tft-comp-path';
 import { computeRoles, componentCheckFromItems, namedCarries, sortUnitsByImportance } from '../../../lib/tft-comp-roles';
 import { tipAttrs, tipEnabled } from '../../../lib/tft-tip';
+import UnitUnlockLock, { UnitLockFrame } from '../../../components/tft/UnitUnlockLock';
 
 // Comp-Comparison-View — zwei Comps nebeneinander. Zugang via URL-Param
 // `?a=<slug>&b=<slug>` oder Compare-Button der Liste.
@@ -542,7 +543,9 @@ function OpponentList({
             const body = (
               <>
                 {tile ? (
-                  <img src={tile} alt="" className="w-7 h-7 rounded border border-[#c39bff]/50 flex-shrink-0" {...tipAttrs('unit', parts?.carry)} />
+                  <UnitLockFrame assets={assets} id={parts?.carry}>
+                    <img src={tile} alt="" className="w-7 h-7 rounded border border-[#c39bff]/50 flex-shrink-0" {...tipAttrs('unit', parts?.carry)} />
+                  </UnitLockFrame>
                 ) : (
                   <div className="w-7 h-7 rounded bg-surface-overlay flex-shrink-0" />
                 )}
@@ -620,7 +623,9 @@ function CompPanel({
     >
       <div className="flex items-center gap-3 mb-3">
         {carryUrl ? (
-          <img src={carryUrl} alt="" className="w-12 h-12 rounded-md border-2" style={{ borderColor: '#c39bff' }} {...tipAttrs('unit', parts?.carry, { star: parts?.carryStar === 3 ? 3 : null })} />
+          <UnitLockFrame assets={assets} id={parts?.carry}>
+            <img src={carryUrl} alt="" className="w-12 h-12 rounded-md border-2" style={{ borderColor: '#c39bff' }} {...tipAttrs('unit', parts?.carry, { star: parts?.carryStar === 3 ? 3 : null })} />
+          </UnitLockFrame>
         ) : (
           <div className="w-12 h-12 rounded-md bg-surface-overlay" />
         )}
@@ -639,11 +644,12 @@ function CompPanel({
             return (
               <div key={u.characterId} className="flex flex-col items-center">
                 <div
-                  className={`w-9 h-9 rounded-md border-2 overflow-hidden ${shared ? 'ring-2 ring-white/80 ring-offset-1 ring-offset-surface-base' : ''}`}
+                  className={`w-9 h-9 rounded-md border-2 overflow-hidden relative ${shared ? 'ring-2 ring-white/80 ring-offset-1 ring-offset-surface-base' : ''}`}
                   style={{ borderColor: costColorOf(cost) }}
                   {...tipAttrs('unit', u.characterId, { title: tftLabel(ch, lang) || u.characterId })}
                 >
                   {url && <img src={url} alt={tftLabel(ch, lang) || ''} className="w-full h-full object-cover" />}
+                  <UnitUnlockLock assets={assets} id={u.characterId} />
                 </div>
               </div>
             );

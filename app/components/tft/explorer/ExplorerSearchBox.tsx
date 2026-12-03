@@ -12,6 +12,7 @@ import { costColor } from '../../../lib/tft-ui';
 import type { ItemBucket } from '../../../lib/tft-item-bucket';
 import type { ExplorerOptions, ItemOption } from './explorer-options';
 import { tipAttrs, type TipKind } from '../../../lib/tft-tip';
+import { UnlockBadge } from '../UnitUnlockLock';
 import {
   ITEM_ORDER, PICK_KINDS, bestPick, browseTraits, browseUnits, currentTerm, gridMove, isPhrase, pickKey, searchOptions,
   splitPhrase, unitWithStars,
@@ -24,10 +25,14 @@ export const itemGroupOf = (i: ItemOption): ItemBucket => (i.bucket === 'other' 
 
 // `tip`: Infokarte beim Drueberfahren (app/lib/tft-tip.ts) statt Browser-Titel —
 // nur fuer Ergebnis-Kacheln, nicht in Such- und Auswahllisten.
-export function OptIcon({ src, alt, className = 'w-6 h-6', border, tip }: { src: string | null; alt: string; className?: string; border?: string; tip?: { kind: TipKind; id: string } }) {
+// `locked`: Schloss einer Unlock-Unit oben rechts (nur Ergebnis-Kacheln; in
+// Such- und Auswahllisten bewusst nicht, wie bei MetaTFT).
+export function OptIcon({ src, alt, className = 'w-6 h-6', border, tip, locked = false }: { src: string | null; alt: string; className?: string; border?: string; tip?: { kind: TipKind; id: string }; locked?: boolean }) {
   if (!src) return <span className={`${className} rounded bg-surface-overlay shrink-0`} />;
   const hover = tip ? tipAttrs(tip.kind, tip.id, { title: alt }) : { title: alt };
-  return <img src={src} alt={alt} {...hover} loading="lazy" className={`${className} rounded object-cover shrink-0`} style={border ? { boxShadow: `inset 0 0 0 1.5px ${border}` } : undefined} />;
+  const img = <img src={src} alt={alt} {...hover} loading="lazy" className={`${className} rounded object-cover shrink-0`} style={border ? { boxShadow: `inset 0 0 0 1.5px ${border}` } : undefined} />;
+  if (!locked) return img;
+  return <span className="relative inline-flex shrink-0">{img}<UnlockBadge /></span>;
 }
 
 // Aufklapp-Pfeil fuer Suchfeld, Knoepfe der Filterleiste und Bausteine; offen = nach oben.

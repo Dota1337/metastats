@@ -10,6 +10,7 @@ import { loadCompGuidesBundle, compsShowingAugment, type CompGuide as CompGuideD
 import { loadAugmentStages, type AugmentStagesOverride } from '../../../lib/tft-augment-stages';
 import { compPath } from '../../../lib/tft-comp-path';
 import { tipAttrs } from '../../../lib/tft-tip';
+import { UnitLockFrame } from '../../../components/tft/UnitUnlockLock';
 
 // Augment-Compare-View — zwei Augments nebeneinander mit Tier-Badge,
 // Description und Reverse-Lookup auf Comps die sie spielen. User-Flow
@@ -185,12 +186,14 @@ function AugmentPanel({
                   className="flex items-center gap-2 p-2 rounded bg-surface-raised border border-border-subtle hover:border-accent-a50 transition-colors"
                 >
                   {carryUrl ? (
-                    <img
-                      src={carryUrl}
-                      alt=""
-                      {...tipAttrs('unit', m.carry)}
-                      className="w-7 h-7 rounded border border-[#c39bff]/50 object-cover flex-shrink-0"
-                    />
+                    <UnitLockFrame assets={assets} id={m.carry}>
+                      <img
+                        src={carryUrl}
+                        alt=""
+                        {...tipAttrs('unit', m.carry)}
+                        className="w-7 h-7 rounded border border-[#c39bff]/50 object-cover flex-shrink-0"
+                      />
+                    </UnitLockFrame>
                   ) : (
                     <div className="w-7 h-7 rounded bg-surface-overlay flex-shrink-0" />
                   )}

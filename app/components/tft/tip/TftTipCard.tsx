@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react';
 import { useI18n, type TranslationKey } from '../../../lib/i18n';
 import {
   findChampion, findItem, findTrait, formatTftDesc, loadTftAssetsForSet, tftAugmentLocalised, tftChampionTileUrl,
-  tftIconUrl, tftLabel, tftTraitLabelByName, tftTraitRendered, tftUnlockTexts,
+  tftIconUrl, tftLabel, tftTraitLabelByName, tftTraitRendered, tftUnlockBaseId, tftUnlockTexts, TFT_UNLOCK_ICON,
   type TftAssetsBundle, type TftChampion, type TftTrait,
 } from '../../../lib/tft-cdragon';
 import { loadUnitInfo, parseAbilityDesc, pickLang, unitDisplayStats, type UnitInfoFile } from '../../../lib/tft-unit-info';
@@ -22,6 +22,7 @@ import { costColor } from '../../../lib/tft-ui';
 import type { TipSpec } from '../../../lib/tft-tip';
 import ItemStatLine from '../ItemStatLine';
 import { Seg, StatCell } from '../unit/ability-parts';
+import UnitUnlockLock, { UnitLockFrame } from '../UnitUnlockLock';
 
 interface Data {
   assets: TftAssetsBundle | null;
@@ -83,13 +84,20 @@ function Skeleton({ lines = 3 }: { lines?: number }) {
   );
 }
 
-function Head({ img, border, name, right, sub }: {
+function Head({ img, border, name, right, sub, badge }: {
   img: string | null; border?: string; name: string; right?: React.ReactNode; sub?: React.ReactNode;
+  /** Ueber dem Bild, z. B. das Schloss einer Unlock-Unit (oben rechts). */
+  badge?: React.ReactNode;
 }) {
   return (
     <div className="flex items-start gap-2.5">
       {img
-        ? <img src={img} alt="" className="w-10 h-10 rounded-md object-cover flex-shrink-0 border-2" style={{ borderColor: border ?? 'var(--border-subtle)' }} />
+        ? (
+          <span className="relative flex flex-shrink-0">
+            <img src={img} alt="" className="w-10 h-10 rounded-md object-cover flex-shrink-0 border-2" style={{ borderColor: border ?? 'var(--border-subtle)' }} />
+            {badge}
+          </span>
+        )
         : <div className="w-10 h-10 rounded-md bg-surface-overlay flex-shrink-0" />}
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
@@ -165,13 +173,18 @@ function UnitTip({ spec, data }: { spec: TipSpec; data: Data }) {
   const abilityDesc = hero ? null : (entry ? pickLang(entry.ability.desc, lang) : bundleDesc);
   const heroAug = hero ? assets.augments?.[`${baseId}_HeroAugment`] : undefined;
   const heroLoc = heroAug ? tftAugmentLocalised(heroAug, lang) : null;
-  const unlock = base?.unlockInfo ? { level: base.unlockInfo.level, texts: tftUnlockTexts(base, lang) } : null;
+  // Dieselbe Aufloesung wie das Schloss auf der Kachel (tftUnlockBaseId): Kopien,
+  // Verlaufs-Kennungen und Seraphines Formen zeigen die Freischaltung ihrer Unit.
+  const unlockId = tftUnlockBaseId(assets, spec.id);
+  const unlockCh = unlockId ? findChampion(assets, unlockId) : null;
+  const unlock = unlockCh?.unlockInfo ? { level: unlockCh.unlockInfo.level, texts: tftUnlockTexts(unlockCh, lang) } : null;
   const star = spec.star;
 
   return (
     <div>
       <Head
         img={tftChampionTileUrl(assets, unit)}
+        badge={<UnitUnlockLock assets={assets} id={spec.id} />}
         border={showCost ? costColor(costOf.cost) : undefined}
         name={tftLabel(unit, lang)}
         right={showCost ? <span className="text-[12px] font-semibold tabular-nums whitespace-nowrap" style={{ color: costColor(costOf.cost) }}>{costOf.cost}<span className="text-fg-muted font-normal"> {t('tft.cost')}</span></span> : null}
@@ -243,7 +256,10 @@ function UnitTip({ spec, data }: { spec: TipSpec; data: Data }) {
       {unlock && (unlock.texts.length > 0 || unlock.level != null) && (
         <>
           <Divider />
-          <div className="text-[11px] uppercase tracking-wide text-[#e0c75a] font-semibold mb-1">{t('tft.unlocks.unlock')}</div>
+          <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-[#e0c75a] font-semibold mb-1">
+            <img src={TFT_UNLOCK_ICON} alt="" className="w-4 h-4" />
+            {t('tft.unlocks.unlock')}
+          </div>
           <ul className="text-[12px] leading-snug text-fg-secondary space-y-0.5">
             {unlock.level != null && <li className="text-white">{t('tft.unlocks.level').replace('{n}', String(unlock.level))}</li>}
             {unlock.texts.map((x, i) => <li key={i}>{x}</li>)}
@@ -337,7 +353,11 @@ function TraitTip({ spec, assets }: { spec: TipSpec; assets: TftAssetsBundle }) 
             {units.map(([id, c]) => {
               const url = tftChampionTileUrl(assets, c);
               return url
-                ? <img key={id} src={url} alt={tftLabel(c, lang)} className="w-7 h-7 rounded border" style={{ borderColor: costColor(c.cost) }} />
+                ? (
+                  <UnitLockFrame key={id} assets={assets} id={id}>
+                    <img src={url} alt={tftLabel(c, lang)} className="w-7 h-7 rounded border" style={{ borderColor: costColor(c.cost) }} />
+                  </UnitLockFrame>
+                )
                 : null;
             })}
           </div>

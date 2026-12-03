@@ -4,7 +4,7 @@ import { withAlpha } from '../../lib/color';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import type { TftAssetsBundle } from '../../lib/tft-cdragon';
-import { tftIconUrl, tftChampionTileUrl, findChampion, findItem, tftLabel, tftTraitDisplayName, tftTraitDescription, tftChampionTooltip, formatTftDesc } from '../../lib/tft-cdragon';
+import { showUnlockLock, tftIconUrl, tftChampionTileUrl, findChampion, findItem, tftLabel, tftTraitDisplayName, tftTraitDescription, tftChampionTooltip, formatTftDesc } from '../../lib/tft-cdragon';
 import { costColor as costColorOf } from '../../lib/tft-ui';
 import CoreFlexGroups from './CoreFlexGroups';
 import { CURRENT_SET } from '../../lib/current-set';
@@ -20,6 +20,7 @@ import { computeRoles, namedCarries, shownItems, componentCheckFromItems, forced
 import type { PatchDelta, PatchDeltaPair } from '../../lib/tft-patch-delta';
 import { deltaTooltip } from './PatchDeltaCell';
 import { tipAttrs } from '../../lib/tft-tip';
+import UnitUnlockLock from './UnitUnlockLock';
 
 // Dense, scannable row layout for /tft/comps. Replaces the narrative
 // CompCard so pros can survey 20+ comps at a glance — avg-placement is
@@ -553,13 +554,14 @@ export default function CompRow({
                   {...tipAttrs('unit', u.characterId, { star: showThreeStar ? 3 : null, title: tftLabel(ch, lang) || u.characterId })}
                 >
                   {url && <img src={url} alt={tftLabel(ch, lang) || ''} className="w-full h-full object-cover" />}
+                  <UnitUnlockLock assets={assets} id={u.characterId} />
                   {showThreeStar && (
                     <div className="absolute -top-1 -left-1 bg-star3-badge text-black text-[11px] font-bold rounded-full px-[4px] h-[18px] min-w-[18px] flex items-center justify-center shadow leading-none">
                       3★
                     </div>
                   )}
                   {showDouble && (
-                    <div className="absolute -top-1 -right-1 bg-accent-fill text-white text-[8px] font-bold rounded-full w-4 h-4 flex items-center justify-center shadow leading-none">
+                    <div className={`absolute ${showUnlockLock(assets, u.characterId) ? '-bottom-1' : '-top-1'} -right-1 bg-accent-fill text-white text-[8px] font-bold rounded-full w-4 h-4 flex items-center justify-center shadow leading-none`}>
                       ×2
                     </div>
                   )}

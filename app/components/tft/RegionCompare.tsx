@@ -6,6 +6,7 @@ import { costColor } from '../../lib/tft-ui';
 import { findChampion, tftChampionTileUrl, tftLabel, type TftAssetsBundle } from '../../lib/tft-cdragon';
 import { regionShortLabel } from './StatsFilterBar';
 import { tipAttrs } from '../../lib/tft-tip';
+import UnitUnlockLock from './UnitUnlockLock';
 
 // Regionsvergleich auf /tft/meta-pulse: dieselben Units in 2-3 Regionen
 // nebeneinander. Je Region ein Abruf von /api/tft/units mit festem Patch und
@@ -225,10 +226,11 @@ export default function RegionCompare({
               >
                 <div className="col-span-full sm:col-span-1 flex items-center gap-2 min-w-0">
                   <div
-                    className="w-8 h-8 rounded-md border-2 overflow-hidden flex-shrink-0"
+                    className="w-8 h-8 rounded-md border-2 overflow-hidden flex-shrink-0 relative"
                     style={{ borderColor: costColor(row.champ?.cost ?? 1) }}
                   >
                     {tile && <img src={tile} alt={row.name} className="w-full h-full object-cover" />}
+                    <UnitUnlockLock assets={assets} id={row.id} />
                   </div>
                   <span className="text-white text-sm truncate">{row.name}</span>
                 </div>

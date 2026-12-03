@@ -475,7 +475,7 @@ function CarrierRow({
         return (
           <button key={r.key} type="button" onClick={() => onAdd(r.key, item)} title={tipEnabled() ? undefined : u.label}
             className="flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-md border border-border-subtle bg-surface-base text-sm text-fg-primary hover:border-accent-a50">
-            <OptIcon src={u.img} alt={u.label} className="w-8 h-8" border={costColor(u.cost)} tip={{ kind: 'unit', id: r.key }} />
+            <OptIcon src={u.img} alt={u.label} className="w-8 h-8" border={costColor(u.cost)} tip={{ kind: 'unit', id: r.key }} locked={!!u.unlock} />
             <span className="truncate max-w-[7rem]">{u.label}</span>
             <span className="text-fg-muted tabular-nums">{fmtAvg(r.avg)}</span>
           </button>
@@ -881,7 +881,7 @@ function CoplayRow({
         return (
           <button key={r.key} type="button" onClick={() => onAdd(r.key)} title={tipEnabled() ? undefined : u.label}
             className="flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-md border border-border-subtle bg-surface-base text-sm text-fg-primary hover:border-accent-a50">
-            <OptIcon src={u.img} alt={u.label} className="w-8 h-8" border={costColor(u.cost)} tip={{ kind: 'unit', id: r.key }} />
+            <OptIcon src={u.img} alt={u.label} className="w-8 h-8" border={costColor(u.cost)} tip={{ kind: 'unit', id: r.key }} locked={!!u.unlock} />
             <span className="truncate max-w-[7rem]">{u.label}</span>
             <span className="text-fg-muted tabular-nums">{Math.round((r.games / src.summary.games) * 100)}%</span>
           </button>

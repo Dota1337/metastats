@@ -2,10 +2,11 @@
 import { useMemo, useState } from 'react';
 import { withAlpha } from '../../lib/color';
 import type { TftAssetsBundle } from '../../lib/tft-cdragon';
-import { tftIconUrl, tftChampionTileUrl, findChampion, tftLabel, tftTraitDescription, tftTraitDisplayName } from '../../lib/tft-cdragon';
+import { showUnlockLock, tftIconUrl, tftChampionTileUrl, findChampion, tftLabel, tftTraitDescription, tftTraitDisplayName } from '../../lib/tft-cdragon';
 import { costColor as costColorOf } from '../../lib/tft-ui';
 import { useI18n } from '../../lib/i18n';
 import { tipAttrs } from '../../lib/tft-tip';
+import UnitUnlockLock from './UnitUnlockLock';
 import {
   computeActiveTraits,
   activeTraitStyleColor,
@@ -193,9 +194,10 @@ function TraitDrillDown({
                 ) : (
                   <div className="w-10 h-10 rounded-md bg-surface-overlay" />
                 )}
+                <UnitUnlockLock assets={assets} id={u.characterId} />
                 {u.stack >= 2 && (
                   <div
-                    className="absolute -top-1 -right-1 bg-accent-fill text-white text-[8px] font-bold rounded-full w-4 h-4 flex items-center justify-center shadow leading-none"
+                    className={`absolute ${showUnlockLock(assets, u.characterId) ? '-bottom-1' : '-top-1'} -right-1 bg-accent-fill text-white text-[8px] font-bold rounded-full w-4 h-4 flex items-center justify-center shadow leading-none`}
                     title={t('tft.comp.activeTraits.multiplicityStack')}
                   >
                     ×2

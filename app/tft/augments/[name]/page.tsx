@@ -16,6 +16,7 @@ import {
 } from '../../../lib/tft-augment-stages';
 import { compPath } from '../../../lib/tft-comp-path';
 import { tipAttrs } from '../../../lib/tft-tip';
+import { UnitLockFrame } from '../../../components/tft/UnitUnlockLock';
 
 // Pure reference detail — Riot has restricted augment-statistics display, so
 // this page intentionally surfaces only name + description + tier from the
@@ -192,12 +193,14 @@ export default function TftAugmentReferenceDetailPage() {
                     className="flex items-center gap-3 p-3 rounded-md bg-surface-raised border border-border-subtle hover:border-accent-a50 transition-colors"
                   >
                     {carryUrl ? (
-                      <img
-                        src={carryUrl}
-                        alt={carryName}
-                        {...tipAttrs('unit', m.carry)}
-                        className="w-10 h-10 rounded-md border-2 border-[#c39bff]/50 object-cover flex-shrink-0"
-                      />
+                      <UnitLockFrame assets={assets} id={m.carry}>
+                        <img
+                          src={carryUrl}
+                          alt={carryName}
+                          {...tipAttrs('unit', m.carry)}
+                          className="w-10 h-10 rounded-md border-2 border-[#c39bff]/50 object-cover flex-shrink-0"
+                        />
+                      </UnitLockFrame>
                     ) : (
                       <div className="w-10 h-10 rounded-md bg-surface-overlay flex-shrink-0" />
                     )}

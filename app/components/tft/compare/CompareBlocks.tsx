@@ -3,12 +3,13 @@ import type { ReactNode } from 'react';
 import { useI18n, LOCALE_MAP } from '../../../lib/i18n';
 import { NO_DIVISION_TIERS, RANK_TIER_COLOR } from '../../../lib/rank-format';
 import {
-  findChampion, findTrait, tftChampionTileUrl, tftIconUrl, tftGameAssetUrl, tftLabel, type TftAssetsBundle,
+  findChampion, findTrait, showUnlockLock, tftChampionTileUrl, tftIconUrl, tftGameAssetUrl, tftLabel, type TftAssetsBundle,
 } from '../../../lib/tft-cdragon';
 import { formatStage } from '../../../lib/tft-stage';
 import { withAlpha } from '../../../lib/color';
 import RankEmblem from '../RankEmblem';
 import { tipAttrs } from '../../../lib/tft-tip';
+import UnitUnlockLock from '../UnitUnlockLock';
 import { lastRowPerSet, rankKey, setRankDisplay, withLiveRank, type SetRankDisplay } from '../../../lib/tft-rank-kind';
 import {
   PLAYER_COLORS, rankScore, shortName, currentRank,
@@ -376,8 +377,9 @@ export function UnitsBlock({ players, assets, setNumber }: { players: Loaded[]; 
                   <a key={u.characterId} href={withLang(`/tft/units/${encodeURIComponent(u.characterId)}`)} className="flex flex-col items-center min-w-0 group" {...tipAttrs('unit', u.characterId, { set: setNumber, title: name })}>
                     <div className="relative">
                       <img src={unitIcon(u.characterId, assets, setNumber)} alt={name} className="w-11 h-11 rounded border border-border-subtle object-cover group-hover:border-accent-a60" />
+                      <UnitUnlockLock assets={assets} id={u.characterId} />
                       {u.star3Rate >= 0.05 && (
-                        <span className="absolute -top-1.5 -right-1.5 text-[9px] leading-none px-1 py-0.5 rounded bg-surface-page border border-border-subtle text-gold-earnings tabular-nums">
+                        <span className={`absolute ${showUnlockLock(assets, u.characterId) ? '-bottom-1.5' : '-top-1.5'} -right-1.5 text-[9px] leading-none px-1 py-0.5 rounded bg-surface-page border border-border-subtle text-gold-earnings tabular-nums`}>
                           3★ {Math.round(u.star3Rate * 100)}%
                         </span>
                       )}

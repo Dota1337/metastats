@@ -16,6 +16,7 @@ import {
 } from '../../lib/tft-cdragon';
 import { costColor } from '../../lib/tft-ui';
 import { tipAttrs } from '../../lib/tft-tip';
+import UnitUnlockLock from '../../components/tft/UnitUnlockLock';
 import { tierLetterOf } from '../../lib/tft-tier-letter';
 import { familyLinkKey, SHOWN_BOARD_UNITS, standardListFamilies, type CompApiRow } from '../../lib/tft-comp-families';
 import { namedCarries } from '../../lib/tft-comp-roles';
@@ -175,8 +176,9 @@ export default function UnlocksClient({ initialFilters, initial }: {
               return (
                 <div key={r.id} className={`md:grid ${grid} gap-3 px-4 py-3 md:items-center text-[13px] sm:text-sm border-t border-border-subtle`}>
                   <div className="flex items-center gap-3 md:contents">
-                    <a href={unitHref} className="w-10 h-10 rounded-md border-2 overflow-hidden flex-shrink-0 shadow-sm" style={{ borderColor: costColor(r.ch.cost) }} {...tipAttrs('unit', r.id)}>
+                    <a href={unitHref} className="w-10 h-10 rounded-md border-2 overflow-hidden flex-shrink-0 shadow-sm relative" style={{ borderColor: costColor(r.ch.cost) }} {...tipAttrs('unit', r.id)}>
                       {url && <img src={url} alt={labels.get(r.id)} className="w-full h-full object-cover" />}
+                      <UnitUnlockLock assets={assets} id={r.id} />
                     </a>
                     <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-1">
                       <a href={unitHref} className="text-white font-medium hover:underline">{labels.get(r.id)}</a>

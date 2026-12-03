@@ -149,6 +149,7 @@ const translations = {
   'tft.unlocks.condition': t6('Bedingung', 'Condition', '\uC870\uAC74', '\u6761\u4EF6', 'Condici\u00F3n', 'Condition'),
   'tft.unlocks.level': t6('Stufe {n}+', 'Level {n}+', '\uB808\uBCA8 {n}+', '{n}\u7EA7+', 'Nivel {n}+', 'Niveau {n}+'),
   'tft.unlocks.unlock': t6('Freischaltung', 'Unlock', '\uD574\uAE08 \uC870\uAC74', '\u89E3\u9501\u6761\u4EF6', 'Desbloqueo', 'D\u00E9blocage'),
+  'tft.unlocks.badge': t6('Freischaltbar', 'Unlockable', '\uD574\uAE08 \uAC00\uB2A5', '\u53EF\u89E3\u9501', 'Desbloqueable', '\u00C0 d\u00E9bloquer'),
   'tft.tip.augTier1': t6('Silber', 'Silver', '\uC2E4\uBC84', '\u767D\u94F6', 'Plata', 'Argent'),
   'tft.tip.augTier2': t6('Gold', 'Gold', '\uACE8\uB4DC', '\u9EC4\u91D1', 'Oro', 'Or'),
   'tft.tip.augTier3': t6('Prisma', 'Prismatic', '\uD504\uB9AC\uC998', '\u68F1\u5F69', 'Prism\u00E1tico', 'Prismatique'),

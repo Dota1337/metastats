@@ -1,4 +1,5 @@
 import {
+  showUnlockLock,
   tftChampionTileUrl, tftIconUrl, tftLabel, tftPlayableChampions, tftTraitDisplayName, tftTraitIdPrefix,
   type TftAssetsBundle,
 } from '../../../lib/tft-cdragon';
@@ -11,7 +12,7 @@ import type { Lang } from '../../../lib/lang-path';
 // `name` ist immer Englisch und nur fuer Logik da (Emblem-Regel, Dubletten,
 // Lux-Formen, Item-Kuerzel). Angezeigt und sortiert wird `label`.
 
-export interface UnitOption { id: string; name: string; label: string; cost: number; img: string | null; traits: string[] }
+export interface UnitOption { id: string; name: string; label: string; cost: number; img: string | null; traits: string[]; /** Unlock-Unit (Schloss auf Ergebnis-Kacheln). */ unlock?: boolean }
 export interface ItemOption { id: string; name: string; label: string; bucket: ItemBucket; img: string | null }
 export interface TraitOption { id: string; name: string; label: string; img: string | null; mins: number[] }
 
@@ -33,6 +34,7 @@ export function buildExplorerOptions(assets: TftAssetsBundle | null, lang: Lang 
   // Sprache ausdruecklich: ohne sie sortieren Server und Browser verschieden.
   const units: UnitOption[] = tftPlayableChampions(assets).map(({ id, champion }) => ({
     id, name: champion.name, label: tftLabel(champion, lang), cost: champion.cost, img: tftChampionTileUrl(assets, champion), traits: champion.traits ?? [],
+    unlock: showUnlockLock(assets, id),
   })).sort((a, b) => a.cost - b.cost || a.label.localeCompare(b.label, lang));
 
   const items: ItemOption[] = [];

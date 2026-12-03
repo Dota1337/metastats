@@ -8,6 +8,7 @@
 import { tftChampionTileUrl, findChampion, tftLabel, type TftAssetsBundle } from '../../lib/tft-cdragon';
 import { useI18n, type TranslationKey } from '../../lib/i18n';
 import { tipAttrs } from '../../lib/tft-tip';
+import { UnitLockFrame } from './UnitUnlockLock';
 
 export interface FlexUnit {
   characterId: string;
@@ -69,13 +70,15 @@ export default function CompFlexUnits({
               {...tipAttrs('unit', u.characterId, { title: `n = ${u.n} picks${u.nOutcome > 0 ? ` · outcome n = ${u.nOutcome}` : ''}` })}
             >
               {url ? (
-                <img
-                  src={url}
-                  alt={name}
-                  loading="lazy"
-                  className="w-8 h-8 rounded object-cover border-2 flex-shrink-0"
-                  style={{ borderColor: costColor(cost) }}
-                />
+                <UnitLockFrame assets={assets} id={u.characterId}>
+                  <img
+                    src={url}
+                    alt={name}
+                    loading="lazy"
+                    className="w-8 h-8 rounded object-cover border-2 flex-shrink-0"
+                    style={{ borderColor: costColor(cost) }}
+                  />
+                </UnitLockFrame>
               ) : (
                 <div className="w-8 h-8 rounded bg-surface-overlay flex-shrink-0" />
               )}

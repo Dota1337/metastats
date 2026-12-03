@@ -110,6 +110,60 @@ export interface TftUnlockInfo {
   keys: string[];
 }
 
+/**
+ * Schloss-Symbol auf einer Unit-Kachel zeigen? (User 03.12.2026: „das selbe
+ * Schlosszeichen, welches Riot ingame verwendet … auf dem Bild der Unit rechts
+ * oben"). Eine Regel fuer das Schloss UND fuer das Verschieben anderer
+ * Abzeichen (×2, 3★ %), damit beides zusammen an- und ausgeht. Kopien
+ * (Sona-Formen) tragen `unlock` selbst. Immer das Bundle des Sets der Kachel.
+ * Notschalter NEXT_PUBLIC_TFT_UNLOCK_LOCK=0.
+ */
+export function showUnlockLock(bundle: TftAssetsBundle | null | undefined, id: string | null | undefined): boolean {
+  if (process.env.NEXT_PUBLIC_TFT_UNLOCK_LOCK === '0' || !bundle || !id) return false;
+  return tftUnlockBaseId(bundle, id) != null;
+}
+
+// Helden-Augment-Variante / Verlaufs-Kennung → Grund-Unit (wie die Infokarte).
+const OVERRIDE_BASE = /^(.+?)(?:_?HeroAugment_?Override|_UniqueTraitHistoryOverride)$/i;
+const unlockBaseCache = new WeakMap<TftAssetsBundle, Map<string, string | null>>();
+
+/**
+ * Kennung der freischaltbaren Unit hinter einer Kachel, sonst null. Dieselbe
+ * Aufloesung fuer Schloss (Kachel) und Freischalt-Block (Infokarte), damit beide
+ * nie widersprechen (TFT-Review 03.12.2026):
+ * - Unit mit `unlock` (Kopie → ihre Grund-Unit, die traegt unlockInfo),
+ * - Kopie/Helden-Variante/Verlaufs-Kennung (DA_Sona19_UniqueTraitHistoryOverride),
+ * - Form ohne Laden mit gleichem Namen und gleichen Kosten wie GENAU eine
+ *   Unlock-Unit (Seraphine Rising Star/Superstar → Seraphine Indie; gemessen:
+ *   sonst trifft die Regel in Set 19 nichts, Baron-Instrumente heissen anders).
+ */
+export function tftUnlockBaseId(bundle: TftAssetsBundle | null | undefined, id: string | null | undefined): string | null {
+  if (!bundle || !id) return null;
+  let cache = unlockBaseCache.get(bundle);
+  if (!cache) { cache = new Map(); unlockBaseCache.set(bundle, cache); }
+  if (cache.has(id)) return cache.get(id)!;
+  const isUnlock = (k: string | null | undefined) => !!k && findChampion(bundle, k)?.unlock === true;
+  const ch = findChampion(bundle, id);
+  let out: string | null = null;
+  if (ch?.unlock === true) {
+    out = ch.aliasOf && isUnlock(ch.aliasOf) ? ch.aliasOf : id;
+  } else {
+    const viaAlias = ch?.aliasOf;
+    const viaOverride = OVERRIDE_BASE.exec(id)?.[1];
+    out = isUnlock(viaAlias) ? viaAlias! : isUnlock(viaOverride) ? viaOverride! : null;
+    if (!out && ch && ch.shop === false && ch.cost > 0) {
+      const hits = Object.entries(bundle.champions)
+        .filter(([, c]) => c.unlock === true && !c.aliasOf && c.name === ch.name && c.cost === ch.cost);
+      if (hits.length === 1) out = hits[0][0];
+    }
+  }
+  cache.set(id, out);
+  return out;
+}
+
+/** Riots Schloss-Symbol (CommunityDragon unlockableindicator_unlocked_v3.png, 64×64), eigene Kopie. */
+export const TFT_UNLOCK_ICON = '/tft-extra/unlock.png';
+
 /** Bedingungen in der Sprache der Seite, sonst Englisch. */
 export function tftUnlockTexts(ch: TftChampion | null | undefined, lang: Lang): string[] {
   const t = ch?.unlockInfo?.texts;

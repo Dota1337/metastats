@@ -15,6 +15,7 @@ import { dataEndOf, unitListFamilies, type CompApiRow } from '../../../lib/tft-c
 import { loadUnitInfo, type UnitInfoFile } from '../../../lib/tft-unit-info';
 import { costColor } from '../../../lib/tft-ui';
 import { tipAttrs } from '../../../lib/tft-tip';
+import UnitUnlockLock from '../../../components/tft/UnitUnlockLock';
 import CompFamilyRow from '../../../components/tft/CompFamilyRow';
 import CompFamilyListHeader from '../../../components/tft/CompFamilyListHeader';
 import UnitAbilityCard from '../../../components/tft/unit/UnitAbilityCard';
@@ -169,6 +170,7 @@ export default function TftUnitDetailPage({ initial, info: initialInfo }: { init
                   ) : (
                     <div className="w-20 h-20 rounded-lg bg-surface-overlay" />
                   )}
+                  <UnitUnlockLock assets={assets} id={id} />
                   {champ?.cost ? (
                     <span
                       className="absolute -bottom-1.5 -right-1.5 min-w-[1.5rem] h-6 px-1 rounded-md text-[12px] font-bold flex items-center justify-center text-[#11151c] border border-surface-base"

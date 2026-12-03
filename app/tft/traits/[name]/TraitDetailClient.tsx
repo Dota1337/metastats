@@ -25,6 +25,7 @@ import {
 import { compPath } from '../../../lib/tft-comp-path';
 import { compLinkKey } from '../../../lib/tft-comp-families';
 import { tipAttrs } from '../../../lib/tft-tip';
+import { UnitLockFrame } from '../../../components/tft/UnitUnlockLock';
 
 // Per-trait detail page. Combines three data sources:
 //   1) /api/tft/traits — stat rows (1 per activation level)
@@ -493,7 +494,9 @@ export default function TftTraitDetailPage({ initial }: { initial: TraitDetailIn
                     className="flex flex-col items-center bg-surface-raised border border-border-subtle rounded p-2 hover:border-accent-a50 transition"
                   >
                     {champUrl ? (
-                      <img src={champUrl} alt={tftLabel(champion, lang)} className="w-12 h-12 rounded object-cover border-2" style={{ borderColor: costColor(cost) }} />
+                      <UnitLockFrame assets={assets} id={u.characterId}>
+                        <img src={champUrl} alt={tftLabel(champion, lang)} className="w-12 h-12 rounded object-cover border-2" style={{ borderColor: costColor(cost) }} />
+                      </UnitLockFrame>
                     ) : (
                       <div className="w-12 h-12 rounded bg-surface-overlay" />
                     )}
@@ -535,7 +538,9 @@ export default function TftTraitDetailPage({ initial }: { initial: TraitDetailIn
                     className="flex items-center gap-3 bg-surface-raised border border-border-subtle rounded p-2.5 hover:border-accent-a40 transition-colors"
                   >
                     {carryUrl && (
-                      <img src={carryUrl} alt="" className="w-9 h-9 rounded border border-[#c39bff]/60 object-cover flex-shrink-0" {...tipAttrs('unit', carryId)} />
+                      <UnitLockFrame assets={assets} id={carryId}>
+                        <img src={carryUrl} alt="" className="w-9 h-9 rounded border border-[#c39bff]/60 object-cover flex-shrink-0" {...tipAttrs('unit', carryId)} />
+                      </UnitLockFrame>
                     )}
                     <div className="flex-1 min-w-0">
                       <div className="text-white text-sm font-medium truncate">

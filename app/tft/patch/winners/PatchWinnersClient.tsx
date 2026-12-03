@@ -16,6 +16,7 @@ import { TFT_DEFAULT_BUCKET } from '../../../lib/tft-tier-bucket';
 import { patchWinnersQuery, queryString, sameQuery, PATCH_WINNERS_START } from '../../../lib/page-start-queries';
 import type { PatchWinnersStart } from '../../../lib/seo/page-start-tft';
 import { tipAttrs } from '../../../lib/tft-tip';
+import { UnitLockFrame } from '../../../components/tft/UnitUnlockLock';
 
 type Entity = 'unit' | 'item' | 'trait' | 'comp';
 const ENTITIES: Entity[] = ['unit', 'item', 'trait', 'comp'];
@@ -323,7 +324,7 @@ function renderEntity(key: string, entity: Entity, assets: TftAssetsBundle | nul
     const url = tftChampionTileUrl(assets, champ);
     return {
       name: tftLabel(champ, lang) || key.replace(/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?/, ''),
-      icon: url ? <img src={url} alt="" className="w-8 h-8 rounded border border-[#c39bff]/60" {...tipAttrs('unit', canonicalId)} /> :<div className="w-8 h-8 rounded bg-surface-overlay" />,
+      icon: url ? <UnitLockFrame assets={assets} id={canonicalId}><img src={url} alt="" className="w-8 h-8 rounded border border-[#c39bff]/60" {...tipAttrs('unit', canonicalId)} /></UnitLockFrame> :<div className="w-8 h-8 rounded bg-surface-overlay" />,
       href: `/tft/units/${encodeURIComponent(canonicalId)}`,
     };
   }
@@ -379,7 +380,7 @@ function renderEntity(key: string, entity: Entity, assets: TftAssetsBundle | nul
     return {
       name: carryIsTanky ? traitDisplay : `${traitDisplay} · ${carryDisplay}${suffix}`,
       icon: url
-        ? <img src={url} alt="" className="w-7 h-7 rounded border border-[#c39bff]/60 object-cover" {...tipAttrs('unit', parts.carry, { star: parts.carryStar === 3 ? 3 : null })} />
+        ? <UnitLockFrame assets={assets} id={parts.carry}><img src={url} alt="" className="w-7 h-7 rounded border border-[#c39bff]/60 object-cover" {...tipAttrs('unit', parts.carry, { star: parts.carryStar === 3 ? 3 : null })} /></UnitLockFrame>
         : traitIcon
           ? <img src={traitIcon} alt="" className="w-7 h-7 rounded bg-surface-overlay" {...tipAttrs('trait', parts.trait)} />
           : <div className="w-7 h-7 rounded bg-surface-overlay" />,

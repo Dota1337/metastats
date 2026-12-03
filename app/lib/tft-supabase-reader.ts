@@ -646,6 +646,42 @@ export async function getCrawlMetaDays(
   return (await res.json()) as Array<CrawlMetaDayRow & { set_number: number }>;
 }
 
+// Erster Tag je Region in einem Patch (fuer patchFirstFullDay, Rising auf
+// Meta-Pulse). Nur die ersten 4 Tage ab Patch-Start: spaeter startet keine
+// Region (am Set-19-Start lagen alle innerhalb von 2 Tagen), und die Antwort
+// bleibt unter dem 1.000-Zeilen-Deckel (15 Regionen × ~11 Raenge × 4 Tage).
+// 5 min im Modul; Fehler → null, der Aufrufer nimmt den Tag nach Patch-Start.
+const patchStartCache = new Map<string, { at: number; v: Promise<Map<string, string> | null> }>();
+export function getPatchRegionStarts(setNumber: number, patch: string, firstDay: string, timeoutMs = 2000): Promise<Map<string, string> | null> {
+  const key = `${setNumber}|${patch}|${firstDay}`;
+  const hit = patchStartCache.get(key);
+  if (hit && Date.now() - hit.at < 5 * 60 * 1000) return hit.v;
+  const v = (async () => {
+    if (!SUPA_URL || !SUPA_KEY) return null;
+    const until = new Date(Date.parse(String(firstDay).slice(0, 10) + 'T00:00:00Z') + 3 * 86_400_000).toISOString().slice(0, 10);
+    const qs = new URLSearchParams({ select: 'region,day', set_number: `eq.${setNumber}`, patch: `eq.${patch}`, bucket: 'neq.pro_pool' });
+    qs.append('day', `lte.${until}`);
+    const res = await fetch(`${SUPA_URL}/rest/v1/tft_daily_crawl_meta?${qs}`, {
+      headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
+      signal: AbortSignal.timeout(timeoutMs),
+      cache: 'no-store',
+    });
+    if (!res.ok) throw new Error(`crawl_meta HTTP ${res.status}`);
+    const out = new Map<string, string>();
+    for (const r of (await res.json()) as Array<{ region: string; day: string }>) {
+      const d = String(r.day).slice(0, 10);
+      const cur = out.get(r.region);
+      if (!cur || d < cur) out.set(r.region, d);
+    }
+    return out;
+  })().catch(() => {
+    patchStartCache.delete(key);
+    return null;
+  });
+  patchStartCache.set(key, { at: Date.now(), v });
+  return v;
+}
+
 // Trend-Anker fuer die Listen-Routen (Comps/Items/Units/Traits): das
 // Jetzt-Fenster endet am letzten Tag, fuer den alle Regionen da sind
 // (Regionen treffen ueber ~12 h verteilt ein). Zeilen aller Regionen 5 min im

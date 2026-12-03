@@ -123,23 +123,22 @@ test('compPrecomputeJobs: ohne Vorpatch nur aktuell + neuester Patch', () => {
   assert.deepEqual([...new Set(jobs.map(j => j.patchKey))].sort(), ['', '18.3b']);
 });
 
-test('Meta-Pulse: gewaehlter Eintags-Patch vergleicht ueber die Grenze mit dem Vorpatch nach der Regel', () => {
+test('Meta-Pulse: gewaehlter Eintags-Patch hat keinen Rising-Vergleich (nur Teil-Tag)', () => {
   const sel = AFTER_FIX[1];
-  const cmp = previousPatchOf(AFTER_FIX, sel.patch);
   const w = metaPulseVelocityWindow({
-    sel, cmpLastDay: cmp?.last_day, previousPatch: cmp?.patch ?? null,
-    selIdx: 1, requestedDays: 3, velocityShift: 3, latestOffsetDays: 1, todayNum: TODAY_NUM,
+    sel, selIdx: 1, requestedDays: 3, velocityShift: 3, latestOffsetDays: 1, todayNum: TODAY_NUM,
   });
-  assert.equal(w.mode, 'crossPatch');
-  assert.equal(w.effShift, 1, '23.09. gegen 22.09. (letzter Tag von 18.2b)');
-  assert.equal(w.effDays, 1);
+  assert.equal(w.mode, 'none');
 });
 
-test('Meta-Pulse: Patch mit 2 Tagen bleibt im Patch', () => {
-  const sel = { patch: 'x', first_day: '2026-10-03', last_day: '2026-10-04' };
+test('Meta-Pulse: Patch mit 2 Tagen hat nur einen vollen Tag, mit 3 Tagen bleibt er im Patch', () => {
+  const two = { patch: 'x', first_day: '2026-10-03', last_day: '2026-10-04' };
+  assert.equal(metaPulseVelocityWindow({
+    sel: two, selIdx: 0, requestedDays: 3, velocityShift: 3, latestOffsetDays: 1, todayNum: TODAY_NUM,
+  }).mode, 'none');
+  const three = { patch: 'x', first_day: '2026-10-03', last_day: '2026-10-05' };
   const w = metaPulseVelocityWindow({
-    sel, cmpLastDay: '2026-10-02', previousPatch: 'y',
-    selIdx: 0, requestedDays: 3, velocityShift: 3, latestOffsetDays: 1, todayNum: TODAY_NUM,
+    sel: three, selIdx: 0, requestedDays: 3, velocityShift: 3, latestOffsetDays: 1, todayNum: TODAY_NUM,
   });
   assert.equal(w.mode, 'patch');
   assert.equal(w.effShift, 1);

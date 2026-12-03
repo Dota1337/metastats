@@ -34,7 +34,7 @@ interface MetaPulse {
   bucket: string;
   requestedDays: number;
   velocityShift: number;
-  velocityMode?: 'patch' | 'crossPatch';
+  velocityMode?: 'patch' | 'none';
   patches: PatchInfo[];
   rising: { clusterKey: string; deltaAvgPlace: number; avgPlaceNow: number; gamesNow: number }[];
   patchWinners: { key: string; currentAvgPlacement: number; deltaAvgPlacement: number; currentGames: number }[];
@@ -125,9 +125,7 @@ export default function TftMetaPulsePage() {
               title={t('tft.metaPulse.rising')}
               accent="#3ecf8e"
               empty={data.rising.length === 0}
-              footer={data.velocityMode === 'crossPatch' && data.previousPatch
-                ? t('tft.metaPulse.vsPatch').replace('{p}', data.previousPatch)
-                : t('tft.velocity.deltaVs').replace('{n}', String(data.velocityShift))}
+              footer={t('tft.velocity.deltaVs').replace('{n}', String(data.velocityShift))}
             >
               {risingDedup.map(r => (
                 <PulseRow

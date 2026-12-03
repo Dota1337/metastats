@@ -4,6 +4,7 @@ import {
   callRpc,
   getAvailablePatches,
   getCrawlMetaDays,
+  getPatchRegionStarts,
 } from '../../../lib/tft-supabase-reader';
 import { cachedJson, maybeRedirectByPatchAlias } from '../../../lib/api-cache';
 import { CURRENT_SET } from '../../../lib/current-set';
@@ -21,6 +22,7 @@ import {
   META_PULSE_VELOCITY_MIN_GAMES,
   META_PULSE_VELOCITY_SHIFTS,
   metaPulseVelocityWindow,
+  patchFirstFullDay,
   patchDiffWindowArgs,
   previousPatchOf,
   type MetaPulseVelocityRow,
@@ -122,11 +124,14 @@ export async function GET(request: NextRequest) {
     const completeDay = selIdx === 0 && crawlMeta
       ? metaPulseCompleteDay(crawlMeta.filter(r => Number(r.set_number) === Number(setNumber)), filters.regions, Date.now())
       : null;
+    // Erster voller Tag: Tag nach dem spaetesten Starttag einer Region im
+    // Patch (am Set-19-Start 8 Regionen am 01.12., 7 am 02.12.).
+    const regionStarts = sel ? await getPatchRegionStarts(Number(setNumber), sel.patch, String(sel.first_day)) : null;
+    const firstFullDay = sel ? patchFirstFullDay(regionStarts, filters.regions, sel.first_day) : null;
     const win = metaPulseVelocityWindow({
       completeDay,
       sel,
-      cmpLastDay: cmp?.last_day,
-      previousPatch,
+      firstFullDay,
       selIdx,
       requestedDays: filters.requestedDays,
       velocityShift,
@@ -207,6 +212,8 @@ export async function GET(request: NextRequest) {
     // raus — der Regionsvergleich auf der Seite laeuft ueber /api/tft/units.
     const [velocityRows, currentTopComps, prevTopComps] = await Promise.all([
       (async (): Promise<VelocityRow[]> => {
+        // Noch keine zwei vollen Tage im Patch: kein Vergleich, Rising „—".
+        if (win.mode === 'none') return [];
         // Velocity: vorgerechnet von der Box (nur region=all), sonst live.
         const pre = sel && marked ? await loadMetaPulseVelocity({
           sel, cmp, previousPatch, window: win,
@@ -219,8 +226,6 @@ export async function GET(request: NextRequest) {
           p_regions: filters.regions,
           p_buckets: buckets,
           p_set: setNumber,
-          // null nur im crossPatch-Modus: dann liegen die beiden Tage in
-          // verschiedenen Patches (gemessen: Tage sind je Patch sauber getrennt).
           p_patch: win.velocityPatch,
           p_days: effDays,
           p_shift_days: effShift,
@@ -237,8 +242,8 @@ export async function GET(request: NextRequest) {
     // Velocity → Top Rising (most-improved avg-place over the comparison
     // window, with both windows above sample-size threshold).
     const rising = velocityRows
-      // 100 pro Fenster: bei 30 lag der Zufallsfehler eines Δ bei ~0,6 Plaetzen.
-      .filter(v => v.games_now >= 100 && v.games_prev >= 100)
+      // Mindestspiele je Fenster (User 03.12.2026: 150), dieselbe Zahl wie die RPC.
+      .filter(v => v.games_now >= META_PULSE_VELOCITY_MIN_GAMES && v.games_prev >= META_PULSE_VELOCITY_MIN_GAMES)
       .map(v => ({
         clusterKey: v.cluster_key,
         deltaAvgPlace: v.sum_placement_now / v.games_now - v.sum_placement_prev / v.games_prev,

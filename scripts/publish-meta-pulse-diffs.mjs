@@ -40,6 +40,7 @@ import {
   metaPulseDiffPath,
   isValidMetaPulseDiff,
   metaPulseVelocityWindow,
+  patchFirstFullDay,
   metaPulseVelocityPath,
   isValidMetaPulseVelocity,
   META_PULSE_DIFF_BUCKETS,
@@ -481,6 +482,21 @@ async function main() {
     } catch (e) {
       log(`Tages-Eingang nicht lesbar, Fenster wie bisher: ${e.message}`);
     }
+    // Erster voller Tag: Tag nach dem spaetesten Starttag einer Region im Patch
+    // (patchFirstFullDay, dieselbe Regel wie die Route).
+    let firstFullDay = null;
+    try {
+      const { rows: startRows } = await pool.query(
+        `select region, min(day)::text as day from tft_daily_crawl_meta
+          where set_number = $1 and patch = $2 and region = any($3::text[]) and bucket <> 'pro_pool'
+          group by region`,
+        [setNumber, sel.patch, regions],
+      );
+      firstFullDay = patchFirstFullDay(new Map(startRows.map(r => [r.region, r.day])), regions, sel.first_day);
+      log(`erster voller Tag ${firstFullDay ?? '–'} (Patch ${sel.patch})`);
+    } catch (e) {
+      log(`Starttage nicht lesbar, Tag nach Patch-Start: ${e.message}`);
+    }
     const previousPatch = rawCmp && Number(rawCmp.set_number) === setNumber ? rawCmp.patch : null;
     // Katalog-Tage beider Patches als Stand der Datei (die Velocity-Funktion
     // waehlt die Zaehlart selbst); ein neuer Katalog-Tag rechnet neu.
@@ -492,9 +508,10 @@ async function main() {
     for (let requestedDays = 1; requestedDays <= 7; requestedDays++) {
       for (const velocityShift of META_PULSE_VELOCITY_SHIFTS) {
         const w = metaPulseVelocityWindow({
-          sel, cmpLastDay: rawCmp ? isoDay(rawCmp.last_day) : null, previousPatch,
-          selIdx, requestedDays, velocityShift, latestOffsetDays, todayNum, completeDay,
+          sel, firstFullDay, selIdx, requestedDays, velocityShift, latestOffsetDays, todayNum, completeDay,
         });
+        // Noch keine zwei vollen Tage: nichts vorzurechnen, die Route zeigt „—".
+        if (w.mode === 'none') continue;
         windows.set(`${w.mode}|${w.anchorDay}|${w.effDays}|${w.effShift}`, w);
       }
     }
@@ -512,7 +529,6 @@ async function main() {
           if (isValidMetaPulseVelocity(old, want)
             && Number(old.totalMatches) === want.totalMatches
             && Number(old.markedDays ?? 0) === markedDays
-            && (w.mode !== 'crossPatch' || Number(old.compareTotalMatches) === want.compareTotalMatches)
             && Date.now() - Date.parse(old.generatedAt) < REFRESH_AFTER_MS) {
             skipped++;
             continue;

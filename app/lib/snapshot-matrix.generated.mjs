@@ -481,8 +481,8 @@ export const PREVIOUS_PATCH_MIN_DAYS = 3;
 export function patchFamily(patch) {
     return String(patch || '').replace(/[a-z]$/, '');
 }
-// Ab so vielen Tagen bleibt das Rising-Fenster auf Meta-Pulse im Patch
-// (metaPulseVelocityWindow), darunter vergleicht es ueber die Patchgrenze.
+// Ab so vielen VOLLEN Tagen vergleicht Rising auf Meta-Pulse im Patch
+// (metaPulseVelocityWindow), darunter gar nicht.
 export const VELOCITY_IN_PATCH_MIN_DAYS = 2;
 export function patchDayCount(p) {
     if (!p?.first_day || !p?.last_day)
@@ -1008,15 +1008,42 @@ export function isValidPatchDiff(snap, want) {
 // Schluessel ist das tatsaechlich genutzte Fenster mit absolutem Ankertag —
 // so verschiebt sich nichts ueber Mitternacht, und alle Kombinationen aus
 // Tagen 1-7 und Abstand 1/2/3/7/14 fallen auf wenige Blobs zusammen.
-export const META_PULSE_VELOCITY_MIN_GAMES = 100;
+// Mindestspiele je Fenster und Comp (User 03.12.2026: 100 → 150, wie die
+// Δ-Spalte der Listen; bei 100 lag der Zufallsfehler eines Δ noch bei ~0,3 Plaetzen).
+export const META_PULSE_VELOCITY_MIN_GAMES = 150;
 export const META_PULSE_VELOCITY_SHIFTS = [1, 2, 3, 7, 14];
 export const META_PULSE_VELOCITY_DEFAULT_SHIFT = 3;
 export const META_PULSE_VELOCITY_MAX_AGE_MS = 36 * 60 * 60 * 1000;
-// Rising-Vergleichsfenster an das Patch-Alter anpassen. Die Velocity-RPC
-// filtert beide Fenster auf denselben Patch — bei einem 1-Tage-Patch waere
-// das Vergleichsfenster leer und die Liste immer leer.
-//   • Patch ≥2 Tage: im Patch bleiben, Fenster schrumpfen, ohne Ueberlappung.
-//   • Patch 1 Tag: letzter Patch-Tag gegen letzten Tag des Vorpatches.
+/**
+ * Erster VOLLER Tag eines Patches: der Tag nach dem spaetesten Starttag einer
+ * Region. Der Starttag ist je Region ein Teil-Tag (Riot stellt die Regionen zu
+ * verschiedenen Zeiten um); am Set-19-Start begannen 8 Regionen am 01.12., die
+ * uebrigen 7 am 02.12. (la1 erst 22:07 MEZ) → erster voller Tag 03.12.
+ * regionStarts: erster Tag je Region im Patch (tft_daily_crawl_meta); Regionen
+ * ohne Eintrag zaehlen nicht. Ohne Angaben: Tag nach dem ersten Patch-Tag.
+ */
+export function patchFirstFullDay(regionStarts, regions, patchFirstDay) {
+    let latest = null;
+    for (const r of regions) {
+        const d = regionStarts?.get(r);
+        if (d && (!latest || d > latest))
+            latest = String(d).slice(0, 10);
+    }
+    const start = latest ?? (patchFirstDay ? String(patchFirstDay).slice(0, 10) : null);
+    if (!start)
+        return null;
+    const n = Date.parse(start + 'T00:00:00Z');
+    return Number.isFinite(n) ? isoDay(new Date(n + DAY_MS)) : null;
+}
+// Rising-Vergleichsfenster an das Patch-Alter anpassen (User 03.12.2026: nur
+// volle Tage, sonst „—"). Die Velocity-RPC vergleicht zwei Tagesfenster im
+// selben Patch; beide muessen nach dem Starttag jeder Region liegen
+// (firstFullDay, patchFirstFullDay), sonst mischt ein Fenster Regionen, die
+// den Patch schon spielen, mit solchen, die ihn noch nicht spielen — am
+// Set-19-Start verglich Rising 15 gegen 8 Regionen.
+//   • ≥2 volle Tage: im Patch bleiben, Fenster schrumpfen, ohne Ueberlappung.
+//   • sonst: kein Vergleich (mode 'none'). Bis 03.12.2026 verglich ein
+//     1-Tage-Patch seinen Teil-Tag mit dem letzten Tag des Vorpatches.
 // Die RPC ankert an current_date − offset: fuer den neuesten Patch am
 // Datenstand (latestOffsetDays aus listWindowDays), fuer aeltere an deren
 // letztem Tag.
@@ -1024,7 +1051,6 @@ export function metaPulseVelocityWindow(o) {
     const dayNum = (d) => (d ? Math.floor(Date.parse(d) / DAY_MS) : NaN);
     const curFirst = dayNum(o.sel?.first_day);
     let curLast = dayNum(o.sel?.last_day);
-    const prevLast = dayNum(o.cmpLastDay);
     let anchorOffsetDays = o.selIdx === 0 || !Number.isFinite(curLast)
         ? o.latestOffsetDays
         : Math.max(0, o.todayNum - curLast);
@@ -1036,21 +1062,17 @@ export function metaPulseVelocityWindow(o) {
         curLast = complete;
         anchorOffsetDays = Math.max(0, o.todayNum - complete);
     }
-    const patchDays = Number.isFinite(curFirst) && Number.isFinite(curLast) ? curLast - curFirst + 1 : 0;
-    let mode = 'patch';
+    const fromArg = dayNum(o.firstFullDay);
+    const fullFirst = Number.isFinite(fromArg) ? Math.max(fromArg, curFirst + 1) : curFirst + 1;
+    const fullDays = Number.isFinite(fullFirst) && Number.isFinite(curLast) ? Math.max(0, curLast - fullFirst + 1) : 0;
+    let mode = 'none';
     let effShift = o.velocityShift;
     let effDays = o.requestedDays;
-    let velocityPatch = o.sel?.patch ?? null;
-    if (patchDays >= VELOCITY_IN_PATCH_MIN_DAYS) {
-        effShift = Math.min(o.velocityShift, patchDays - 1);
-        effDays = Math.max(1, Math.min(o.requestedDays, effShift, patchDays - effShift));
-    }
-    else if (o.previousPatch
-        && Number.isFinite(curLast) && Number.isFinite(prevLast) && curLast > prevLast) {
-        mode = 'crossPatch';
-        effShift = curLast - prevLast;
-        effDays = 1;
-        velocityPatch = null;
+    const velocityPatch = o.sel?.patch ?? null;
+    if (fullDays >= VELOCITY_IN_PATCH_MIN_DAYS) {
+        mode = 'patch';
+        effShift = Math.min(o.velocityShift, fullDays - 1);
+        effDays = Math.max(1, Math.min(o.requestedDays, effShift, fullDays - effShift));
     }
     const anchorDay = isoDay(new Date((o.todayNum - anchorOffsetDays) * DAY_MS));
     return { mode, effShift, effDays, velocityPatch, anchorOffsetDays, anchorDay };
@@ -1113,9 +1135,7 @@ export function isValidMetaPulseVelocity(snap, want) {
     // rechnen (ausser Kulanz, s. RUNNING_PATCH_GRACE_MS).
     if (String(s.lastDay ?? '').slice(0, 10) < String(want.lastDay).slice(0, 10)
         || !(Number(s.totalMatches) >= Number(want.totalMatches))
-        || compMarkedBehind(s, want)
-        || (w.mode === 'crossPatch'
-            && !(Number(s.compareTotalMatches) >= Number(want.compareTotalMatches ?? Infinity)))) {
+        || compMarkedBehind(s, want)) {
         return withinRunningGrace(s, want.lastDay, want.now, want.graceMs);
     }
     const age = want.now - Date.parse(String(s.generatedAt));

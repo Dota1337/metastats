@@ -33,7 +33,7 @@ import { list, put } from '@vercel/blob';
 import { ACTIVE_REGIONS } from './lib/active-regions.mjs';
 import { isTimerStart, parseSkipMinutes, timerSkipDecision } from './lib/mirror-timer-skip.mjs';
 import {
-  ROUTE_MIRRORS, ROUTE_MIRROR_GROUPS, isValidRouteMirror, routeMirrorFetchPath, routeMirrorIndexPath,
+  ROUTE_MIRRORS, ROUTE_MIRROR_GROUPS, isValidRouteMirror, mirrorRunOk, routeMirrorFetchPath, routeMirrorIndexPath,
   routeMirrorKey, routeMirrorNames, routeMirrorPath, routeMirrorVariants,
 } from '../app/lib/route-mirror.mjs';
 import { assertPublisherAccepted, publisherHeaders, PUBLISHER_TOKEN_ENV } from '../app/lib/snapshot-publisher.mjs';
@@ -143,7 +143,8 @@ async function publishMirror(name, runId, set) {
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
   log(`${name}: ${saved}/${variants.length} gespeichert, ${empty ? `${empty} leer, ` : ''}${errors.length} Fehler, ${secs} s${DRY_RUN ? ' (dry-run)' : ''}`);
   for (const e of errors.slice(0, 10)) log(`Fehler ${name} ${e}`);
-  const ok = saved > 0 && errors.length <= variants.length * MAX_ERROR_SHARE;
+  // Alles gemessen leer (Set-Start) zaehlt als gelungen: index.json ohne Eintraege.
+  const ok = mirrorRunOk({ saved, empty, errors: errors.length, total: variants.length, maxErrorShare: MAX_ERROR_SHARE });
   if (!ok) {
     log(`${name}: zu viele Fehler (Grenze ${Math.round(MAX_ERROR_SHARE * 100)} %) — index.json bleibt alt`);
     return false;

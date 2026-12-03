@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import {
-  ROUTE_MIRRORS, ROUTE_MIRROR_GROUPS, isValidRouteMirror, routeMirrorFetchPath, routeMirrorIndexPath,
+  ROUTE_MIRRORS, ROUTE_MIRROR_GROUPS, isValidRouteMirror, mirrorRunOk, routeMirrorFetchPath, routeMirrorIndexPath,
   routeMirrorKey, routeMirrorKeys, routeMirrorNames, routeMirrorPath, routeMirrorVariants,
 } from './route-mirror.mjs';
 import { ACTIVE_REGIONS } from '../../scripts/lib/active-regions.mjs';
@@ -194,4 +194,15 @@ test('Vertraege: jeder Spiegel hat einen Frische-Vertrag auf sein index.json', (
     assert.ok(c, `Vertrag mirror/${name}/index-frische fehlt`);
     assert.ok(String(c.url).endsWith(`/${routeMirrorIndexPath(name)}`), `${name}: URL`);
   }
+});
+
+test('Lauf gelungen: gespeichert oder gemessen leer, Fehler hoechstens 10 %', () => {
+  assert.equal(mirrorRunOk({ saved: 15, errors: 0, total: 15 }), true);
+  // Set-Start: alle 15 Regionen ohne Marktwert-Zeilen.
+  assert.equal(mirrorRunOk({ saved: 0, empty: 15, errors: 0, total: 15 }), true);
+  assert.equal(mirrorRunOk({ saved: 0, empty: 14, errors: 1, total: 15 }), true);
+  // Nichts gespeichert, nichts leer: Ausfall.
+  assert.equal(mirrorRunOk({ saved: 0, empty: 0, errors: 0, total: 15 }), false);
+  assert.equal(mirrorRunOk({ saved: 0, empty: 13, errors: 2, total: 15 }), false);
+  assert.equal(mirrorRunOk({ saved: 10, errors: 5, total: 15 }), false);
 });

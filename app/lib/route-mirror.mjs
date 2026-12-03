@@ -260,6 +260,19 @@ function keyQuery(key) {
 }
 
 /**
+ * Gilt ein Lauf eines Spiegels als gelungen (index.json wird geschrieben)?
+ * Hoechstens maxErrorShare Fehler, und mindestens eine Ansicht gespeichert ODER
+ * gemessen leer (emptyOk). Am Set-Start ist jede Marktwert-Liste leer: das ist
+ * der richtige Stand, kein Ausfall — vorher scheiterte der Lauf mit 0/15 und
+ * der Frische-Vertrag auf index.json lief rot (03.12.2026).
+ * @param {{ saved: number, empty?: number, errors: number, total: number, maxErrorShare?: number }} r
+ */
+export function mirrorRunOk({ saved, empty = 0, errors, total, maxErrorShare = 0.10 }) {
+  if (errors > total * maxErrorShare) return false;
+  return saved > 0 || empty > 0;
+}
+
+/**
  * Gueltige Datei fuer genau diesen Schluessel? `set`: aktuelles TFT-Set des
  * Lesers. `now` nur fuer Tests.
  * @param {unknown} snap

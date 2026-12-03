@@ -429,6 +429,27 @@ function variantFromApiName(apiName: string, base: string): string | null {
   return variant;
 }
 
+// Wie viele Traits des Bundles tragen diesen (englischen) Namen? Nur eine echte
+// Varianten-Familie (Riot modelliert sie als mehrere Traits mit demselben
+// `name`) bekommt den apiName-Suffix. Sonst ist der Suffix Riots interner
+// Bezeichner, kein Name: Set 19 zeigte "Freestyle · TrueDamage19 UniqueTrait",
+// "Indie · IndieTrait", "Rising Star · RisingStarTrait", "Superstar ·
+// SuperstarTrait", Set 17 "God-Blessed · EmpoweredHexTrait" (03.12.2026: in den
+// Bundles 17–19 haben alle 5 Suffix-Faelle einen Namen fuer sich allein).
+const traitNameCountCache = new WeakMap<TftAssetsBundle, Map<string, number>>();
+function traitNameCount(bundle: TftAssetsBundle, name: string): number {
+  let counts = traitNameCountCache.get(bundle);
+  if (!counts) {
+    counts = new Map();
+    for (const t of Object.values(bundle.traits)) {
+      const n = (t?.name || '').toLowerCase();
+      if (n) counts.set(n, (counts.get(n) ?? 0) + 1);
+    }
+    traitNameCountCache.set(bundle, counts);
+  }
+  return counts.get(name.toLowerCase()) ?? 0;
+}
+
 // Returnt den Display-Name eines Traits inkl. Variante. Beispiele:
 //   TFT17_Stargazer_Wolf      →  "Stargazer · Boar"     (aus desc)
 //   TFT17_Stargazer_Shield    →  "Stargazer · Altar"    (aus desc)
@@ -454,7 +475,9 @@ export function tftTraitDisplayName(
   if (descVariant && descVariant.toLowerCase() !== base.toLowerCase()) {
     return `${shown} · ${descVariant}`;
   }
-  // 2) Fallback: apiName-Suffix
+  // 2) Fallback: apiName-Suffix — nur bei echter Familie (>= 2 Traits gleichen
+  //    Namens). Fehlt der Trait im Bundle, bleibt die alte Regel.
+  if (bundle && trait && traitNameCount(bundle, trait.name || '') < 2) return shown;
   const variant = variantFromApiName(apiName, base);
   return variant ? `${shown} · ${variant}` : shown;
 }

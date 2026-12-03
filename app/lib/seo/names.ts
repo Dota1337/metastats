@@ -7,6 +7,7 @@ import { withTimeout } from '../og/frame';
 import { getLatestDdragonVersion } from '../ddragon-version-server';
 import { tftLabel, tftTraitDisplayName } from '../tft-cdragon';
 import { compSlugIds } from '../tft-cluster';
+import { itemInCurrentSet } from '../tft-item-path';
 import { DDRAGON_LOCALE } from '../lol-champion-detail';
 
 // Anzeigenamen fuer Seitentitel der Detailseiten. Nur lokale Daten (Asset-
@@ -55,7 +56,8 @@ export function tftKnownInBundle(kind: 'unit' | 'item' | 'trait' | 'comp', id: s
   const traits = bundle.traits || {};
   const traitKnown = (t: string) => !!traits[t] || Object.values(traits).some(v => v?.name === t);
   if (kind === 'unit') return !!champions[id];
-  if (kind === 'item') return !!bundle.items?.[id];
+  // Items: nur die aktive Liste des laufenden Sets (bundle.items fuehrt alle Sets).
+  if (kind === 'item') return itemInCurrentSet(bundle, id);
   if (kind === 'trait') return traitKnown(id);
   const comp = compSlugIds(id);
   return !!comp && !!traits[comp.trait] && comp.units.every(u => !!champions[u]);

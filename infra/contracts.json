@@ -705,7 +705,9 @@
         "/": "/tft/comps/atlas",
         "/en": "/en/tft/comps/atlas",
         "/fr/tft/player/ViggoZe-EUW": "/fr/tft/player/ViggoZe--EUW",
-        "/tft/opengraph-image": "/og/de/tft"
+        "/tft/opengraph-image": "/og/de/tft",
+        "/tft/items/TFT_Item_InfinityEdge": "/tft/items/DA_InfinityEdge",
+        "/en/tft/items/TFT_Item_InfinityEdge": "/en/tft/items/DA_InfinityEdge"
       },
       "expectLangRedirect": [
         { "path": "/impressum", "cookie": "en", "to": "/en/impressum" },

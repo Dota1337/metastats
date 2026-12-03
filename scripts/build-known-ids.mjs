@@ -45,7 +45,7 @@ const GATED_ROUTES = ['tft/units', 'tft/items', 'tft/traits', 'tft/comps', 'team
 
 const EMPTY = {
   currentSet: null, sets: [], plausiblePrefixes: [], units: [], items: [], traits: [], teams: [], lolChampions: [],
-  staticSegments: {},
+  staticSegments: {}, itemRedirects: {},
 };
 
 // Feste Ordner neben dem dynamischen Segment: app/tft/comps/atlas usw. Kommt
@@ -161,6 +161,7 @@ export function buildKnownIds() {
 
   const sorted = s => [...s].sort();
   const current = Number.isInteger(currentSet) ? bundles[currentSet] : null;
+  const redirects = itemRedirectMap(bundles, currentSet);
   return {
     names: compNames(currentSet, bundles, warnings),
     unlocks: {
@@ -177,9 +178,59 @@ export function buildKnownIds() {
       traits: sorted(traits),
       teams: sorted(teams),
       staticSegments: staticSegments(),
+      itemRedirects: redirects,
     },
     warnings,
   };
+}
+
+// Gleiche Regel wie itemCanonicalId (app/lib/tft-item-path.ts): Augment-/
+// Upgrade-/Prismatic-Variante mit gleichnamigem Grund-Item → Grund-Item.
+const ITEM_VARIANT = /^(.+?)(?:Augment|_?Upgrade|_Prismatic)$/;
+// Unter dieser Laenge gilt die aktive Liste als unfertig (Set-Start, Rueckfall-
+// Quelle) — dann keine Weiterleitung. Dieselbe Grenze nutzt itemInCurrentSet.
+export const MIN_ACTIVE_ITEMS = 50;
+
+/**
+ * Alte Item-Seiten → gleichnamiges Item des laufenden Sets (Google-Duplikate,
+ * 03.12.2026). Quelle: Items, die ein aelteres Set aktiv anbot und das laufende
+ * nicht. Ziel: das EINE aktive Item des laufenden Sets mit demselben englischen
+ * Namen, ueber die canonical-Regel. Mehrdeutige Namen fallen weg. Leer, wenn das
+ * Bundle des laufenden Sets fehlt oder seine aktive Liste unfertig ist — sonst
+ * zeigten Weiterleitungen auf Kennungen des Vorsets.
+ */
+export function itemRedirectMap(bundles, currentSet) {
+  const current = Number.isInteger(currentSet) ? bundles[currentSet] : null;
+  const active = Array.isArray(current?.active?.items) ? current.active.items : [];
+  if (active.length < MIN_ACTIVE_ITEMS) return {};
+  const items = current.items || {};
+  const canonical = id => {
+    const base = ITEM_VARIANT.exec(id)?.[1];
+    return base && items[id] && items[base] && items[base].name === items[id].name ? base : id;
+  };
+  const byName = new Map();
+  for (const id of active) {
+    const name = items[id]?.name;
+    if (!name) continue;
+    if (!byName.has(name)) byName.set(name, new Set());
+    byName.get(name).add(canonical(id));
+  }
+  const activeSet = new Set(active);
+  const out = {};
+  // Juengstes aelteres Set zuerst: dessen Name gilt, wenn eine Kennung in
+  // mehreren Sets aktiv war.
+  const older = Object.keys(bundles).map(Number).filter(s => s < currentSet).sort((a, b) => b - a);
+  for (const set of older) {
+    const b = bundles[set];
+    for (const id of b?.active?.items || []) {
+      if (activeSet.has(id) || id in out) continue;
+      const targets = byName.get(b.items?.[id]?.name);
+      if (!targets || targets.size !== 1) continue;
+      const [target] = targets;
+      if (target !== id) out[id] = target;
+    }
+  }
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
 /**
@@ -282,7 +333,7 @@ if (isMain) {
     mkdirSync(dirname(DST), { recursive: true });
     writeFileSync(DST, JSON.stringify(data) + '\n');
     const seg = Object.entries(data.staticSegments).filter(([, v]) => v.length).map(([k, v]) => `${k}: ${v.join('/')}`).join(', ');
-    console.log(`[build-known-ids] Set ${data.currentSet}, Bundles ${data.sets.join('/')}: ${data.units.length} Units, ${data.items.length} Items, ${data.traits.length} Traits, ${data.teams.length} Teams, ${data.lolChampions.length} LoL-Champions, Praefixe ${data.plausiblePrefixes.join(' ')}; feste Unterseiten ${seg || '–'}`);
+    console.log(`[build-known-ids] Set ${data.currentSet}, Bundles ${data.sets.join('/')}: ${data.units.length} Units, ${data.items.length} Items, ${data.traits.length} Traits, ${data.teams.length} Teams, ${data.lolChampions.length} LoL-Champions, Praefixe ${data.plausiblePrefixes.join(' ')}; feste Unterseiten ${seg || '–'}; Item-Weiterleitungen ${Object.keys(data.itemRedirects || {}).length}`);
   } catch (e) {
     // Auch das darf den aufrufenden Build/Install nicht kippen.
     console.warn(`[build-known-ids] Warnung: ${DST} nicht schreibbar: ${e.message}`);

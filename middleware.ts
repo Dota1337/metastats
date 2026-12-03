@@ -30,6 +30,7 @@ import {
   type PrefixLang,
 } from './app/lib/lang-path';
 import { compReadableEnabled, compRedirect } from './app/lib/tft-comp-path';
+import { itemRedirectEnabled, itemRedirectStatus, itemRedirectTarget } from './app/lib/seo/item-redirect';
 import {
   PUBLISHER_ACCEPTED_HEADER, PUBLISHER_HEADER, PUBLISHER_TOKEN_ENV, PUBLISHER_TOKEN_HEADER, publisherTokenValid,
 } from './app/lib/snapshot-publisher.mjs';
@@ -163,6 +164,22 @@ export async function middleware(req: NextRequest, event: NextFetchEvent) {
     const headers: Record<string, string> = { ...SEC };
     if (comp.status === 308) headers['Cache-Control'] = 'public, max-age=86400';
     return NextResponse.redirect(url, { status: comp.status, headers });
+  }
+
+  // --- Alte Item-Kennungen → gleichnamiges Item des laufenden Sets -------
+  // (app/lib/seo/item-redirect.ts). Vor der 404-Pruefung und der Sprach-
+  // Weiterleitung, damit es ein Sprung bleibt. 308 nur mit 1 Tag Browser-Cache:
+  // die Zuordnung rechnet sich bei jedem Set-Wechsel neu.
+  if (itemRedirectEnabled()) {
+    const itemTarget = itemRedirectTarget(path);
+    if (itemTarget) {
+      const url = req.nextUrl.clone();
+      url.pathname = withLangPrefix(lang, itemTarget);
+      const status = itemRedirectStatus();
+      const headers: Record<string, string> = { ...SEC };
+      if (status === 308) headers['Cache-Control'] = 'public, max-age=86400';
+      return NextResponse.redirect(url, { status, headers });
+    }
   }
 
   // --- Unlock-Seite nur in Sets mit Unlock-Units (app/lib/tft-unlocks.ts) ---

@@ -22,3 +22,24 @@ export function itemCanonicalId(items: TftAssetsBundle['items'] | null | undefin
   const root = base ? items?.[base] : undefined;
   return self && root && root.name === self.name ? base! : id;
 }
+
+// Unter dieser Laenge gilt die aktive Liste als unfertig (Set-Start, Rueckfall-
+// Quelle) — dann keine Aussage. Dieselbe Grenze: MIN_ACTIVE_ITEMS in
+// scripts/build-known-ids.mjs.
+const MIN_ACTIVE_ITEMS = 50;
+
+/**
+ * Gehoert das Item zum laufenden Set? `bundle.items` fuehrt die Items ALLER Sets
+ * (Set 19: 4.272), nur `active.items` die des laufenden (164). Alte Item-Seiten
+ * zeigen keine Daten mehr und sahen fuer Google wie Kopien voneinander aus
+ * (Search Console 03.12.2026) — sie bekommen noindex. Varianten zaehlen ueber
+ * ihr Grund-Item (canonical). null = keine Aussage (Liste fehlt/unfertig).
+ */
+export function itemInCurrentSet(
+  bundle: Pick<TftAssetsBundle, 'items' | 'active'> | null | undefined,
+  id: string,
+): boolean | null {
+  const active = bundle?.active?.items;
+  if (!Array.isArray(active) || active.length < MIN_ACTIVE_ITEMS) return null;
+  return active.includes(id) || active.includes(itemCanonicalId(bundle?.items, id));
+}

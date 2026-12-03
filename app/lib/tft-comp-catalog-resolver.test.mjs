@@ -27,6 +27,24 @@ test('compLinkOf: ohne label, mit fremdem oder unbekanntem label der Name', () =
   assert.equal(compLinkOf(view(KAYLE, [[COMP, COMP]]), 'DA_Bodyguard19__DA_Yuumi19'), 'DA_Bodyguard19__DA_Yuumi19');
 });
 
+test('compLinkOf: kein Tausch einer lesbaren Adresse gegen eine technische', () => {
+  const YONE = 'DA_TrueDamage19__DA_Yone19';
+  const AKALI = 'DA_TrueDamage19__DA_Akali_TrueDamage19';
+  const table = { currentSet: 19, sets: { 19: {
+    traits: { DA_TrueDamage19: 'True Damage', DA_Pentakill19: 'Pentakill' },
+    units: { DA_Yone19: 'Yone', DA_Akali19: 'Akali', DA_Akali_TrueDamage19: 'Akali', DA_Locke19: 'Locke', DA_Kayle19: 'Kayle' },
+  } } };
+  const v = {
+    id: 'v1',
+    lookup: new Map([[YONE, YONE], [AKALI, YONE], [COMP, COMP], [KAYLE, COMP]]),
+    comps: new Map([[YONE, comp(YONE, AKALI)], [COMP, comp(COMP, KAYLE)]]),
+    parts: new Map(),
+    partOf: new Map(),
+  };
+  assert.equal(compLinkOf(v, YONE, table), YONE, 'Akali hat keinen eindeutigen lesbaren Namen');
+  assert.equal(compLinkOf(v, COMP, table), KAYLE, 'lesbar → lesbar wechselt');
+});
+
 test('applyCompCatalog: Zeilen tragen compLink, ohne Katalog fallen beide Felder weg', () => {
   const v = view(KAYLE, [[COMP, COMP], [KAYLE, COMP]]);
   const [row, orphan] = applyCompCatalog([

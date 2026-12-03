@@ -26,6 +26,7 @@
 import { callRpc, resolveDataEnd, type ResolvedFilters } from './tft-supabase-reader';
 import { compTraitFamilyKey, parseFamilyKey } from './tft-cluster';
 import { mergedAliasMap, type CatalogComp, type Catalog } from './tft-comp-catalog.mjs';
+import { compReadableEnabled, readableForKey, type CompNameTable } from './tft-comp-path';
 import { applyMerges, mergeRowsForWindow, mergeTargets, noMerges } from './tft-comp-merge.mjs';
 
 export interface CompCatalogView {
@@ -230,10 +231,15 @@ export function compKeyOf(view: CompCatalogView, key: string): string | null {
  * eigene Familie, Migration 0131), wenn es im Fenster auf genau diese Comp
  * zurueckfuehrt — sonst landete die Adresse auf einer anderen Comp. Ohne label
  * (Kataloge vor dem 04.12.2026) oder bei Abweichung: der Name der Comp.
+ * Auch der Name, wenn nur er eine lesbare Adresse hat: am 03.12. haette
+ * true-damage-yone sonst /tft/comps/DA_TrueDamage19__DA_Akali_TrueDamage19
+ * bekommen (zwei Units heissen „Akali“, kein eindeutiger lesbarer Name).
  */
-export function compLinkOf(view: CompCatalogView, compKey: string): string {
+export function compLinkOf(view: CompCatalogView, compKey: string, table?: CompNameTable): string {
   const label = view.comps.get(compKey)?.label;
-  return label && view.lookup.get(label) === compKey ? label : compKey;
+  if (!label || label === compKey || view.lookup.get(label) !== compKey) return compKey;
+  if (compReadableEnabled() && !readableForKey(label, table) && readableForKey(compKey, table)) return compKey;
+  return label;
 }
 
 /** Teil-Comp einer Kennung in einer zusammengelegten Comp; null = nicht zusammengelegt. */

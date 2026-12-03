@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAccountRouting, parseRegion, REGION_ALL } from '../../../lib/regions';
 import { ACTIVE_REGIONS } from '../../../lib/active-regions';
 import { riotFetch } from '../../../lib/riot-fetch';
-import { cachedJson, STATS_CACHE_CONTROL_FRESH } from '../../../lib/api-cache';
+import { cachedJson, EMPTY_CACHE_CONTROL, STATS_CACHE_CONTROL_FRESH } from '../../../lib/api-cache';
 import { LOL_LADDER, isLolRankGroup, lolTiersTopDown } from '../../../lib/rank-groups';
 import { readRouteMirror, withSnapshotHeader } from '../../../lib/route-mirror-read';
 import { publicError } from '../../../lib/public-error';
@@ -243,7 +243,9 @@ async function allRegionsResponse(tier: string, rawPage: string | null, apiKey: 
 
   return withSnapshotHeader(cachedJson(
     { region: REGION_ALL, tier, division: null, page, pageSize: PAGE_SIZE, hasNextPage, totalPlayers, players },
-    { cache: STATS_CACHE_CONTROL_FRESH, degraded: failed || players.length === 0 },
+    // Halb (Region gescheitert/Frist) = degraded; gemessen leer (niemand in
+    // der Liga, Set-Start) nur kurz cachen, ohne X-Degraded (04.12.2026).
+    failed ? { degraded: true } : { cache: players.length ? STATS_CACHE_CONTROL_FRESH : EMPTY_CACHE_CONTROL },
   ), 'leaderboard', false);
 }
 
@@ -384,8 +386,9 @@ export async function GET(request: NextRequest) {
       { region, tier, division: (isAll || isApex) ? null : division, page, pageSize: PAGE_SIZE, hasNextPage, totalPlayers, players },
       // Leere Antwort nur 10s cachen: nach einem Set-Start sind die Apex-Ligen
       // tagelang leer und fuellen sich dann innerhalb von Stunden. Ein 5-min-TTL
-      // wuerde die erste gefuellte Ladder verzoegern.
-      { cache: STATS_CACHE_CONTROL_FRESH, degraded: players.length === 0 },
+      // wuerde die erste gefuellte Ladder verzoegern. Ohne X-Degraded: Fehler
+      // enden oben mit 502, leer ist hier gemessen (Spiegel zaehlt „leer“).
+      { cache: players.length ? STATS_CACHE_CONTROL_FRESH : EMPTY_CACHE_CONTROL },
     ), 'leaderboard', false);
   } catch (err: any) {
     return NextResponse.json({ error: publicError('tft/leaderboard', err, 'leaderboard_failed') }, { status: 500 });

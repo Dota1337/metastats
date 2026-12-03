@@ -20,10 +20,11 @@
  * bleibt gruen; contracts-alert.mjs legt dafuer trotzdem eine Aufgabe an.
  */
 
-import { writeFileSync, mkdirSync, renameSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { writeFileSync, mkdirSync, renameSync, readFileSync, existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import {
   loadEnv, loadContracts, checkContract, closePools,
+  setStartDay, nextQuietState, quietStateSet,
 } from './lib/contracts.mjs';
 
 const args = process.argv.slice(2);
@@ -44,9 +45,33 @@ if (contracts.length === 0) {
   process.exit(1);
 }
 
+// Set-Start-Ruhe (contracts.mjs): „im neuen Set einmal erfuellt“ je Vertrag,
+// gemerkt neben der Status-Datei. Ohne --out (Handlauf) nichts merken.
+const QUIET_PATH = OUT_PATH ? join(dirname(OUT_PATH), 'contracts-quiet.json') : null;
+const day = setStartDay();
+const quietSet = quietStateSet();
+let quietPrev = null;
+try {
+  if (QUIET_PATH && existsSync(QUIET_PATH)) quietPrev = JSON.parse(readFileSync(QUIET_PATH, 'utf8'));
+} catch (err) {
+  console.error(`[warn] ${QUIET_PATH} nicht lesbar: ${err.message}`);
+}
+const metOnce = quietPrev && quietPrev.set === quietSet ? (quietPrev.met || {}) : {};
+
 const results = [];
-for (const c of contracts) results.push(await checkContract(c));
+for (const c of contracts) results.push(await checkContract(c, { day, metOnce: Boolean(metOnce[c.id]) }));
 await closePools();
+
+if (QUIET_PATH && quietSet != null) {
+  try {
+    const next = nextQuietState(quietPrev, quietSet, contracts, results, new Date().toISOString());
+    mkdirSync(dirname(QUIET_PATH), { recursive: true });
+    writeFileSync(`${QUIET_PATH}.tmp`, JSON.stringify(next, null, 2));
+    renameSync(`${QUIET_PATH}.tmp`, QUIET_PATH);
+  } catch (err) {
+    console.error(`[warn] ${QUIET_PATH} nicht schreibbar: ${err.message}`);
+  }
+}
 
 const broken = results.filter(r => r.status === 'broken');
 const errored = results.filter(r => r.status === 'error');

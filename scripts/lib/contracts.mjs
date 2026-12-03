@@ -29,6 +29,7 @@ import { patchFamily } from './comp-catalog-store.mjs';
 import { pinnedTlsOptions } from '../../app/lib/box-tls.mjs';
 import { evaluateLiveStandings, liveTournamentsToCheck } from './tft-live-standings.mjs';
 import { ACTIVE_REGIONS } from './active-regions.mjs';
+import { daysSinceSetStart } from './current-set.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '..', '..');
@@ -588,8 +589,76 @@ function utcDay(offsetDays) {
  * (eine Mail je neuem Grund, siehe contracts-alert.mjs).
  * @returns {{id: string, status: 'ok'|'warn'|'broken'|'error'|'skipped', detail: string}}
  */
-export async function checkContract(c) {
-  return applyArming(c, await runCheck(c));
+export async function checkContract(c, ctx = {}) {
+  return applyArming(c, applySetStartQuiet(c, await runCheck(c, ctx), ctx));
+}
+
+// --- Set-Start-Ruhe (04.12.2026) -------------------------------------------
+// Nach einem Set-Start sind Listen tagelang gemessen leer: niemand ist Master,
+// kein Marktwert, keine Lobbys, keine Patch-Gewinner. Das ist der richtige
+// Stand, kein Ausfall — vorher liefen zehn Vertraege rot und legten Aufgaben
+// an. Drei Formen, alle nur in den ersten N Tagen nach dem Set-Start
+// (tft-set.json setStartDate), Notschalter CONTRACT_SET_START_QUIET=0:
+//  - `setStartQuietDays`: rot/gelb → skipped, bis der Vertrag im neuen Set
+//    einmal erfuellt war (metOnce, contracts-quiet.json neben der Status-Datei).
+//  - `emptyField` + `emptyCountsDays` (Endpunkt): gemessen leere Ansichten
+//    der Route-Spiegel zaehlen zu minEntries; die Frische bleibt scharf.
+//  - `setStartQuietPaths` (http-status): nur diese Seiten ruhen, der Rest der
+//    Seitenpruefung bleibt scharf.
+// Die Obergrenze verhindert, dass ein toter Sammler ewig schweigt.
+
+/**
+ * Tag seit Set-Start fuer die Ruhe; null = keine Ruhe (Notschalter, kein
+ * Startdatum, Datum in der Zukunft).
+ */
+export function setStartDay(env = process.env, days = () => daysSinceSetStart(REPO_ROOT)) {
+  if (env.CONTRACT_SET_START_QUIET === '0') return null;
+  const d = days();
+  return Number.isInteger(d) && d >= 0 ? d : null;
+}
+
+/** Liegt `day` im Fenster der ersten `maxDays` Tage? */
+export function inSetStartWindow(day, maxDays) {
+  return Number.isInteger(day) && day >= 0 && Number(maxDays) > 0 && day <= Number(maxDays);
+}
+
+/**
+ * Rot/gelb wird zur Set-Start-Ruhe, solange der Vertrag im neuen Set noch nie
+ * erfuellt war. `error` (nicht pruefbar) bleibt: das ist kein Datenstand.
+ */
+export function applySetStartQuiet(c, res, { day = null, metOnce = false } = {}) {
+  if (!c.setStartQuietDays || metOnce || !inSetStartWindow(day, c.setStartQuietDays)) return res;
+  if (res.status !== 'broken' && res.status !== 'warn') return res;
+  return {
+    ...res,
+    status: 'skipped',
+    detail: `Set-Start-Ruhe (Tag ${day} von ${c.setStartQuietDays}, bis erstmals erfuellt) — waere ${res.status}: ${res.detail}`,
+  };
+}
+
+/** Seiten, die gerade ruhen (`setStartQuietPaths`: Pfad → Tage). */
+export function quietPathsFor(c, day) {
+  return new Set(Object.entries(c.setStartQuietPaths || {})
+    .filter(([, n]) => inSetStartWindow(day, n))
+    .map(([path]) => path));
+}
+
+/**
+ * Merk-Stand „im neuen Set einmal erfuellt“: gilt nur fuer dasselbe Set, ein
+ * neues Set beginnt leer. `results` sind die fertigen Ergebnisse dieses Laufs.
+ */
+export function nextQuietState(prev, set, contracts, results, at) {
+  const met = prev && prev.set === set && prev.met && typeof prev.met === 'object' ? { ...prev.met } : {};
+  const byId = new Map(results.map(x => [x.id, x]));
+  for (const c of contracts) {
+    if (c.setStartQuietDays && !met[c.id] && byId.get(c.id)?.status === 'ok') met[c.id] = at;
+  }
+  return { set, met };
+}
+
+/** Set-Nummer fuer den Merk-Stand (tft-set.json), null ohne Datei. */
+export function quietStateSet() {
+  return readCurrentSet();
 }
 
 /**
@@ -604,7 +673,7 @@ export function applyArming(c, res) {
   return { ...res, status: 'skipped', detail: `nicht scharf (Beobachtung) — waere ${res.status}: ${res.detail}` };
 }
 
-async function runCheck(c) {
+async function runCheck(c, ctx = {}) {
   const r = (status, detail) => ({ id: c.id, owner: c.owner, status, detail });
 
   try {
@@ -619,8 +688,8 @@ async function runCheck(c) {
     }
     if (c.type === 'mirror') return await checkMirror(c, r);
     if (c.type === 'file') return checkFile(c, r);
-    if (c.type === 'endpoint') return await checkEndpoint(c, r);
-    if (c.type === 'http-status') return await checkHttpStatus(c, r);
+    if (c.type === 'endpoint') return await checkEndpoint(c, r, ctx);
+    if (c.type === 'http-status') return await checkHttpStatus(c, r, ctx);
     if (c.type === 'coverage') return await checkCoverage(c, r);
     if (c.type === 'guide-coverage') return await checkGuideCoverage(c, r);
     if (c.type === 'comp-board-buttons') return await checkCompBoardButtons(c, r);
@@ -1837,7 +1906,7 @@ function checkFile(c, r) {
  * und Ausfallpuffer, wenn Supabase klemmt. Veraltet es unbemerkt, liefert die
  * Seite im Ernstfall alte Daten aus und niemand weiß, seit wann.
  */
-async function checkEndpoint(c, r) {
+async function checkEndpoint(c, r, ctx = {}) {
   // Env hat Vorrang: zieht der Blob-Store um, wird die Umgebung angepasst,
   // nicht das Vertragsregister. `url` ist nur der Fallback für Umgebungen,
   // in denen die Variable nicht gesetzt ist (Workstation, CI).
@@ -1854,11 +1923,18 @@ async function checkEndpoint(c, r) {
   const ageDays = (Date.now() - Date.parse(stamp)) / 86_400_000;
   if (Number.isNaN(ageDays)) return r('broken', `${c.dateField}=${stamp} ist kein Datum`);
 
+  let emptyNote = '';
   if (c.minEntries || c.minPerWave) {
     const raw = body[c.entriesField];
     const n = Array.isArray(raw) ? raw.length : (raw && typeof raw === 'object' ? Object.keys(raw).length : null);
     if (n == null) return r('broken', `Feld ${c.entriesField} fehlt oder ist kein Container`);
-    if (c.minEntries && n < c.minEntries) return r('broken', `nur ${n} Einträge (min ${c.minEntries})`);
+    // Set-Start: gemessen leere Ansichten der Route-Spiegel zaehlen mit.
+    const emptyRaw = c.emptyField && inSetStartWindow(ctx.day ?? null, c.emptyCountsDays) ? body[c.emptyField] : null;
+    const emptyN = Array.isArray(emptyRaw) ? emptyRaw.length : (emptyRaw && typeof emptyRaw === 'object' ? Object.keys(emptyRaw).length : 0);
+    if (emptyN > 0) emptyNote = `, ${n} abgelegt + ${emptyN} gemessen leer (Set-Start Tag ${ctx.day})`;
+    if (c.minEntries && n + emptyN < c.minEntries) {
+      return r('broken', `nur ${n} Einträge${emptyN ? ` + ${emptyN} leer` : ''} (min ${c.minEntries})`);
+    }
 
     // Wellen-Prüfung: die Gesamtsumme ist ein schlechter Wächter, sobald sich
     // die Matrix-Obergrenze verschiebt (Set-Wechsel, Achsen-Revision) — dann
@@ -1889,7 +1965,7 @@ async function checkEndpoint(c, r) {
   }
 
   return ageDays <= c.maxAgeDays
-    ? r('ok', `${ageDays.toFixed(1)}d alt (max ${c.maxAgeDays}d)`)
+    ? r('ok', `${ageDays.toFixed(1)}d alt (max ${c.maxAgeDays}d)${emptyNote}`)
     : r('broken', `${ageDays.toFixed(1)}d alt, erlaubt sind ${c.maxAgeDays}d — Veröffentlichung ausgefallen`);
 }
 
@@ -2034,7 +2110,7 @@ export function compDetailPaths(paths) {
   }))];
 }
 
-async function canonicalProbes(base, spec) {
+async function canonicalProbes(base, spec, quiet = new Set(), quieted = []) {
   const headers = { 'User-Agent': spec.userAgent };
   const res = await fetch(`${base}/sitemap.xml`, { signal: AbortSignal.timeout(20_000) });
   if (!res.ok) return { error: `sitemap.xml antwortet HTTP ${res.status}` };
@@ -2061,6 +2137,7 @@ async function canonicalProbes(base, spec) {
     const page = await fetch(base + src, { headers, signal: AbortSignal.timeout(20_000) });
     if (!page.ok) return { error: `${src} antwortet HTTP ${page.status}` };
     const found = playerLinks(await page.text()).slice(0, n);
+    if (found.length < n && quiet.has(src)) { quieted.push(`${src}: ${found.length} Spieler-Links`); continue; }
     if (found.length < n) return { error: `${src}: ${found.length} Spieler-Links im ersten HTML (soll ${n})` };
     players.push(...found);
   }
@@ -2089,7 +2166,7 @@ async function canonicalProbes(base, spec) {
   return { results, comps: comps.length, players: players.length };
 }
 
-async function checkHttpStatus(c, r) {
+async function checkHttpStatus(c, r, ctx = {}) {
   const base = (process.env[c.baseUrlEnv || ''] || c.baseUrl || '').replace(/\/$/, '');
   if (!base) return r('error', `keine Basis-URL (weder baseUrl noch ${c.baseUrlEnv})`);
   const status = async path => {
@@ -2145,9 +2222,12 @@ async function checkHttpStatus(c, r) {
   if (c.expectCanonical && !c.expectCanonical.userAgent) return r('error', 'expectCanonical ohne userAgent');
 
   const wrong = [];
+  // Set-Start-Ruhe je Seite: Befunde dieser Pfade stehen im Text, zaehlen nicht.
+  const quiet = quietPathsFor(c, ctx.day ?? null);
+  const quieted = [];
   let canonical = null;
   if (c.expectCanonical) {
-    const got = await canonicalProbes(base, c.expectCanonical);
+    const got = await canonicalProbes(base, c.expectCanonical, quiet, quieted);
     if (got.error) return r('broken', got.error);
     const ev = evaluateCanonical(got.results, { maxMismatch: c.expectCanonical.maxMismatch ?? 0, maxPlayerMismatch: c.expectCanonical.maxPlayerMismatch ?? 0 });
     wrong.push(...ev.wrong);
@@ -2224,7 +2304,7 @@ async function checkHttpStatus(c, r) {
     const { best, httpNote } = await bestCount(path, min, html => new Set(
       [...html.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' ').matchAll(re)].map(m => m[0]),
     ).size);
-    if (best < min) wrong.push(`${path}: ${best} Treffer im ersten HTML (soll ≥${min}${httpNote})`);
+    if (best < min) (quiet.has(path) ? quieted : wrong).push(`${path}: ${best} Treffer im ersten HTML (soll ≥${min}${httpNote})`);
   }
   // Uebersetzte Namen: gezeichnete englische Namen zaehlen, die in dieser Sprache
   // anders heissen. Faengt die Stelle, die `name` statt `tftLabel` anzeigt.
@@ -2256,14 +2336,15 @@ async function checkHttpStatus(c, r) {
   }
   const count = want => probes.filter(p => p.want === want).length;
   const total = probes.length + langLinks.length + startLinks.length + startText.length + localNames.length + (canonical?.pages ?? 0);
+  const quietNote = quieted.length ? `; Set-Start-Ruhe (Tag ${ctx.day}): ${quieted.join('; ')}` : '';
   if (canonical && probes.length + langLinks.length + startLinks.length + startText.length + localNames.length === 0) {
     return wrong.length
-      ? r('broken', `${wrong.length} Fehler auf ${canonical.pages} Seiten: ${wrong.slice(0, 4).join('; ')}`)
-      : r('ok', `${canonical.pages} Seiten mit canonical im Kopf (${canonical.comps} Comps, ${canonical.mismatches} mit fremdem canonical; ${canonical.players} Spieler-Links, ${canonical.playerMismatches} mit anderer Schreibweise)`);
+      ? r('broken', `${wrong.length} Fehler auf ${canonical.pages} Seiten: ${wrong.slice(0, 4).join('; ')}${quietNote}`)
+      : r('ok', `${canonical.pages} Seiten mit canonical im Kopf (${canonical.comps} Comps, ${canonical.mismatches} mit fremdem canonical; ${canonical.players} Spieler-Links, ${canonical.playerMismatches} mit anderer Schreibweise)${quietNote}`);
   }
   return wrong.length
-    ? r('broken', `${wrong.length}/${total} falsch: ${wrong.slice(0, 4).join('; ')}`)
-    : r('ok', `${total} Proben richtig (${count(200)}× 200, ${count(404)}× 404, ${count('redirect')}× Umleitung, ${count('readable')}× lesbare Comp-Adresse, ${langLinks.length}× Sprach-Links, ${startLinks.length + startText.length}× Startdaten${canonical ? `, ${canonical.pages}× canonical` : ''})`);
+    ? r('broken', `${wrong.length}/${total} falsch: ${wrong.slice(0, 4).join('; ')}${quietNote}`)
+    : r('ok', `${total} Proben richtig (${count(200)}× 200, ${count(404)}× 404, ${count('redirect')}× Umleitung, ${count('readable')}× lesbare Comp-Adresse, ${langLinks.length}× Sprach-Links, ${startLinks.length + startText.length}× Startdaten${canonical ? `, ${canonical.pages}× canonical` : ''})${quietNote}`);
 }
 
 /**

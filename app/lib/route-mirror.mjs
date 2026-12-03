@@ -28,13 +28,15 @@ const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 export const ROUTE_MIRRORS = Object.freeze({
   // Rangliste einmal am Tag (metastats-tft-ladder, 04:30 UTC) → 36 h reichen
   // auch ueber einen ausgefallenen Tag.
+  // emptyOk: am Set-Start tagelang ohne Kandidaten (04.12.2026: 48/48 leer).
   rising: {
-    group: 'rising', api: '/api/tft/rising', maxAgeMs: 36 * HOUR, tftSet: true,
+    group: 'rising', api: '/api/tft/rising', maxAgeMs: 36 * HOUR, tftSet: true, emptyOk: true,
     params: { days: '1', region: 'all' },
   },
   // Alle 10 min (User 18.10.2026: „10"). 25 min = zwei verpasste Laeufe, danach live.
+  // emptyOk: Challenger/GM+ sind nach dem Set-Start leer, bis jemand aufsteigt.
   leaderboard: {
-    group: 'leaderboard', api: '/api/tft/leaderboard', maxAgeMs: 25 * MIN, tftSet: false,
+    group: 'leaderboard', api: '/api/tft/leaderboard', maxAgeMs: 25 * MIN, tftSet: false, emptyOk: true,
     params: { region: 'euw1', tier: 'CHALLENGER', page: '1' },
   },
   // Tagesdaten; die Box frischt alle 3 h auf. Nur die Ansichten der Seite
@@ -203,7 +205,7 @@ export function routeMirrorPath(name, key) {
   return `mirror/${name}/${key}.json`;
 }
 
-/** `{ builtAt, entries: { <key>: true } }` — nur fuer den Frische-Vertrag. */
+/** `{ builtAt, entries: { <key>: true }, empty: { <key>: true } }` — nur fuer den Frische-Vertrag. */
 export function routeMirrorIndexPath(name) {
   if (!ROUTE_MIRRORS[name]) throw new Error(`unbekannter Spiegel: ${name}`);
   return `mirror/${name}/index.json`;
@@ -270,6 +272,20 @@ function keyQuery(key) {
 export function mirrorRunOk({ saved, empty = 0, errors, total, maxErrorShare = 0.10 }) {
   if (errors > total * maxErrorShare) return false;
   return saved > 0 || empty > 0;
+}
+
+/**
+ * Gemessen leere Antwort eines Spiegels mit `emptyOk` (Set-Start): wird nicht
+ * abgelegt und zaehlt nicht als Fehler. Halbe Antworten tragen X-Degraded und
+ * kommen hier nie an (scripts/publish-route-mirrors.mjs wirft vorher).
+ * Rangliste hat kein hasData: leer = keine Spieler.
+ * @param {string} name
+ * @param {any} body
+ */
+export function routeMirrorEmpty(name, body) {
+  if (!ROUTE_MIRRORS[name]?.emptyOk || !body || typeof body !== 'object') return false;
+  if (body.hasData === false) return true;
+  return name === 'leaderboard' && Array.isArray(body.players) && body.players.length === 0;
 }
 
 /**

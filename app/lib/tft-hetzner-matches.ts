@@ -286,6 +286,8 @@ export interface RisingResponse {
   region: string;
   endDay: string | null;
   players: RisingPlayer[];
+  /** Box kennt /rising nicht (404) — leer, aber nicht gemessen. */
+  unavailable?: boolean;
 }
 
 export async function fetchHetznerRising(opts: { days: number; region: string; signalTimeoutMs?: number }): Promise<RisingResponse> {
@@ -297,9 +299,10 @@ export async function fetchHetznerRising(opts: { days: number; region: string; s
     signal: AbortSignal.timeout(opts.signalTimeoutMs ?? 15_000),
   });
   // 404 heisst: die Box kennt den Endpunkt noch nicht (Deploy-Fenster). Das
-  // ist ein leerer Zustand, kein Fehler.
+  // ist ein leerer Zustand, kein Fehler — aber auch nicht „gemessen leer“:
+  // `unavailable` haelt die Route auf degraded (kein Spiegel, 04.12.2026).
   if (res.status === 404) {
-    return { hasData: false, days: opts.days, region: opts.region, endDay: null, players: [] };
+    return { hasData: false, days: opts.days, region: opts.region, endDay: null, players: [], unavailable: true };
   }
   if (!res.ok) {
     const text = await res.text().catch(() => '');

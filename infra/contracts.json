@@ -102,6 +102,7 @@
       "table": "tft_comp_merge",
       "setColumn": "set_number",
       "minRows": 1,
+      "setStartQuietDays": 14,
       "note": "Migration 0109 (31.10.2026): Comp → Grund-Comp je Patch-Familie, geschrieben von scripts/build-comp-merges.mjs vor jedem Publisher-Lauf. Fehlen Zeilen fuers laufende Set, zerfallen Linien wie Riftbeast wieder in mehrere Comps mit falschem Durchschnitt, ohne dass etwas abstuerzt."
     },
     {
@@ -166,6 +167,7 @@
       "dateColumn": "day",
       "maxLagDays": 2,
       "minRows": 100,
+      "setStartQuietDays": 14,
       "note": "Normalrate 136-140/Tag = Regionen x Buckets. Fällt das ab, hat eine Region gar nicht gecrawlt."
     },
     {
@@ -270,6 +272,7 @@
       "dateColumn": "day",
       "maxLagDays": 2,
       "minRows": 20000,
+      "setStartQuietDays": 14,
       "note": "Rangliste Smaragd bis Challenger für /tft/rising. Testlauf 2026-09-27: euw1 allein 35.862 Spieler; fällt ein Tag unter 20.000, fehlen große Regionen."
     },
     {
@@ -280,6 +283,7 @@
       "dateColumn": "computed_at",
       "windowDays": 1,
       "minRows": 2,
+      "setStartQuietDays": 14,
       "armed": true,
       "note": "Bezugswerte der Spieler-Bewertung (/tft/compare), jede Nacht 05:17 UTC komplett ersetzt — deshalb Fenster statt Tageszählung. Ohne Zeile all|* blendet der Vergleich den Block aus. Scharf seit 08.11.2026: gemessen 19 Zeilen (Region x Patch, 7 davon Region all), alle vom Lauf 05:39 UTC. Schwelle 2, weil zum Set-Start nur ein Patch existiert; Fenster 1 Tag, damit schon EINE ausgefallene Nacht auffaellt (Pruefung 23:00 UTC)."
     },
@@ -291,6 +295,7 @@
       "dateColumn": "captured_at",
       "windowDays": 1,
       "minRows": 50000,
+      "setStartQuietDays": 14,
       "armed": true,
       "note": "Lobbys aller 8 Spieler, mitgeschrieben beim Nachladen der Spiele (LOBBY_CAPTURE=1). Fehlen sie, rechnet die Bewertung nur noch mit dem erwarteten Platz 4,5. Scharf seit 08.11.2026: gemessen 108.027–298.955 Zeilen je vollem Tag (31.10.–07.11.), 189.503 in den letzten 24 h; Schwelle 50.000 = knapp die Haelfte des kleinsten Tages."
     },
@@ -303,6 +308,7 @@
       "samplePercent": 0.2,
       "minShare": 0.99,
       "minRows": 500,
+      "setStartQuietDays": 14,
       "expected": { "1": 1, "2": 3, "3": 4, "4": 5, "5": 6 },
       "note": "Zählt Riot die Trait-Stufen noch wie traitTierFromRiot? Paare Riot-style → Bundle-style (Bronze, Silber, Einzigartig, Gold, Prismatisch); Riots Doku ist veraltet, die Reihe ist gemessen. Gemessen 27.10.2026 vor dem Scharfschalten: 4.512/4.512 aktive Traits der letzten 2 Tage (Stichprobe 0,2 %, 13,6 s). Rot heisst: Farben, Explorer-Bronze und Haupt-Trait der Comp-Einordnung stimmen nicht mehr."
     },
@@ -366,6 +372,7 @@
       "table": "tft_player_marketvalue_snapshots",
       "setColumn": "set_number",
       "minRows": 1,
+      "setStartQuietDays": 14,
       "byRegion": true,
       "note": "Wache gegen den Vorfall vom 27.08.2026: die Tabelle hatte keine Set-Spalte, jeder Leser nahm die neueste Zeile egal aus welchem Set, und die Spielerseite zeigte nach dem Set-18-Start weiter 510 Spiele aus Set 17. Alle bestehenden Verträge standen dabei grün, weil sie nur Frische und Zeilenzahl prüfen. minRows 1 prüft bewusst nur Existenz — direkt nach einem Set-Start ist die Population noch im Aufbau, über die Menge wachen marketvalue/regionen-abdeckung*. byRegion seit 23.11.2026: ohne Regionen-Filter brauchten beide Existenzfragen 23-28 s und rissen das 20-s-Limit (seit 20.11. nur noch nicht pruefbar), mit Filter 17 ms."
     },
@@ -420,6 +427,8 @@
       "dateField": "builtAt",
       "entriesField": "entries",
       "minEntries": 44,
+      "emptyField": "empty",
+      "emptyCountsDays": 14,
       "maxAgeDays": 1.25,
       "note": "Route-Spiegel /tft/rising (app/lib/route-mirror.mjs): 48 Ansichten (1/3/5 Tage x alle + 15 Regionen) als Datei, geschrieben von scripts/publish-route-mirrors.mjs --group=rising nach jedem Ranglisten-Lauf (OnSuccess= aus metastats-tft-ladder.service, Nachhol-Timer 06:30 UTC). index.json nur bei hoechstens 10 % Fehlern. Rot heisst: Rising rechnet wieder live (7-9 s fuer alle Regionen), kein Datenverlust. Rot: journalctl -u metastats-tft-ladder -u metastats-mirror-rising."
     },
@@ -431,6 +440,8 @@
       "dateField": "builtAt",
       "entriesField": "entries",
       "minEntries": 17,
+      "emptyField": "empty",
+      "emptyCountsDays": 14,
       "maxAgeDays": 0.05,
       "note": "Route-Spiegel /tft/leaderboard: Seite 1 von Welt Alle/Challenger/GM+ und jeder Region Alle (18 Ansichten), alle 10 min (User 18.10.2026), scripts/publish-route-mirrors.mjs --group=leaderboard. Dateien gelten 25 min. maxAgeDays 0,05 = 72 min. Rot heisst: Rangliste rechnet live (Welt 10 s), kein Datenverlust. Rot: journalctl -u metastats-mirror-leaderboard."
     },
@@ -475,6 +486,8 @@
       "dateField": "builtAt",
       "entriesField": "entries",
       "minEntries": 14,
+      "emptyField": "empty",
+      "emptyCountsDays": 14,
       "maxAgeDays": 0.5,
       "note": "Route-Spiegel /tft/marktwert (Soft-404-Plan 26.10.2026): Top 100 ohne Rang-Filter je Region (15 Ansichten), scripts/publish-route-mirrors.mjs --group=mv-pages nach jedem Marktwert-Abgleich (OnSuccess= aus metastats-marketvalue-sync.service) und alle 6 h. Datei gilt 26 h; Startdaten der Seite. Rot heisst: Route rechnet live (bis 4 s), die Seite laedt im Browser. Rot: journalctl -u metastats-marketvalue-sync -u metastats-mirror-mv-pages."
     },
@@ -486,6 +499,8 @@
       "dateField": "builtAt",
       "entriesField": "entries",
       "minEntries": 14,
+      "emptyField": "empty",
+      "emptyCountsDays": 14,
       "maxAgeDays": 0.5,
       "note": "Route-Spiegel Verlaeufe /tft/marktwert (Top 100, 14 Tage) je Region (15 Ansichten), gleicher Lauf wie mirror/tftMarktwert. Datei gilt 26 h. Rot heisst: Route rechnet live. Rot: journalctl -u metastats-mirror-mv-pages."
     },
@@ -729,6 +744,7 @@
       "type": "http-status",
       "baseUrlEnv": "SITE_STATUS_BASE_URL",
       "baseUrl": "https://www.metastats.gg",
+      "setStartQuietPaths": { "/tft/marktwert": 14, "/tft/rising": 14, "/tft/patch/winners": 21 },
       "expectStartLinks": { "/tft/comps/atlas": 15, "/tft/comps": 20 },
       "expectStartText": {
         "/teams": ["\\shref=\"(?:/[a-z]{2})?/teams/[^\"/?#]+", 200],
@@ -763,6 +779,7 @@
       "type": "http-status",
       "baseUrlEnv": "SITE_STATUS_BASE_URL",
       "baseUrl": "https://www.metastats.gg",
+      "setStartQuietPaths": { "/tft/marktwert": 14, "/tft/rising": 14 },
       "expectCanonical": {
         "userAgent": "Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
         "compLinkSources": ["/tft/comps", "/tft/comps/atlas"],

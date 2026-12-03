@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { fetchHetznerRising } from '../../../lib/tft-hetzner-matches';
 import type { RisingPlayer } from '../../../lib/tft-hetzner-matches';
-import { cachedJson, SLOW_CACHE_CONTROL } from '../../../lib/api-cache';
+import { cachedJson, EMPTY_CACHE_CONTROL, SLOW_CACHE_CONTROL } from '../../../lib/api-cache';
 import { ACTIVE_REGIONS } from '../../../lib/active-regions';
 import { supabaseAdmin } from '../../../lib/supabase';
 import { readRouteMirror, withSnapshotHeader } from '../../../lib/route-mirror-read';
@@ -37,7 +37,13 @@ export async function GET(request: NextRequest) {
   } catch {
     return cachedJson({ hasData: false, days, region, endDay: null, players: [] }, { degraded: true });
   }
-  if (!data.hasData) return cachedJson(data, { degraded: true });
+  // Gemessen leer (Box antwortet, keine Kandidaten — Set-Start) ist kein
+  // Ausfall: kurz cachen, aber ohne X-Degraded, damit der Spiegel die Ansicht
+  // als leer zaehlt. Box ohne Endpunkt (404) bleibt degraded.
+  if (!data.hasData) {
+    const { unavailable, ...body } = data;
+    return cachedJson(body, unavailable ? { degraded: true } : { cache: EMPTY_CACHE_CONTROL });
+  }
 
   const names = new Map<string, { gameName: string; tagLine: string }>();
   try {

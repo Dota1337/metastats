@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import {
   ROUTE_MIRRORS, ROUTE_MIRROR_GROUPS, isValidRouteMirror, mirrorRunOk, routeMirrorFetchPath, routeMirrorIndexPath,
-  routeMirrorKey, routeMirrorKeys, routeMirrorNames, routeMirrorPath, routeMirrorVariants,
+  routeMirrorEmpty, routeMirrorKey, routeMirrorKeys, routeMirrorNames, routeMirrorPath, routeMirrorVariants,
 } from './route-mirror.mjs';
 import { ACTIVE_REGIONS } from '../../scripts/lib/active-regions.mjs';
 import { TFT_DEFAULT_BUCKET } from './tft-tier-bucket.ts';
@@ -205,4 +205,19 @@ test('Lauf gelungen: gespeichert oder gemessen leer, Fehler hoechstens 10 %', ()
   assert.equal(mirrorRunOk({ saved: 0, empty: 0, errors: 0, total: 15 }), false);
   assert.equal(mirrorRunOk({ saved: 0, empty: 13, errors: 2, total: 15 }), false);
   assert.equal(mirrorRunOk({ saved: 10, errors: 5, total: 15 }), false);
+});
+
+// Set-Start (04.12.2026): Rising und Rangliste sind tagelang gemessen leer.
+test('routeMirrorEmpty: leer je Spiegel, nur mit emptyOk', () => {
+  assert.equal(ROUTE_MIRRORS.rising.emptyOk, true);
+  assert.equal(ROUTE_MIRRORS.leaderboard.emptyOk, true);
+  assert.equal(routeMirrorEmpty('rising', { hasData: false, players: [] }), true);
+  assert.equal(routeMirrorEmpty('rising', { hasData: true, players: [{}] }), false);
+  assert.equal(routeMirrorEmpty('leaderboard', { players: [], totalPlayers: 0 }), true);
+  assert.equal(routeMirrorEmpty('leaderboard', { players: [{ puuid: 'p' }] }), false);
+  assert.equal(routeMirrorEmpty('tftMarktwert', { hasData: false }), true);
+  assert.equal(routeMirrorEmpty('tftMarktwert', { players: [] }), false, 'Marktwert: nur hasData:false ist gemessen leer');
+  assert.equal(routeMirrorEmpty('rising', null), false);
+  const noEmpty = Object.entries(ROUTE_MIRRORS).find(([, d]) => !d.emptyOk);
+  if (noEmpty) assert.equal(routeMirrorEmpty(noEmpty[0], { hasData: false, players: [] }), false);
 });

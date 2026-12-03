@@ -34,7 +34,7 @@ import { ACTIVE_REGIONS } from './lib/active-regions.mjs';
 import { isTimerStart, parseSkipMinutes, timerSkipDecision } from './lib/mirror-timer-skip.mjs';
 import {
   ROUTE_MIRRORS, ROUTE_MIRROR_GROUPS, isValidRouteMirror, mirrorRunOk, routeMirrorFetchPath, routeMirrorIndexPath,
-  routeMirrorKey, routeMirrorNames, routeMirrorPath, routeMirrorVariants,
+  routeMirrorEmpty, routeMirrorKey, routeMirrorNames, routeMirrorPath, routeMirrorVariants,
 } from '../app/lib/route-mirror.mjs';
 import { assertPublisherAccepted, publisherHeaders, PUBLISHER_TOKEN_ENV } from '../app/lib/snapshot-publisher.mjs';
 
@@ -122,6 +122,7 @@ async function publishMirror(name, runId, set) {
   const def = ROUTE_MIRRORS[name];
   const variants = routeMirrorVariants(name, ACTIVE_REGIONS);
   const entries = {};
+  const emptyKeys = {};
   const errors = [];
   let empty = 0;
   const t0 = Date.now();
@@ -130,13 +131,19 @@ async function publishMirror(name, runId, set) {
     try {
       const path = routeMirrorFetchPath(name, variant);
       const body = await fetchWithRetry(`${SITE}${path}${path.includes('?') ? '&' : '?'}_pub=${runId}`);
-      if (def.emptyOk && body?.hasData === false) { empty++; continue; }
+      if (routeMirrorEmpty(name, body)) { empty++; emptyKeys[key] = true; continue; }
       const snap = { v: 1, name, key, builtAt: new Date().toISOString(), ...(def.tftSet ? { set } : {}), body };
       if (!isValidRouteMirror(snap, name, key, { set })) throw new Error('Antwort faellt durch die Pruefung (leer oder unpassend)');
       if (!DRY_RUN) await upload(routeMirrorPath(name, key), snap);
       entries[key] = true;
     } catch (e) {
       errors.push(`${key}: ${e.message}`);
+      // Ab hier kann der Lauf nicht mehr gelingen: abbrechen statt jede weitere
+      // Ansicht mit 50 s Wartezeit durchzuziehen und am Zeitlimit zu sterben.
+      if (errors.length > variants.length * MAX_ERROR_SHARE) {
+        log(`${name}: Fehlergrenze ueberschritten — Abbruch nach ${errors.length} Fehlern`);
+        break;
+      }
     }
   }
   const saved = Object.keys(entries).length;
@@ -149,7 +156,8 @@ async function publishMirror(name, runId, set) {
     log(`${name}: zu viele Fehler (Grenze ${Math.round(MAX_ERROR_SHARE * 100)} %) — index.json bleibt alt`);
     return false;
   }
-  if (!DRY_RUN) await upload(routeMirrorIndexPath(name), { builtAt: new Date().toISOString(), entries });
+  // empty: gemessen leere Ansichten — der Frische-Vertrag zaehlt sie am Set-Start mit.
+  if (!DRY_RUN) await upload(routeMirrorIndexPath(name), { builtAt: new Date().toISOString(), entries, empty: emptyKeys });
   return true;
 }
 

@@ -56,6 +56,13 @@ export const IMG_CDN_CACHE_CONTROL = 'public, s-maxage=604800, stale-while-reval
 // entscheidet der Aufrufer anhand seines Payloads, nicht anhand des Codes.
 export const DEGRADED_CACHE_CONTROL = 'public, s-maxage=10, stale-while-revalidate=60';
 
+// Gemessen leer (Set-Start: niemand ist Master, Rising ohne Kandidaten): kein
+// Ausfall, deshalb OHNE X-Degraded — die Route-Spiegel der Box zaehlen die
+// Ansicht dann als „leer“ statt als Fehler (04.12.2026: Rising-Spiegel riss
+// viermal das 20-Minuten-Limit). Trotzdem kurz, damit die erste gefuellte
+// Liste nach Minuten statt Stunden erscheint.
+export const EMPTY_CACHE_CONTROL = DEGRADED_CACHE_CONTROL;
+
 // Wie lange der BROWSER eine Stats-Antwort behalten darf.
 //
 // Bis 2026-09-01 bekam er gar nichts: Vercels CDN streicht `s-maxage` und

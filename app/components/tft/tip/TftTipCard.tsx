@@ -157,9 +157,11 @@ function UnitTip({ spec, data }: { spec: TipSpec; data: Data }) {
   const entry = info?.units[baseId] ?? info?.units[spec.id] ?? null;
   const stats = hero ? null : unitDisplayStats(entry, info);
   const role = !hero && entry?.role ? info?.roles?.[entry.role] : undefined;
-  const abilityName = entry ? pickLang(entry.ability.name, lang) : base?.ability?.name;
-  // Rueckfall Bundle-Text nur ohne Platzhalter (Set 17: @ModifiedDamage@).
-  const bundleDesc = base?.ability?.desc && !/@\w+@/.test(base.ability.desc) ? base.ability.desc : null;
+  // Rueckfall auf den englischen Bundle-Text erst, wenn feststeht, dass die
+  // Sprachdatei die Unit nicht hat — sonst blitzt beim ersten Drueberfahren
+  // Englisch auf, bis die Datei da ist. Nur ohne Platzhalter (Set 17: @ModifiedDamage@).
+  const bundleDesc = data.extraReady && base?.ability?.desc && !/@\w+@/.test(base.ability.desc) ? base.ability.desc : null;
+  const abilityName = entry ? pickLang(entry.ability.name, lang) : (data.extraReady ? base?.ability?.name : undefined);
   const abilityDesc = hero ? null : (entry ? pickLang(entry.ability.desc, lang) : bundleDesc);
   const heroAug = hero ? assets.augments?.[`${baseId}_HeroAugment`] : undefined;
   const heroLoc = heroAug ? tftAugmentLocalised(heroAug, lang) : null;
@@ -261,8 +263,9 @@ function ItemTip({ spec, data }: { spec: TipSpec; data: Data }) {
   if (!item) return null;
   const canonical = itemCanonicalId(assets.items, spec.id);
   const text = itemTextFor(data.itemTexts, spec.id, lang) ?? itemTextFor(data.itemTexts, canonical, lang);
-  // Rueckfall: englischer Text aus dem Bundle, nur ohne Platzhalter.
-  const fallback = !text && item.desc && !/@\w+@/.test(item.desc) ? formatTftDesc(item.desc) : null;
+  // Rueckfall: englischer Text aus dem Bundle, nur ohne Platzhalter — und erst,
+  // wenn die Sprachdatei geladen ist (sonst blitzt Englisch auf).
+  const fallback = data.extraReady && !text && item.desc && !/@\w+@/.test(item.desc) ? formatTftDesc(item.desc) : null;
   const desc = text?.desc ?? fallback;
   const recipe = (item.composition || []).map(id => findItem(assets, id)).filter((x): x is NonNullable<typeof x> => !!x);
 

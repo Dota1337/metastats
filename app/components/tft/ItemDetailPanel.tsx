@@ -12,6 +12,7 @@ import { holderDeltaColor, holderDeltaText, holderView, placementBlocks, type Ho
 import { TIER_COLORS, TIER_TOOLTIP_KEY, type TierLetter } from '../../lib/tft-tier-letter';
 import { costColor } from '../../lib/tft-ui';
 import ItemStatLine from './ItemStatLine';
+import { tipAttrs } from '../../lib/tft-tip';
 
 const pct = (v: number | null) => (v != null ? `${(v * 100).toFixed(1)}%` : '—');
 const prettyId = (s: string) => s.replace(/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?(?:Item_)?/, '');
@@ -140,7 +141,7 @@ const ItemDetailPanel = forwardRef<HTMLElement, {
               const fallback = tftIconUrl(assets, ch?.icon);
               const unitName = tftLabel(ch, lang) || prettyId(cid);
               return (
-                <a key={cid} href={unitHref(cid)} title={unitName} className="block min-w-0 group">
+                <a key={cid} href={unitHref(cid)} {...tipAttrs('unit', cid, { title: unitName })} className="block min-w-0 group">
                   <span className="block aspect-square rounded-md border-2 overflow-hidden" style={{ borderColor: costColor(ch?.cost ?? 1) }}>
                     {tile ? (
                       <img

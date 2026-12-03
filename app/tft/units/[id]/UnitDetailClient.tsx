@@ -14,6 +14,7 @@ import { buildExplorerUrl } from '../../../lib/tft-explorer-url';
 import { dataEndOf, unitListFamilies, type CompApiRow } from '../../../lib/tft-comp-families';
 import { loadUnitInfo, type UnitInfoFile } from '../../../lib/tft-unit-info';
 import { costColor } from '../../../lib/tft-ui';
+import { tipAttrs } from '../../../lib/tft-tip';
 import CompFamilyRow from '../../../components/tft/CompFamilyRow';
 import CompFamilyListHeader from '../../../components/tft/CompFamilyListHeader';
 import UnitAbilityCard from '../../../components/tft/unit/UnitAbilityCard';
@@ -187,6 +188,7 @@ export default function TftUnitDetailPage({ initial, info: initialInfo }: { init
                           <a
                             key={tr}
                             href={withLang(traitPath(assets?.traits, tr))}
+                            {...tipAttrs('trait', tr)}
                             className="inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-full bg-surface-raised/80 border border-border-subtle text-[12px] text-fg-secondary hover:text-white hover:border-accent-a60 transition-colors"
                           >
                             {icon && <img src={icon} alt="" className="w-4 h-4" />}

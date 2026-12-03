@@ -17,6 +17,7 @@ import { dedupeByPrimaryCluster, primaryClusterKey, parseClusterKey } from '../.
 import { compDefiningAugmentApiNameFromSlug, shownAugmentSlug } from '../../lib/tft-comp-defining-augments';
 import RegionCompare, { REGION_COMPARE_DEFAULT, parseCompareRegions } from '../../components/tft/RegionCompare';
 import { compPath } from '../../lib/tft-comp-path';
+import { tipAttrs } from '../../lib/tft-tip';
 
 // W5: Meta-Pulse Landing:
 //   • Trending (was bewegt sich jetzt) — fest 3 Tage (Δ-Feld ausgeblendet, User 18.10.2026)
@@ -253,7 +254,7 @@ function PulseRow({
     >
       <div className="flex items-center gap-2">
         {carryUrl ? (
-          <img src={carryUrl} alt="" className="w-8 h-8 rounded border-2 border-[#c39bff]/60 object-cover flex-shrink-0" />
+          <img src={carryUrl} alt="" className="w-8 h-8 rounded border-2 border-[#c39bff]/60 object-cover flex-shrink-0" {...tipAttrs('unit', parts?.carry, { star: parts?.carryStar === 3 ? 3 : null })} />
         ) : (
           <div className="w-8 h-8 rounded bg-surface-overlay flex-shrink-0" />
         )}

@@ -12,6 +12,7 @@ import {
 } from '../../lib/tft-cdragon';
 import type { RisingPlayer, RisingRank } from '../../lib/tft-hetzner-matches';
 import { tftProfileHref } from '../../lib/tft-player-search';
+import { tipAttrs } from '../../lib/tft-tip';
 import { queryString, risingQuery, sameQuery, RISING_START } from '../../lib/page-start-queries';
 import type { RisingStart } from '../../lib/seo/page-start-tft';
 
@@ -197,13 +198,13 @@ export default function RisingClient({ initial }: { initial: RisingStart | null 
                               {u.star >= 2 ? '★'.repeat(Math.min(u.star, 4)) : ''}
                             </span>
                             {tile
-                              ? <img src={tile} alt={tftLabel(champ, lang) || ''} title={tftLabel(champ, lang) || ''} className="w-9 h-9 rounded border border-border-subtle" />
+                              ? <img src={tile} alt={tftLabel(champ, lang) || ''} {...tipAttrs('unit', u.characterId, { star: u.star, title: tftLabel(champ, lang) || '' })} className="w-9 h-9 rounded border border-border-subtle" />
                               : <div className="w-9 h-9 rounded border border-border-subtle bg-surface-overlay" />}
                             <div className="flex gap-px mt-0.5 h-3">
                               {u.items.slice(0, 3).map((it, j) => {
                                 const item = findItem(assets, it);
                                 const icon = item ? tftIconUrl(assets, item.icon) : null;
-                                return icon ? <img key={j} src={icon} alt={tftLabel(item, lang) || ''} title={tftLabel(item, lang) || ''} className="w-3 h-3 rounded-sm" /> : null;
+                                return icon ? <img key={j} src={icon} alt={tftLabel(item, lang) || ''} {...tipAttrs('item', it, { title: tftLabel(item, lang) || '' })} className="w-3 h-3 rounded-sm" /> : null;
                               })}
                             </div>
                           </div>

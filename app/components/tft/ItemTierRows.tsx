@@ -10,6 +10,7 @@ import { TIER_COLORS, TIER_NONE_COLOR, TIER_TOOLTIP_KEY } from '../../lib/tft-ti
 import { patchDeltaOf, type PatchDeltaIndex, type PatchDeltaPair } from '../../lib/tft-patch-delta';
 import type { ItemRow, ItemTierRow } from '../../lib/tft-item-tier-rows';
 import { deltaTooltip } from './PatchDeltaCell';
+import { tipAttrs } from '../../lib/tft-tip';
 
 // Wie die alte Δ-Spalte: darunter galt der Wert als unveraendert.
 const TREND_MIN = 0.02;
@@ -110,7 +111,7 @@ function ItemTile({ item: it, assets, rated, selected, onSelect, href, deltaInde
   return (
     <a
       href={href}
-      title={tip}
+      {...tipAttrs('item', it.apiName, { title: tip, note: tip.split('\n').slice(1).join(' · ') })}
       aria-label={name}
       aria-current={selected ? 'true' : undefined}
       onClick={e => {

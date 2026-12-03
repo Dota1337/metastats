@@ -97,6 +97,56 @@ async function loadUnitNumbers(set, livePatch, champs) {
   return known?.set === set ? known : null;
 }
 
+// Rolle, Ressource und Angriffsschaden je Stern aus MetaTFTs Nachschlagedatei
+// (Infokarte + Unit-Seite, 03.12.2026). Riot liefert das nicht (Data Dragon fuehrt
+// fuer TFT nur Name/Kosten/Bild). Ausfall ist kein Abbruch: dann fehlen die Felder.
+async function loadMetatftUnits(set) {
+  for (const channel of ['latest', 'pbe']) {
+    try {
+      const url = `https://data.metatft.com/lookups/TFTSet${set}_${channel}_en_us.json`;
+      const data = await (await get(url, 60_000)).json();
+      if (!Array.isArray(data?.units) || data.units.length < MIN_UNITS) throw new Error('zu wenige Units');
+      return {
+        byId: new Map(data.units.map(u => [String(u.apiName).toLowerCase(), u])),
+        roleData: data.roleData && typeof data.roleData === 'object' ? data.roleData : {},
+      };
+    } catch (err) {
+      console.warn(`       WARN MetaTFT ${channel} (Rollen): ${err.message}`);
+    }
+  }
+  return null;
+}
+
+const RESOURCE = { Mana: 'mana', Ammo: 'ammo', None: 'none', Rage: 'rage', Time: 'time' };
+/** "Mana.ResourceType.Ammo" → "ammo"; unbekannt → null. */
+export function resourceOf(raw) {
+  const m = /ResourceType\.(\w+)$/.exec(String(raw || ''));
+  return (m && RESOURCE[m[1]]) || null;
+}
+
+const close = (a, b) => Math.abs(a - b) < 0.01;
+/**
+ * Angriffsschaden je Stern (1–3) aus Riots Kurve `AutoAttackDamage` ([[stern, wert], …]).
+ * Nur, wenn die Kurve beim 1★-Wert mit unserem Grundwert uebereinstimmt; sonst nur [grundwert]
+ * (zwei Quellen widersprechen sich — nichts raten). Fehlt ein Stern (Graves: 1, 2, 4), wird er
+ * nur ergaenzt, wenn alle vorhandenen Punkte der Standardregel x1,5 je Stern (4★ = x3) folgen.
+ * Grundwert 0 oder fehlend → null.
+ */
+export function adByStarOf(base, curve) {
+  if (typeof base !== 'number' || !(base > 0)) return null;
+  const pts = new Map((Array.isArray(curve) ? curve : []).filter(p => Array.isArray(p) && p.length === 2).map(([s, v]) => [Number(s), Number(v)]));
+  if (!pts.has(1) || !close(pts.get(1), base)) return [base];
+  const std = { 1: base, 2: base * 1.5, 3: base * 2.25, 4: base * 3 };
+  const standard = [...pts].every(([s, v]) => std[s] != null && close(v, std[s]));
+  const out = [];
+  for (const s of [1, 2, 3]) {
+    if (pts.has(s)) out.push(pts.get(s));
+    else if (standard) out.push(std[s]);
+    else break;
+  }
+  return out.map(v => Math.round(v * 1000) / 1000);
+}
+
 /** "Lux (Coven)" → { base: "Lux", form: "Coven" }; ohne Klammer null. */
 export function splitFormName(name) {
   const m = /^(.+?)\s*\(([^()]+)\)\s*$/.exec(String(name || ''));
@@ -113,10 +163,15 @@ async function main() {
 
   console.log(`[1/4] Set ${set}, ${Object.keys(champs).length} Champions aus ${bundlePath} — Sprachdateien laden`);
   const byLang = {};
+  const setInfo = {};
   for (const lang of LANGS) {
     try {
       const url = `https://ap.tft.tools/static/s${set}/${lang}.js`;
-      const obj = extractAssigned(await (await get(url, 30_000)).text(), `s${set}Unitsi18n`);
+      const src = await (await get(url, 30_000)).text();
+      // Rollen-Namen und -Texte (da_role_* / da_role_*_desc) stehen in s{set}SetInfoi18n.
+      const info = extractAssigned(src, `s${set}SetInfoi18n`);
+      if (info) setInfo[lang] = new Map(Object.entries(info).map(([k, v]) => [k.toLowerCase(), v]));
+      const obj = extractAssigned(src, `s${set}Unitsi18n`);
       if (!obj) throw new Error(`${url} → s${set}Unitsi18n nicht gefunden`);
       // Ohne Gross/Klein nachschlagen: tactics.tools schreibt Set 19 teils anders als
       // Riot/MetaTFT (`DA_KaiSa19` statt `DA_Kaisa19`, gemessen 30.11.2026).
@@ -190,6 +245,38 @@ async function main() {
   }
   for (const u of Object.values(units)) u.forms?.sort((a, b) => units[a].form.en.localeCompare(units[b].form.en));
 
+  console.log('[3.2/4] Rollen, Ressource und Angriffsschaden je Stern (MetaTFT)');
+  const mt = await loadMetatftUnits(set);
+  const roles = {};
+  if (mt) {
+    let withRole = 0, withCurve = 0;
+    for (const [id, u] of Object.entries(units)) {
+      const m = mt.byId.get(id.toLowerCase());
+      if (!m) continue;
+      const roleId = typeof m.role === 'string' ? m.role : null;
+      const rd = roleId ? mt.roleData[roleId] : null;
+      if (roleId && rd) {
+        if (!roles[roleId]) {
+          const name = {}, desc = {};
+          for (const lang of LANGS) {
+            const n = setInfo[lang]?.get(roleId.toLowerCase());
+            const d = setInfo[lang]?.get(`${roleId.toLowerCase()}_desc`);
+            if (typeof n === 'string' && n.trim()) name[lang] = n.trim();
+            if (typeof d === 'string' && d.trim()) desc[lang] = d.trim();
+          }
+          if (!name.en && rd.name) name.en = String(rd.name).trim();
+          if (!desc.en && rd.desc) desc.en = String(rd.desc).trim();
+          roles[roleId] = { name, desc, resource: resourceOf(rd.resourceType) };
+        }
+        u.role = roleId;
+        withRole++;
+      }
+      const ad = adByStarOf(u.stats?.damage, m.curveTable?.AutoAttackDamage);
+      if (ad) { u.adByStar = ad; if (ad.length > 1) withCurve++; }
+    }
+    console.log(`       ${withRole} Units mit Rolle (${Object.keys(roles).length} Rollen), ${withCurve} mit Angriffsschaden je Stern`);
+  }
+
   console.log('[3.5/4] Zahlen auf den Patch-Stand bringen');
   const meta = JSON.parse(readFileSync('public/tft-set.json', 'utf8'));
   const livePatch = livePatchOf(meta, new Date().toISOString().slice(0, 10));
@@ -224,6 +311,7 @@ async function main() {
     source: `ap.tft.tools/static/s${set} + communitydragon`,
     fetchedAt: new Date().toISOString(),
     counts,
+    ...(Object.keys(roles).length ? { roles } : {}),
     units,
   }, d => JSON.stringify(d) + '\n');
   console.log('       fertig.');

@@ -18,6 +18,7 @@ import ItemStatLine from '../../../components/tft/ItemStatLine';
 import CompFamilyRow from '../../../components/tft/CompFamilyRow';
 import CompFamilyListHeader, { type CompHeaderSort } from '../../../components/tft/CompFamilyListHeader';
 import StatsListPending from '../../../components/tft/StatsListPending';
+import { tipAttrs } from '../../../lib/tft-tip';
 
 /** Kombination aus /api/tft/items?id= (itemSetCombos, Migration 0115). */
 interface ItemCombo { items: string[]; games: number; avgPlacement: number | null; top4Rate: number | null }
@@ -231,7 +232,7 @@ export default function TftItemDetailPage({ initial, texts }: { initial: ItemDet
                     <div key={i} className="flex items-center gap-3">
                       <a
                         href={withLang(`/tft/items/${encodeURIComponent(compId)}?bucket=${bucket}`)}
-                        title={tftLabel(compMeta, lang) || compId}
+                        {...tipAttrs('item', compId, { title: tftLabel(compMeta, lang) || compId })}
                         className="flex items-center gap-2 bg-surface-raised border border-border-subtle rounded px-2 py-1 hover:border-accent-a50"
                       >
                         {compUrl ? (
@@ -246,7 +247,7 @@ export default function TftItemDetailPage({ initial, texts }: { initial: ItemDet
                   );
                 })}
                 <span className="text-accent text-lg font-medium">=</span>
-                <div className="flex items-center gap-2 bg-accent-a10 border border-accent-a30 rounded px-2 py-1">
+                <div className="flex items-center gap-2 bg-accent-a10 border border-accent-a30 rounded px-2 py-1" {...tipAttrs('item', id)}>
                   {url && <img src={url} alt={tftLabel(itemMeta, lang)} className="w-8 h-8 rounded" />}
                   <span className="text-white text-xs font-medium">{tftLabel(itemMeta, lang) || prettyApi(id)}</span>
                 </div>
@@ -323,7 +324,7 @@ export default function TftItemDetailPage({ initial, texts }: { initial: ItemDet
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             {churl ? (
-                              <img src={churl} alt={tftLabel(ch, lang)} className="w-7 h-7 rounded border-2 object-cover flex-shrink-0" style={{ borderColor: costColorOf(cost) }} />
+                              <img src={churl} alt={tftLabel(ch, lang)} className="w-7 h-7 rounded border-2 object-cover flex-shrink-0" style={{ borderColor: costColorOf(cost) }} {...tipAttrs('unit', u.characterId)} />
                             ) : (
                               <div className="w-7 h-7 rounded bg-surface-overlay flex-shrink-0" />
                             )}
@@ -367,7 +368,7 @@ export default function TftItemDetailPage({ initial, texts }: { initial: ItemDet
                           key={j}
                           href={withLang(`/tft/items/${encodeURIComponent(it)}?bucket=${bucket}`)}
                           onClick={e => e.stopPropagation()}
-                          title={tftLabel(im, lang) || it}
+                          {...tipAttrs('item', it, { title: tftLabel(im, lang) || it })}
                           className="flex-shrink-0 hover:scale-110 transition-transform"
                         >
                           <img src={iurl} alt={tftLabel(im, lang) || it} className={`w-7 h-7 rounded ${it === id ? 'ring-2 ring-accent' : ''}`} />
@@ -424,6 +425,7 @@ export default function TftItemDetailPage({ initial, texts }: { initial: ItemDet
                   <a
                     key={k}
                     href={withLang(`/tft/items/${encodeURIComponent(k)}?bucket=${bucket}`)}
+                    {...tipAttrs('item', k)}
                     className="flex items-center gap-2 bg-surface-raised border border-border-subtle rounded p-2 hover:border-accent-a50"
                   >
                     {sUrl ? (

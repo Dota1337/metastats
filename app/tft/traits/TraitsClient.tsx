@@ -16,6 +16,7 @@ import PatchDeltaCell, { deltaHeader } from '../../components/tft/PatchDeltaCell
 import { useI18n } from '../../lib/i18n';
 import { tftIconUrl, tftLabel, tftTraitLabelByName, traitTierMinUnits, type TftTraitTier } from '../../lib/tft-cdragon';
 import { traitPath } from '../../lib/tft-trait-path';
+import { tipAttrs } from '../../lib/tft-tip';
 import TftHero from '../../components/tft/TftHero';
 import { heroPatch } from '../../lib/tft-patch-label';
 import { setStartTraitIds, withSetStartRows } from '../../lib/tft-set-start-rows';
@@ -187,7 +188,7 @@ export default function TraitsClient({ initialFilters, initial }: {
                 >
                   <div className="flex items-center gap-3 md:contents">
                     {url ? (
-                      <img src={url} alt={tftLabel(meta, lang)} className="w-10 h-10 rounded-md flex-shrink-0 shadow-sm" />
+                      <img src={url} alt={tftLabel(meta, lang)} className="w-10 h-10 rounded-md flex-shrink-0 shadow-sm" {...tipAttrs('trait', rootEntry?.[0] ?? g.name)} />
                     ) : (
                       <div className="w-10 h-10 rounded-md bg-surface-overlay flex-shrink-0" />
                     )}

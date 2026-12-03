@@ -222,7 +222,7 @@ export default function UnitBuilds({
               className="inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-full border border-accent-a60 bg-accent-a10 text-white"
               title={t('tft.explorer.x.remove')}
             >
-              <TftItemIcon apiName={withItem} assets={assets} className="w-5 h-5" />
+              <TftItemIcon apiName={withItem} assets={assets} className="w-5 h-5" tip={false} />
               <span className="max-w-[10rem] truncate">{tftLabel(assets?.items[withItem], lang) ?? withItem}</span>
               <span aria-hidden="true" className="text-fg-muted">✕</span>
             </button>

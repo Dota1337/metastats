@@ -9,6 +9,7 @@ import { costColor, starColor } from '../../../lib/tft-ui';
 import { toStarLevel, type BoardPlacement } from '../../../lib/tft-public-comps';
 import { boardTraitCounts } from '../../../lib/tft-builder-items';
 import { isElderwoodPlant, plantName, plantRules, plantStar } from '../../../lib/tft-elderwood-plants';
+import { tipAttrs } from '../../../lib/tft-tip';
 
 interface CommunityComp {
   id: string;
@@ -111,7 +112,7 @@ export default function TftCommunityGalleryPage() {
                   {carryUrl && c.carryUnit && (
                     <a
                       href={withLang(`/tft/units/${encodeURIComponent(c.carryUnit)}`)}
-                      title={tftLabel(carry, lang) || c.carryUnit}
+                      {...tipAttrs('unit', c.carryUnit, { title: tftLabel(carry, lang) || c.carryUnit })}
                       className="flex-shrink-0 hover:scale-105 transition-transform"
                     >
                       <img src={carryUrl} alt={tftLabel(carry, lang) || ''} className="w-10 h-10 rounded border border-[#c39bff]/60" />
@@ -179,7 +180,7 @@ export default function TftCommunityGalleryPage() {
                         }}
                         className="relative w-9 h-9 rounded overflow-hidden border block hover:scale-110 transition-transform cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-a60"
                         style={{ borderColor: ch ? costColor(ch.cost) : 'var(--border-subtle)' }}
-                        title={unitName}
+                        {...tipAttrs('unit', p.characterId, { star, title: unitName })}
                       >
                         {url && <img src={url} alt={unitName} className="w-full h-full object-cover" />}
                         {/* Sterne wie auf dem Builder-Brett: Pille oben mittig. */}
@@ -202,7 +203,7 @@ export default function TftCommunityGalleryPage() {
                                   key={j}
                                   href={withLang(`/tft/items/${encodeURIComponent(it)}`)}
                                   onClick={e => e.stopPropagation()}
-                                  title={itemName}
+                                  {...tipAttrs('item', it, { title: itemName })}
                                 >
                                   <img src={iurl} alt={itemName} className="w-[11px] h-[11px]" />
                                 </a>

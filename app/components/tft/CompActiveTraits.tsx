@@ -5,6 +5,7 @@ import type { TftAssetsBundle } from '../../lib/tft-cdragon';
 import { tftIconUrl, tftChampionTileUrl, findChampion, tftLabel, tftTraitDescription, tftTraitDisplayName } from '../../lib/tft-cdragon';
 import { costColor as costColorOf } from '../../lib/tft-ui';
 import { useI18n } from '../../lib/i18n';
+import { tipAttrs } from '../../lib/tft-tip';
 import {
   computeActiveTraits,
   activeTraitStyleColor,
@@ -116,7 +117,7 @@ function TraitPill({
         borderColor: isExpanded ? color : `${withAlpha(color, 0x66)}`,
         borderWidth: isExpanded ? 2 : 1,
       }}
-      title={tooltip}
+      {...tipAttrs('trait', trait.apiName, { title: tooltip })}
       aria-expanded={isExpanded}
     >
       {iconUrl ? (
@@ -179,7 +180,7 @@ function TraitDrillDown({
               key={`${u.characterId}-${idx}`}
               href={withLang(href)}
               className="flex flex-col items-center gap-1 hover:scale-105 transition-transform"
-              title={tftLabel(ch, lang) || u.characterId}
+              {...tipAttrs('unit', u.characterId, { title: tftLabel(ch, lang) || u.characterId })}
             >
               <div className="relative">
                 {url ? (

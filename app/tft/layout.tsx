@@ -3,6 +3,7 @@ import { Suspense } from 'react';
 import { getServerLang } from '../lib/server-lang';
 import { ogCardPath } from '../lib/og/card-copy';
 import RiotStatusBanner from '../components/tft/RiotStatusBanner';
+import TftTipHost from '../components/tft/tip/TftTipHost';
 
 // Ohne diesen Block erbt der komplette /tft-Baum den Titel des Wurzel-Layouts
 // — und der spricht von League of Legends. Gemessen am 2026-09-01:
@@ -62,6 +63,9 @@ export default function TftLayout({
         </div>
       </Suspense>
       {children}
+      {/* Infokarte beim Drueberfahren (Unit/Item/Synergie/Augment), eine fuer
+          alle TFT-Seiten; Kacheln tragen nur data-tft-tip (app/lib/tft-tip.ts). */}
+      <TftTipHost />
     </div>
   );
 }

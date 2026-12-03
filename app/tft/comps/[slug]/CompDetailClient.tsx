@@ -66,6 +66,7 @@ import { compPath } from '../../../lib/tft-comp-path';
 import { TFT_HOME } from '../../../lib/games';
 import { TFT_DEFAULT_BUCKET } from '../../../lib/tft-tier-bucket';
 import { RegionOptions } from '../../../components/tft/StatsFilterBar';
+import { tipAttrs, tipEnabled } from '../../../lib/tft-tip';
 
 // Sample-Validity-Gate: Cards unter dieser Games-Schwelle werden dezent
 // grayed-out + Low-Sample-Badge bekommen (data-skeptic-Befund 2026-06-21:
@@ -450,7 +451,7 @@ export default function TftCompDetailPage({ initial, routeKey }: { initial: Comp
                   <a
                     key={c.component}
                     href={withLang(`/tft/items/${encodeURIComponent(c.component)}?bucket=${bucket}`)}
-                    title={`${tftLabel(meta, lang) || c.component} — ${t('tft.comp.componentInItems')}: ${fromItemsTitle}`}
+                    {...tipAttrs('item', c.component, { title: `${tftLabel(meta, lang) || c.component} — ${t('tft.comp.componentInItems')}: ${fromItemsTitle}` })}
                     className="flex flex-col items-center w-12 hover:scale-105 transition-transform"
                   >
                     <div className="relative">
@@ -737,7 +738,7 @@ export default function TftCompDetailPage({ initial, routeKey }: { initial: Comp
                                       <a
                                         key={j}
                                         href={withLang(`/tft/items/${encodeURIComponent(it)}?bucket=${bucket}`)}
-                                        title={tftLabel(meta, lang) || it}
+                                        {...tipAttrs('item', it, { title: tftLabel(meta, lang) || it })}
                                         className="hover:scale-110 transition"
                                       >
                                         {url ? (
@@ -861,7 +862,7 @@ export default function TftCompDetailPage({ initial, routeKey }: { initial: Comp
                                           href={withLang(`/tft/units/${encodeURIComponent(u.characterId)}?bucket=${bucket}`)}
                                           className="w-10 h-10 rounded-md border-2 overflow-hidden block hover:scale-110 transition-transform shadow-sm"
                                           style={{ borderColor: isCarry ? '#c39bff' : costColor(cost) }}
-                                          title={tftLabel(ch, lang) || u.characterId}
+                                          {...tipAttrs('unit', u.characterId, { title: tftLabel(ch, lang) || u.characterId })}
                                         >
                                           {url && <img src={url} alt={tftLabel(ch, lang) || ''} className="w-full h-full object-cover" />}
                                         </a>
@@ -875,7 +876,7 @@ export default function TftCompDetailPage({ initial, routeKey }: { initial: Comp
                                                   key={it.apiName}
                                                   href={withLang(`/tft/items/${encodeURIComponent(it.apiName)}`)}
                                                   className="w-[14px] h-[14px] rounded-sm bg-surface-sunken border border-border-subtle overflow-hidden block hover:border-[#c39bff]/60"
-                                                  title={tftLabel(meta, lang) || it.apiName}
+                                                  {...tipAttrs('item', it.apiName, { title: tftLabel(meta, lang) || it.apiName })}
                                                 >
                                                   {iconUrl && <img src={iconUrl} alt={tftLabel(meta, lang) || it.apiName} className="w-full h-full object-cover" />}
                                                 </a>
@@ -1189,11 +1190,11 @@ function MatchupColumn({ title, color, edges, assets, bucket, t }: {
               <a
                 key={e.opponent}
                 href={withLang(`${compPath(e.opponent)}?bucket=${bucket}`)}
-                title={`${traitName} · ${carryName}`}
+                title={tipEnabled() ? undefined : `${traitName} · ${carryName}`}
                 className="flex items-start gap-2 hover:opacity-80 transition"
               >
                 {url ? (
-                  <img src={url} alt="" className="w-7 h-7 rounded border border-[#c39bff]/50 flex-shrink-0 mt-0.5" />
+                  <img src={url} alt="" className="w-7 h-7 rounded border border-[#c39bff]/50 flex-shrink-0 mt-0.5" {...tipAttrs('unit', parts?.carry, { star: parts?.carryStar === 3 ? 3 : null })} />
                 ) : (
                   <div className="w-7 h-7 rounded bg-surface-overlay flex-shrink-0 mt-0.5" />
                 )}

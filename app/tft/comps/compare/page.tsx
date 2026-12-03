@@ -20,6 +20,7 @@ import { familyKeyForMerge } from '../../../lib/tft-comp-family-merge';
 import { familyParts, MATCHUP_MIN_N, type MatchupVerdict } from '../../../lib/tft-comp-matchups';
 import { compPath } from '../../../lib/tft-comp-path';
 import { computeRoles, componentCheckFromItems, namedCarries, sortUnitsByImportance } from '../../../lib/tft-comp-roles';
+import { tipAttrs, tipEnabled } from '../../../lib/tft-tip';
 
 // Comp-Comparison-View — zwei Comps nebeneinander. Zugang via URL-Param
 // `?a=<slug>&b=<slug>` oder Compare-Button der Liste.
@@ -541,7 +542,7 @@ function OpponentList({
             const body = (
               <>
                 {tile ? (
-                  <img src={tile} alt="" className="w-7 h-7 rounded border border-[#c39bff]/50 flex-shrink-0" />
+                  <img src={tile} alt="" className="w-7 h-7 rounded border border-[#c39bff]/50 flex-shrink-0" {...tipAttrs('unit', parts?.carry)} />
                 ) : (
                   <div className="w-7 h-7 rounded bg-surface-overlay flex-shrink-0" />
                 )}
@@ -567,11 +568,11 @@ function OpponentList({
               <a
                 key={e.fam}
                 href={withLang(`${compPath(e.slug)}?bucket=${bucket}`)}
-                title={`${traitName} · ${carryName}`}
+                title={tipEnabled() ? undefined : `${traitName} · ${carryName}`}
                 className="flex items-center gap-2 hover:opacity-80 transition"
               >{body}</a>
             ) : (
-              <div key={e.fam} title={`${traitName} · ${carryName}`} className="flex items-center gap-2">{body}</div>
+              <div key={e.fam} title={tipEnabled() ? undefined : `${traitName} · ${carryName}`} className="flex items-center gap-2">{body}</div>
             );
           })}
         </div>
@@ -619,7 +620,7 @@ function CompPanel({
     >
       <div className="flex items-center gap-3 mb-3">
         {carryUrl ? (
-          <img src={carryUrl} alt="" className="w-12 h-12 rounded-md border-2" style={{ borderColor: '#c39bff' }} />
+          <img src={carryUrl} alt="" className="w-12 h-12 rounded-md border-2" style={{ borderColor: '#c39bff' }} {...tipAttrs('unit', parts?.carry, { star: parts?.carryStar === 3 ? 3 : null })} />
         ) : (
           <div className="w-12 h-12 rounded-md bg-surface-overlay" />
         )}
@@ -640,7 +641,7 @@ function CompPanel({
                 <div
                   className={`w-9 h-9 rounded-md border-2 overflow-hidden ${shared ? 'ring-2 ring-white/80 ring-offset-1 ring-offset-surface-base' : ''}`}
                   style={{ borderColor: costColorOf(cost) }}
-                  title={tftLabel(ch, lang) || u.characterId}
+                  {...tipAttrs('unit', u.characterId, { title: tftLabel(ch, lang) || u.characterId })}
                 >
                   {url && <img src={url} alt={tftLabel(ch, lang) || ''} className="w-full h-full object-cover" />}
                 </div>
@@ -673,7 +674,7 @@ function ComponentsCompare({
         const url = item?.icon ? tftIconUrl(assets, item.icon) : null;
         const inBoth = both.has(r.component);
         return (
-          <div key={r.component} className="flex flex-col items-center gap-0.5" title={tftLabel(item, lang) || r.component}>
+          <div key={r.component} className="flex flex-col items-center gap-0.5" {...tipAttrs('item', r.component, { title: tftLabel(item, lang) || r.component })}>
             <div className={`w-8 h-8 rounded overflow-hidden bg-surface-raised ${inBoth ? 'ring-2 ring-white/80 ring-offset-1 ring-offset-surface-base' : ''}`}>
               {url && <img src={url} alt={tftLabel(item, lang) || ''} className="w-full h-full object-cover" />}
             </div>
@@ -934,7 +935,7 @@ function TraitColumn({
                 key={tr.apiName}
                 className="flex items-center gap-1 px-1.5 py-1 rounded border bg-surface-sunken"
                 style={{ borderColor: `${withAlpha(color, 0x55)}` }}
-                title={shownName}
+                {...tipAttrs('trait', tr.apiName, { title: shownName })}
               >
                 {iconUrl && <img src={iconUrl} alt="" className="w-4 h-4" style={{ filter: `drop-shadow(0 0 2px ${color})` }} />}
                 <span className="text-[10px] font-bold tabular-nums" style={{ color }}>{tr.count}</span>

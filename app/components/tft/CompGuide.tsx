@@ -2,6 +2,7 @@
 import type { TftAssetsBundle } from '../../lib/tft-cdragon';
 import { tftIconUrl, findItem, tftAugmentLocalised, tftLabel } from '../../lib/tft-cdragon';
 import { useI18n } from '../../lib/i18n';
+import { tipAttrs } from '../../lib/tft-tip';
 import {
   type CompGuide as CompGuideData,
   type AugmentRarity,
@@ -64,7 +65,7 @@ function AugmentTile({
     <a
       href={withLang(`/tft/augments/${encodeURIComponent(apiName)}`)}
       className="flex flex-col items-center w-14 hover:scale-105 transition"
-      title={shown.desc || shown.name || apiName}
+      {...tipAttrs('augment', apiName, { title: shown.desc || shown.name || apiName })}
     >
       <div className="relative">
         <div
@@ -211,7 +212,7 @@ export function GuideCarouselPicks({ guide, assets }: { guide: CompGuideData; as
             key={`${pick.item}-${i}`}
             href={withLang(`/tft/items/${encodeURIComponent(pick.item)}`)}
             className="flex flex-col items-center w-10 hover:scale-105 transition"
-            title={tftLabel(meta, lang) || pick.item}
+            {...tipAttrs('item', pick.item, { title: tftLabel(meta, lang) || pick.item })}
           >
             <div className="w-8 h-8 rounded bg-surface-sunken border border-border-subtle overflow-hidden">
               {iconUrl && <img src={iconUrl} alt={tftLabel(meta, lang) || pick.item} className="w-full h-full object-cover" />}

@@ -2,11 +2,13 @@
 import { useState, useEffect } from 'react';
 import { traitTierColor, traitTierFromRiot } from '../../lib/tft-trait-style';
 import { withAlpha } from '../../lib/color';
-import { loadTftAssets, tftIconUrl, tftChampionTileUrl, tftLabel, tftTraitDisplayName, tftTraitDescription, tftAugmentLocalised, type TftAssetsBundle } from '../../lib/tft-cdragon';
+import { loadTftAssetsForSet, tftIconUrl, tftChampionTileUrl, tftLabel, tftTraitDisplayName, tftTraitDescription, tftAugmentLocalised, type TftAssetsBundle } from '../../lib/tft-cdragon';
 import type { TftMatchSummary, TftParticipantSummary } from '../../lib/tft-match-processor';
 import { formatStage } from '../../lib/tft-stage';
 import { useI18n } from '../../lib/i18n';
 import { traitPath } from '../../lib/tft-trait-path';
+import { CURRENT_SET } from '../../lib/current-set';
+import { tipAttrs, tipEnabled } from '../../lib/tft-tip';
 
 interface Props {
   match: TftMatchSummary;
@@ -20,7 +22,10 @@ export default function MatchCard({ match, selfPuuid, region }: Props) {
   const [open, setOpen] = useState(false);
   const [assets, setAssets] = useState<TftAssetsBundle | null>(null);
 
-  useEffect(() => { loadTftAssets().then(setAssets); }, []);
+  // Bundle des Sets, in dem das Spiel lief: Set-18-Spiele zeigten mit dem
+  // laufenden Bundle graue Kaesten statt Units (03.12.2026). Infokarte ebenso.
+  const set = match.setNumber ?? CURRENT_SET;
+  useEffect(() => { loadTftAssetsForSet(set, CURRENT_SET).then(setAssets); }, [set]);
 
   const me = match.participants.find(p => p.puuid === selfPuuid) || match.participants[0];
   const placement = me.placement;
@@ -47,19 +52,19 @@ export default function MatchCard({ match, selfPuuid, region }: Props) {
         <div className="flex items-start sm:items-center gap-2 sm:gap-3 flex-wrap">
           <PlacementBadge placement={placement} />
           <div className="flex-1 min-w-0">
-            <ActivatedTraits participant={me} assets={assets} />
+            <ActivatedTraits participant={me} assets={assets} set={set} />
             <div className="text-fg-secondary text-xs mt-1">
               {t('tft.match.lvl')} {me.level} · {t('tft.match.stage')} {formatStage(me.lastRound)} · {minutes}:{seconds} · {ago}
             </div>
           </div>
-          <AugmentRow augments={me.augments} assets={assets} />
+          <AugmentRow augments={me.augments} assets={assets} set={set} />
         </div>
         {/* Units row — every unit a click-through to /tft/units/[id]. On
             mobile, indent only slightly (ml-2) so all 9 tiles get the
             horizontal space they need; desktop indents under meta. */}
         <div className="mt-2 sm:mt-5 ml-0 sm:ml-15 flex gap-1.5 sm:gap-2 flex-wrap">
           {me.units.map((u, i) => (
-            <UnitTile key={i} unit={u} assets={assets} interactive />
+            <UnitTile key={i} unit={u} assets={assets} set={set} interactive />
           ))}
         </div>
       </div>
@@ -71,7 +76,7 @@ export default function MatchCard({ match, selfPuuid, region }: Props) {
       {open && (
         <div className={`ml-2 mr-0 sm:ml-12 sm:mr-3 mt-2 rounded border-l-4 ${barColor} bg-surface-sunken p-3 space-y-2`}>
           {match.participants.slice().sort((a, b) => a.placement - b.placement).map(p => (
-            <ParticipantRow key={p.puuid} participant={p} isSelf={p.puuid === selfPuuid} assets={assets} region={region || regionFromMatchId(match.matchId)} />
+            <ParticipantRow key={p.puuid} participant={p} isSelf={p.puuid === selfPuuid} assets={assets} set={set} region={region || regionFromMatchId(match.matchId)} />
           ))}
           <a
             href={withLang(`/tft/match/${encodeURIComponent(match.matchId)}`)}
@@ -102,7 +107,7 @@ function PlacementBadge({ placement }: { placement: number }) {
   );
 }
 
-function ActivatedTraits({ participant, assets }: { participant: TftParticipantSummary; assets: TftAssetsBundle | null }) {
+function ActivatedTraits({ participant, assets, set }: { participant: TftParticipantSummary; assets: TftAssetsBundle | null; set: number }) {
   const { withLang, lang } = useI18n();
   const active = participant.traits.filter(t => t.tierCurrent > 0).slice(0, 6);
   return (
@@ -116,7 +121,7 @@ function ActivatedTraits({ participant, assets }: { participant: TftParticipantS
             key={t.name}
             href={withLang(traitPath(assets?.traits, t.name))}
             onClick={e => e.stopPropagation()}
-            title={tftTraitDescription(assets, t.name, lang) || undefined}
+            {...tipAttrs('trait', t.name, { set, title: tftTraitDescription(assets, t.name, lang) || null })}
             className="flex items-center gap-0.5 sm:gap-1 px-1 sm:px-1.5 py-0.5 rounded text-[10px] hover:brightness-125 transition"
             style={{ backgroundColor: `${withAlpha(styleColor, 0x25)}`, color: styleColor }}
           >
@@ -132,7 +137,7 @@ function ActivatedTraits({ participant, assets }: { participant: TftParticipantS
 // (Old BoardPreview is gone — units render directly in the match card's
 // own full-width row now.)
 
-function AugmentRow({ augments, assets }: { augments: string[]; assets: TftAssetsBundle | null }) {
+function AugmentRow({ augments, assets, set }: { augments: string[]; assets: TftAssetsBundle | null; set: number }) {
   const { withLang, lang } = useI18n();
   if (!augments?.length) return null;
   // Used to be hidden on <lg — but augments are core context. Show them
@@ -145,14 +150,14 @@ function AugmentRow({ augments, assets }: { augments: string[]; assets: TftAsset
         const tierColor = info?.tier === 3 ? '#c39bff' : info?.tier === 2 ? '#e0c75a' : '#9ab0bf';
         const url = tftIconUrl(assets, info?.icon);
         const inner = url ? (
-          <img src={url} alt={name} title={name} className="w-6 h-6 sm:w-7 sm:h-7 rounded border-2 hover:scale-110 transition" style={{ borderColor: tierColor }} />
+          <img src={url} alt={name} title={tipEnabled() ? undefined : name} className="w-6 h-6 sm:w-7 sm:h-7 rounded border-2 hover:scale-110 transition" style={{ borderColor: tierColor }} />
         ) : (
-          <div className="w-6 h-6 sm:w-7 sm:h-7 rounded border-2 bg-surface-raised flex items-center justify-center hover:brightness-125 transition" style={{ borderColor: tierColor }} title={name}>
+          <div className="w-6 h-6 sm:w-7 sm:h-7 rounded border-2 bg-surface-raised flex items-center justify-center hover:brightness-125 transition" style={{ borderColor: tierColor }} title={tipEnabled() ? undefined : name}>
             <span className="text-[7px] sm:text-[8px] text-fg-secondary truncate px-0.5">{name.slice(0, 4)}</span>
           </div>
         );
         return (
-          <a key={i} href={withLang(`/tft/augments/${encodeURIComponent(a)}`)} onClick={e => e.stopPropagation()}>
+          <a key={i} href={withLang(`/tft/augments/${encodeURIComponent(a)}`)} onClick={e => e.stopPropagation()} {...tipAttrs('augment', a, { set })}>
             {inner}
           </a>
         );
@@ -161,7 +166,7 @@ function AugmentRow({ augments, assets }: { augments: string[]; assets: TftAsset
   );
 }
 
-function ParticipantRow({ participant, isSelf, assets, region }: { participant: TftParticipantSummary; isSelf: boolean; assets: TftAssetsBundle | null; region: string }) {
+function ParticipantRow({ participant, isSelf, assets, set, region }: { participant: TftParticipantSummary; isSelf: boolean; assets: TftAssetsBundle | null; set: number; region: string }) {
   const { withLang } = useI18n();
   const riotId = (participant as any).riotIdName as string | null;
   const [gameName, tagLine] = riotId ? riotId.split('#') : [null, null];
@@ -189,12 +194,12 @@ function ParticipantRow({ participant, isSelf, assets, region }: { participant: 
         </div>
       </div>
       <div className="flex-1 flex flex-wrap items-center gap-1 sm:gap-1.5">
-        <ActivatedTraits participant={participant} assets={assets} />
+        <ActivatedTraits participant={participant} assets={assets} set={set} />
       </div>
       <div className="flex flex-wrap gap-0.5 sm:gap-1">
-        {participant.units.map((u, i) => <UnitTile key={i} unit={u} assets={assets} interactive />)}
+        {participant.units.map((u, i) => <UnitTile key={i} unit={u} assets={assets} set={set} interactive />)}
       </div>
-      <AugmentRow augments={participant.augments} assets={assets} />
+      <AugmentRow augments={participant.augments} assets={assets} set={set} />
     </div>
   );
 }
@@ -209,7 +214,7 @@ function regionFromMatchId(matchId: string | undefined): string {
   return matchId.slice(0, underscore).toLowerCase();
 }
 
-function UnitTile({ unit, assets, small, interactive }: { unit: any; assets: TftAssetsBundle | null; small?: boolean; interactive?: boolean }) {
+function UnitTile({ unit, assets, set, small, interactive }: { unit: any; assets: TftAssetsBundle | null; set: number; small?: boolean; interactive?: boolean }) {
   const { withLang, lang } = useI18n();
   const info = assets?.champions[unit.characterId];
   const sz = small ? 'w-9 h-9' : 'w-12 h-12';
@@ -258,6 +263,7 @@ function UnitTile({ unit, assets, small, interactive }: { unit: any; assets: Tft
           // Stop the click from toggling the match-card's expanded view.
           onClick={e => e.stopPropagation()}
           className="block"
+          {...tipAttrs('unit', unit.characterId, { star: unit.tier, set })}
         >
           {portrait}
         </a>
@@ -273,7 +279,7 @@ function UnitTile({ unit, assets, small, interactive }: { unit: any; assets: Tft
                 key={i}
                 href={withLang(`/tft/items/${encodeURIComponent(it)}`)}
                 onClick={e => e.stopPropagation()}
-                title={itemName}
+                {...tipAttrs('item', it, { set, title: itemName })}
                 className="hover:scale-125 transition-transform"
               >
                 <img src={iurl} alt={itemName} className={`${itemSz} rounded-sm`} />
@@ -290,7 +296,7 @@ function UnitTile({ unit, assets, small, interactive }: { unit: any; assets: Tft
   if (linked) {
     return (
       <div
-        title={tooltip}
+        title={tipEnabled() ? undefined : tooltip}
         // Clicks between the links must not toggle the match-card either.
         onClick={e => e.stopPropagation()}
         className="flex flex-col items-center gap-0.5 hover:scale-110 transition"
@@ -300,7 +306,7 @@ function UnitTile({ unit, assets, small, interactive }: { unit: any; assets: Tft
     );
   }
   return (
-    <div className="flex flex-col items-center gap-0.5" title={tooltip}>
+    <div className="flex flex-col items-center gap-0.5" {...tipAttrs('unit', unit.characterId, { star: unit.tier, set, title: tooltip })}>
       {inner}
     </div>
   );

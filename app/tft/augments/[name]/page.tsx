@@ -15,6 +15,7 @@ import {
   type AugmentStagesOverride,
 } from '../../../lib/tft-augment-stages';
 import { compPath } from '../../../lib/tft-comp-path';
+import { tipAttrs } from '../../../lib/tft-tip';
 
 // Pure reference detail — Riot has restricted augment-statistics display, so
 // this page intentionally surfaces only name + description + tier from the
@@ -194,6 +195,7 @@ export default function TftAugmentReferenceDetailPage() {
                       <img
                         src={carryUrl}
                         alt={carryName}
+                        {...tipAttrs('unit', m.carry)}
                         className="w-10 h-10 rounded-md border-2 border-[#c39bff]/50 object-cover flex-shrink-0"
                       />
                     ) : (

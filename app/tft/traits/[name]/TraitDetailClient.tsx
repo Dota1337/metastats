@@ -24,6 +24,7 @@ import {
 } from 'recharts';
 import { compPath } from '../../../lib/tft-comp-path';
 import { compLinkKey } from '../../../lib/tft-comp-families';
+import { tipAttrs } from '../../../lib/tft-tip';
 
 // Per-trait detail page. Combines three data sources:
 //   1) /api/tft/traits — stat rows (1 per activation level)
@@ -488,6 +489,7 @@ export default function TftTraitDetailPage({ initial }: { initial: TraitDetailIn
                   <a
                     key={u.characterId}
                     href={withLang(`/tft/units/${encodeURIComponent(u.characterId)}?bucket=${bucket}`)}
+                    {...tipAttrs('unit', u.characterId)}
                     className="flex flex-col items-center bg-surface-raised border border-border-subtle rounded p-2 hover:border-accent-a50 transition"
                   >
                     {champUrl ? (
@@ -533,7 +535,7 @@ export default function TftTraitDetailPage({ initial }: { initial: TraitDetailIn
                     className="flex items-center gap-3 bg-surface-raised border border-border-subtle rounded p-2.5 hover:border-accent-a40 transition-colors"
                   >
                     {carryUrl && (
-                      <img src={carryUrl} alt="" className="w-9 h-9 rounded border border-[#c39bff]/60 object-cover flex-shrink-0" />
+                      <img src={carryUrl} alt="" className="w-9 h-9 rounded border border-[#c39bff]/60 object-cover flex-shrink-0" {...tipAttrs('unit', carryId)} />
                     )}
                     <div className="flex-1 min-w-0">
                       <div className="text-white text-sm font-medium truncate">

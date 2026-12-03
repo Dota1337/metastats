@@ -6,6 +6,7 @@ import { regionShortLabel } from '../StatsFilterBar';
 import { EXPLORER_RANKS, roundLabel, type ExplorerGame, type ExplorerRank } from '../../../lib/tft-explorer-query';
 import { itemImg, itemName, traitImg, traitName, unitImg, unitName, type ExplorerOptions } from './explorer-options';
 import { RANK_LABEL } from './ExplorerScope';
+import { tipAttrs, tipEnabled } from '../../../lib/tft-tip';
 
 // Spiele-Reiter: die neuesten Bretter der Auswahl (der Dienst liefert 20),
 // je Brett Platz, Spieler mit Link auf seine Seite, Traits und Units.
@@ -61,7 +62,7 @@ export default function ExplorerGames({
                   const src = traitImg(options, assets, tr.id);
                   const name = traitName(options, assets, tr.id);
                   return (
-                    <span key={tr.id} title={name} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-surface-raised text-[11px] text-fg-secondary tabular-nums">
+                    <span key={tr.id} {...tipAttrs('trait', tr.id, { title: name })} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-surface-raised text-[11px] text-fg-secondary tabular-nums">
                       {src && <img src={src} alt={name} loading="lazy" className="w-4 h-4" />}
                       {tr.n}
                     </span>
@@ -74,15 +75,15 @@ export default function ExplorerGames({
                 const src = unitImg(options, assets, u.id);
                 const name = unitName(options, assets, u.id);
                 return (
-                  <div key={`${u.id}-${i}`} className="flex flex-col items-center w-10" title={name}>
+                  <div key={`${u.id}-${i}`} className="flex flex-col items-center w-10" title={tipEnabled() ? undefined : name}>
                     <span className="text-[9px] leading-none text-gold-earnings h-2.5">{'★'.repeat(Math.min(u.s, 4))}</span>
                     {src
-                      ? <img src={src} alt={name} loading="lazy" className="w-10 h-10 rounded object-cover" style={{ boxShadow: `inset 0 0 0 1.5px ${costColor(cost(u.id))}` }} />
+                      ? <img src={src} alt={name} loading="lazy" className="w-10 h-10 rounded object-cover" style={{ boxShadow: `inset 0 0 0 1.5px ${costColor(cost(u.id))}` }} {...tipAttrs('unit', u.id, { star: u.s })} />
                       : <span className="w-10 h-10 rounded bg-surface-overlay" />}
                     <span className="flex gap-px mt-0.5 h-3.5">
                       {u.it.map((it, k) => {
                         const s = itemImg(options, assets, it);
-                        return s ? <img key={`${it}${k}`} src={s} alt={itemName(options, assets, it)} title={itemName(options, assets, it)} loading="lazy" className="w-3.5 h-3.5 rounded-sm" /> : null;
+                        return s ? <img key={`${it}${k}`} src={s} alt={itemName(options, assets, it)} {...tipAttrs('item', it, { title: itemName(options, assets, it) })} loading="lazy" className="w-3.5 h-3.5 rounded-sm" /> : null;
                       })}
                     </span>
                   </div>

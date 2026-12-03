@@ -16,6 +16,7 @@ import { traitPath } from '../../lib/tft-trait-path';
 import { loadCompGuidesBundle, findCompGuide, difficultyColor, guideStyleFromUnits } from '../../lib/tft-comp-guides';
 import { shownItems, coreFlexMap, forcedCoreIds, sortUnitsByImportance } from '../../lib/tft-comp-roles';
 import CoreFlexGroups from './CoreFlexGroups';
+import { tipAttrs } from '../../lib/tft-tip';
 
 interface CompVelocity {
   deltaAvgPlace: number | null;
@@ -206,7 +207,7 @@ export default function CompCard({
                   href={withLang(traitPath(assets?.traits, parts.trait))}
                   onClick={e => e.stopPropagation()}
                   className="hover:text-accent transition-colors"
-                  title={traitTooltip || undefined}
+                  {...tipAttrs('trait', parts.trait, { title: traitTooltip || null })}
                 >
                   {traitDisplay}
                 </a>
@@ -218,7 +219,7 @@ export default function CompCard({
                     href={withLang(`/tft/units/${encodeURIComponent(cid)}`)}
                     onClick={e => e.stopPropagation()}
                     className="hover:text-accent transition-colors"
-                    title={tftChampionTooltip(assets, cid) || undefined}
+                    {...tipAttrs('unit', cid, { title: tftChampionTooltip(assets, cid) || null })}
                   >
                     {carryNameOf(cid)}
                   </a>
@@ -242,7 +243,7 @@ export default function CompCard({
                   <span
                     className="ml-1 inline-flex items-center px-1.5 py-[1px] rounded text-[10px] font-medium"
                     style={{ color: '#c39bff', backgroundColor: 'rgba(123,97,255,0.12)', border: '1px solid rgba(123,97,255,0.4)' }}
-                    title={formatTftDesc(augMeta?.desc) || undefined}
+                    {...tipAttrs('augment', apiName, { title: formatTftDesc(augMeta?.desc) || null })}
                   >
                     {augName}
                   </span>
@@ -300,7 +301,7 @@ export default function CompCard({
                     href={withLang(`/tft/units/${encodeURIComponent(u.characterId)}`)}
                     onClick={e => e.stopPropagation()}
                     className="block"
-                    title={tftLabel(ch, lang) || u.characterId}
+                    {...tipAttrs('unit', u.characterId, { star: showThreeStar ? 3 : null, title: tftLabel(ch, lang) || u.characterId })}
                   >
                     <div
                       className="w-11 h-11 rounded border-2 overflow-hidden relative"
@@ -333,7 +334,7 @@ export default function CompCard({
                             href={withLang(`/tft/items/${encodeURIComponent(it.apiName)}`)}
                             onClick={e => e.stopPropagation()}
                             className="w-[14px] h-[14px] rounded-sm bg-surface-sunken border border-border-subtle overflow-hidden block hover:border-[#c39bff]/60"
-                            title={tftLabel(meta, lang) || it.apiName}
+                            {...tipAttrs('item', it.apiName, { title: tftLabel(meta, lang) || it.apiName })}
                           >
                             {iconUrl && <img src={iconUrl} alt={tftLabel(meta, lang) || it.apiName} className="w-full h-full object-cover" />}
                           </a>

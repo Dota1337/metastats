@@ -33,16 +33,19 @@ export interface ItemTexts {
   items: Record<string, ItemTextEntry>;
 }
 
-let cached: Promise<ItemTexts | null> | null = null;
+// Ein Abruf je Set und Seitenaufruf (Infokarte, Item-Seiten, Builder teilen ihn).
+const cached = new Map<number, Promise<ItemTexts | null>>();
 
-export function loadItemTexts(): Promise<ItemTexts | null> {
-  if (!cached) {
-    cached = fetch(`/tft-item-texts-${CURRENT_SET}.json`)
+export function loadItemTexts(set: number = CURRENT_SET): Promise<ItemTexts | null> {
+  let p = cached.get(set);
+  if (!p) {
+    p = fetch(`/tft-item-texts-${set}.json`)
       .then(r => (r.ok ? r.json() : null))
       .then(j => (j && typeof j === 'object' && j.items ? (j as ItemTexts) : null))
       .catch(() => null);
+    cached.set(set, p);
   }
-  return cached;
+  return p;
 }
 
 export interface ItemStat {

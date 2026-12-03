@@ -22,6 +22,7 @@ import { seg } from './explorer-ui';
 import { useFilterDrag } from './explorer-drag';
 import type { DragSrc, Where } from './explorer-move';
 import { COPLAY_MAX, carrierPick, coplayChosen, coplayPick } from '../../../lib/tft-explorer-coplay.mjs';
+import { tipEnabled } from '../../../lib/tft-tip';
 
 // Filterleiste (Plan 19.10.2026, Teil C1): eine Suchzeile fuer Units, Items und
 // Synergien (ExplorerSearchBox), darunter die Bausteine — Hauptliste mit „und",
@@ -472,9 +473,9 @@ function CarrierRow({
       {rows.map(r => {
         const u = options.unitById.get(r.key)!;
         return (
-          <button key={r.key} type="button" onClick={() => onAdd(r.key, item)} title={u.label}
+          <button key={r.key} type="button" onClick={() => onAdd(r.key, item)} title={tipEnabled() ? undefined : u.label}
             className="flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-md border border-border-subtle bg-surface-base text-sm text-fg-primary hover:border-accent-a50">
-            <OptIcon src={u.img} alt={u.label} className="w-8 h-8" border={costColor(u.cost)} />
+            <OptIcon src={u.img} alt={u.label} className="w-8 h-8" border={costColor(u.cost)} tip={{ kind: 'unit', id: r.key }} />
             <span className="truncate max-w-[7rem]">{u.label}</span>
             <span className="text-fg-muted tabular-nums">{fmtAvg(r.avg)}</span>
           </button>
@@ -878,9 +879,9 @@ function CoplayRow({
       {rows.map(r => {
         const u = options.unitById.get(r.key)!;
         return (
-          <button key={r.key} type="button" onClick={() => onAdd(r.key)} title={u.label}
+          <button key={r.key} type="button" onClick={() => onAdd(r.key)} title={tipEnabled() ? undefined : u.label}
             className="flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-md border border-border-subtle bg-surface-base text-sm text-fg-primary hover:border-accent-a50">
-            <OptIcon src={u.img} alt={u.label} className="w-8 h-8" border={costColor(u.cost)} />
+            <OptIcon src={u.img} alt={u.label} className="w-8 h-8" border={costColor(u.cost)} tip={{ kind: 'unit', id: r.key }} />
             <span className="truncate max-w-[7rem]">{u.label}</span>
             <span className="text-fg-muted tabular-nums">{Math.round((r.games / src.summary.games) * 100)}%</span>
           </button>

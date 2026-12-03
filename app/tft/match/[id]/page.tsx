@@ -8,9 +8,11 @@ import Footer from '../../../components/Footer';
 import { useI18n } from '../../../lib/i18n';
 import { traitPath } from '../../../lib/tft-trait-path';
 import { tftPatchForGame } from '../../../lib/tft-patch-label';
-import { loadTftAssets, tftIconUrl, tftChampionTileUrl, tftLabel, tftAugmentLocalised, type TftAssetsBundle } from '../../../lib/tft-cdragon';
+import { loadTftAssetsForSet, tftIconUrl, tftChampionTileUrl, tftLabel, tftAugmentLocalised, type TftAssetsBundle } from '../../../lib/tft-cdragon';
 import type { TftMatchSummary, TftParticipantSummary } from '../../../lib/tft-match-processor';
 import { formatStage } from '../../../lib/tft-stage';
+import { CURRENT_SET } from '../../../lib/current-set';
+import { tipAttrs, tipEnabled } from '../../../lib/tft-tip';
 
 // Permanent URL for one TFT match. Reuses the same match-shaped data as the
 // inline expansion in MatchCard but laid out vertically for shareability —
@@ -29,7 +31,9 @@ export default function TftMatchDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => { loadTftAssets().then(setAssets); }, []);
+  // Bundle des Sets, in dem das Spiel lief (Set-18-Spiele: sonst graue Kaesten).
+  const set = match?.setNumber ?? CURRENT_SET;
+  useEffect(() => { loadTftAssetsForSet(set, CURRENT_SET).then(setAssets); }, [set]);
 
   useEffect(() => {
     let cancelled = false;
@@ -83,6 +87,7 @@ export default function TftMatchDetailPage() {
                     participant={p}
                     region={region}
                     assets={assets}
+                    set={set}
                   />
                 ))}
             </div>
@@ -127,11 +132,12 @@ function Stat({ label, value }: { label: string; value: string }) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 function ParticipantCard({
-  participant, region, assets,
+  participant, region, assets, set,
 }: {
   participant: TftParticipantSummary;
   region: string;
   assets: TftAssetsBundle | null;
+  set: number;
 }) {
   const { t, withLang } = useI18n();
   const placement = participant.placement;
@@ -170,15 +176,15 @@ function ParticipantCard({
             </span>
           </div>
           <div className="mt-1.5">
-            <ActivatedTraits participant={participant} assets={assets} />
+            <ActivatedTraits participant={participant} assets={assets} set={set} />
           </div>
           <div className="mt-2 sm:mt-3 flex gap-1.5 sm:gap-2 flex-wrap">
             {participant.units.map((u, i) => (
-              <UnitTile key={i} unit={u} assets={assets} />
+              <UnitTile key={i} unit={u} assets={assets} set={set} />
             ))}
           </div>
         </div>
-        <AugmentColumn augments={participant.augments} assets={assets} />
+        <AugmentColumn augments={participant.augments} assets={assets} set={set} />
       </div>
     </div>
   );
@@ -199,8 +205,8 @@ function PlacementBadge({ placement }: { placement: number }) {
 }
 
 function ActivatedTraits({
-  participant, assets,
-}: { participant: TftParticipantSummary; assets: TftAssetsBundle | null }) {
+  participant, assets, set,
+}: { participant: TftParticipantSummary; assets: TftAssetsBundle | null; set: number }) {
   const { withLang, lang } = useI18n();
   const active = participant.traits.filter(t => t.tierCurrent > 0);
   return (
@@ -213,6 +219,7 @@ function ActivatedTraits({
           <a
             key={tr.name}
             href={withLang(traitPath(assets?.traits, tr.name))}
+            {...tipAttrs('trait', tr.name, { set })}
             className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] hover:brightness-125 transition"
             style={{ backgroundColor: `${withAlpha(styleColor, 0x25)}`, color: styleColor }}
           >
@@ -225,7 +232,7 @@ function ActivatedTraits({
   );
 }
 
-function UnitTile({ unit, assets }: { unit: any; assets: TftAssetsBundle | null }) {
+function UnitTile({ unit, assets, set }: { unit: any; assets: TftAssetsBundle | null; set: number }) {
   const { withLang, lang } = useI18n();
   const info = assets?.champions[unit.characterId];
   const cost = (info?.cost ?? unit.rarity + 1) || 1;
@@ -243,12 +250,13 @@ function UnitTile({ unit, assets }: { unit: any; assets: TftAssetsBundle | null 
   // per ::after die ganze Kachel ab, die Item-Links liegen mit z-10 darueber.
   return (
     <div
-      title={tooltip}
+      title={tipEnabled() ? undefined : tooltip}
       className="relative flex flex-col items-center gap-0.5 hover:scale-105 transition"
     >
       <a
         href={withLang(`/tft/units/${encodeURIComponent(unit.characterId)}`)}
         className="after:absolute after:inset-0"
+        {...tipAttrs('unit', unit.characterId, { star: unit.tier, set })}
       >
         <div className="relative w-12 h-12 rounded border-2 overflow-hidden" style={{ borderColor: costColor }}>
           {url
@@ -274,7 +282,7 @@ function UnitTile({ unit, assets }: { unit: any; assets: TftAssetsBundle | null 
               <a
                 key={i}
                 href={withLang(`/tft/items/${encodeURIComponent(it)}`)}
-                title={itemName}
+                {...tipAttrs('item', it, { set, title: itemName })}
                 className="relative z-10 hover:scale-125 transition-transform"
               >
                 <img src={iurl} alt={itemName} className="w-4 h-4 rounded-sm" />
@@ -289,7 +297,7 @@ function UnitTile({ unit, assets }: { unit: any; assets: TftAssetsBundle | null 
   );
 }
 
-function AugmentColumn({ augments, assets }: { augments: string[]; assets: TftAssetsBundle | null }) {
+function AugmentColumn({ augments, assets, set }: { augments: string[]; assets: TftAssetsBundle | null; set: number }) {
   const { withLang, lang } = useI18n();
   if (!augments?.length) return null;
   return (
@@ -303,7 +311,7 @@ function AugmentColumn({ augments, assets }: { augments: string[]; assets: TftAs
           <img
             src={url}
             alt={name}
-            title={name}
+            title={tipEnabled() ? undefined : name}
             className="w-8 h-8 rounded border-2 hover:scale-110 transition"
             style={{ borderColor: tierColor }}
           />
@@ -311,13 +319,13 @@ function AugmentColumn({ augments, assets }: { augments: string[]; assets: TftAs
           <div
             className="w-8 h-8 rounded border-2 bg-surface-raised flex items-center justify-center hover:brightness-125 transition"
             style={{ borderColor: tierColor }}
-            title={name}
+            title={tipEnabled() ? undefined : name}
           >
             <span className="text-[8px] text-fg-secondary truncate px-0.5">{name.slice(0, 4)}</span>
           </div>
         );
         return (
-          <a key={i} href={withLang(`/tft/augments/${encodeURIComponent(a)}`)}>
+          <a key={i} href={withLang(`/tft/augments/${encodeURIComponent(a)}`)} {...tipAttrs('augment', a, { set })}>
             {inner}
           </a>
         );

@@ -93,6 +93,8 @@ export interface TftChampion {
   // Kopie einer anderen Einheit fuer abweichende Riot-Kennungen
   // (scripts/fetch-tft-assets.mjs, CHAMPION_ALIASES).
   aliasOf?: string;
+  // false = steht nie im Laden (Brett-Objekte, Beschwoerungen, Helden-Varianten).
+  shop?: boolean;
   // Set 19: steht erst nach einer Aufgabe im eigenen Laden (tactics.tools).
   // tft-shop-pool.ts und verify-classifications pruefen `=== true`.
   unlock?: boolean;
@@ -240,6 +242,24 @@ export function loadTftAssets(): Promise<TftAssetsBundle | null> {
       .catch(() => null);
   }
   return cached;
+}
+
+// Bundles beendeter Sets (public/tft-assets-<n>.json, nie loeschen) fuer Spiele
+// aus diesem Set — Infokarte, Match-Historie. Ein Abruf je Set und Seitenaufruf.
+const cachedBySet = new Map<number, Promise<TftAssetsBundle | null>>();
+
+/** Bundle eines Sets; ohne Set oder fuer das laufende Set = loadTftAssets(). */
+export function loadTftAssetsForSet(set: number | null | undefined, currentSet: number): Promise<TftAssetsBundle | null> {
+  if (set == null || !Number.isInteger(set) || set === currentSet) return loadTftAssets();
+  let p = cachedBySet.get(set);
+  if (!p) {
+    p = fetch(`/tft-assets-${set}.json`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(j => (j && Number(j.set) === set ? (j as TftAssetsBundle) : null))
+      .catch(() => null);
+    cachedBySet.set(set, p);
+  }
+  return p;
 }
 
 // Case-insensitive Asset-Lookups. Die Match-Cache + DB-Tabellen tragen
@@ -396,9 +416,29 @@ export function tftTraitDescription(
   apiName: string | null | undefined,
   lang: Lang = 'en',
 ): string {
-  if (!apiName) return '';
+  const r = tftTraitRendered(bundle, apiName, lang);
+  if (!r) return '';
+  const { rendered, stripped } = r;
+
+  // Tooltip-Format: General-Desc + Tier-Breakpoints zeilenweise. Falls keine
+  // Tier-Texte (rare, z.B. Innate-only Traits), fällt auf General zurück.
+  const parts: string[] = [];
+  if (rendered.generalDesc) parts.push(rendered.generalDesc);
+  for (const tier of rendered.tiers) {
+    parts.push(`(${tier.minUnits}) ${tier.text}`);
+  }
+  return parts.join('\n') || stripped;
+}
+
+/** Synergie-Text strukturiert (Infokarte): allgemeiner Teil + Stufen. null ohne Text. */
+export function tftTraitRendered(
+  bundle: TftAssetsBundle | null,
+  apiName: string | null | undefined,
+  lang: Lang = 'en',
+): { rendered: ReturnType<typeof renderTraitDesc>; stripped: string } | null {
+  if (!apiName) return null;
   const trait = findTrait(bundle, apiName);
-  if (!trait?.desc) return '';
+  if (!trait?.desc) return null;
 
   // Stargazer-Preamble + "This game: The X." raus, BEVOR HTML strippt — damit
   // die Regex auf dem Original-Format matcht. Setzt einen variant-spezifischen
@@ -422,15 +462,7 @@ export function tftTraitDescription(
     tiers: trait.tiers as any,
     variables: trait.variables,
   }, lang);
-
-  // Tooltip-Format: General-Desc + Tier-Breakpoints zeilenweise. Falls keine
-  // Tier-Texte (rare, z.B. Innate-only Traits), fällt auf General zurück.
-  const parts: string[] = [];
-  if (rendered.generalDesc) parts.push(rendered.generalDesc);
-  for (const tier of rendered.tiers) {
-    parts.push(`(${tier.minUnits}) ${tier.text}`);
-  }
-  return parts.join('\n') || stripped;
+  return { rendered, stripped };
 }
 
 // Set-aware Emblem-Detection.

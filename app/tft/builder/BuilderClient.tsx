@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useLayoutEffect, useMemo, useState, useRef, useCallback } from 'react';
+import { useEffect, useMemo, useState, useRef, useCallback } from 'react';
 import { traitTierColor, traitTierFromBundle } from '../../lib/tft-trait-style';
 import { withAlpha } from '../../lib/color';
 import { CURRENT_SET } from '../../lib/current-set';
@@ -12,7 +12,8 @@ import { loadTftAssets, tftChampionTileUrl, tftIconUrl, tftLabel, tftPlayableCha
 import { buildPlanAheadCode } from '../../lib/tft-plan-ahead-code';
 import { HEX_CLIP, costColor, starColor as starColorOf } from '../../lib/tft-ui';
 import { isElderwoodPlant, plantAllowance, plantName, plantRules, plantStar, trimPlants, type PlantRules } from '../../lib/tft-elderwood-plants';
-import { loadItemTexts, itemTextFor, type ItemTexts, type ItemTextView } from '../../lib/tft-item-texts';
+import { loadItemTexts, itemTextFor, type ItemTexts } from '../../lib/tft-item-texts';
+import { openTip, tipAttrs } from '../../lib/tft-tip';
 import { CELL_HEAT_COLOR, cellHeatOpacity, formatPermille, loadMetatftCells, type MetatftCells } from '../../lib/tft-metatft-cells';
 import { TFT_BUILDER_CELL_STATS_ENABLED } from '../../lib/feature-flags';
 import { MAX_ITEMS_PER_UNIT, RETIRED_ITEM_IDS, boardTraitCounts, emblemTraitOf, itemBlock, itemTeamSize, slotsUsed, teamLimit, teamSlotsUsed } from '../../lib/tft-builder-items';
@@ -251,8 +252,6 @@ export default function BuilderClient({ initialAssets }: {
   const boardRefs = useRef<Record<Team, HTMLDivElement | null>>({ own: null, opp: null });
   const [dropTarget, setDropTarget] = useState<{ team: Team; cell: number } | null>(null);
   const [itemTexts, setItemTexts] = useState<ItemTexts | null>(null);
-  // Item-Infokarte: Element-Rechteck des Items, ueber dem sie steht.
-  const [infoItem, setInfoItem] = useState<{ id: string; rect: DOMRect; touch: boolean } | null>(null);
   const lastPointerRef = useRef<string>('mouse');
   // Feld-Zahlen (Haeufigkeit + Top 4 je Feld) fuer die gezogene, ausgewaehlte
   // oder per Finger angetippte Unit.
@@ -286,43 +285,13 @@ export default function BuilderClient({ initialAssets }: {
     return () => document.removeEventListener('dragend', clear);
   }, []);
 
-  // Infokarte: verschwindet beim Scrollen (sie steht fest am Bildschirm);
-  // nach Antippen zusaetzlich nach 4 s oder beim naechsten Tippen woanders.
-  useEffect(() => {
-    if (!infoItem) return;
-    const hide = () => setInfoItem(null);
-    window.addEventListener('scroll', hide, { passive: true, capture: true });
-    const timer = infoItem.touch ? setTimeout(hide, 4000) : null;
-    if (infoItem.touch) document.addEventListener('pointerdown', hide);
-    return () => {
-      if (timer) clearTimeout(timer);
-      window.removeEventListener('scroll', hide, { capture: true } as EventListenerOptions);
-      document.removeEventListener('pointerdown', hide);
-    };
-  }, [infoItem]);
-
-  // Maus: Karte beim Drueberfahren. Tastatur: beim Fokus. Finger: nach dem
-  // Antippen (showInfoAfterTap), weil es dort kein Drueberfahren gibt.
-  function infoHandlers(id: string) {
-    return {
-      onPointerDown: (e: React.PointerEvent) => { lastPointerRef.current = e.pointerType; },
-      onPointerEnter: (e: React.PointerEvent<HTMLElement>) => {
-        if (e.pointerType === 'mouse') setInfoItem({ id, rect: e.currentTarget.getBoundingClientRect(), touch: false });
-      },
-      onPointerLeave: (e: React.PointerEvent) => {
-        if (e.pointerType === 'mouse') setInfoItem(prev => (prev && prev.id === id && !prev.touch ? null : prev));
-      },
-      onFocus: (e: React.FocusEvent<HTMLElement>) => {
-        if (lastPointerRef.current === 'mouse' && e.currentTarget.matches(':focus-visible')) {
-          setInfoItem({ id, rect: e.currentTarget.getBoundingClientRect(), touch: false });
-        }
-      },
-      onBlur: () => setInfoItem(prev => (prev && prev.id === id && !prev.touch ? null : prev)),
-    };
-  }
-  function showInfoAfterTap(e: React.MouseEvent<HTMLElement>, id: string) {
+  // Item-Infokarte: die gemeinsame Karte aller TFT-Seiten (TftTipHost). Maus und
+  // Tastatur laufen dort; nach Antippen (Finger) oeffnet sie hier, weil Antippen
+  // im Builder zugleich das Item anlegt.
+  function rememberPointer(e: React.PointerEvent) { lastPointerRef.current = e.pointerType; }
+  function showInfoAfterTap(e: React.MouseEvent<HTMLElement>) {
     if (lastPointerRef.current === 'mouse') return;
-    setInfoItem({ id, rect: e.currentTarget.getBoundingClientRect(), touch: true });
+    openTip(e.currentTarget);
   }
   useEffect(() => {
     try {
@@ -756,7 +725,6 @@ export default function BuilderClient({ initialAssets }: {
     showCellStatsNextFrame(drag, byCell(team).get(cell)?.characterId);
   }
   function onDragStartItem(e: React.DragEvent, itemId: string) {
-    setInfoItem(null);
     dragRef.current = { from: 'item', payload: itemId };
     e.dataTransfer.effectAllowed = 'copy';
     e.dataTransfer.setData('text/plain', itemId);
@@ -1068,7 +1036,7 @@ export default function BuilderClient({ initialAssets }: {
                     clipPath: HEX_CLIP,
                     backgroundColor: 'var(--surface-sunken)',
                   }}
-                  title={unitName}
+                  {...(p ? tipAttrs('unit', p.characterId, { star, title: unitName }) : {})}
                 >
                   {url && (
                     <img src={url} alt={unitName} className="w-full h-full object-cover pointer-events-none" />
@@ -1337,7 +1305,7 @@ export default function BuilderClient({ initialAssets }: {
                         boxShadow: isPicker ? '0 0 0 2px rgba(168,146,255,0.4)' : 'none',
                         opacity: onBoard && !isPicker ? 0.45 : 1,
                       }}
-                      title={tooltip}
+                      {...tipAttrs('unit', c.characterId, { title: tooltip })}
                     >
                       {url && <img src={url} alt={c.label} loading={idx < TILES_EAGER ? undefined : 'lazy'} className="w-full h-full object-cover" />}
                       <span className="absolute bottom-0 left-0 right-0 text-[9px] text-center text-white bg-black/60 truncate px-0.5">
@@ -1409,8 +1377,8 @@ export default function BuilderClient({ initialAssets }: {
                     return (
                       <button
                         key={slotIdx}
-                        onClick={() => { if (iid) { removeItemFromSelected(slotIdx); setInfoItem(null); } }}
-                        {...(iid ? infoHandlers(iid) : {})}
+                        onClick={() => { if (iid) removeItemFromSelected(slotIdx); }}
+                        {...(iid ? tipAttrs('item', iid) : {})}
                         aria-label={tftLabel(item, lang) || undefined}
                         className={`flex-1 aspect-square rounded border border-border-subtle overflow-hidden bg-surface-sunken hover:border-[#e44040]/60 transition ${lockedEmpty ? 'opacity-40' : ''}`}
                       >
@@ -1478,7 +1446,7 @@ export default function BuilderClient({ initialAssets }: {
                             onClick={() => setStanceFor(selectedTeam, selectedPlacement.cell, isActive ? null : s)}
                             className="flex-1 aspect-square rounded overflow-hidden transition"
                             style={{ border: `2px solid ${isActive ? '#a892ff' : 'var(--border-subtle)'}` }}
-                            title={tftLabel(stanceItem, lang) || s}
+                            {...tipAttrs('item', itemId, { title: tftLabel(stanceItem, lang) || s })}
                           >
                             {iurl && <img src={iurl} alt={tftLabel(stanceItem, lang) || ''} className="w-full h-full object-cover" />}
                           </button>
@@ -1527,8 +1495,9 @@ export default function BuilderClient({ initialAssets }: {
                       key={item.id}
                       draggable
                       onDragStart={(e) => onDragStartItem(e, item.id)}
-                      onClick={e => { addItemToSelected(item.id); showInfoAfterTap(e, item.id); }}
-                      {...infoHandlers(item.id)}
+                      onClick={e => { addItemToSelected(item.id); showInfoAfterTap(e); }}
+                      onPointerDown={rememberPointer}
+                      {...tipAttrs('item', item.id)}
                       aria-disabled={blocked ? true : undefined}
                       aria-label={item.label}
                       className={`aspect-square rounded overflow-hidden border border-border-subtle hover:border-[#a892ff] transition cursor-grab active:cursor-grabbing ${blocked ? 'opacity-30' : ''}`}
@@ -1543,63 +1512,7 @@ export default function BuilderClient({ initialAssets }: {
           </div>
         </div>
       </div>
-      {infoItem && (
-        <ItemInfoCard
-          id={infoItem.id}
-          anchor={infoItem.rect}
-          assets={assets}
-          text={itemTextFor(itemTexts, infoItem.id, lang)}
-        />
-      )}
       <Footer />
     </main>
-  );
-}
-
-// Infokarte zu einem Item: Name, Werte, Wirkung. Steht links neben dem Item
-// (Item-Auswahl rechts am PC), sonst darunter bzw. darueber. Faengt keine
-// Zeiger-Ereignisse, damit Ziehen und Klicken unberuehrt bleiben.
-function ItemInfoCard({ id, anchor, assets, text }: {
-  id: string;
-  anchor: DOMRect;
-  assets: TftAssetsBundle | null;
-  text: ItemTextView | null;
-}) {
-  const { lang } = useI18n();
-  const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const gap = 8;
-    const w = el.offsetWidth;
-    const h = el.offsetHeight;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    let left = anchor.left - gap - w;
-    let top = anchor.top;
-    if (left < gap) {
-      left = Math.min(Math.max(gap, anchor.left + anchor.width / 2 - w / 2), vw - w - gap);
-      top = anchor.bottom + gap;
-      if (top + h > vh - gap) top = anchor.top - gap - h;
-    }
-    setPos({ left, top: Math.min(Math.max(gap, top), vh - h - gap) });
-  }, [id, anchor]);
-  const item = assets?.items[id];
-  const icon = tftIconUrl(assets, item?.icon);
-  return (
-    <div
-      ref={ref}
-      role="tooltip"
-      className="fixed z-50 w-64 max-w-[calc(100vw-16px)] pointer-events-none bg-surface-raised border border-border-subtle rounded-lg shadow-xl p-3"
-      style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? 'visible' : 'hidden' }}
-    >
-      <div className="flex items-center gap-2">
-        {icon && <img src={icon} alt="" className="w-7 h-7 rounded" />}
-        <div className="text-white text-xs font-medium">{tftLabel(item, lang) || text?.name || id}</div>
-      </div>
-      {text && text.stats.length > 0 && <ItemStatLine stats={text.stats} className="mt-2 text-[11px]" />}
-      {text?.desc && <div className="mt-2 text-[11px] leading-relaxed text-[#cbd5e1] whitespace-pre-line">{text.desc}</div>}
-    </div>
   );
 }

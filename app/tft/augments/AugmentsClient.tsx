@@ -7,6 +7,7 @@ import TftHero from '../../components/tft/TftHero';
 import { useI18n, LOCALE_MAP } from '../../lib/i18n';
 import { loadTftAssets, tftIconUrl, tftAugmentLocalised, type TftAssetsBundle } from '../../lib/tft-cdragon';
 import type { AugmentsStart } from '../../lib/seo/page-start-tft';
+import { tipAttrs } from '../../lib/tft-tip';
 import {
   loadAugmentStages,
   augmentStagesFor,
@@ -246,7 +247,7 @@ export default function AugmentsClient({ initial }: { initial: AugmentsStart | n
                   href={withLang(`/tft/augments/${encodeURIComponent(a.apiName)}`)}
                   className="flex items-start gap-3 p-3 bg-surface-base border border-border-subtle rounded hover:border-accent-a40 transition-colors"
                 >
-                  <div className="relative w-12 h-12 rounded border-2 overflow-hidden flex-shrink-0" style={{ borderColor: tierColor }}>
+                  <div className="relative w-12 h-12 rounded border-2 overflow-hidden flex-shrink-0" style={{ borderColor: tierColor }} {...tipAttrs('augment', a.apiName)}>
                     {url ? (
                       <img src={url} alt={loc.name} loading={idx < ICONS_EAGER ? undefined : 'lazy'} className="block w-full h-full" />
                     ) : (

@@ -9,6 +9,7 @@ import { loadTftAssets, tftIconUrl, tftChampionTileUrl, tftLabel, findChampion, 
 import { loadCompGuidesBundle, compsShowingAugment, type CompGuide as CompGuideData } from '../../../lib/tft-comp-guides';
 import { loadAugmentStages, type AugmentStagesOverride } from '../../../lib/tft-augment-stages';
 import { compPath } from '../../../lib/tft-comp-path';
+import { tipAttrs } from '../../../lib/tft-tip';
 
 // Augment-Compare-View — zwei Augments nebeneinander mit Tier-Badge,
 // Description und Reverse-Lookup auf Comps die sie spielen. User-Flow
@@ -187,6 +188,7 @@ function AugmentPanel({
                     <img
                       src={carryUrl}
                       alt=""
+                      {...tipAttrs('unit', m.carry)}
                       className="w-7 h-7 rounded border border-[#c39bff]/50 object-cover flex-shrink-0"
                     />
                   ) : (

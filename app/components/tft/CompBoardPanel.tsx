@@ -7,6 +7,7 @@ import { boardLayout, defaultLevel } from '../../lib/tft-comp-board';
 import { plantName } from '../../lib/tft-elderwood-plants';
 import { parseLevelling } from '../../lib/tft-comp-guides';
 import { useI18n } from '../../lib/i18n';
+import { tipAttrs } from '../../lib/tft-tip';
 import type { CompBoardResponse } from '../../api/tft/comps/board/route';
 import type { CompanionEarlyBoard } from '../../lib/companion-types';
 
@@ -182,7 +183,7 @@ function HexBoard({
             key={cell}
             className="absolute"
             style={{ ...style, backgroundColor: costColor(champ?.cost ?? 1) }}
-            title={name}
+            {...tipAttrs('unit', unit, { title: name })}
           >
             <div className="absolute inset-[2px] sm:inset-[3px] bg-surface-overlay overflow-hidden" style={{ clipPath: HEX_CLIP }}>
               {url && <img src={url} alt={name} className="w-full h-full object-cover" loading="lazy" />}
@@ -231,7 +232,7 @@ function EarlyUnitTile({ apiName, assets }: { apiName: string; assets: TftAssets
       href={withLang(`/tft/units/${encodeURIComponent(apiName)}`)}
       className={`block w-8 h-8 rounded border-2 overflow-hidden bg-surface-overlay hover:scale-105 transition${cost === 0 ? ' border-border-subtle' : ''}`}
       style={cost === 0 ? undefined : { borderColor: costColor(cost) }}
-      title={name}
+      {...tipAttrs('unit', apiName, { title: name })}
     >
       {url && <img src={url} alt={name} className="w-full h-full object-cover" loading="lazy" />}
     </a>

@@ -14,6 +14,7 @@ import {
   ReferenceLine, Tooltip as RechartsTooltip,
 } from 'recharts';
 import { compPath } from '../../../lib/tft-comp-path';
+import { tipAttrs } from '../../../lib/tft-tip';
 
 // Per-patch winners/losers page. Diffs the current patch against the
 // previous one using /api/tft/patch-diff. Three entity tabs (units / items
@@ -315,7 +316,7 @@ function DiffRow({ entry, entity, assets }: { entry: DiffEntry; entity: Entity; 
     const champ = assets?.champions[entry.key];
     const churl = tftChampionTileUrl(assets, champ);
     imageEl = churl
-      ? <img src={churl} alt={tftLabel(champ, lang) || ''} className="w-9 h-9 rounded object-cover" />
+      ? <img src={churl} alt={tftLabel(champ, lang) || ''} className="w-9 h-9 rounded object-cover" {...tipAttrs('unit', entry.key)} />
       : <div className="w-9 h-9 rounded bg-surface-overlay" />;
     displayName = tftLabel(champ, lang) || entry.key.replace(/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?/, '');
     href = `/tft/units/${encodeURIComponent(entry.key)}`;
@@ -323,7 +324,7 @@ function DiffRow({ entry, entity, assets }: { entry: DiffEntry; entity: Entity; 
     const item = assets?.items[entry.key];
     const iurl = tftIconUrl(assets, item?.icon);
     imageEl = iurl
-      ? <img src={iurl} alt={tftLabel(item, lang) || ''} className="w-9 h-9 rounded" />
+      ? <img src={iurl} alt={tftLabel(item, lang) || ''} className="w-9 h-9 rounded" {...tipAttrs('item', entry.key)} />
       : <div className="w-9 h-9 rounded bg-surface-overlay" />;
     displayName = tftLabel(item, lang) || entry.key.replace(/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?(?:Item_)?/, '');
     href = `/tft/items/${encodeURIComponent(entry.key)}`;
@@ -333,7 +334,7 @@ function DiffRow({ entry, entity, assets }: { entry: DiffEntry; entity: Entity; 
     const carry = m && assets ? assets.champions[m[3]] : null;
     const churl = tftChampionTileUrl(assets, carry);
     imageEl = churl
-      ? <img src={churl} alt={tftLabel(carry, lang) || ''} className="w-9 h-9 rounded border border-[#c39bff]/60 object-cover" />
+      ? <img src={churl} alt={tftLabel(carry, lang) || ''} className="w-9 h-9 rounded border border-[#c39bff]/60 object-cover" {...tipAttrs('unit', m?.[3])} />
       : <div className="w-9 h-9 rounded bg-surface-overlay" />;
     displayName = m
       ? `${tftLabel(trait, lang) || m[1].replace(/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?/, '')} · ${tftLabel(carry, lang) || m[3].replace(/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?/, '')}`
@@ -344,7 +345,7 @@ function DiffRow({ entry, entity, assets }: { entry: DiffEntry; entity: Entity; 
     const trait = assets?.traits[traitId];
     const turl = tftIconUrl(assets, trait?.icon);
     imageEl = turl
-      ? <img src={turl} alt={tftLabel(trait, lang) || ''} className="w-9 h-9 rounded" />
+      ? <img src={turl} alt={tftLabel(trait, lang) || ''} className="w-9 h-9 rounded" {...tipAttrs('trait', traitId)} />
       : <div className="w-9 h-9 rounded bg-surface-overlay" />;
     displayName = `${tftLabel(trait, lang) || traitId.replace(/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?/, '')}${activation ? ` (${activation})` : ''}`;
     href = traitPath(assets?.traits, traitId);

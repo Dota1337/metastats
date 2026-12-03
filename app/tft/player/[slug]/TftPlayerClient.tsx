@@ -40,6 +40,7 @@ interface TftProRecord {
 }
 import { loadTftSetMeta } from '../../../lib/tft-dd-assets';
 import { loadTftAssets, tftIconUrl, tftChampionTileUrl, tftLabel, type TftAssetsBundle } from '../../../lib/tft-cdragon';
+import { tipAttrs, tipEnabled } from '../../../lib/tft-tip';
 import { formatTier } from '../../../lib/rank-format';
 import { setEndRank, setMaxLp } from '../../../lib/tft-rank-kind';
 import { CURRENT_SET } from '../../../lib/current-set';
@@ -664,11 +665,11 @@ function UnitChip({ rank, characterId, games, avg, assets, lobbyAvg, className =
   return (
     <a
       href={withLang(`/tft/units/${encodeURIComponent(characterId)}`)}
-      title={`#${rank} ${name} — ${games} ${t('tft.gamesShort')}, Ø ${avg.toFixed(2)}${lobbyAvg != null ? ` (Lobby Ø ${lobbyAvg.toFixed(2)})` : ''}`}
+      title={tipEnabled() ? undefined : `#${rank} ${name} — ${games} ${t('tft.gamesShort')}, Ø ${avg.toFixed(2)}${lobbyAvg != null ? ` (Lobby Ø ${lobbyAvg.toFixed(2)})` : ''}`}
       className={`${className} items-center gap-2.5 bg-surface-sunken border border-border-subtle rounded-md px-2.5 py-2 hover:border-accent-a50 hover:bg-[#101729] transition`}
     >
       <RankBadge rank={rank} />
-      <div className="w-10 h-10 rounded border-2 overflow-hidden flex-shrink-0" style={{ borderColor: costColor }}>
+      <div className="w-10 h-10 rounded border-2 overflow-hidden flex-shrink-0" style={{ borderColor: costColor }} {...tipAttrs('unit', characterId)}>
         {url ? <img src={url} alt={name} className="w-full h-full object-cover" /> : <div className="w-full h-full bg-surface-overlay" />}
       </div>
       <div className="flex-1 min-w-0">
@@ -1013,7 +1014,7 @@ function ProSpecialty({ puuid, setNumber, assets, t }: {
                   className="flex items-center gap-2 bg-surface-raised border border-border-subtle rounded p-2 hover:border-[#a892ff]/40 transition-colors"
                 >
                   {tftChampionTileUrl(assets, carryAsset) && (
-                    <img src={tftChampionTileUrl(assets, carryAsset)!} alt="" className="w-8 h-8 rounded border border-[#c39bff]/60 flex-shrink-0" />
+                    <img src={tftChampionTileUrl(assets, carryAsset)!} alt="" className="w-8 h-8 rounded border border-[#c39bff]/60 flex-shrink-0" {...tipAttrs('unit', carry)} />
                   )}
                   <div className="flex-1 min-w-0">
                     <div className="text-white text-[11px] font-medium truncate">
@@ -1046,7 +1047,7 @@ function ProSpecialty({ puuid, setNumber, assets, t }: {
                     className="flex items-center gap-2 mb-2 hover:opacity-90 transition-opacity group"
                   >
                     {tftChampionTileUrl(assets, unitAsset) && (
-                      <img src={tftChampionTileUrl(assets, unitAsset)!} alt={tftLabel(unitAsset, lang) || u.unitId} className="w-8 h-8 rounded border border-[#c39bff]/60 group-hover:border-[#c39bff]" />
+                      <img src={tftChampionTileUrl(assets, unitAsset)!} alt={tftLabel(unitAsset, lang) || u.unitId} className="w-8 h-8 rounded border border-[#c39bff]/60 group-hover:border-[#c39bff]" {...tipAttrs('unit', u.unitId)} />
                     )}
                     <span className="text-white text-[11px] group-hover:text-accent transition-colors">{tftLabel(unitAsset, lang) || u.unitId.replace(/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?/, '')}</span>
                     <span className="text-fg-muted text-[10px] tabular-nums ml-auto">{u.games} {t('tft.gamesShort')}</span>
@@ -1063,7 +1064,7 @@ function ProSpecialty({ puuid, setNumber, assets, t }: {
                               <a
                                 key={j}
                                 href={withLang(`/tft/items/${encodeURIComponent(it)}`)}
-                                title={itemName}
+                                {...tipAttrs('item', it, { title: itemName })}
                                 className="hover:scale-110 transition-transform"
                               >
                                 <img src={iconUrl} alt={itemName} className="w-5 h-5 rounded" />

@@ -136,7 +136,7 @@ export default function BuildBoxCard({
   return (
     <section className="@container rounded-xl border border-border-subtle bg-surface-base p-3 flex flex-col gap-2 min-w-0">
       <div className="flex items-center gap-2">
-        <OptIcon src={unit?.img ?? null} alt={unit?.label ?? box.unit} className="w-9 h-9" border={costColor(unit?.cost ?? 1)} />
+        <OptIcon src={unit?.img ?? null} alt={unit?.label ?? box.unit} className="w-9 h-9" border={costColor(unit?.cost ?? 1)} tip={{ kind: 'unit', id: box.unit }} />
         <h2 className="text-sm font-medium text-fg-bright truncate min-w-0">{unit?.label ?? box.unit}</h2>
         <button type="button" onClick={onRemove} aria-label={t('tft.explorer.x.remove')} title={t('tft.explorer.x.remove')}
           className="w-6 h-6 shrink-0 rounded text-fg-muted hover:text-fg-primary hover:bg-surface-overlay">×</button>

@@ -18,6 +18,7 @@ import type { Filters } from '../../lib/tft-filters';
 import type { StatsInitial } from '../../lib/seo/initial-data';
 import { useTftCompsData } from '../../lib/useTftCompsData';
 import CompFamilyListHeader from '../../components/tft/CompFamilyListHeader';
+import { tipAttrs } from '../../lib/tft-tip';
 
 // Filter shape and URL-sync mirror /tft/units and /tft/items so the
 // three stats pages behave identically (patch / bucket / days / region).
@@ -205,7 +206,7 @@ function CompareBanner({
               return (
                 <div key={f.familyKey} className="flex items-center gap-1.5 min-w-0">
                   {url ? (
-                    <img src={url} alt="" className="w-6 h-6 rounded border border-accent-a60 flex-shrink-0" />
+                    <img src={url} alt="" className="w-6 h-6 rounded border border-accent-a60 flex-shrink-0" {...tipAttrs('unit', lead)} />
                   ) : (
                     <div className="w-6 h-6 rounded bg-surface-overlay flex-shrink-0" />
                   )}

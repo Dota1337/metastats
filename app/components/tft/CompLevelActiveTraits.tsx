@@ -4,6 +4,7 @@ import { withAlpha } from '../../lib/color';
 import type { TftAssetsBundle } from '../../lib/tft-cdragon';
 import { tftIconUrl, tftTraitDisplayName } from '../../lib/tft-cdragon';
 import { useI18n } from '../../lib/i18n';
+import { tipAttrs } from '../../lib/tft-tip';
 import { computeActiveTraits, activeTraitStyleColor } from '../../lib/tft-active-traits';
 
 // Active-Traits-Mini-Strip pro Boards-by-Activation-Card. Berechnet die
@@ -36,7 +37,7 @@ export default function CompLevelActiveTraits({
             key={tr.apiName}
             className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-surface-sunken border"
             style={{ borderColor: `${withAlpha(color, 0x55)}` }}
-            title={`${tr.count} ${tftTraitDisplayName(assets, tr.apiName, lang)}`}
+            {...tipAttrs('trait', tr.apiName, { title: `${tr.count} ${tftTraitDisplayName(assets, tr.apiName, lang)}` })}
           >
             {iconUrl ? (
               <img

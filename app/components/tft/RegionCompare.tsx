@@ -5,6 +5,7 @@ import { ACTIVE_REGIONS } from '../../lib/active-regions';
 import { costColor } from '../../lib/tft-ui';
 import { findChampion, tftChampionTileUrl, tftLabel, type TftAssetsBundle } from '../../lib/tft-cdragon';
 import { regionShortLabel } from './StatsFilterBar';
+import { tipAttrs } from '../../lib/tft-tip';
 
 // Regionsvergleich auf /tft/meta-pulse: dieselben Units in 2-3 Regionen
 // nebeneinander. Je Region ein Abruf von /api/tft/units mit festem Patch und
@@ -217,7 +218,7 @@ export default function RegionCompare({
             return (
               <a
                 key={row.id}
-                title={row.name}
+                {...tipAttrs('unit', row.id, { title: row.name })}
                 href={withLang(`/tft/units/${encodeURIComponent(row.id)}?bucket=${encodeURIComponent(bucket)}&region=${linkRegion}&days=${days}`)}
                 className={`${gridCls} gap-x-2 gap-y-1 items-center bg-surface-raised border border-border-subtle rounded px-2 py-1.5 hover:border-accent-a40 transition-colors`}
                 style={nStyle}

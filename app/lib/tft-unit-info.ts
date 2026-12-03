@@ -18,6 +18,10 @@ export interface UnitInfoEntry {
   /** Name der Unit je Sprache (Suchleiste von „What to build"). */
   name?: Partial<Record<Lang, string>>;
   stats: UnitBaseStats | null;
+  /** Rolle (Kennung in UnitInfoFile.roles), ab Set 19 aus MetaTFT. */
+  role?: string;
+  /** Angriffsschaden je Stern aus Riots Kurve; [grundwert] = nur 1★ gesichert. */
+  adByStar?: number[];
   ability: { name: Partial<Record<Lang, string>>; desc: Partial<Record<Lang, string>> };
   /** Basis-Unit: IDs ihrer Formen (Lux). */
   forms?: string[];
@@ -26,23 +30,82 @@ export interface UnitInfoEntry {
   form?: Partial<Record<Lang, string>>;
 }
 
+/** Ressource einer Rolle: Mana, Munition, Wut, Zeit oder keine. */
+export type UnitResource = 'mana' | 'ammo' | 'rage' | 'time' | 'none';
+
+export interface UnitRole {
+  name: Partial<Record<Lang, string>>;
+  desc: Partial<Record<Lang, string>>;
+  resource: UnitResource | null;
+}
+
 export interface UnitInfoFile {
   set: number;
   source: string;
   fetchedAt: string;
+  roles?: Record<string, UnitRole>;
   units: Record<string, UnitInfoEntry>;
 }
 
-let cached: Promise<UnitInfoFile | null> | null = null;
+// Ein Abruf je Set und Seitenaufruf (Infokarte, Unit-Seite, Builder teilen ihn).
+const cached = new Map<number, Promise<UnitInfoFile | null>>();
 
-export function loadUnitInfo(): Promise<UnitInfoFile | null> {
-  if (!cached) {
-    cached = fetch(`/tft-unit-info-${CURRENT_SET}.json`)
+export function loadUnitInfo(set: number = CURRENT_SET): Promise<UnitInfoFile | null> {
+  let p = cached.get(set);
+  if (!p) {
+    p = fetch(`/tft-unit-info-${set}.json`)
       .then(r => (r.ok ? r.json() : null))
-      .then(j => (j && typeof j === 'object' && j.units && Number(j.set) === CURRENT_SET ? (j as UnitInfoFile) : null))
+      .then(j => (j && typeof j === 'object' && j.units && Number(j.set) === set ? (j as UnitInfoFile) : null))
       .catch(() => null);
+    cached.set(set, p);
   }
-  return cached;
+  return p;
+}
+
+/**
+ * Werte fuer die Anzeige (Unit-Seite und Infokarte), ohne falsche Zahlen:
+ * - 0 heisst „fehlt" (Sona hat kein Leben und keinen Angriff in der Quelle).
+ * - Angriffsschaden je Stern aus Riots Kurve (adByStar), sonst x1,5 je Stern
+ *   (aeltere Dateien ohne Kurve, Regel gegen MetaTFT geprueft).
+ * - Mana Start/Max nur, wenn die Rolle Mana nutzt (Kennen/Olaf: keins,
+ *   Gnar/Jhin: Munition, Smeech: Zeit) oder keine Rolle bekannt ist.
+ * - Ohne Angriffsschaden auch kein Angriffstempo.
+ */
+export interface UnitDisplayStats {
+  hp: number[] | null;
+  ad: number[] | null;
+  mana: { start: number; max: number } | null;
+  attackSpeed: number | null;
+  armor: number | null;
+  magicResist: number | null;
+  range: number | null;
+  critChance: number | null;
+  critMultiplier: number | null;
+}
+
+const positive = (v: number | null | undefined): number | null => (typeof v === 'number' && v > 0 ? v : null);
+
+export function unitDisplayStats(entry: UnitInfoEntry | null | undefined, file: UnitInfoFile | null | undefined, fallback?: UnitBaseStats | null): UnitDisplayStats | null {
+  const s = entry?.stats ?? fallback ?? null;
+  if (!s) return null;
+  const hp = positive(s.hp);
+  const damage = positive(s.damage);
+  const resource = entry?.role ? file?.roles?.[entry.role]?.resource ?? null : null;
+  const manaUsed = resource == null || resource === 'mana';
+  const ad = damage == null ? null
+    : entry?.adByStar?.length ? entry.adByStar.map(v => Math.round(v))
+    : statByStar(damage, STAR_AD);
+  return {
+    hp: statByStar(hp, STAR_HP),
+    ad,
+    mana: manaUsed && positive(s.mana) != null ? { start: s.initialMana ?? 0, max: s.mana! } : null,
+    attackSpeed: damage == null ? null : positive(s.attackSpeed),
+    armor: s.armor ?? null,
+    magicResist: s.magicResist ?? null,
+    range: positive(s.range),
+    critChance: positive(s.critChance),
+    critMultiplier: positive(s.critMultiplier),
+  };
 }
 
 /** Text in der gewaehlten Sprache, sonst Englisch. */

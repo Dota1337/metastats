@@ -7,6 +7,7 @@
 // sind. Keine erfundenen Werte (`feedback_no_fake_values`).
 import { tftChampionTileUrl, findChampion, tftLabel, type TftAssetsBundle } from '../../lib/tft-cdragon';
 import { useI18n, type TranslationKey } from '../../lib/i18n';
+import { tipAttrs } from '../../lib/tft-tip';
 
 export interface FlexUnit {
   characterId: string;
@@ -65,7 +66,7 @@ export default function CompFlexUnits({
               key={u.characterId}
               href={withLang(`/tft/units/${encodeURIComponent(u.characterId)}?bucket=${bucket}`)}
               className="flex items-center gap-3 bg-surface-sunken border border-border-subtle rounded p-1.5 hover:border-[#2a3d57] transition"
-              title={`n = ${u.n} picks${u.nOutcome > 0 ? ` · outcome n = ${u.nOutcome}` : ''}`}
+              {...tipAttrs('unit', u.characterId, { title: `n = ${u.n} picks${u.nOutcome > 0 ? ` · outcome n = ${u.nOutcome}` : ''}` })}
             >
               {url ? (
                 <img

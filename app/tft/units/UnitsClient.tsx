@@ -19,6 +19,7 @@ import type { TranslationKey } from '../../lib/i18n';
 import TftHero from '../../components/tft/TftHero';
 import { heroPatch } from '../../lib/tft-patch-label';
 import TftItemIcon from '../../components/tft/TftItemIcon';
+import { tipAttrs } from '../../lib/tft-tip';
 import { setStartUnitIds, unitMainOf, withSetStartRows } from '../../lib/tft-set-start-rows';
 import { twinLabels } from '../../lib/tft-twin-labels';
 
@@ -301,7 +302,7 @@ export default function UnitsClient({ initialFilters, initial }: {
                     <div className="md:hidden">
                       <TierBadge letter={letter} t={t} />
                     </div>
-                    <div className="w-10 h-10 rounded-md border-2 overflow-hidden flex-shrink-0 shadow-sm" style={{ borderColor: costColor }}>
+                    <div className="w-10 h-10 rounded-md border-2 overflow-hidden flex-shrink-0 shadow-sm" style={{ borderColor: costColor }} {...tipAttrs('unit', u.characterId)}>
                       {url && <img src={url} alt={labelOf(u.characterId)} className="w-full h-full object-cover" />}
                     </div>
                     <div className="min-w-0 flex-1 md:flex-initial flex flex-col md:flex-row md:items-center gap-1 md:gap-3">
@@ -411,7 +412,7 @@ function ItemWithValue({ it, unitGames, color, assets, t }: {
   }
   return (
     <div className="flex flex-col items-center w-7">
-      <TftItemIcon apiName={it.item} assets={assets} className="w-7 h-7" title={parts.join('\n')} />
+      <TftItemIcon apiName={it.item} assets={assets} className="w-7 h-7" title={parts.join('\n')} note={parts.slice(1).join(' · ') || null} />
       <span
         className={`h-3 mt-0.5 text-[10px] leading-3 tabular-nums ${color ? '' : 'text-fg-secondary'}`}
         style={color ? { color } : undefined}

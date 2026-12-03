@@ -10,6 +10,7 @@ import type { Lang } from '../../lib/lang-path';
 import { useI18n, type TranslationKey } from '../../lib/i18n';
 import { costColor } from '../../lib/tft-ui';
 import TftItemIcon from './TftItemIcon';
+import { tipAttrs, tipEnabled } from '../../lib/tft-tip';
 import { compEmblemsFromUnits } from '../../lib/tft-comp-outcome';
 import type {
   CompEmblem, CompEmblems, CompOutcome, Effect, ItemGrade, ItemGroup, ItemOutcome, UnitOutcome,
@@ -217,7 +218,7 @@ function UnitTile({ cid, assets, size = 'w-10 h-10' }: { cid: string; assets: Tf
     <span
       className={`${size} rounded-md border-2 overflow-hidden block flex-shrink-0 bg-surface-overlay`}
       style={{ borderColor: costColor(ch?.cost ?? 1) }}
-      title={tftLabel(ch, lang) || cid}
+      {...tipAttrs('unit', cid, { title: tftLabel(ch, lang) || cid })}
     >
       {url && <img src={url} alt={tftLabel(ch, lang) || ''} className="w-full h-full object-cover" />}
     </span>
@@ -263,7 +264,7 @@ function ItemRow({ it, assets, bucket, t, extra = false }: { it: ItemOutcome; as
       <td className="py-1.5 pr-1 sm:pr-2">
         {/* flex-wrap unter lg: das Abzeichen rutscht unter das Item, statt die
             Tabelle am Handy breiter als die Box zu machen. */}
-        <a href={withLang(`/tft/items/${encodeURIComponent(it.item)}?bucket=${bucket}`)} title={name} aria-label={name} className="flex flex-wrap lg:flex-nowrap items-center gap-x-1.5 sm:gap-x-2 gap-y-1 hover:text-accent min-w-0">
+        <a href={withLang(`/tft/items/${encodeURIComponent(it.item)}?bucket=${bucket}`)} {...tipAttrs('item', it.item, { title: name })} aria-label={name} className="flex flex-wrap lg:flex-nowrap items-center gap-x-1.5 sm:gap-x-2 gap-y-1 hover:text-accent min-w-0">
           <TftItemIcon apiName={it.item} assets={assets} className="w-7 h-7 flex-shrink-0" />
           <span className="hidden sm:inline text-white truncate sm:max-w-[14rem]">{name}</span>
           {it.perCopy >= 1.5 && <span className="text-fg-muted text-[11px] tabular-nums">×{it.perCopy.toFixed(1)}</span>}
@@ -292,13 +293,13 @@ function EmblemRow({ e, basis, assets, bucket, t }: {
         {/* flex-wrap: Traeger rutschen bei wenig Platz unter den Namen, statt
             die Tabelle breiter als die Box zu machen. */}
         <div className="flex flex-wrap items-center gap-x-1.5 sm:gap-x-2 gap-y-1 min-w-0">
-          <a href={withLang(`/tft/items/${encodeURIComponent(e.item)}?bucket=${bucket}`)} title={name} aria-label={name} className="flex items-center gap-1.5 sm:gap-2 hover:text-accent min-w-0">
+          <a href={withLang(`/tft/items/${encodeURIComponent(e.item)}?bucket=${bucket}`)} {...tipAttrs('item', e.item, { title: name })} aria-label={name} className="flex items-center gap-1.5 sm:gap-2 hover:text-accent min-w-0">
             <TftItemIcon apiName={e.item} assets={assets} className="w-7 h-7 flex-shrink-0" />
             <span className="hidden sm:inline text-white truncate sm:max-w-[10rem]">{name}</span>
           </a>
           <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
             {e.holders.map(h => (
-              <span key={h.characterId} className="flex items-center gap-0.5" title={`${unitName(assets, h.characterId, lang)} ${pct(h.share)}`}>
+              <span key={h.characterId} className="flex items-center gap-0.5" title={tipEnabled() ? undefined : `${unitName(assets, h.characterId, lang)} ${pct(h.share)}`}>
                 <UnitTile cid={h.characterId} assets={assets} size="w-5 h-5" />
                 <span className="text-fg-muted text-[11px] tabular-nums">{pct(h.share)}</span>
               </span>

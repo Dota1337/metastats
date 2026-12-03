@@ -20,6 +20,7 @@ import { compPath } from '../../../lib/tft-comp-path';
 import { costColor, HEX_CLIP } from '../../../lib/tft-ui';
 import { familyTierLetter, TIER_COLORS, TIER_LETTERS, TIER_NONE_COLOR, TIER_TOOLTIP_KEY, type TierLetter } from '../../../lib/tft-tier-letter';
 import type { StatsInitial } from '../../../lib/seo/initial-data';
+import { tipAttrs, tipEnabled } from '../../../lib/tft-tip';
 import type { Filters } from '../../../lib/tft-filters';
 import { useTftCompsData } from '../../../lib/useTftCompsData';
 
@@ -230,11 +231,11 @@ function AtlasTile({
   return (
     <Link
       href={withLang(href)}
-      title={tip}
+      title={tipEnabled() ? undefined : tip}
       className="group w-[76px] sm:w-[88px] flex flex-col items-center gap-1 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-a60"
     >
       <div className="relative w-14 h-16 sm:w-16 sm:h-[72px]">
-        <div className="absolute inset-0 transition-transform group-hover:scale-105" style={{ clipPath: HEX_CLIP, backgroundColor: ring }}>
+        <div className="absolute inset-0 transition-transform group-hover:scale-105" style={{ clipPath: HEX_CLIP, backgroundColor: ring }} {...tipAttrs('unit', lead, { note: tip.split('\n').join(' · ') })}>
           <div className="absolute inset-[3px] bg-surface-overlay" style={{ clipPath: HEX_CLIP }}>
             {url && <img src={url} alt="" className="w-full h-full object-cover" loading="lazy" />}
           </div>

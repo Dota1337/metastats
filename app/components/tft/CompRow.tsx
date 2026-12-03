@@ -19,6 +19,7 @@ import { descriptorTag } from '../../lib/tft-comp-descriptor';
 import { computeRoles, namedCarries, shownItems, componentCheckFromItems, forcedCoreIds, sortUnitsByImportance, type CompRoles } from '../../lib/tft-comp-roles';
 import type { PatchDelta, PatchDeltaPair } from '../../lib/tft-patch-delta';
 import { deltaTooltip } from './PatchDeltaCell';
+import { tipAttrs } from '../../lib/tft-tip';
 
 // Dense, scannable row layout for /tft/comps. Replaces the narrative
 // CompCard so pros can survey 20+ comps at a glance — avg-placement is
@@ -419,12 +420,12 @@ export default function CompRow({
               onClick={e => e.stopPropagation()}
               onAuxClick={e => e.stopPropagation()}
             >
-              <span title={traitTooltip || undefined} className="text-fg-bright font-medium">{traitDisplay}</span>
+              <span {...tipAttrs('trait', shownTrait, { title: traitTooltip || null })} className="text-fg-bright font-medium">{traitDisplay}</span>
               <span className="text-fg-faint mx-1">·</span>
               {named.map((cid, i) => (
                 <span key={cid}>
                   {i > 0 && <span className="text-fg-faint mx-1">&amp;</span>}
-                  <span title={tftChampionTooltip(assets, cid) || undefined} className="text-fg-primary">
+                  <span {...tipAttrs('unit', cid, { title: tftChampionTooltip(assets, cid) || null })} className="text-fg-primary">
                     {carryNameOf(cid)}
                   </span>
                 </span>
@@ -549,7 +550,7 @@ export default function CompRow({
                   onClick={e => e.stopPropagation()}
                   className="w-10 h-10 rounded-md border-2 overflow-hidden block hover:scale-110 transition-transform relative shadow-sm focus-visible:ring-2 focus-visible:ring-accent-a60"
                   style={{ borderColor: isCarry ? '#c39bff' : (ch ? costColorOf(ch.cost) : 'var(--border-subtle)') }}
-                  title={tftLabel(ch, lang) || u.characterId}
+                  {...tipAttrs('unit', u.characterId, { star: showThreeStar ? 3 : null, title: tftLabel(ch, lang) || u.characterId })}
                 >
                   {url && <img src={url} alt={tftLabel(ch, lang) || ''} className="w-full h-full object-cover" />}
                   {showThreeStar && (
@@ -574,7 +575,7 @@ export default function CompRow({
                           href={withLang(`/tft/items/${encodeURIComponent(it.apiName)}`)}
                           onClick={e => e.stopPropagation()}
                           className="w-[14px] h-[14px] rounded-sm bg-surface-sunken border border-border-subtle overflow-hidden block hover:border-[#c39bff]/60"
-                          title={tftLabel(meta, lang) || it.apiName}
+                          {...tipAttrs('item', it.apiName, { title: tftLabel(meta, lang) || it.apiName })}
                         >
                           {iconUrl && <img src={iconUrl} alt={tftLabel(meta, lang) || it.apiName} className="w-full h-full object-cover" />}
                         </a>

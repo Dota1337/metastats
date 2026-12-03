@@ -665,3 +665,10 @@ body {
   stroke: var(--border-subtle);
 }
 
+
+/* Infokarte (app/components/tft/tip/TftTipHost.tsx): langes Druecken auf dem
+   Handy oeffnet die Karte statt des Link-Menues von iOS. Nur an Kacheln mit
+   Kennzeichen, sonst bleibt alles wie es ist. */
+[data-tft-tip] {
+  -webkit-touch-callout: none;
+}

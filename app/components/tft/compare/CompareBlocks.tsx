@@ -8,6 +8,7 @@ import {
 import { formatStage } from '../../../lib/tft-stage';
 import { withAlpha } from '../../../lib/color';
 import RankEmblem from '../RankEmblem';
+import { tipAttrs } from '../../../lib/tft-tip';
 import { lastRowPerSet, rankKey, setRankDisplay, withLiveRank, type SetRankDisplay } from '../../../lib/tft-rank-kind';
 import {
   PLAYER_COLORS, rankScore, shortName, currentRank,
@@ -320,7 +321,7 @@ export function TraitsBlock({ players, assets }: { players: Loaded[]; assets: Tf
                 const isShared = shared.has(tr.name);
                 return (
                   <div key={tr.name} className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded flex items-center justify-center shrink-0 bg-surface-raised border" style={{ borderColor: isShared ? PLAYER_COLORS[i] : 'var(--border-subtle)' }}>
+                    <div className="w-7 h-7 rounded flex items-center justify-center shrink-0 bg-surface-raised border" style={{ borderColor: isShared ? PLAYER_COLORS[i] : 'var(--border-subtle)' }} {...tipAttrs('trait', tr.name)}>
                       {icon ? <img src={icon} alt="" className="w-5 h-5" /> : null}
                     </div>
                     <div className="flex-1 min-w-0">
@@ -372,7 +373,7 @@ export function UnitsBlock({ players, assets, setNumber }: { players: Loaded[]; 
               {p.stats!.extras!.units.map(u => {
                 const name = tftLabel(findChampion(assets, u.characterId), lang) || stripPrefix(u.characterId);
                 return (
-                  <a key={u.characterId} href={withLang(`/tft/units/${encodeURIComponent(u.characterId)}`)} className="flex flex-col items-center min-w-0 group" title={name}>
+                  <a key={u.characterId} href={withLang(`/tft/units/${encodeURIComponent(u.characterId)}`)} className="flex flex-col items-center min-w-0 group" {...tipAttrs('unit', u.characterId, { set: setNumber, title: name })}>
                     <div className="relative">
                       <img src={unitIcon(u.characterId, assets, setNumber)} alt={name} className="w-11 h-11 rounded border border-border-subtle object-cover group-hover:border-accent-a60" />
                       {u.star3Rate >= 0.05 && (

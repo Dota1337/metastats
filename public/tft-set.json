@@ -7,7 +7,7 @@
   "ddragonVersion": "16.23.1",
   "patchOverride": null,
   "detectedAt": "2026-12-02T02:20:20.242Z",
-  "lastCheckedAt": "2026-12-03T02:20:30.269Z",
+  "lastCheckedAt": "2026-12-04T02:20:17.690Z",
   "history": [
     {
       "setNumber": 18,
@@ -65,6 +65,15 @@
       "pinned": true,
       "source": "https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-18-5/",
       "detected_at": "2026-10-31T22:00:00.000Z"
+    },
+    {
+      "set": 19,
+      "patch": "19.1b",
+      "base": "19.1",
+      "from_day": "2026-12-03",
+      "pinned": true,
+      "source": "https://api-hc.metatft.com/tft-stat-api/patch",
+      "detected_at": "2026-12-04T02:20:18.431Z"
     }
   ],
   "patchStarts": [

@@ -84,3 +84,7 @@ next-env.d.ts
 /app/lib/tft-comp-names.generated.json
 /app/lib/tft-unlocks.generated.json
 /app/lib/tft-tables.generated.json
+
+# Logo-Originale des Designers. Nie committen: Seite und Companion lesen nur die
+# freigestellten Quellen in assets/brand/.
+/Logo/

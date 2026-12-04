@@ -1770,6 +1770,7 @@
     ],
     "metastats-explorer-build.service": [
       "explorer/datei-frische",
+      "explorer/trait-stufen",
       "explorer/vollaufbau-frische"
     ],
     ".github/workflows/pro-teams-weekly.yml": [

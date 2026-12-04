@@ -165,7 +165,7 @@ export default function UnlocksClient({ initialFilters, initial }: {
               <div className="text-right">{t('tft.top4')}</div>
               <div className="text-right">{t('tft.pickRate')}</div>
               <div className="text-right">{t('tft.gamesShort')}</div>
-              <div>{t('nav.comps')}</div>
+              <div className="text-center">{t('nav.comps')}</div>
             </div>
             {shown.map(r => {
               const url = tftChampionTileUrl(assets, r.ch);
@@ -198,14 +198,14 @@ export default function UnlocksClient({ initialFilters, initial }: {
                     <Cell label={t('tft.pickRate')} value={pct(r.pickRate)} />
                     <Cell label={t('tft.gamesShort')} value={r.games > 0 ? String(r.games) : '—'} muted />
                   </div>
-                  <div className="mt-2 pl-[52px] md:pl-0 md:mt-0 min-w-0">
+                  <div className="mt-2 pl-[52px] md:pl-0 md:mt-0 min-w-0 md:text-center">
                     <div className="md:hidden text-fg-muted text-[9px] uppercase tracking-widest leading-tight mb-0.5">{t('nav.comps')}</div>
                     {comps.length === 0 ? (
                       <span className="text-fg-faint">—</span>
                     ) : (
                       <ul className="space-y-0.5">
                         {comps.map(f => (
-                          <li key={f.familyKey} className="flex items-baseline gap-2 min-w-0">
+                          <li key={f.familyKey} className="flex items-baseline md:justify-center gap-2 min-w-0">
                             <a href={compHref(f)} className="text-fg-secondary hover:text-white truncate text-[12px]">{familyLabel(f, assets, lang)}</a>
                             {f.weightedAvgPlacement != null && (
                               <span className="text-fg-muted tabular-nums text-[11px] flex-shrink-0">{f.weightedAvgPlacement.toFixed(2)}</span>

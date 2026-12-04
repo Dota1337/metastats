@@ -406,7 +406,7 @@ export default function ExplorerSearchBox({
                       <span className="text-sm text-fg-primary truncate">{x.label}</span>
                     </button>
                     {x.mins.length > 1 && x.mins.map((m, li) => (
-                      <button key={li} type="button" className={quick} onClick={() => pickResult({ kind: 'traits', f: { id: x.id, l: li + 1 } })}>{m}</button>
+                      <button key={li} type="button" className={quick} onClick={() => pickResult({ kind: 'traits', f: { id: x.id, l: li + 1 } })}>{m}{x.tags[li]}</button>
                     ))}
                   </div>
                 );
@@ -452,7 +452,7 @@ export function pickName(p: Pick, o: ExplorerOptions): string {
   if (p.kind === 'traits') {
     const tr = o.traitById.get(p.f.id);
     const lvl = p.f.l ? tr?.mins[p.f.l - 1] : null;
-    return `${lvl ? `${lvl} ` : ''}${tr?.label ?? p.f.id}`;
+    return `${lvl ? `${lvl} ` : ''}${tr?.label ?? p.f.id}${p.f.l ? tr?.tags[p.f.l - 1] ?? '' : ''}`;
   }
   return o.itemById.get(p.f.id)?.label ?? p.f.id;
 }

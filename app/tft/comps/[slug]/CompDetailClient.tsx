@@ -833,7 +833,7 @@ export default function TftCompDetailPage({ initial, routeKey, fallbackTitle = n
                             >
                               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2">
                                 <span className="text-base font-semibold" style={{ color: labelColor }}>
-                                  {traitTierLabel(t('tft.trait.breakpoint') as string, assets, levelTrait, row.level, lang)
+                                  {traitTierLabel(t('tft.trait.breakpoint') as string, assets, levelTrait, row.level, lang, t)
                                     ?? (t('tft.comp.levelOutcome.activation') as string).replace('{n}', String(row.level))}
                                 </span>
                                 <span className="text-fg-secondary text-xs tabular-nums">

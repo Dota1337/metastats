@@ -132,11 +132,13 @@ export function unitWithStars(id: string, stars: number | null): UnitFilter {
   return stars <= 2 ? { id, s: stars, sx: stars } : { id, s: stars };
 }
 
-/** Trait-Stufe aus einer Unit-Zahl: genaue Stufe, sonst die hoechste darunter. */
-export function traitLevelFor(mins: number[], units: number | null): number | undefined {
+/** Trait-Stufe aus einer Unit-Zahl: genaue Stufe, sonst die hoechste darunter.
+ *  `pick` (TraitOption): Quest-Stufen und zweite Seite nie („7 Heartsteel“ =
+ *  Gold wie im Spiel, nicht die Quest-Stufe mit 2 Brettern). */
+export function traitLevelFor(mins: number[], units: number | null, pick?: readonly boolean[]): number | undefined {
   if (units == null || !mins.length) return undefined;
   let lvl = 0;
-  mins.forEach((m, i) => { if (m <= units) lvl = i + 1; });
+  mins.forEach((m, i) => { if (m <= units && pick?.[i] !== false) lvl = i + 1; });
   return lvl || undefined;
 }
 
@@ -156,7 +158,8 @@ export function bestPick(raw: string, o: ExplorerOptions): Pick | null {
   const c = cands[0];
   if (c.kind === 'units') return { kind: 'units', f: unitWithStars(c.id, stars) };
   if (c.kind === 'traits') {
-    const l = traitLevelFor(o.traitById.get(c.id)?.mins ?? [], num);
+    const opt = o.traitById.get(c.id);
+    const l = traitLevelFor(opt?.mins ?? [], num, opt?.pick);
     return { kind: 'traits', f: l ? { id: c.id, l } : { id: c.id } };
   }
   return { kind: 'items', f: num && num >= 2 && num <= 3 ? { id: c.id, n: num } : { id: c.id } };

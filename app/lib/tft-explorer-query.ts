@@ -262,7 +262,8 @@ export function canonItem(i: ItemFilter): ItemFilter {
 export function canonTrait(t: TraitFilter): TraitFilter {
   const out: TraitFilter = { id: t.id };
   if (t.x) out.x = true;
-  if (t.l != null && t.l >= 1 && t.l <= 6) { out.l = t.l; if (t.le) out.le = true; }
+  // Bis Stufe 8: K/DA Stufe 7 (21 Sterne, Quest) — explorer-normalize.mjs gleich.
+  if (t.l != null && t.l >= 1 && t.l <= 8) { out.l = t.l; if (t.le) out.le = true; }
   return out;
 }
 
@@ -326,7 +327,7 @@ function parseTrait(tok: string): TraitFilter | null {
   if (mod?.startsWith('l')) {
     const exact = mod.endsWith('e');
     const n = Number(exact ? mod.slice(1, -1) : mod.slice(1));
-    if (Number.isInteger(n) && n >= 1 && n <= 6) { t.l = n; if (exact) t.le = true; }
+    if (Number.isInteger(n) && n >= 1 && n <= 8) { t.l = n; if (exact) t.le = true; }
   }
   return t;
 }

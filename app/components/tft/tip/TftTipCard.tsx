@@ -339,7 +339,8 @@ function TraitTip({ spec, assets }: { spec: TipSpec; assets: TftAssetsBundle }) 
         <ul className="mt-1.5 space-y-0.5 text-[12px] leading-snug">
           {r.rendered.tiers.map((tier, i) => (
             <li key={i} className="flex gap-2">
-              <span className="text-white font-semibold tabular-nums w-5 text-right flex-shrink-0">{tier.minUnits}</span>
+              {/* True Damage A-/B-Seite: Buchstabe wie auf der Trait-Seite. */}
+              <span className="text-white font-semibold tabular-nums min-w-5 text-right flex-shrink-0">{tier.minUnits}{tier.section ? ` ${String.fromCharCode(64 + tier.section)}` : ''}</span>
               <span className="text-fg-secondary">{tier.text}</span>
             </li>
           ))}

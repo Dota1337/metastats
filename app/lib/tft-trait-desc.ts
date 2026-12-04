@@ -26,7 +26,7 @@ export interface RawTraitMeta {
   name: string;
   apiName?: string;
   desc?: string;
-  tiers?: { minUnits: number; maxUnits?: number | null; style?: number; variables?: Record<string, unknown> }[];
+  tiers?: { minUnits: number; maxUnits?: number | null; style?: number; variables?: Record<string, unknown>; section?: number }[];
   /** Werte einer Synergie ohne Stufen (Eclipse). */
   variables?: Record<string, unknown>;
 }
@@ -35,6 +35,7 @@ export interface TierBreakpoint {
   minUnits: number;
   style?: number;
   text: string;
+  section?: number;   // True Damage A-/B-Seite (tft-cdragon.ts TftTraitTier)
 }
 
 export interface RenderedTraitDesc {
@@ -215,7 +216,7 @@ export function renderTraitDesc(traitMeta: RawTraitMeta | null | undefined, lang
     if (!tier) continue;
     const text = substituteVars(parts[i + 1] || '', tier, traitName, lang);
     if (!text) continue;
-    tierTexts.push({ minUnits: tier.minUnits, style: tier.style, text });
+    tierTexts.push({ minUnits: tier.minUnits, style: tier.style, text, ...(tier.section ? { section: tier.section } : {}) });
   }
 
   return { generalDesc: generalDesc || null, tiers: tierTexts };

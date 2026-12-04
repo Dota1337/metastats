@@ -100,11 +100,29 @@ export function itemCond(i, params) {
 export function traitCond(t, params) {
   const c = ['trait = ?']; params.push(t.id);
   if (!t.x && t.l != null) { c.push(t.le ? 'lvl = ?' : 'lvl >= ?'); params.push(t.l); }
+  // Ende des Abschnitts (withTraitBounds): True Damage A-Seite zaehlt die B-Seite nicht mit.
+  if (!t.x && t.l != null && !t.le && Number.isInteger(t.u)) { c.push('lvl <= ?'); params.push(t.u); }
   return `SELECT bid FROM traits WHERE ${c.join(' AND ')}`;
 }
 
 // Kasten: „eins davon" = ODER der Glieder, „keins davon" = keines davon
 // (NULL-sicher; ein IN liefert hier ohnehin nie NULL).
+/** Haengt an Trait-Filter „ab Stufe l" das Abschnittsende `u` an (Synergien
+ *  mit A-/B-Seite, scripts/lib/tft-trait-tiers.mjs sectionEnds, vom Server aus
+ *  dem Bundle gelesen). Ohne Abschnitte: q unveraendert. Idempotent. */
+export function withTraitBounds(q, ends) {
+  if (!ends || !Object.keys(ends).length) return q;
+  const f = (t) => {
+    const u = !t.x && t.l != null && !t.le ? ends[t.id]?.[t.l - 1] : undefined;
+    return Number.isInteger(u) ? { ...t, u } : t;
+  };
+  return {
+    ...q,
+    traits: (q.traits || []).map(f),
+    groups: (q.groups || []).map(g => ({ ...g, traits: (g.traits || []).map(f) })),
+  };
+}
+
 export function groupCond(g, params) {
   const parts = [
     ...g.units.map(u => `b.bid IN (${unitCond(u, params)})`),

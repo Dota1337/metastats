@@ -30,6 +30,7 @@
 // - tactics.tools schreibt Kennungen teils anders gross (`DA_Kda19` statt `DA_KDA19`).
 
 import { newAugmentIds, ttEvidence } from './tft-tt-whitelist.mjs';
+import { TRAIT_TIERS_RIOT, riotOrderTiers } from './tft-trait-tiers.mjs';
 
 export const MT_LOCALES = Object.freeze({ en: 'en_us', de: 'de_de', ko: 'ko_kr', zh: 'zh_cn', es: 'es_es', fr: 'fr_fr' });
 export const SOURCE_LANGS = Object.freeze(Object.keys(MT_LOCALES));
@@ -322,7 +323,7 @@ const textOf = (index, key) => {
  * @param {Map<string, any>} [p.cdItemsById]  CommunityDragons Items (fuer vorhandene Bilder)
  * @param {(path: string) => boolean} [p.exists]  liegt public<path> schon da?
  */
-export function buildMetatftSet({ set, mt, tt, cdItemsById = new Map(), exists = () => false, addTtOnly = false }) {
+export function buildMetatftSet({ set, mt, tt, cdItemsById = new Map(), exists = () => false, addTtOnly = false, previousTraits = null }) {
   const errors = [];
   const warnings = [];
   const en = mt?.en;
@@ -409,9 +410,22 @@ export function buildMetatftSet({ set, mt, tt, cdItemsById = new Map(), exists =
   const traits = [];
   const traitTemplates = {}; // apiName → tiers (fuer die Sprachfassungen)
   for (const t of en.traits) {
-    let { tiers, unknownStyles } = cleanTiers(t.effects);
-    if (unknownStyles.length) warnings.push(`Synergie ${t.apiName}: unbekannte Stufenfarbe ${unknownStyles.join('/')}`);
     const html = textOf(texts.en?.traits, `${t.apiName}_desc`);
+    // Doppelte Zahlen = echte Riot-Stufen (tft-trait-tiers.mjs): Reihenfolge aus den
+    // tactics.tools-Zeilen. Passen die nicht, die Stufen des letzten Bundles
+    // desselben Sets (kein Flattern, kein Explorer-Vollaufbau), sonst der alte Weg.
+    const ro = TRAIT_TIERS_RIOT ? riotOrderTiers(t.effects, parseTierRows(html).rows.map(r => r.n), STYLE_FROM_METATFT) : { dup: false };
+    const prevTiers = previousTraits?.[t.apiName]?.tiers;
+    let { tiers, unknownStyles } = ro.tiers ? ro : cleanTiers(t.effects);
+    if (ro.dup && !ro.tiers) {
+      if (Array.isArray(prevTiers) && prevTiers.length > tiers.length) {
+        tiers = prevTiers.map(({ quest, ...x }) => ({ ...x, variables: { ...(x.variables || {}) } }));
+        warnings.push(`Synergie ${t.apiName}: doppelte Stufen ohne passende tactics.tools-Zeilen — Stufen des letzten Bundles`);
+      } else {
+        warnings.push(`Synergie ${t.apiName}: doppelte Stufen ohne passende tactics.tools-Zeilen — nur eine Stufe je Zahl`);
+      }
+    }
+    if (unknownStyles.length) warnings.push(`Synergie ${t.apiName}: unbekannte Stufenfarbe ${unknownStyles.join('/')}`);
     if (!tiers.length && (t.units || []).length) {
       const nums = [...new Set(parseTierRows(html).rows.map(r => r.n))].sort((a, b) => a - b);
       if (nums.length) {

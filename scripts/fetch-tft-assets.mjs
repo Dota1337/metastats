@@ -32,6 +32,7 @@ import { isSourceDown } from './lib/source-down.mjs';
 import { cdragonHashToPath } from './lib/tft-image-paths.mjs';
 import { LISTING_URL, listingStamp, nextBundleStamp } from './lib/tft-data-freshness.mjs';
 import { activeItemsByEvidence, coversPrevious, fillAugmentIconsFromFamily, filterAugmentsByEvidence, markAugmentAliases, MECHANIC_ITEM_NAMES, MECHANIC_ITEMS_BY_SET, ttEvidence, ttTiers } from './lib/tft-tt-whitelist.mjs';
+import { TRAIT_TIERS_RIOT, markQuestTiers, questTraitIds, withSections } from './lib/tft-trait-tiers.mjs';
 import { SOURCE_LANGS, buildMetatftSet, fetchMissingExtraIcons, loadMetatftSource, markUnlocks, metatftLookupUrl, readAssigned, tacticsToolsUrl, unlockIdsOf, unlockInfoOf } from './lib/tft-metatft-source.mjs';
 
 const SOURCE_URL = 'https://raw.communitydragon.org/latest/cdragon/tft/en_us.json';
@@ -218,13 +219,20 @@ async function buildFallback(set, cd) {
   const cdItemsById = new Map((cd?.items || []).filter(it => it?.apiName).map(it => [it.apiName, it]));
   const exists = p => existsSync(`public${p}`);
   const addTtOnly = TT_WHITELIST;
-  let fb = buildMetatftSet({ set, mt, tt, cdItemsById, exists, addTtOnly });
+  // Stufen des letzten Bundles desselben Sets: Rueckfall, wenn Riots doppelte Stufen
+  // sich nicht ordnen lassen (tft-trait-tiers.mjs).
+  let previousTraits = null;
+  try {
+    const prev = JSON.parse(readFileSync(`public/tft-assets-${set}.json`, 'utf8'));
+    if (prev?.set === set) previousTraits = prev.traits || null;
+  } catch { /* Erstlauf eines Sets */ }
+  let fb = buildMetatftSet({ set, mt, tt, cdItemsById, exists, addTtOnly, previousTraits });
   // Bilder nur mit --extra-icons laden (Daten-Lauf, der public/tft-extra mit eincheckt).
   if (process.argv.includes('--extra-icons') && fb.iconFiles.length) {
     await fetchMissingExtraIcons(fb.iconFiles, {
       write: (file, buf) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, buf); },
     });
-    fb = buildMetatftSet({ set, mt, tt, cdItemsById, exists, addTtOnly });
+    fb = buildMetatftSet({ set, mt, tt, cdItemsById, exists, addTtOnly, previousTraits });
   }
   for (const w of fb.warnings) console.warn(`       WARN ${w}`);
   if (fb.errors.length) {
@@ -586,15 +594,18 @@ async function main() {
     // per-tier templated copy in `desc`, so we keep the raw desc + structured
     // tiers and let the frontend render either the full text once or
     // per-tier pills with style + variable breakdown.
-    const tiers = (t.effects || [])
-      .filter(e => e && typeof e.minUnits === 'number')
-      .sort((a, b) => (a.minUnits || 0) - (b.minUnits || 0))
+    // Doppelte Zahlen sind echte Riot-Stufen (Heartsteel 7 Gold + 7 Prismatisch, True
+    // Damage A-/B-Seite, scripts/lib/tft-trait-tiers.mjs): dann Reihenfolge der Quelle
+    // behalten und Abschnitte setzen. Ohne Doppel wie bisher nach minUnits sortiert.
+    const rawTiers = (t.effects || []).filter(e => e && typeof e.minUnits === 'number');
+    const keepOrder = TRAIT_TIERS_RIOT && new Set(rawTiers.map(e => e.minUnits)).size !== rawTiers.length;
+    const tiers = withSections((keepOrder ? rawTiers : [...rawTiers].sort((a, b) => (a.minUnits || 0) - (b.minUnits || 0)))
       .map(e => ({
         minUnits: e.minUnits,
         maxUnits: e.maxUnits ?? null,
         style: e.style ?? 0,
         variables: e.variables || {},
-      }));
+      })));
     // Synergie ohne Stufen (Eclipse): der Eintrag hat keine minUnits, seine Werte
     // gehoeren trotzdem in den Text.
     const stageless = tiers.length ? null : (t.effects || []).find(e => e?.variables && Object.keys(e.variables).length);
@@ -890,6 +901,29 @@ async function main() {
     const filled = fillAugmentIconsFromFamily(augments, activeAugments, icon => !needsOwnIcon(icon));
     if (filled) console.log(`       augment-icons: ${filled} neue Kennungen mit dem Bild ihrer Familie`);
   }
+  // Quest-Stufen: Prismatisch-Stufen, die es nur ueber ein Quest-Augment gibt (Set 19:
+  // Heartsteel, Pentakill, True Damage, K/DA, Ionic Spark). Riot Data Dragon zuerst,
+  // Rueckfall Augment-Text des Bundles; findet keiner etwas, die Quest-Synergien des
+  // letzten Bundles desselben Sets (sonst kippen sie still auf Prismatisch).
+  let questSource = null;
+  if (TRAIT_TIERS_RIOT) {
+    let ddAugments = null;
+    try {
+      const v = (await fetchJSONRaw('https://ddragon.leagueoflegends.com/api/versions.json'))?.[0];
+      if (typeof v !== 'string' || !/^\d+(\.\d+)*$/.test(v)) throw new Error(`unerwartete Version ${JSON.stringify(v)}`);
+      ddAugments = (await fetchJSONRaw(`https://ddragon.leagueoflegends.com/cdn/${v}/data/en_US/tft-augments.json`))?.data ?? null;
+      if (!ddAugments) throw new Error('ohne data');
+    } catch (e) { console.warn(`       WARN quest-stufen: Riot Data Dragon nicht lesbar (${e.message}) — Augment-Text des Bundles`); }
+    let questIds = questTraitIds(augments, ddAugments);
+    questSource = questIds.size ? ([...questIds.values()].every(s => s === 'riot') ? 'riot-ddragon' : 'bundle-text') : null;
+    if (!questIds.size && previousBundle) {
+      const prev = Object.entries(previousBundle.traits || {}).filter(([, tr]) => (tr?.tiers || []).some(x => x.quest)).map(([id]) => id);
+      if (prev.length) { questIds = new Map(prev.map(id => [id, 'previous'])); questSource = 'previous'; console.warn(`       WARN quest-stufen: kein Quest-Augment gefunden — ${prev.length} Synergien aus dem letzten Bundle`); }
+    }
+    const q = markQuestTiers(traits, questIds);
+    for (const id of q.withoutTier) console.warn(`       WARN quest-stufen: ${id} hat ein Quest-Augment, aber keine Prismatisch-Stufe`);
+    console.log(`       quest-stufen: ${q.marked} Stufen in ${questIds.size} Synergien (${questSource ?? 'keine'})`);
+  }
   console.log(`       items: ${Object.keys(items).length}  active.items: ${activeItems.length}  champions: ${Object.keys(champions).length}  traits: ${Object.keys(traits).length}  augments: ${Object.keys(augments).length}  active.augments: ${activeAugments.length}  chibis: ${Object.keys(chibis).length}  tacticians: ${Object.keys(tacticians).length}`);
 
   // Ersatzquelle: MetaTFTs `code` (Set-18-Gegenprobe: 76/76 gleich CDragons Teamplanner).
@@ -920,6 +954,7 @@ async function main() {
     // Woher Units/Synergien/Items stammen. Wechselt sie im selben Set, vergleicht
     // check-tft-bundle-shrink.mjs die Zahlen nicht (andere Kennungs-Menge).
     sourceKind: useFallback ? 'metatft' : 'cdragon',
+    ...(questSource ? { questSource } : {}),
     ...(useFallback ? { fallbackRelease: fallback.release, fallbackGenerated: fallback.generated } : {}),
     cdragonVersion,
     sourceStamp,

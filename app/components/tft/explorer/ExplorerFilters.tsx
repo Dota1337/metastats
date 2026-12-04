@@ -261,6 +261,7 @@ export default function ExplorerFilters({
     const key = `${pre(g)}:t:${tr.id}`;
     const min = tr.l ? traitMin(options, assets, tr.id, tr.l) : null;
     const mins = options.traitById.get(tr.id)?.mins ?? [];
+    const tags = options.traitById.get(tr.id)?.tags ?? [];
     return (
       <Chip key={key} excluded={!!tr.x} open={open === key} onToggle={() => toggle(key)}
         onRemove={() => setTrait(g, tr.id, null)} removeLabel={t('tft.explorer.x.remove')}
@@ -268,9 +269,9 @@ export default function ExplorerFilters({
         label={<>
           <Icon src={traitImg(options, assets, tr.id)} alt={traitName(options, assets, tr.id)} className="w-7 h-7" />
           <span className="truncate max-w-[10rem]">{traitName(options, assets, tr.id)}</span>
-          {min != null && <span className="text-fg-muted">{tr.le ? '' : '≥'}{min}</span>}
+          {min != null && <span className="text-fg-muted">{tr.le ? '' : '≥'}{min}{tr.l ? tags[tr.l - 1] ?? '' : ''}</span>}
         </>}>
-        {(mins.length > 1 || tr.x) ? <TraitEditor tr={tr} set={p => setTrait(g, tr.id, p)} mins={mins} inGroup={g != null} /> : null}
+        {(mins.length > 1 || tr.x) ? <TraitEditor tr={tr} set={p => setTrait(g, tr.id, p)} mins={mins} tags={tags} inGroup={g != null} /> : null}
       </Chip>
     );
   };
@@ -807,7 +808,7 @@ function ItemEditor({ i, set, inGroup }: { i: ItemFilter; set: (p: Partial<ItemF
   );
 }
 
-function TraitEditor({ tr, set, mins, inGroup }: { tr: TraitFilter; set: (p: Partial<TraitFilter>) => void; mins: number[]; inGroup: boolean }) {
+function TraitEditor({ tr, set, mins, tags, inGroup }: { tr: TraitFilter; set: (p: Partial<TraitFilter>) => void; mins: number[]; tags: string[]; inGroup: boolean }) {
   const { t } = useI18n();
   return (
     <>
@@ -816,7 +817,7 @@ function TraitEditor({ tr, set, mins, inGroup }: { tr: TraitFilter; set: (p: Par
         <Row label={t('tft.explorer.x.level')}>
           <button type="button" className={seg(!tr.l)} onClick={() => set({ l: undefined, le: undefined })}>{t('tft.explorer.x.any')}</button>
           {mins.map((m, i) => (
-            <button key={i} type="button" className={seg(tr.l === i + 1)} onClick={() => set({ l: i + 1 })}>{m}</button>
+            <button key={i} type="button" className={seg(tr.l === i + 1)} onClick={() => set({ l: i + 1 })}>{m}{tags[i]}</button>
           ))}
           <span className="w-2" />
           <MinExact exact={!!tr.le} set={le => set({ le })} disabled={!tr.l} />

@@ -17,7 +17,7 @@ export default function ExplorerView() {
     loadTftAssets().then(a => { if (alive) setAssets(a); });
     return () => { alive = false; };
   }, []);
-  const options = useMemo(() => buildExplorerOptions(assets, lang), [assets, lang]);
+  const options = useMemo(() => buildExplorerOptions(assets, lang, t), [assets, lang, t]);
   const { query, setQuery, backToUnits, data, dataQuery, loading, stale, error, reload } = useTftExplorer();
 
   // Aus den geladenen Daten: sonst taucht die Δ-Zelle beim ersten Filter ueber

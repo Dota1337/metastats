@@ -107,7 +107,7 @@ function item(i, { inGroup = false } = {}) {
 function trait(t, { inGroup = false } = {}) {
   onlyKeys(t, TRAIT_KEYS, 'trait');
   if (inGroup && t.x === true) throw bad('invalid_group_trait');
-  return { id: id(t.id, 'trait'), x: inGroup ? false : bool(t.x), l: int(t.l, 1, 6, 'trait_level'), le: bool(t.le) };
+  return { id: id(t.id, 'trait'), x: inGroup ? false : bool(t.x), l: int(t.l, 1, 8, 'trait_level'), le: bool(t.le) };
 }
 
 function group(g) {

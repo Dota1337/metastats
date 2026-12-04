@@ -628,6 +628,17 @@
     },
 
     {
+      "id": "explorer/trait-stufen",
+      "owner": "metastats-explorer-build.service",
+      "type": "file",
+      "path": "/mnt/HC_Volume_105869432/explorer/status.json",
+      "dateField": "builtAt",
+      "maxAgeDays": 3,
+      "mustBeEmpty": ["traitAxis.alarms"],
+      "note": "Passen die Trait-Stufen des Bundles (public/tft-assets-<Set>.json) zu Riots Spielen? Der naechtliche Explorer-Bau zaehlt auf den Brettern des neuesten Patches (ohne Patch-Randtage) je Synergie und Riot-Stufe: (a) Stufe fehlt im Bundle, (b) Unit-Zahl unter der Bundle-Schwelle, (c) Riot-Farbe passt nicht zur Bundle-Farbe (Paare wie tft/trait-style-axis). Ohne Mindestzahl, Riot ist je Brett eindeutig. Eingebaut 04.12.2026, nachdem MetaTFT Heartsteel/Pentakill/True Damage mit fehlenden Stufen lieferte und Comp-Karten Gold als Prismatisch zeigten (scripts/lib/tft-trait-tiers.mjs). Rot: status.json traitAxis.alarms lesen, dann node scripts/fetch-tft-assets.mjs und den Abschnitt Trait-Stufen im Log pruefen. Absichtlich nicht in alarms (explorer/datei-frische bleibt gruen). Alter nur als Rueckfall, die Frische prueft explorer/datei-frische."
+    },
+
+    {
       "id": "explorer/vollaufbau-frische",
       "owner": "metastats-explorer-build.service",
       "type": "file",

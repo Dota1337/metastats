@@ -97,7 +97,8 @@ export default function ExplorerResults({
         // Oberste Uebercap-Gruppe fasst alles ab EXPLORER_OVERCAP_TOP zusammen (Bau deckelt).
         const over = !r.sub2 ? '' : r.sub2 >= EXPLORER_OVERCAP_TOP
           ? ` ${t('tft.explorer.x.overTop').replace('{n}', String(EXPLORER_OVERCAP_TOP))}` : ` +${r.sub2}`;
-        return `${traitName(options, assets, r.key)}${m != null ? ` ${m}` : ''}${over}`;
+        const tag = r.sub ? options.traitById.get(r.key)?.tags[r.sub - 1] ?? '' : '';
+        return `${traitName(options, assets, r.key)}${m != null ? ` ${m}` : ''}${tag}${over}`;
       }
       case 'comps': {
         const [trait, carry] = r.key.split('__');

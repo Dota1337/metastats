@@ -66,6 +66,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { readComponents as readComponentsFrom, componentsHash } from './lib/explorer-components.mjs';
+import { sectionEnds } from './lib/tft-trait-tiers.mjs';
 import { AGG_SIG, aggEligible, aggDaysFor } from './lib/explorer-agg.mjs';
 import { AGG_SUM_COLS, AGG_HEAD_COLS } from './lib/explorer-agg-build.mjs';
 import { QUERY_TIMEOUT_MS, ROW_LIMIT, ROW_MIN_BOARDS, ROW_ORDER, bad, summarize, finishRows } from './lib/explorer-query.mjs';
@@ -194,6 +195,7 @@ async function openStore() {
   }
   holder.components = readComponents(holder.meta.setNumber);
   holder.compHash = componentsHash(holder.components);
+  holder.traitEnds = readTraitEnds(holder.meta.setNumber);
   holder.bkOk = fileCaps.bk != null && fileCaps.bk === holder.compHash;
   if (fileCaps.counts && COUNTS_ON) holder.caps.add('counts');
   if (fileCaps.games && GAMES_ON) holder.caps.add('games');
@@ -237,6 +239,18 @@ async function loadAgg(conn) {
 // Bau fuer die Tages-Teilsummen nutzt.
 function readComponents(setNumber) {
   return readComponentsFrom(process.cwd(), setNumber, log);
+}
+
+// Abschnittsenden je Synergie (True Damage A-/B-Seite): Stufenfilter enden dort
+// (explorer-query.mjs withTraitBounds). Ohne Bundle: wie bisher, mit Warnung.
+function readTraitEnds(setNumber) {
+  try {
+    const a = JSON.parse(fs.readFileSync(path.join(process.cwd(), `public/tft-assets-${setNumber}.json`), 'utf8'));
+    return sectionEnds(a.traits);
+  } catch (err) {
+    log(`WARNUNG: Abschnitte der Synergien fuer Set ${setNumber} nicht lesbar (${err.message})`);
+    return {};
+  }
 }
 
 function release(holder) {

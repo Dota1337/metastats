@@ -6,7 +6,7 @@ import { useParams, useSearchParams } from 'next/navigation';
 import Nav from '../../../components/Nav';
 import Footer from '../../../components/Footer';
 import { useI18n } from '../../../lib/i18n';
-import { loadTftAssets, tftIconUrl, tftChampionTileUrl, tftLabel, tftLocalTrait, tftTraitDisplayName, tftTraitLabelByName, findTrait, traitTierMinUnits, type TftAssetsBundle, type TftTrait, type TftTraitTier } from '../../../lib/tft-cdragon';
+import { loadTftAssets, tftIconUrl, tftChampionTileUrl, tftLabel, tftLocalTrait, tftTraitDisplayName, tftTraitLabelByName, findTrait, traitTierMinUnits, traitTierSuffix, type TftAssetsBundle, type TftTrait, type TftTraitTier } from '../../../lib/tft-cdragon';
 import { buildExplorerUrl } from '../../../lib/tft-explorer-url';
 import { compsOfTrait, detailKey, listQuery, traitFiltersFrom, traitIdsForParam } from '../../../lib/tft-detail-filters';
 import type { TraitDetailInitial } from '../../../lib/seo/detail-data';
@@ -212,7 +212,7 @@ export default function TftTraitDetailPage({ initial }: { initial: TraitDetailIn
               {traitMeta?.tiers && traitMeta.tiers.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 mt-3">
                   {traitMeta.tiers.map((tier, i) => (
-                    <TierPill key={i} tier={tier} />
+                    <TierPill key={i} tier={tier} newSection={i > 0 && (tier.section ?? 1) !== (traitMeta.tiers![i - 1].section ?? 1)} />
                   ))}
                 </div>
               )}
@@ -248,9 +248,9 @@ export default function TftTraitDetailPage({ initial }: { initial: TraitDetailIn
                 {rendered.generalDesc && <p>{rendered.generalDesc}</p>}
                 {rendered.tiers.length > 0 && (
                   <ul className="space-y-1.5">
-                    {rendered.tiers.map(tier => (
-                      <li key={tier.minUnits} className="flex gap-2 items-start">
-                        <span className="text-accent font-semibold tabular-nums shrink-0 w-7 text-right">({tier.minUnits})</span>
+                    {rendered.tiers.map((tier, i) => (
+                      <li key={i} className="flex gap-2 items-start">
+                        <span className="text-accent font-semibold tabular-nums shrink-0 min-w-7 text-right">({tier.minUnits}{tier.section ? ` ${String.fromCharCode(64 + tier.section)}` : ''})</span>
                         <span>{tier.text}</span>
                       </li>
                     ))}
@@ -302,9 +302,9 @@ export default function TftTraitDetailPage({ initial }: { initial: TraitDetailIn
                       )}
                       {r.tiers.length > 0 && (
                         <ul className="space-y-1 text-xs">
-                          {r.tiers.map(tier => (
-                            <li key={tier.minUnits} className="flex gap-2 items-start">
-                              <span className="text-accent font-semibold tabular-nums shrink-0 w-6 text-right">({tier.minUnits})</span>
+                          {r.tiers.map((tier, i) => (
+                            <li key={i} className="flex gap-2 items-start">
+                              <span className="text-accent font-semibold tabular-nums shrink-0 min-w-6 text-right">({tier.minUnits}{tier.section ? ` ${String.fromCharCode(64 + tier.section)}` : ''})</span>
                               <span className="text-fg-secondary">{tier.text}</span>
                             </li>
                           ))}
@@ -370,7 +370,7 @@ export default function TftTraitDetailPage({ initial }: { initial: TraitDetailIn
           const chartData = traitStats
             .map(s => ({
               // `activation` ist die Stufe; gezeigt wird die Unit-Zahl (User 18.10.2026).
-              label: String(traitTierMinUnits(assets, s.name, s.activation) ?? '—'),
+              label: (() => { const n = traitTierMinUnits(assets, s.name, s.activation); return n == null ? '—' : `${n}${traitTierSuffix(t, assets, s.name, s.activation, true)}`; })(),
               avgPlacement: s.avgPlacement,
               top4: s.top4Rate != null ? s.top4Rate * 100 : null,
               games: s.games,
@@ -456,7 +456,7 @@ export default function TftTraitDetailPage({ initial }: { initial: TraitDetailIn
               const tierName = tier ? traitTierFromBundle(tier.style) : null;
               return (
                 <div key={`${s.name}-${s.activation}`} className="grid grid-cols-[4rem_1fr_5rem_5rem_5rem_5rem] gap-2 px-4 py-2 items-center text-xs border-t border-border-subtle">
-                  <div className="text-right text-accent font-medium">{units ?? '—'}</div>
+                  <div className="text-right text-accent font-medium">{units != null ? `${units}${traitTierSuffix(t, assets, s.name, s.activation, true)}` : '—'}</div>
                   <div>
                     {tierName && (
                       <span
@@ -545,7 +545,7 @@ export default function TftTraitDetailPage({ initial }: { initial: TraitDetailIn
                     <div className="flex-1 min-w-0">
                       <div className="text-white text-sm font-medium truncate">
                         {units != null
-                          ? (t('tft.trait.breakpoint') as string).replace('{n}', String(units)).replace('{trait}', traitName)
+                          ? (t('tft.trait.breakpoint') as string).replace('{n}', String(units)).replace('{trait}', traitName) + traitTierSuffix(t, assets, traitApi, Number(levelStr))
                           : traitName}
                         {variant && <span className="text-[#a892ff]"> · {variant}</span>}
                         {units == null && <>{' '}{levelStr}</>} · {tftLabel(carry, lang) || prettyChar(carryId)}
@@ -579,16 +579,17 @@ export default function TftTraitDetailPage({ initial }: { initial: TraitDetailIn
   );
 }
 
-function TierPill({ tier }: { tier: TftTraitTier }) {
+function TierPill({ tier, newSection = false }: { tier: TftTraitTier; newSection?: boolean }) {
   const { t } = useI18n();
   const tierName = traitTierFromBundle(tier.style);
   const color = traitTierColor(tierName, 'var(--fg-muted)');
   return (
     <div
-      className="flex items-center gap-2 rounded px-2.5 py-1 text-xs font-medium tabular-nums"
+      className={`flex items-center gap-2 rounded px-2.5 py-1 text-xs font-medium tabular-nums${newSection ? ' ml-2' : ''}`}
       style={{ backgroundColor: `${withAlpha(color, 0x18)}`, color, border: `1px solid ${withAlpha(color, 0x40)}` }}
     >
       <span className="text-base font-bold">{tier.minUnits}</span>
+      {tier.section ? <span className="text-[10px] opacity-80">{(t('tft.trait.side') as string).replace('{s}', String.fromCharCode(64 + tier.section))}</span> : null}
       {tierName && <span className="text-[10px] uppercase tracking-widest opacity-80">{t(TIER_LABEL_KEY[tierName])}</span>}
     </div>
   );

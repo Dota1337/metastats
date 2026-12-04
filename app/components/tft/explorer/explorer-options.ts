@@ -1,5 +1,5 @@
 import {
-  showUnlockLock,
+  showUnlockLock, traitTierSuffix,
   tftChampionTileUrl, tftIconUrl, tftLabel, tftPlayableChampions, tftTraitDisplayName, tftTraitIdPrefix,
   type TftAssetsBundle,
 } from '../../../lib/tft-cdragon';
@@ -14,7 +14,10 @@ import type { Lang } from '../../../lib/lang-path';
 
 export interface UnitOption { id: string; name: string; label: string; cost: number; img: string | null; traits: string[]; /** Unlock-Unit (Schloss auf Ergebnis-Kacheln). */ unlock?: boolean }
 export interface ItemOption { id: string; name: string; label: string; bucket: ItemBucket; img: string | null }
-export interface TraitOption { id: string; name: string; label: string; img: string | null; mins: number[] }
+// tags: Zusatz je Stufe, wenn die Zahl allein nicht eindeutig ist („ · A“, „ · Prismatisch“);
+// pick: Stufe aus einer Unit-Zahl waehlbar (keine Quest-Stufe, erste Seite) — tft-cdragon.ts.
+export interface TraitOption { id: string; name: string; label: string; img: string | null; mins: number[]; tags: string[]; pick: boolean[] }
+type TierWordKey = 'tft.trait.side' | 'tft.trait.tier.prismatic';
 
 export interface ExplorerOptions {
   lang: Lang;
@@ -30,7 +33,7 @@ export interface ExplorerOptions {
 const JUNK_NAME = /^@|^tft_item_name_|@[A-Za-z]+@/i;
 const BUCKET_ORDER: ItemBucket[] = ['standard', 'emblem', 'artifact', 'radiant', 'other'];
 
-export function buildExplorerOptions(assets: TftAssetsBundle | null, lang: Lang = 'en'): ExplorerOptions {
+export function buildExplorerOptions(assets: TftAssetsBundle | null, lang: Lang = 'en', tr?: (key: TierWordKey) => string): ExplorerOptions {
   // Sprache ausdruecklich: ohne sie sortieren Server und Browser verschieden.
   const units: UnitOption[] = tftPlayableChampions(assets).map(({ id, champion }) => ({
     id, name: champion.name, label: tftLabel(champion, lang), cost: champion.cost, img: tftChampionTileUrl(assets, champion), traits: champion.traits ?? [],
@@ -60,9 +63,12 @@ export function buildExplorerOptions(assets: TftAssetsBundle | null, lang: Lang 
     const prefix = tftTraitIdPrefix(assets);
     for (const [id, meta] of Object.entries(assets.traits)) {
       if (!meta?.name || (prefix && !id.startsWith(prefix))) continue;
+      const lv = (meta.tiers || []).map((x, i) => ({ x, i })).filter(({ x }) => Number.isFinite(Number(x.minUnits)));
       traits.push({
         id, name: tftTraitDisplayName(assets, id), label: tftTraitDisplayName(assets, id, lang), img: tftIconUrl(assets, meta.icon),
-        mins: (meta.tiers || []).map(x => Number(x.minUnits)).filter(Number.isFinite),
+        mins: lv.map(({ x }) => Number(x.minUnits)),
+        tags: lv.map(({ i }) => (tr ? traitTierSuffix(tr, assets, id, i + 1, true) : '')),
+        pick: lv.map(({ x }) => !x.quest && (x.section ?? 1) === 1),
       });
     }
     traits.sort((a, b) => a.label.localeCompare(b.label, lang));

@@ -13,7 +13,7 @@
 //   - Tier-less Traits (MFUndetermined, CarouselMarket) müssen geskipt werden
 //   - bundle.champions[id]?.traits ?? [] guard für ungeknown Champions
 
-import { findChampion, findTrait, isStarLevelTrait, tftTraitDisplayName, traitTierMinUnits, type TftAssetsBundle, type TftTrait } from './tft-cdragon';
+import { activeTierByCount, findChampion, findTrait, isStarLevelTrait, tftTraitDisplayName, traitTierMinUnits, type TftAssetsBundle, type TftTrait, type TftTraitTier } from './tft-cdragon';
 import { isThreeStarUnit, parseClusterKey } from './tft-cluster';
 import { traitTierFromBundle, type TraitTier } from './tft-trait-style';
 
@@ -123,18 +123,23 @@ export function computeActiveTraits(
     const trait = findTrait(bundle, apiName);
     if (!trait?.tiers || trait.tiers.length === 0) continue; // skip tier-less
     let count = unitCount;
+    // Riots Stufe aus dem Cluster-Schluessel gilt nach Position (K/DA Stufe 7 = 21,
+    // Quest-Stufe, Prismatisch); sonst aus der Unit-Zahl ohne Quest-Stufen
+    // (activeTierByCount, Heartsteel 7–10 = Gold wie im Spiel).
+    let byKey: TftTraitTier | null = null;
     if (isStarLevelTrait(trait)) {
       const fromKey = apiName === slugTrait && parts?.level ? traitTierMinUnits(bundle, apiName, parts.level) : null;
+      if (fromKey != null) byKey = trait.tiers[parts!.level! - 1] ?? null;
       count = fromKey ?? estimateStarSum(traitUnits.get(apiName) || []);
     }
-    const matchingTiers = trait.tiers.filter(t => count >= t.minUnits);
-    if (matchingTiers.length === 0) continue; // nicht aktiv
-    const current = matchingTiers.reduce((a, b) => (a.style > b.style ? a : b));
+    const idx = byKey ? -1 : activeTierByCount(trait.tiers, count);
+    const current = byKey ?? (idx >= 0 ? trait.tiers[idx] : null);
+    if (!current) continue; // nicht aktiv
     // Naechste Schwelle ueber der Unit-Zahl, nicht der naechsthoehere Style:
     // Stufen koennen denselben Style tragen (Elderwood 7 und 9 sind beide Gold)
     // — sonst zeigte Elderwood 7 „noch 4“ (bis 11) statt „noch 2“.
     const higher = trait.tiers
-      .filter(t => t.minUnits > count)
+      .filter(t => !t.quest && (t.section ?? 1) === (current.section ?? 1) && t.minUnits > count)
       .sort((a, b) => a.minUnits - b.minUnits)[0];
     active.push({
       apiName,

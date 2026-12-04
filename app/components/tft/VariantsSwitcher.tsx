@@ -81,7 +81,7 @@ function variantLabel(
   // sind (architect F7 2026-06-21: ohne Level wären alle 4 Buttons „Base").
   // Seit 18.10.2026 als Unit-Zahl („7 Riftbeast“), die Stufe nur als Rueckfall.
   if (cluster && cluster.level > 0) {
-    parts.push(traitTierLabel(t('tft.trait.breakpoint') as string, assets, cluster.trait, cluster.level, lang)
+    parts.push(traitTierLabel(t('tft.trait.breakpoint') as string, assets, cluster.trait, cluster.level, lang, t)
       ?? (t('tft.comp.variant.level') as string).replace('{n}', String(cluster.level)));
   }
   if (v.carryStar === 3) parts.push(t('tft.comp.variant.reroll3'));

@@ -140,6 +140,7 @@ const translations = {
   'tft.trait.tier.silver': t6('Silber', 'Silver', '\uC2E4\uBC84', '\u767D\u94F6', 'Plata', 'Argent'),
   'tft.trait.tier.unique': t6('Einzigartig', 'Unique', '\uACE0\uC720', '\u552F\u4E00', '\u00DAnico', 'Unique'),
   'tft.trait.tier.gold': t6('Gold', 'Gold', '\uACE8\uB4DC', '\u9EC4\u91D1', 'Oro', 'Or'),
+  'tft.trait.side': t6('{s}-Seite', '{s}-Side', '{s}\uBA74', '{s}\u9762', 'cara {s}', 'face {s}'),
   'tft.trait.tier.prismatic': t6('Prismatisch', 'Prismatic', '\uD504\uB9AC\uC998', '\u68F1\u5F69', 'Prism\u00E1tico', 'Prismatique'),
   'nav.leagues': t6('Ligen & Wettbewerbe', 'Leagues & Competitions', '\uB9AC\uADF8 & \uB300\uD68C', '\u8054\u8D5B & \u6BD4\u8D5B', 'Ligas & Competiciones', 'Ligues & Comp\u00E9titions'),
   'nav.searchPlaceholder': t6('Spieler / Champion...', 'Player / Champion...', '\uD50C\uB808\uC774\uC5B4 / \uCC54\uD53C\uC5B8...', '\u73A9\u5BB6 / \u82F1\u96C4...', 'Jugador / Campe\u00F3n...', 'Joueur / Champion...'),

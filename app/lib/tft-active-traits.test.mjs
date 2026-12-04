@@ -45,6 +45,19 @@ test('letzte Schwelle gleichen Styles wird noch angezeigt, ganz oben nichts mehr
   assert.equal(hint('Elderwood', 11), null);
 });
 
+test('Quest-Stufe nie aus der Unit-Zahl: 7–10 Heartsteel = Gold wie im Spiel (Riot 03.12.: 10.765 Bretter)', () => {
+  const b = {
+    champions: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`H${i}`, { name: `H${i}`, traits: ['Heart'] }])),
+    traits: { T_Heart: { name: 'Heart', icon: null, tiers: [[1, 1], [3, 3], [5, 3], [7, 5], [7, 6, true]].map(([minUnits, style, quest]) => ({ minUnits, style, ...(quest ? { quest } : {}) })) } },
+  };
+  const at = (n) => computeActiveTraits(Array.from({ length: n }, (_, i) => ({ characterId: `H${i}` })), '', b)[0];
+  for (const n of [7, 10]) {
+    assert.equal(at(n).tier, 'gold', String(n));
+    assert.equal(at(n).nextStyleMinUnits, null, `${n}: Quest-Stufe ist keine naechste Schwelle`);
+  }
+  assert.equal(at(5).nextStyleMinUnits, 7);
+});
+
 test('Stufe und Farbe bleiben am hoechsten erreichten Style', () => {
   const [e7] = computeActiveTraits(units('Elderwood', 7), '', bundle);
   assert.equal(e7.style, 5);

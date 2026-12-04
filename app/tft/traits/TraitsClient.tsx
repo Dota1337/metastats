@@ -14,7 +14,7 @@ import { usePatchDelta } from '../../lib/usePatchDelta';
 import { patchDeltaOf, traitDeltaKey } from '../../lib/tft-patch-delta';
 import PatchDeltaCell, { deltaHeader } from '../../components/tft/PatchDeltaCell';
 import { useI18n } from '../../lib/i18n';
-import { tftIconUrl, tftLabel, tftTraitLabelByName, traitTierMinUnits, type TftTraitTier } from '../../lib/tft-cdragon';
+import { tftIconUrl, tftLabel, tftTraitLabelByName, traitTierMinUnits, traitTierSuffix, type TftTraitTier } from '../../lib/tft-cdragon';
 import { traitPath } from '../../lib/tft-trait-path';
 import { tipAttrs } from '../../lib/tft-tip';
 import TftHero from '../../components/tft/TftHero';
@@ -178,8 +178,9 @@ export default function TraitsClient({ initialFilters, initial }: {
               const url = tftIconUrl(assets, meta?.icon);
               const tiers: TftTraitTier[] = (meta?.tiers || []) as TftTraitTier[];
               // Stufe → Unit-Zahl wie im Stufen-Streifen daneben (User 18.10.2026).
-              const bestUnits = g.bestName != null && g.bestActivation != null
+              const bestN = g.bestName != null && g.bestActivation != null
                 ? traitTierMinUnits(assets, g.bestName, g.bestActivation) : null;
+              const bestUnits = bestN != null ? `${bestN}${traitTierSuffix(t, assets, g.bestName, g.bestActivation!, true)}` : null;
               return (
                 <a
                   key={g.name}
@@ -240,10 +241,12 @@ function TierStrip({ tiers }: { tiers: TftTraitTier[] }) {
     <div className="flex gap-1 flex-wrap">
       {tiers.map((tier, i) => {
         const color = traitTierColor(traitTierFromBundle(tier.style), 'var(--fg-muted)');
+        // Neuer Abschnitt (True Damage B-Seite): etwas Abstand davor.
+        const newSection = i > 0 && (tier.section ?? 1) !== (tiers[i - 1].section ?? 1);
         return (
           <div
             key={i}
-            className="rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
+            className={`rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums${newSection ? ' ml-1.5' : ''}`}
             style={{ backgroundColor: `${withAlpha(color, 0x22)}`, color, border: `1px solid ${withAlpha(color, 0x55)}` }}
           >
             {tier.minUnits}

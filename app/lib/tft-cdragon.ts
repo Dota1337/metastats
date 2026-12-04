@@ -174,6 +174,11 @@ export interface TftTraitTier {
   maxUnits: number | null;
   style: number;                              // Bundle-Zaehlung 1/3/4/5/6 — Stufe nur ueber traitTierFromBundle (tft-trait-style.ts)
   variables: Record<string, number>;
+  // Riots Doppel-Stufen (04.12.2026, scripts/lib/tft-trait-tiers.mjs): Abschnitt
+  // (True Damage A-/B-Seite, nur bei >= 2 Abschnitten) und Quest-Stufe (nur ueber
+  // ein Quest-Augment erreichbar). Fehlen beide, gilt das alte Verhalten.
+  section?: number;
+  quest?: boolean;
 }
 export interface TftTrait {
   name: string;
@@ -381,26 +386,78 @@ export function isStarLevelTrait(trait: { desc?: string | null } | null | undefi
  *  Position, gegen echte Bretter geprueft (18.10.2026: 90 von 91 Trait-Stufen,
  *  Ausnahme Eclipse ohne Stufen). null statt geratener Zahl: Trait fehlt im
  *  Bundle (anderes Set), keine Stufen, Stufe ausserhalb oder Schwelle nicht
- *  groesser als die davor (Rival 1/1/2 → Stufe 2). Gleiche Regel ohne den
+ *  groesser als die davor im selben Abschnitt (Rival 1/1/2 → Stufe 2) — ausser
+ *  die Stufe ist eine Quest-Stufe (Heartsteel 7 Gold + 7 Prismatisch) oder
+ *  beginnt einen neuen Abschnitt (True Damage B-Seite 3). Gleiche Regel ohne den
  *  Doppel-Check: explorer-options.ts `traitMin`, build-explorer-store.mjs. */
 export function traitTierMinUnits(bundle: TftAssetsBundle | null, traitId: string | null | undefined, tier: number): number | null {
   if (!Number.isInteger(tier) || tier < 1) return null;
   const tiers = findTrait(bundle, traitId)?.tiers;
   const cur = tiers?.[tier - 1]?.minUnits;
   if (typeof cur !== 'number' || !Number.isFinite(cur)) return null;
-  const prev = tier > 1 ? tiers?.[tier - 2]?.minUnits : undefined;
-  if (typeof prev === 'number' && prev >= cur) return null;
+  const t = tiers![tier - 1];
+  const p = tier > 1 ? tiers?.[tier - 2] : undefined;
+  if (p && typeof p.minUnits === 'number' && (p.section ?? 1) === (t.section ?? 1)) {
+    if (p.minUnits > cur) return null;
+    if (p.minUnits === cur && !(t.quest && !p.quest)) return null;
+  }
   return cur;
+}
+
+/** Aktive Stufe (Index) aus einer Unit-Zahl, -1 wenn keine. Quest-Stufen nie
+ *  (nur ueber ein Augment erreichbar, im Spiel sonst Gold: Heartsteel 7–10,
+ *  Pentakill 7–10, True Damage 5–8), nur im ersten Abschnitt (die Seite ist
+ *  aus der Unit-Zahl nicht ablesbar). Fuer Leser ohne Riots Stufe — kennt man
+ *  `tier_current`, gilt die Position. */
+export function activeTierByCount(tiers: readonly TftTraitTier[] | null | undefined, count: number): number {
+  // Wie bisher: hoechste Farbe unter den erfuellten Stufen, bei Gleichstand die
+  // spaetere — nur ohne Quest-Stufen und andere Abschnitte (alte Sets bitgleich).
+  let best = -1;
+  (tiers || []).forEach((t, i) => {
+    if (t.quest || (t.section ?? 1) !== 1 || !(count >= t.minUnits)) return;
+    if (best < 0 || t.style >= tiers![best].style) best = i;
+  });
+  return best;
+}
+
+/** Stufe im Builder-Streifen (Unit-Zahlen, die man stellen kann): erste Seite,
+ *  ohne Quest-Stufen mit derselben Zahl wie eine Stufe davor (Heartsteel 7
+ *  Prismatisch). Eigene Quest-Zahlen bleiben (K/DA 21, Ionic Spark 10). */
+export function countTier(tiers: readonly TftTraitTier[] | null | undefined, i: number): boolean {
+  const t = tiers?.[i];
+  if (!t || (t.section ?? 1) !== 1) return false;
+  return !(t.quest && tiers!.slice(0, i).some(p => (p.section ?? 1) === 1 && p.minUnits === t.minUnits));
+}
+
+/** Zusatz einer Stufe, wenn ihre Zahl allein nicht eindeutig ist: „ · A-Seite“
+ *  (Synergie mit Abschnitten) und/oder „ · Prismatisch“ (Quest-Stufe). Leer
+ *  sonst. `short`: nur der Buchstabe der Seite (Knoepfe). */
+export function traitTierSuffix(
+  tr: (key: 'tft.trait.side' | 'tft.trait.tier.prismatic') => string,
+  bundle: TftAssetsBundle | null, traitId: string | null | undefined, tier: number, short = false,
+): string {
+  const t = Number.isInteger(tier) && tier >= 1 ? findTrait(bundle, traitId)?.tiers?.[tier - 1] : undefined;
+  if (!t) return '';
+  const parts: string[] = [];
+  if (t.section) {
+    const s = String.fromCharCode(64 + t.section);
+    parts.push(short ? s : tr('tft.trait.side').replace('{s}', s));
+  }
+  if (t.quest) parts.push(tr('tft.trait.tier.prismatic'));
+  return parts.length ? ` · ${parts.join(' · ')}` : '';
 }
 
 /** „7 Riftbeast“ aus der Vorlage `{n} {trait}` (i18n `tft.trait.breakpoint`),
  *  null wenn `traitTierMinUnits` keine Zahl kennt — dann bleibt die alte
  *  Stufen-Beschriftung. */
-export function traitTierLabel(pattern: string, bundle: TftAssetsBundle | null, traitId: string | null | undefined, tier: number, lang: Lang = 'en'): string | null {
+export function traitTierLabel(
+  pattern: string, bundle: TftAssetsBundle | null, traitId: string | null | undefined, tier: number, lang: Lang = 'en',
+  tr?: (key: 'tft.trait.side' | 'tft.trait.tier.prismatic') => string,
+): string | null {
   const n = traitTierMinUnits(bundle, traitId, tier);
   const name = tftLabel(findTrait(bundle, traitId), lang);
   if (n == null || !name) return null;
-  return pattern.replace('{n}', String(n)).replace('{trait}', name);
+  return pattern.replace('{n}', String(n)).replace('{trait}', name) + (tr ? traitTierSuffix(tr, bundle, traitId, tier) : '');
 }
 
 // Riots interne apiName-Suffixe weichen für manche Sets vom in-Game Display

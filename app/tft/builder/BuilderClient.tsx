@@ -8,7 +8,7 @@ import Nav from '../../components/Nav';
 import Footer from '../../components/Footer';
 import TftHero from '../../components/tft/TftHero';
 import { useI18n } from '../../lib/i18n';
-import { loadTftAssets, tftChampionTileUrl, tftIconUrl, tftLabel, tftPlayableChampions, tftTraitIdPrefix, tftTraitLabelByName, formatTftDesc, type TftAssetsBundle } from '../../lib/tft-cdragon';
+import { activeTierByCount, countTier, loadTftAssets, tftChampionTileUrl, tftIconUrl, tftLabel, tftPlayableChampions, tftTraitIdPrefix, tftTraitLabelByName, formatTftDesc, type TftAssetsBundle } from '../../lib/tft-cdragon';
 import { buildPlanAheadCode } from '../../lib/tft-plan-ahead-code';
 import { HEX_CLIP, costColor, starColor as starColorOf } from '../../lib/tft-ui';
 import { isElderwoodPlant, plantAllowance, plantName, plantRules, plantStar, trimPlants, type PlantRules } from '../../lib/tft-elderwood-plants';
@@ -424,10 +424,9 @@ export default function BuilderClient({ initialAssets }: {
       if (!traitEntry) continue;
       const [apiName, meta]: any = traitEntry;
       const tiers = meta.tiers || [];
-      let activeIdx: number | null = null;
-      for (let i = tiers.length - 1; i >= 0; i--) {
-        if (count >= (tiers[i].minUnits ?? 99)) { activeIdx = i; break; }
-      }
+      // Ohne Quest-Stufen und nur erste Seite (activeTierByCount): 7 Heartsteel = Gold wie im Spiel.
+      const ai = activeTierByCount(tiers, count);
+      const activeIdx: number | null = ai >= 0 ? ai : null;
       out.push({ apiName, name: displayName, count, tiers, activeIdx, icon: meta.icon });
     }
     return out.sort((a, b) => {
@@ -1132,7 +1131,7 @@ export default function BuilderClient({ initialAssets }: {
                         <div className="flex-1 min-w-0">
                           <div className="text-white text-xs truncate">{tftTraitLabelByName(assets, tr.name, lang)}</div>
                           <div className="flex items-center gap-0.5 mt-0.5">
-                            {tr.tiers.map((tierDef: any, i: number) => (
+                            {tr.tiers.map((tierDef: any, i: number) => !countTier(tr.tiers, i) ? null : (
                               <span
                                 key={i}
                                 className="text-[10px] tabular-nums px-1 rounded"

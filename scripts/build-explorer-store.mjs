@@ -85,6 +85,7 @@ import {
 import { aggStep, aggBindingReason, aggCarrySave, aggCarryMatch } from './lib/explorer-agg-build.mjs';
 import { MASK_SIG, OVER_VALUES } from './lib/explorer-mask.mjs';
 import { maskStep } from './lib/explorer-mask-build.mjs';
+import { evaluateTraitAxis, traitAxisSql } from './lib/explorer-trait-axis.mjs';
 import { FEED_VERSION, feedReadEnabled, feedReadSql, listFeedFiles, pruneFeedDays } from './lib/explorer-feed.mjs';
 import { readComponents, componentsHash } from './lib/explorer-components.mjs';
 import {
@@ -161,7 +162,7 @@ const OPEN_END = '2999-12-31';
 
 // Bau-Skripte, deren Stand die Versuchs-Sperre traegt (decideMode).
 export const CODE_FILES = ['build-explorer-store.mjs', 'lib/explorer-agg-build.mjs', 'lib/explorer-mask-build.mjs',
-  'lib/explorer-agg.mjs', 'lib/explorer-mask.mjs', 'lib/explorer-counts.mjs'];
+  'lib/explorer-agg.mjs', 'lib/explorer-mask.mjs', 'lib/explorer-counts.mjs', 'lib/explorer-trait-axis.mjs'];
 
 function log(...a) { console.log(`[explorer-build ${new Date().toISOString()}]`, ...a); }
 
@@ -1071,6 +1072,7 @@ async function build({ t0, win, testRun, untilMs, files }) {
     //     die die vorige Datei noch nicht kennt.
     const feed = { on: FEED_READ, listed: 0, known: [], read: [], failed: [], rows: 0, dupSelf: 0, added: 0, s: 0 };
     let overcapClipped = null;
+    let traitAxis = null;
     if (FEED_READ) {
       const tf = Date.now();
       let files = listFeedFiles({ set: setNumber, fromDay: addDays(win.w, -1), toDay: win.n, log });
@@ -1195,6 +1197,17 @@ async function build({ t0, win, testRun, untilMs, files }) {
               FROM nt t JOIN trait_min tm ON tm.trait = t.trait AND tm.lvl = t.lvl WHERE tm.tiers > 1)`);
       overcapClipped = { over: num(r.over), under: num(r.under) };
       if (overcapClipped.under > 0) log(`Uebercap: ${overcapClipped.under} Zeilen unter der Schwelle (Bundle-Schwellen pruefen)`);
+    }
+    // Bundle-Stufen gegen Riots Spiele des neuesten Patches (explorer-trait-axis.mjs).
+    // Eigenes Feld, nicht in alarms: Vertrag explorer/trait-stufen.
+    try {
+      const bundleTraits = JSON.parse(fs.readFileSync(path.join(ROOT, `public/tft-assets-${setNumber}.json`), 'utf8')).traits;
+      traitAxis = evaluateTraitAxis(await all(traitAxisSql), bundleTraits);
+      log(`Trait-Stufen (Patch ${traitAxis.patch ?? '—'}): ${traitAxis.checked} Synergien geprueft`
+        + (traitAxis.alarms.length ? `, ABWEICHUNG: ${traitAxis.alarms.join('; ')}` : ', passt'));
+    } catch (e) {
+      traitAxis = { alarms: [`Abgleich gescheitert: ${String(e.message).split(String.fromCharCode(10))[0]}`] };
+      log(`Trait-Stufen: Abgleich gescheitert: ${e.message}`);
     }
     await run(boardRankSql);
     await run(playersSql);
@@ -1431,6 +1444,7 @@ async function build({ t0, win, testRun, untilMs, files }) {
         rows: feed.rows, dupSelf: feed.dupSelf, added: feed.added, pruned: feedPruned,
       } : null,
       overcapClipped,
+      traitAxis,
       aggDays: { covered: agg.covered, total: agg.total }, aggNew: agg.newDays, aggSig: agg.token ? AGG_SIG : null,
       aggCarried: agg.carried, aggCarryReason: carryInfo.reason, aggPartCapped: agg.partCapped,
       maskDays: { covered: mask.covered, total: mask.total }, maskNew: mask.newDays, maskCarried: mask.carried,

@@ -48,7 +48,7 @@ export default function WhatToBuildView() {
     loadTftAssets().then(a => { if (alive) setAssets(a); });
     return () => { alive = false; };
   }, []);
-  const options = useMemo(() => buildExplorerOptions(assets, lang), [assets, lang]);
+  const options = useMemo(() => buildExplorerOptions(assets, lang, t), [assets, lang, t]);
   const kindOf = useMemo(() => (id: string) => itemBucketOf(id, assets), [assets]);
 
   // Unbekannte Unit in der Adresse (alter Link, anderes Set): keine leere Box.

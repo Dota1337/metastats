@@ -28,7 +28,7 @@ import {
 import { aggDaysFor } from './explorer-agg.mjs';
 import {
   QUERY_TIMEOUT_MS, ROW_LIMIT, ROW_MIN_BOARDS, ROW_ORDER, filterWhere, finishRows, headOut, itemCond, liveRows, runQuery,
-  scopeWhere, traitCond, unitCond,
+  scopeWhere, traitCond, unitCond, withTraitBounds,
 } from './explorer-query.mjs';
 import { hasBoardFilters, needsLive } from './explorer-normalize.mjs';
 
@@ -140,6 +140,7 @@ export async function runQueryWay(holder, q, {
   timeoutMs = QUERY_TIMEOUT_MS, warm = false, minLeftMs = 0, fallbackMaxMs = Infinity, log = () => {},
 } = {}) {
   const t0 = Date.now();
+  q = withTraitBounds(q, holder.traitEnds);
   const plan = maskPlan(holder.mask, q, holder.compHash);
   let left = timeoutMs;
   if (plan) {

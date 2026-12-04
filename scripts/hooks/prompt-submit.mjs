@@ -83,7 +83,7 @@ if (sessionId) {
 // Text nach.
 const POINTER = [
   'Kernregeln gelten unveraendert: verifizieren vor behaupten (selbst messen, keine',
-  'Subagent-Zahlen ungeprueft), Befund zuerst in max. drei Zeilen, Beleg-Pflicht fuer',
+  'Subagent-Zahlen ungeprueft), Befund zuerst, kompakt und ohne Fachbegriffe, Beleg-Pflicht fuer',
   'jede Zahl, Plan vor Code, unabhaengige Tool-Calls in EINE Message.',
   'Volltext: .claude/rules/00-kernregeln.md (Quelle infra/claude-settings/discipline.md).',
 ].join(' ');

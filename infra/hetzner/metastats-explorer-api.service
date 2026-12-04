@@ -9,8 +9,9 @@ EnvironmentFile=/etc/metastats-crawler/env
 ExecStart=/usr/bin/node scripts/explorer-duckdb-server.mjs
 Restart=on-failure
 RestartSec=5
-# DuckDB bekommt memory_limit 1GB; der Rest ist Node + Ergebnis-Cache.
-MemoryMax=1536M
+# DuckDB bekommt memory_limit EXPLORER_API_MEM (1800MB, bis 04.12.2026 1GB);
+# der Rest ist Node + Ergebnis-Cache.
+MemoryMax=2560M
 CPUQuota=150%
 # Nur lesend auf der Datei, schreibend nur im eigenen Auslagerungsordner.
 ReadWritePaths=/mnt/HC_Volume_105869432/explorer/tmp-api

@@ -90,8 +90,8 @@ SystemCallErrorNumber=EPERM
 # --- END metastats-hardening-floor ---
 # Ausnahmen dieser Unit (stehen bewusst NACH dem Boden — systemd nimmt
 # bei Nicht-Listen-Direktiven die letzte Zuweisung):
-#   Tages-Cursor (lib/daily-crawl-cursor.mjs) + Advisory-Lock. Cursor-Schreibfehler wird geschluckt -> ohne das hier laeuft der Crawl still ins Leere. Dazu die Ablage der 3-Stunden-Stuecke (TFT_DETAIL_STORE, final-order.json), "-" = darf fehlen.
-ReadWritePaths=/etc/metastats-crawler /run/lock -/mnt/HC_Volume_105869432/metastats-tft-slices
+#   Tages-Cursor (lib/daily-crawl-cursor.mjs) + Advisory-Lock. Cursor-Schreibfehler wird geschluckt -> ohne das hier laeuft der Crawl still ins Leere. Dazu die Ablage der 3-Stunden-Stuecke (TFT_DETAIL_STORE, final-order.json) und der Explorer-Zufluss (lib/explorer-feed.mjs), "-" = darf fehlen.
+ReadWritePaths=/etc/metastats-crawler /run/lock -/mnt/HC_Volume_105869432/metastats-tft-slices -/mnt/HC_Volume_105869432/explorer-feed
 
 [Install]
 WantedBy=multi-user.target

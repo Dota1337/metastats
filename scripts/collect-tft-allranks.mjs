@@ -56,6 +56,7 @@ import { observeSeeds } from './lib/tft-set-rank-seeds.mjs';
 import { openMatchStore, storeRoot } from './lib/tft-match-store.mjs';
 import { blockAcquire, releaseLock } from './lib/advisory-lock.mjs';
 import { clearSliceDay } from './lib/tft-supabase-writer.mjs';
+import { feedAllowed, openFeedWriter } from './lib/explorer-feed.mjs';
 
 const args = process.argv.slice(2);
 const arg = (k, def) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : def; };
@@ -410,11 +411,24 @@ async function main() {
     }
     return raw;
   };
+  // Explorer-Zufluss (lib/explorer-feed.mjs): genau die Spiele, die hier
+  // gezaehlt werden, mit allen 8 Spielern. Geliefert wird erst, wenn die
+  // Tagesstatistik geschrieben ist; jeder Fehler kostet nur den Zufluss.
+  let feed = null;
+  const feedBlock = feedAllowed({ mode: MODE, skipSupabase: SKIP_SUPABASE, labelSet: CURRENT_SET, fileSet: setMeta.setNumber });
+  if (feedBlock) console.log(`  [feed] kein Explorer-Zufluss: ${feedBlock}`);
+  else {
+    try { feed = openFeedWriter({ set: CURRENT_SET, day: DAY, region: REGION }); } catch (err) {
+      console.log(`  [feed] nicht nutzbar (${err.message}) — ohne Explorer-Zufluss`);
+    }
+  }
   const { consumed, stopped } = await orderedPool(ids, { concurrency: CONCURRENCY, shouldStop: () => aborting }, fetchDetail, (raw, id, j) => {
     if (!raw || raw._status) { totalSkipped++; }
     else {
       agg ??= emptyAggregate();
-      aggregateMatch(raw, agg, { tierBucket: matchTier[id], currentSet: CURRENT_SET, proPuuids, catalog: CATALOG?.catalog ?? null });
+      if (aggregateMatch(raw, agg, { tierBucket: matchTier[id], currentSet: CURRENT_SET, proPuuids, catalog: CATALOG?.catalog ?? null })) {
+        feed?.add(raw);
+      }
       collectNames(raw, namesByPuuid);
     }
     if ((j + 1) % 100 === 0 || j === ids.length - 1) {
@@ -444,6 +458,9 @@ async function main() {
     console.log('  [signal] Katalog-Lauf abgebrochen — nichts geschrieben');
     agg = null;
   }
+  // Explorer-Zufluss gilt nur, wenn die Tagesstatistik desselben Laufs voll
+  // geschrieben ist — sonst zaehlten Explorer und Tagesseiten verschiedene Spiele.
+  let supaWritten = false;
   if (agg) {
     const finalized = finalize(agg, { ...SAVE_MIN_GAMES, minCompGames: MIN_COMP_GAMES });
     const payload = {
@@ -470,7 +487,7 @@ async function main() {
 
     if (!SKIP_SUPABASE) {
       console.log(`\n[supabase] writing ${REGION} day=${DAY} patch=${PATCH} set=${CURRENT_SET} (${payload.matchesAnalyzed} matches)`);
-      await withWriteLock(() => writeTftStatsToSupabase({
+      const res = await withWriteLock(() => writeTftStatsToSupabase({
         region: REGION,
         day: DAY,
         patch: PATCH,
@@ -479,14 +496,24 @@ async function main() {
         catalogId: CATALOG?.catalogId ?? null,
         partial: aborting,
       }));
+      supaWritten = res?.written === true;
     }
   } else if (!SKIP_SUPABASE && !aborting) {
     // Keine Spiele im vollen Tag: Stueck-Zeilen des Tages duerfen nicht als
     // Tageswert stehen bleiben (logic-flow-critic 01.12.2026).
     try {
       await clearSliceDay({ region: REGION, day: DAY });
+      supaWritten = true; // leerer Tag: Zeiger mit 0 Spielen = „geliefert, nichts da“
     } catch (err) {
       console.log(`[supabase] Stueck-Zeilen nicht geraeumt: ${err.message}`);
+    }
+  }
+  if (feed) {
+    try {
+      if (supaWritten && !aborting) await feed.commit({ patch: PATCH, sampledPlayers: uniquePlayers.length });
+      else await feed.abort(aborting ? 'Lauf abgebrochen' : 'Tagesstatistik nicht geschrieben');
+    } catch (err) {
+      console.log(`  [feed] ${err.message} — ohne Explorer-Zufluss`);
     }
   }
 

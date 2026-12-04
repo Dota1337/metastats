@@ -14,7 +14,9 @@ EnvironmentFile=/etc/metastats-crawler/env
 # Build, endet dieser Start ohne Fehler. Taeglich Teil-Aufbau (nur neu
 # angekommene Partien), einmal je Woche und bei Bedarf Vollaufbau.
 # Exit 2 = Vollaufbau noetig, aber mit diesem Code-Stand schon gescheitert
-# (alte Datei bleibt). Speichergrenze von DuckDB: EXPLORER_BUILD_MEM (900MB).
+# (alte Datei bleibt). Speichergrenze von DuckDB: EXPLORER_BUILD_MEM (1600MB),
+# Threads: EXPLORER_BUILD_THREADS (2). Seit 04.12.2026 liest der Bau auch die
+# Tagesdateien des Nachtlaufs (explorer-feed) und loescht dort alte Tage.
 ExecStart=/usr/bin/node scripts/build-explorer-store.mjs
 # Abend-Vollaufbau (So 17:00 UTC) darf bis 4 h: harte Grenze fuer Teilsummen und
 # Masken = Zeitlimit − 600 s (runLimits in build-explorer-store.mjs liest es aus
@@ -24,9 +26,13 @@ TimeoutStartSec=14400
 Environment=EXPLORER_TIMEOUT_S=14400
 Nice=19
 IOSchedulingClass=idle
-CPUQuota=100%
-MemoryMax=2G
-ReadWritePaths=/mnt/HC_Volume_105869432/explorer
+# IOSchedulingClass wirkt beim Scheduler "none" (sdb) nicht — die Platten-Bremse
+# laesst Postgres auf demselben Volume Luft (perf-critic 04.12.2026).
+IOReadBandwidthMax=/dev/sdb 150M
+IOWriteBandwidthMax=/dev/sdb 150M
+CPUQuota=200%
+MemoryMax=3G
+ReadWritePaths=/mnt/HC_Volume_105869432/explorer -/mnt/HC_Volume_105869432/explorer-feed
 StandardOutput=journal
 StandardError=journal
 

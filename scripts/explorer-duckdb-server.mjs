@@ -150,7 +150,9 @@ async function openStore() {
   const instance = await DuckDBInstance.create(DB_PATH, {
     access_mode: 'READ_ONLY',
     threads: '2',
-    memory_limit: '1GB',
+    // 04.12.2026: 1GB → 1800MB (Zufluss aus dem Nachtlauf, 2–3× mehr Bretter;
+    // Unit MemoryMax=2560M). EXPLORER_API_MEM fuer Hand-Eingriffe.
+    memory_limit: /^d+(.d+)?s*(MB|GB|MiB|GiB)$/i.test(process.env.EXPLORER_API_MEM || '') ? process.env.EXPLORER_API_MEM : '1800MB',
     temp_directory: path.join(path.dirname(DB_PATH), 'tmp-api'),
   });
   const holder = {

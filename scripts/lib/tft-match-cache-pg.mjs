@@ -194,7 +194,9 @@ async function fetchIds(regional, puuid, riot, start, count, startTimeSec) {
 // Convert a raw Match-V1 DTO + puuid into the row shape the schema expects.
 // Reuses buildSnapshotForPlayer (which detects set, classifies comp, etc.)
 // so the cache stays in lockstep with what the marketvalue pipeline reads.
-function buildCachedRow(rawMatch, puuid, region) {
+// Exportiert fuer den Explorer-Zufluss des Nachtlaufs (lib/explorer-feed.mjs):
+// gleiche Zeile wie im Cache, damit der Explorer beide gleich zerlegt.
+export function buildCachedRow(rawMatch, puuid, region) {
   const snap = buildSnapshotForPlayer(rawMatch, puuid);
   if (!snap) return null;
   const me = rawMatch.info.participants.find(p => p.puuid === puuid);

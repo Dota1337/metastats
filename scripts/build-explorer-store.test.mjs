@@ -217,6 +217,19 @@ test('decideMode: jeder Pflichtgrund → Vollaufbau', () => {
   }
 });
 
+test('decideMode: Zufluss an/aus (Fingerabdruck feed)', () => {
+  // Erster Lauf mit Zufluss: neuer Schluessel → Vollaufbau.
+  const on = decide({ cur: cur({ hashes: { ...HASHES, feed: 'v1' } }) });
+  assert.equal(on.mode, 'full');
+  assert.ok(on.reasons.some((r) => r.includes('feed')), JSON.stringify(on));
+  // Zufluss bleibt an → Teil-Aufbau.
+  assert.equal(decide({ prev: okPrev({ hashes: { ...HASHES, feed: 'v1' } }), cur: cur({ hashes: { ...HASHES, feed: 'v1' } }) }).mode, 'delta');
+  // Abgeschaltet (EXPLORER_FEED_READ=0): Datei enthaelt Zufluss-Bretter → Vollaufbau.
+  const off = decide({ prev: okPrev({ hashes: { ...HASHES, feed: 'v1' } }) });
+  assert.equal(off.mode, 'full');
+  assert.ok(off.reasons.some((r) => r.includes('weggefallen: feed')), JSON.stringify(off));
+});
+
 test('decideMode: Patch-Aenderung ab Frostgrenze bleibt Teil-Aufbau', () => {
   assert.equal(decide({ patchChanged: ['2026-10-01', '2026-10-07'] }).mode, 'delta');
 });

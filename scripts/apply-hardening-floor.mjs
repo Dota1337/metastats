@@ -40,12 +40,12 @@ const END = '# --- END metastats-hardening-floor ---';
  */
 const EXCEPTIONS = {
   'metastats-daily-crawl.service': [
-    ['ReadWritePaths=/etc/metastats-crawler /run/lock -/mnt/HC_Volume_105869432/metastats-tft-slices',
-      'Tages-Cursor (lib/daily-crawl-cursor.mjs) + Advisory-Lock. Cursor-Schreibfehler wird geschluckt -> ohne das hier laeuft der Crawl still ins Leere. Dazu die Ablage der 3-Stunden-Stuecke (TFT_DETAIL_STORE, final-order.json), "-" = darf fehlen.'],
+    ['ReadWritePaths=/etc/metastats-crawler /run/lock -/mnt/HC_Volume_105869432/metastats-tft-slices -/mnt/HC_Volume_105869432/explorer-feed',
+      'Tages-Cursor (lib/daily-crawl-cursor.mjs) + Advisory-Lock. Cursor-Schreibfehler wird geschluckt -> ohne das hier laeuft der Crawl still ins Leere. Dazu die Ablage der 3-Stunden-Stuecke (TFT_DETAIL_STORE, final-order.json) und der Explorer-Zufluss (lib/explorer-feed.mjs), "-" = darf fehlen.'],
   ],
   'metastats-daily-crawl-resume.service': [
-    ['ReadWritePaths=/etc/metastats-crawler /run/lock -/mnt/HC_Volume_105869432/metastats-tft-slices',
-      'Gleiches Script wie daily-crawl, nur --resume-gaps (Ablage der Stuecke wie dort, "-" = darf fehlen).'],
+    ['ReadWritePaths=/etc/metastats-crawler /run/lock -/mnt/HC_Volume_105869432/metastats-tft-slices -/mnt/HC_Volume_105869432/explorer-feed',
+      'Gleiches Script wie daily-crawl, nur --resume-gaps (Ablage der Stuecke + Explorer-Zufluss wie dort, "-" = darf fehlen).'],
   ],
   'metastats-tft-slice.service': [
     ['ReadWritePaths=/run/lock -/mnt/HC_Volume_105869432/metastats-tft-slices',

@@ -60,7 +60,17 @@
 // Platz auf dem Volume (diskGate; Postgres liegt auf derselben Platte).
 // Env: EXPLORER_BUILD_MEM (DuckDB-Speichergrenze, Vorgabe 900MB),
 //      EXPLORER_DISK_CHECK=0 (Platz-Sperre aus), EXPLORER_DISK_RESERVE_GB,
-//      AGG_BUDGET_S, AGG_MASKS, AGG_PART_CAP (scripts/lib/explorer-agg.mjs).
+//      AGG_BUDGET_S, AGG_MASKS, AGG_PART_CAP (scripts/lib/explorer-agg.mjs),
+//      EXPLORER_BUILD_THREADS (Vorgabe 2), EXPLORER_FEED_READ=0 (ohne Zufluss).
+//
+// Zufluss aus dem Nachtlauf (seit 04.12.2026, scripts/lib/explorer-feed.mjs):
+// Neben Postgres liest der Bau die Tagesdateien des laufenden Sets — jedes
+// Spiel, das die Tagesstatistik zaehlt, mit allen 8 Spielern. Doppelte Bretter
+// (Partie+Spieler) zaehlen einmal, die Postgres-Zeile gewinnt. Der Teil-Aufbau
+// nimmt nur Dateien, die noch nicht in feed_files stehen; eine ersetzte Datei
+// (Nachlauf derselben Region) bringt nur ihre neuen Bretter, der Wochen-
+// Vollaufbau raeumt den Rest. Datei-Zeilen haben keine Ankunftszeit und
+// verschieben den Wasserstand nie.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -75,6 +85,7 @@ import {
 import { aggStep, aggBindingReason, aggCarrySave, aggCarryMatch } from './lib/explorer-agg-build.mjs';
 import { MASK_SIG } from './lib/explorer-mask.mjs';
 import { maskStep } from './lib/explorer-mask-build.mjs';
+import { FEED_VERSION, feedReadEnabled, feedReadSql, listFeedFiles, pruneFeedDays } from './lib/explorer-feed.mjs';
 import { readComponents, componentsHash } from './lib/explorer-components.mjs';
 import {
   COUNT_COLS, COUNTS_HASH, TRAITS_JSON_TYPE, UNITS_JSON_TYPE, buildKeySql, countsLists, countsSelectSql, unitIdSql,
@@ -121,7 +132,14 @@ export const TOTAL_ALARM_FULL_S = 11000;
 // Unit-Zeitlimit ohne EXPLORER_TIMEOUT_S (alte Unit mit TimeoutStartSec=9000):
 // dann gilt die kurze Grenze, damit systemd den Bau nie mitten im Schritt beendet.
 export const UNIT_TIMEOUT_DEFAULT_S = 9000;
-const BUILD_MEM_DEFAULT = '900MB';
+// 04.12.2026: 900MB/1 Thread → 1600MB/2 Threads (Zufluss aus dem Nachtlauf,
+// 2–3× mehr Bretter; Unit MemoryMax=3G, CPUQuota=200%).
+const BUILD_MEM_DEFAULT = '1600MB';
+const BUILD_THREADS_DEFAULT = 2;
+const FEED_READ = feedReadEnabled();
+// Vollaufbau braucht mehr als diesen Anteil des Zeitlimits → Alarm, bevor er
+// mit wachsendem Vorrat nicht mehr hineinpasst.
+export const FULL_LIMIT_ALARM_SHARE = 0.75;
 // Platz-Sperre (17.10.: Vollaufbau lief bei 27 GB frei in „No space left on
 // device"; Postgres und die Sicherungen liegen auf demselben Volume). Bedarf als
 // Vielfaches der vorigen Datei: .work war beim Abbruch 22,4 GB bei 4,35 GB Datei
@@ -245,6 +263,11 @@ export function decideMode({ full = false, marker = false, prev, cur, patchChang
     if (m.duckdbVersion !== cur.duckdbVersion) must.push(`DuckDB ${m.duckdbVersion} → ${cur.duckdbVersion}`);
     for (const [k, v] of Object.entries(cur.hashes)) {
       if (m.hashes?.[k] !== v) must.push(`geaendert: ${k}`);
+    }
+    // Weggefallen (z. B. Zufluss abgeschaltet): die Datei enthaelt Bretter,
+    // die der neue Stand nicht mehr liefern wuerde.
+    for (const k of Object.keys(m.hashes || {})) {
+      if (!(k in cur.hashes)) must.push(`weggefallen: ${k}`);
     }
     if (cur.nTupUpd == null || m.nTupUpd == null) must.push('Aenderungszaehler von Postgres unbekannt');
     else if (m.nTupUpd !== cur.nTupUpd) must.push(`Postgres meldet geaenderte Zeilen (${m.nTupUpd} → ${cur.nTupUpd})`);
@@ -757,6 +780,7 @@ async function build({ t0, win, testRun, untilMs, files }) {
     set: String(setNumber),
     days: String(DAYS),
     counts: COUNTS_HASH,
+    ...(FEED_READ ? { feed: `v${FEED_VERSION}` } : {}),
   };
   const countLists = readCountsLists(setNumber);
   log(`Set ${setNumber}, Fenster ${win.w}..${win.n} (${DAYS} Tage), Rang frei ab ${win.f}, Patch-Quelle ${patches.source}`
@@ -835,7 +859,8 @@ async function build({ t0, win, testRun, untilMs, files }) {
     const mem = /^\d+(\.\d+)?\s*(MB|GB|MiB|GiB)$/i.test(process.env.EXPLORER_BUILD_MEM || '')
       ? process.env.EXPLORER_BUILD_MEM : BUILD_MEM_DEFAULT;
     await run(`SET memory_limit=${sqlStr(mem)}`);
-    await run(`SET threads=1`);
+    const threads = Number(process.env.EXPLORER_BUILD_THREADS) >= 1 ? Math.floor(Number(process.env.EXPLORER_BUILD_THREADS)) : BUILD_THREADS_DEFAULT;
+    await run(`SET threads=${threads}`);
     await run(`SET preserve_insertion_order=false`);
     await run(`SET temp_directory=${sqlStr(files.spill)}`);
     await run(`SET extension_directory=${sqlStr(files.ext)}`);
@@ -1016,7 +1041,6 @@ async function build({ t0, win, testRun, untilMs, files }) {
     const rawStats = await one('SELECT count(*) AS n, max(fetched_ms)::DOUBLE AS wm FROM raw');
     const rawN = Number(rawStats.n);
     log(`Rohdaten: ${rawN} Zeilen in ${scanS.toFixed(1)} s${sinceMs != null ? ` (angekommen ab ${new Date(sinceMs).toISOString()})` : ''}`);
-    if (mode === 'full' && rawN === 0) throw new Error('0 Boards gelesen — Abbruch, alte Datei bleibt');
     const scanAlarmText = scanAlarm({ mode, scanS });
     if (scanAlarmText) alarms.push(scanAlarmText);
     await run(`CREATE TABLE rawk AS SELECT md5_number_upper(match_id || puuid) AS rk_key, * FROM raw`);
@@ -1029,6 +1053,79 @@ async function build({ t0, win, testRun, untilMs, files }) {
       await run('DROP TABLE rawk');
       src = 'fresh';
     }
+
+    // 1b) Zufluss aus dem Nachtlauf (Kopf der Datei). Teil-Aufbau: nur Dateien,
+    //     die die vorige Datei noch nicht kennt.
+    const feed = { on: FEED_READ, listed: 0, known: [], read: [], failed: [], rows: 0, dupSelf: 0, added: 0, s: 0 };
+    if (FEED_READ) {
+      const tf = Date.now();
+      let files = listFeedFiles({ set: setNumber, fromDay: addDays(win.w, -1), toDay: win.n, log });
+      if (untilMs != null) files = files.filter((f) => f.at != null && f.at < untilMs);
+      feed.listed = files.length;
+      let knownIds = new Set();
+      if (mode === 'delta') {
+        const has = Number((await one(`SELECT count(*) AS n FROM duckdb_tables() WHERE database_name = '${outdb}' AND table_name = 'feed_files'`)).n);
+        if (has) knownIds = new Set((await all(`SELECT id FROM ${outdb}.feed_files`)).map((r) => r.id));
+      }
+      feed.known = files.filter((f) => knownIds.has(f.id));
+      const todo = files.filter((f) => !knownIds.has(f.id));
+      const readArgs = { wMs: win.wMs, endMs: win.endMs, limit: LIMIT };
+      if (todo.length) {
+        try {
+          await run(feedReadSql({ table: 'feedraw', paths: todo.map((f) => f.path), ...readArgs }));
+          feed.read = todo;
+        } catch (e) {
+          // Eine kaputte Datei soll nicht alle kosten: einzeln lesen, kaputte
+          // auslassen (nicht in feed_files → naechster Lauf versucht sie wieder).
+          if (diskAbort) throw e;
+          log(`Zufluss: Sammel-Lesen gescheitert (${String(e.message).slice(0, 160)}) — lese einzeln`);
+          await run('DROP TABLE IF EXISTS feedraw');
+          for (const f of todo) {
+            try {
+              if (!feed.read.length) await run(feedReadSql({ table: 'feedraw', paths: [f.path], ...readArgs }));
+              else {
+                await run(feedReadSql({ table: 'feedone', paths: [f.path], ...readArgs }));
+                await run('INSERT INTO feedraw SELECT * FROM feedone');
+                await run('DROP TABLE feedone');
+              }
+              feed.read.push(f);
+            } catch (e2) {
+              if (diskAbort) throw e2;
+              await run('DROP TABLE IF EXISTS feedone');
+              feed.failed.push(f.id);
+              log(`Zufluss: ${f.id} unlesbar (${String(e2.message).slice(0, 160)})`);
+            }
+          }
+        }
+      }
+      if (feed.read.length) {
+        const fc = await one('SELECT count(*) AS n, count(DISTINCT rk_key) AS nk FROM feedraw');
+        feed.rows = Number(fc.n);
+        feed.dupSelf = feed.rows - Number(fc.nk);
+        let fsrc = 'feedraw';
+        if (feed.dupSelf > 0) {
+          await run(`CREATE TABLE feedu AS SELECT * FROM feedraw
+            QUALIFY row_number() OVER (PARTITION BY rk_key ORDER BY match_id, game_datetime) = 1`);
+          await run('DROP TABLE feedraw');
+          fsrc = 'feedu';
+        }
+        // Postgres-Zeile gewinnt; im Teil-Aufbau auch Bretter, die schon in der Datei stehen.
+        await run(`CREATE TABLE feedadd AS SELECT f.* FROM ${fsrc} f
+          WHERE NOT EXISTS (SELECT 1 FROM ${src} r WHERE r.rk_key = f.rk_key)`
+          + (mode === 'delta' ? `
+            AND NOT EXISTS (SELECT 1 FROM ${outdb}.board_rank br WHERE br.k = f.rk_key)` : ''));
+        await run(`DROP TABLE ${fsrc}`);
+        feed.added = Number((await one('SELECT count(*) AS n FROM feedadd')).n);
+        await run(`INSERT INTO ${src} BY NAME SELECT * FROM feedadd`);
+        await run('DROP TABLE feedadd');
+      }
+      feed.s = Math.round((Date.now() - tf) / 1000);
+      log(`Zufluss: ${feed.listed} Dateien (${feed.known.length} bekannt, ${feed.read.length} gelesen`
+        + `${feed.failed.length ? `, ${feed.failed.length} unlesbar` : ''}), ${feed.rows} Bretter, ${feed.dupSelf} doppelt,`
+        + ` ${feed.added} neu in ${feed.s} s`);
+      if (feed.failed.length) alarms.push(`Zufluss: ${feed.failed.length} Datei(en) unlesbar (${feed.failed.slice(0, 3).join(', ')})`);
+    }
+    if (mode === 'full' && rawN + feed.added === 0) throw new Error('0 Boards gelesen — Abbruch, alte Datei bleibt');
 
     // Rang-Quellen: Marktwert-Snapshot (Diamant+) und Rangliste (Emerald+,
     // taeglich 04:30, nach 10 Tagen geloescht).
@@ -1241,6 +1338,16 @@ async function build({ t0, win, testRun, untilMs, files }) {
     await dropCarry();
     tStep = Date.now();
 
+    // Welche Tagesdateien in dieser Datei stecken (Teil-Aufbau liest nur neue).
+    if (FEED_READ) {
+      const inFile = [...feed.known, ...feed.read];
+      await run(`DROP TABLE IF EXISTS ${outdb}.feed_files`);
+      await run(`CREATE TABLE ${outdb}.feed_files(id VARCHAR, day DATE, region VARCHAR, rows BIGINT)`);
+      if (inFile.length) {
+        await run(`INSERT INTO ${outdb}.feed_files VALUES ${inFile
+          .map((f) => `(${sqlStr(f.id)}, ${sqlStr(f.day)}::DATE, ${sqlStr(f.region)}, ${Number(f.rows) || 0})`).join(', ')}`);
+      }
+    }
     await run(`DROP TABLE IF EXISTS ${outdb}.meta`);
     await run(`CREATE TABLE ${outdb}.meta AS SELECT
       now() AS built_at, ${setNumber}::INTEGER AS set_number, ${DAYS}::INTEGER AS days,
@@ -1268,6 +1375,23 @@ async function build({ t0, win, testRun, untilMs, files }) {
     const size = fs.statSync(OUT).size;
     const totalS = (Date.now() - t0) / 1000;
     if (totalS > totalAlarmS) alarms.push(`Laufzeit ${Math.round(totalS)} s (Grenze ${totalAlarmS} s)`);
+    if (mode === 'full' && totalS > FULL_LIMIT_ALARM_SHARE * limits.timeoutS) {
+      alarms.push(`Vollaufbau ${Math.round(totalS)} s = ${Math.round((100 * totalS) / limits.timeoutS)} % des Zeitlimits (${limits.timeoutS} s)`
+        + ` bei ${boards} Brettern — waechst der Vorrat weiter, passt er bald nicht mehr`);
+    }
+    // Tagesdateien vor dem Fenster weg — nur unter der Bau-Sperre, nur das
+    // laufende Set, nie in Testlaeufen.
+    let feedPruned = [];
+    if (FEED_READ && !testRun) {
+      try {
+        // Nie kuerzer als das Standardfenster: ein Hand-Lauf mit --days=7 darf
+        // keine Tage loeschen, die der naechtliche Bau noch braucht.
+        feedPruned = pruneFeedDays({ set: setNumber, keepFrom: addDays(win.n, -(Math.max(DAYS, 45) + 1)) });
+        if (feedPruned.length) log(`Zufluss: Tage ${feedPruned.join(', ')} geloescht`);
+      } catch (e) {
+        alarms.push(`Zufluss: alte Tage nicht geloescht (${e.message})`);
+      }
+    }
     // Datenstand fuer die Vertraege explorer/datei-frische und
     // explorer/vollaufbau-frische (infra/contracts.json).
     writeJsonAtomic(files.status, {
@@ -1276,8 +1400,13 @@ async function build({ t0, win, testRun, untilMs, files }) {
       mode, reasons: decision.reasons, lastFullAt: lastFullMs == null ? null : new Date(lastFullMs).toISOString(),
       durations: {
         totalS: Math.round(totalS), scanS: Math.round(scanS), aggS: agg.s, fpOldS: carryInfo.fpOldS, fpNewS: carryInfo.fpNewS,
-        maskS: mask.s, maskCopyS: mask.copyS, maskCalcS: mask.calcS,
+        maskS: mask.s, maskCopyS: mask.copyS, maskCalcS: mask.calcS, feedS: feed.s,
+        sPerMBoards: boards > 0 ? Math.round(totalS / (boards / 1e6)) : null,
       },
+      feed: feed.on ? {
+        files: feed.listed, known: feed.known.length, read: feed.read.length, failed: feed.failed.length,
+        rows: feed.rows, dupSelf: feed.dupSelf, added: feed.added, pruned: feedPruned,
+      } : null,
       aggDays: { covered: agg.covered, total: agg.total }, aggNew: agg.newDays, aggSig: agg.token ? AGG_SIG : null,
       aggCarried: agg.carried, aggCarryReason: carryInfo.reason, aggPartCapped: agg.partCapped,
       maskDays: { covered: mask.covered, total: mask.total }, maskNew: mask.newDays, maskCarried: mask.carried,

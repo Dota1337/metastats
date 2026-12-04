@@ -1,8 +1,9 @@
 // Build- und Item-Tabellen der Unit-Seite aus der Tages-Statistik
-// (/api/tft/units?id=…), wenn der Data Explorer dazu keine Bretter hat:
-// Gold/Silber/Bronze kennt er nicht (Raenge erst ab Smaragd), und am Set-Start
-// haelt er bis zum naechsten Nachtlauf noch das alte Set. Bis 02.12.2026 standen
-// dort leere Tabellen.
+// (/api/tft/units?id=…), wenn der Data Explorer dazu keine oder kaum Bretter
+// hat: Gold/Silber/Bronze kennt er nicht (Raenge erst ab Smaragd), und am
+// Set-Start fuellt sich sein Vorrat erst ueber Tage (04.12.2026: 306 Bretter im
+// ganzen Vorrat, Olaf 36 gegen 175.047 Tagesspiele). Bis 02.12.2026 standen dort
+// leere Tabellen, bis 04.12.2026 bei „kaum“ Brettern ebenfalls.
 //
 // Ohne Stufe und Place Change: die vergleichen im Explorer Bretter mit gleich
 // vielen Items. Hier waere der Bezug jede Kopie der Unit, auch die ohne Items —
@@ -32,6 +33,20 @@ export interface UnitBasicSource {
   topItems?: ({ item: string } & StatRow)[] | null;
   topItemSets?: ({ items: string[] } & StatRow)[] | null;
   starGames?: Record<string, number> | null;
+}
+
+/** Unter diesem Anteil der Tagesspiele gilt der Explorer als duenn. Normalbetrieb
+ *  (Set 18) lag je Unit bei 0,95 (alle Raenge, 46 Tage), im schlechtesten Fall
+ *  (kleine Region, 7 Tage, frischer Patch) um 0,011; kaputter Vorrat 0,0002.
+ *  0 = nur noch bei 0 Brettern umschalten (Verhalten bis 04.12.2026). */
+export const EXPLORER_MIN_SHARE = 0.005;
+/** Darunter vergleicht die Seite nicht: bei wenigen Tagesspielen ist der Anteil Zufall. */
+export const EXPLORER_MIN_DAILY_GAMES = 500;
+
+/** Explorer kennt nur einen Bruchteil der Spiele, die die Tages-Statistik zaehlt. */
+export function explorerTooThin(explorerGames: number, dailyGames: number): boolean {
+  if (!(dailyGames >= EXPLORER_MIN_DAILY_GAMES)) return false;
+  return explorerGames < dailyGames * EXPLORER_MIN_SHARE;
 }
 
 /** Raenge, die der Explorer nicht kennt: seine Antwort waere die aller Raenge. */

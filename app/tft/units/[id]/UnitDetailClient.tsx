@@ -21,7 +21,7 @@ import CompFamilyListHeader from '../../../components/tft/CompFamilyListHeader';
 import UnitAbilityCard from '../../../components/tft/unit/UnitAbilityCard';
 import UnitBuilds from '../../../components/tft/unit/UnitBuilds';
 import { ItemSlotsCard, SideCard, StarDistCard, TimelineCard, type TimelinePoint } from '../../../components/tft/unit/UnitSideCards';
-import { isBelowExplorerRanks, unitBasicBuilds, type UnitBasicSource } from '../../../lib/tft-unit-basic-builds';
+import { explorerTooThin, isBelowExplorerRanks, unitBasicBuilds, type UnitBasicSource } from '../../../lib/tft-unit-basic-builds';
 import { UNIT_DEFAULT_FILTERS, useUnitExplorer, type UnitExplorerFilters } from '../../../components/tft/unit/useUnitExplorer';
 
 type SlotEntry = { item: string; count: number };
@@ -57,6 +57,8 @@ export default function TftUnitDetailPage({ initial, info: initialInfo }: { init
   const [data, setData] = useState<UnitDetail | null | undefined>(
     () => initial?.detail ? ((initial.detail.unit as UnitDetail | undefined) || null) : undefined);
   const [hasData, setHasData] = useState<boolean | null>(() => initial?.detail ? !!initial.detail.hasData : null);
+  // Filter-Schluessel, zu dem `data` gehoert: beim Rangwechsel steht kurz noch der alte Stand.
+  const [dataKey, setDataKey] = useState<string | null>(() => (initial?.detail ? initial.key : null));
   const [assets, setAssets] = useState<TftAssetsBundle | null>(() => initial?.assets ?? null);
   const [comps, setComps] = useState<CompsState | null>(() => initial?.comps ?? null);
   const [info, setInfo] = useState<UnitInfoFile | null>(initialInfo);
@@ -64,11 +66,19 @@ export default function TftUnitDetailPage({ initial, info: initialInfo }: { init
   const [filters, setFilters] = useState<UnitExplorerFilters>(UNIT_DEFAULT_FILTERS);
   const belowExplorer = isBelowExplorerRanks(bucket);
   const explorer = useUnitExplorer(id, region, bucket, filters, !belowExplorer);
-  // Der Explorer hat zu dieser Ansicht keine Bretter → Tabellen aus der
-  // Tages-Statistik. `data` kann beim Rangwechsel kurz noch der alte Stand sein.
+  // Der Explorer hat zu dieser Ansicht keine oder kaum Bretter → Tabellen aus
+  // der Tages-Statistik. Verglichen wird nur, wenn beide Seiten zum aktuellen
+  // Filter gehoeren; solange eine laedt, gilt die letzte Entscheidung weiter
+  // (sonst sprang die Tabelle beim Rangwechsel Tages → Explorer → Tages).
+  const thinNow = explorer.games != null && data && dataKey === detailKey(id, { region, bucket, days })
+    ? explorerTooThin(explorer.games, data.games)
+    : null;
+  const [thinHeld, setThinHeld] = useState(false);
+  if (thinNow != null && thinNow !== thinHeld) setThinHeld(thinNow);
+  const thin = thinNow ?? thinHeld;
   const basic = useMemo(
-    () => (data && (belowExplorer || explorer.empty) ? unitBasicBuilds(data) : null),
-    [data, belowExplorer, explorer.empty],
+    () => (data && (belowExplorer || explorer.empty || thin) ? unitBasicBuilds(data) : null),
+    [data, belowExplorer, explorer.empty, thin],
   );
 
   const initialPending = !!(initial?.detail?.unit as UnitDetail | undefined)?.itemsPending;
@@ -83,7 +93,7 @@ export default function TftUnitDetailPage({ initial, info: initialInfo }: { init
   const selectBucket = (next: TierBucket) => {
     const k = detailKey(id, { region, bucket: next, days });
     const d = loadedDetail.current.get(k);
-    if (d && shownDetail.current !== k) { shownDetail.current = k; setHasData(d.hasData); setData(d.unit); }
+    if (d && shownDetail.current !== k) { shownDetail.current = k; setHasData(d.hasData); setData(d.unit); setDataKey(k); }
     const c = loadedComps.current.get(k);
     if (c && shownComps.current !== k) { shownComps.current = k; setComps(c); }
     setBucket(next);
@@ -116,6 +126,7 @@ export default function TftUnitDetailPage({ initial, info: initialInfo }: { init
           shownDetail.current = key;
           setHasData(v.hasData);
           setData(v.unit);
+          setDataKey(key);
         })
         .catch(() => {
           if (cancelled) return;

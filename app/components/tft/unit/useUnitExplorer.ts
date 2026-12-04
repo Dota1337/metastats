@@ -32,6 +32,10 @@ export interface UnitExplorerState {
   /** Patch, den "neuester" gerade bedeutet (aus der Antwort). */
   latestPatch: string | null;
   loading: boolean;
+  /** Bretter dieser Unit, nur fertig geladen fuer die aktuelle Abfrage beim
+   *  neuesten Patch; sonst null. Die Seite vergleicht damit die Tages-Statistik
+   *  (explorerTooThin in tft-unit-basic-builds.ts). */
+  games: number | null;
   /** Geladen, aber kein einziges Brett dieser Unit (Set-Start: alter Vorrat). */
   empty: boolean;
   error: ExplorerError | null;
@@ -151,8 +155,9 @@ export function useUnitExplorer(unitId: string, region: string, bucket: string, 
   const error = failed?.key === runKey ? failed.code : null;
   const loading = !error && doneKey !== runKey;
   // Nur beim neuesten Patch: ein leerer aelterer Patch ist eine Auswahl, kein leerer Vorrat.
-  const empty = doneKey === runKey && patch == null && stars?.summary.games === 0;
+  const games = doneKey === runKey && patch == null && stars ? stars.summary.games : null;
+  const empty = games === 0;
   // Ausgeschaltet: nichts von einem vorher gewaehlten Rang stehen lassen.
-  if (!enabled) return { stars: null, items: null, builds: null, latestPatch, loading: true, empty: false, error: null, retry };
-  return { stars, items, builds, latestPatch, loading, empty, error, retry };
+  if (!enabled) return { stars: null, items: null, builds: null, latestPatch, loading: true, games: null, empty: false, error: null, retry };
+  return { stars, items, builds, latestPatch, loading, games, empty, error, retry };
 }

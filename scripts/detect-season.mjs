@@ -15,6 +15,7 @@
 import { readFileSync, writeFileSync, existsSync, appendFileSync } from 'node:fs';
 import { request as httpsRequest } from 'node:https';
 import { lookup as dnsLookup } from 'node:dns';
+import { splitReviewReason } from './lib/season-split-review.mjs';
 
 const VERSIONS_URL = 'https://ddragon.leagueoflegends.com/api/versions.json';
 const SEASONS_PATH = 'public/seasons.json';
@@ -61,41 +62,11 @@ function majorOf(patch) {
   return m ? Number(m[1]) : null;
 }
 
+// Split-Pruefung (Abschnitte innerhalb einer Saison) liegt als reine Funktion in
+// lib/, damit ein Test sie pruefen kann, ohne dieses Skript zu laden.
+
 // Riot Patch convention: Patch X.1 of major X marks season start.
 // Returns the first version observed for each major across the full version list.
-// '16.15.1' -> 15
-function minorOf(patch) {
-  const m = String(patch).match(/^\d+\.(\d+)/);
-  return m ? Number(m[1]) : null;
-}
-
-// Splits (Abschnitte innerhalb einer Saison) sind aus der Versionsliste NICHT
-// ableitbar — Riot legt sie redaktionell fest, es gibt keinen Marker im Patch.
-// Beobachtete Abstaende: 2026 16.1 -> 16.9 -> 16.15, 2025 15.1 -> 15.9 -> 15.17.
-// Deshalb meldet diese Pruefung nur "schau nach", genau wie der Saison-Bump eine
-// manuelle Bestaetigung per GitHub-Issue ausloest. Sie erfindet keine Grenze.
-const SPLIT_REVIEW_AFTER_MINORS = 6;
-
-// Gibt einen Grund zurueck, warum die Split-Liste geprueft werden sollte — sonst null.
-function splitReviewReason(season, latestPatch) {
-  if (!season) return null;
-  const splits = Array.isArray(season.splits) ? season.splits : null;
-  if (!splits || splits.length === 0) {
-    return `Saison ${season.id} hat keine splits-Liste in public/seasons.json`;
-  }
-  const latestMinor = minorOf(latestPatch);
-  const newestSplit = splits.reduce(
-    (acc, sp) => ((minorOf(sp.startPatch) ?? -1) > (minorOf(acc.startPatch) ?? -1) ? sp : acc),
-    splits[0],
-  );
-  const newestMinor = minorOf(newestSplit.startPatch);
-  if (latestMinor == null || newestMinor == null) return null;
-  if (latestMinor - newestMinor >= SPLIT_REVIEW_AFTER_MINORS) {
-    return `aktueller Patch ${latestPatch} liegt ${latestMinor - newestMinor} Minor-Patches hinter ${newestSplit.id} (ab ${newestSplit.startPatch}) — neuer Split?`;
-  }
-  return null;
-}
-
 function buildSeasonHistory(versionsNewestFirst) {
   const reversed = [...versionsNewestFirst].reverse(); // oldest first
   const seen = new Map(); // major -> earliest patch string

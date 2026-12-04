@@ -21,7 +21,8 @@
         "id": "s2026-split3",
         "label": "Season 2026 · Split 3",
         "startPatch": "16.15.1",
-        "source": "measured"
+        "source": "measured",
+        "runsToSeasonEnd": true
       }
     ]
   },

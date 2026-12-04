@@ -221,7 +221,9 @@ jobs:
           2. In public/seasons.json unter currentSeason.splits einen Eintrag
              mit id, label, startPatch und source ergaenzen.
           3. splitsIncomplete entfernen, falls gesetzt.
-          4. Issue schliessen." \
+          4. Laeuft der neueste Split laut Riot bis Saisonende (kein neuer
+             Split), stattdessen am neuesten Split runsToSeasonEnd: true setzen.
+          5. Issue schliessen." \
             --label "season-split-review" || echo "::warning::Split-Issue konnte nicht angelegt werden (Etikett season-split-review vorhanden?)"
 
       - name: Fail if champion crawl aborted

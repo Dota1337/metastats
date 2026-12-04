@@ -7,6 +7,7 @@ import {
   sliceKeys, sliceCond, DELETE_SLICE_ROWS, coverageAlarms,
   runLimits, TOTAL_ALARM_S, TOTAL_ALARM_FULL_S,
 } from './build-explorer-store.mjs';
+import { traitsSql, OVERCAP_TOP } from './build-explorer-store.mjs';
 
 test('runLimits: lange Grenze nur im Abend-Vollaufbau, nie ueber Zeitlimit − 600 s oder 02:55 UTC', () => {
   const t17 = Date.parse('2026-11-15T17:00:00Z');
@@ -387,4 +388,13 @@ test('coverageAlarms: Luecke nur im Teil-Aufbau, gesperrte Tage und abgeschaltet
   // Sonntags-Vollaufbau (18.10.: Masken 36/46) und abgeschaltete Schritte: kein Alarm.
   assert.deepEqual(coverageAlarms({ mode: 'full', agg, mask: { ...mask, covered: 36 } }), []);
   assert.deepEqual(coverageAlarms({ mode: 'delta', agg: { ...agg, token: null, covered: 0 }, mask: { ...mask, token: null, covered: 0 } }), []);
+});
+
+test('traitsSql: Uebercap in der CASE-Klausel auf 0..OVERCAP_TOP gedeckelt, in SMALLINT gerechnet', () => {
+  assert.equal(OVERCAP_TOP, 4);
+  const sql = traitsSql.replace(/\s+/g, ' ');
+  // least() ueberspringt NULL — der Deckel muss INNERHALB von CASE stehen, sonst
+  // wuerden einstufige Traits (NULL) zur obersten Gruppe.
+  assert.match(sql, /CASE WHEN tm\.tiers > 1 THEN greatest\(least\(t\.num_units::SMALLINT - tm\.min_units::SMALLINT, 4\), 0\)::TINYINT END AS overcap/);
+  assert.ok(!/TINYINT - /.test(sql), 'keine TINYINT-Subtraktion (num_units > 127 moeglich)');
 });

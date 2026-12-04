@@ -6,6 +6,8 @@ import {
   maskEnabled, maskCarryDays, maskQueue, maskDeadlineMs, maskHardMs, ITEM_COUNTS, MASK_SIG_COMPAT, maskBindingReason,
 } from './explorer-mask.mjs';
 import { AGG_HARD_S } from './explorer-agg.mjs';
+import { OVER_VALUES } from './explorer-mask.mjs';
+import { EXPLORER_OVERCAP_TOP } from '../../app/lib/tft-explorer-query.ts';
 
 // Stolperdraht (Paket 6): MASK_SIG haengt am SQL-Text der Masken (inklusive
 // keySelect), an den Tabellen und am Fingerabdruck. Aendert sich davon etwas,
@@ -169,4 +171,11 @@ test('Fristen: Tauschzeit, harte Grenze, Laufzeit-Alarm — kein Teilsummen-Budg
   assert.equal(maskHardMs({ t0Ms: t2, capMs: t2 + 13_800_000, hardS: 13800 }), t2 + 13_800_000);
   assert.equal(maskDeadlineMs({ t0Ms: t2, capMs: t2 + 13_800_000, hardS: 13800 }), t2 + 13_800_000);
   assert.equal(maskHardMs({ t0Ms: t2, hardS: 13800 }), t2 + 13_800_000);
+});
+
+test('Uebercap: oberste Gruppe der Oberflaeche = hoechster Masken-Wert (Gleichlauf)', () => {
+  // Der Bau deckelt auf max(OVER_VALUES); die Oberflaeche beschriftet diesen Wert
+  // als „+N oder mehr“. Laufen beide auseinander, steht dort eine falsche Zahl.
+  assert.equal(Math.max(...OVER_VALUES), EXPLORER_OVERCAP_TOP);
+  assert.deepEqual(OVER_VALUES, Array.from({ length: EXPLORER_OVERCAP_TOP + 1 }, (_, i) => i));
 });

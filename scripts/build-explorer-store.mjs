@@ -83,7 +83,7 @@ import {
   AGG_HARD_S, AGG_HARD_FULL_S, AGG_SWAP_UTC, nextUtc,
 } from './lib/explorer-agg.mjs';
 import { aggStep, aggBindingReason, aggCarrySave, aggCarryMatch } from './lib/explorer-agg-build.mjs';
-import { MASK_SIG } from './lib/explorer-mask.mjs';
+import { MASK_SIG, OVER_VALUES } from './lib/explorer-mask.mjs';
 import { maskStep } from './lib/explorer-mask-build.mjs';
 import { FEED_VERSION, feedReadEnabled, feedReadSql, listFeedFiles, pruneFeedDays } from './lib/explorer-feed.mjs';
 import { readComponents, componentsHash } from './lib/explorer-components.mjs';
@@ -116,7 +116,8 @@ const QUEUE_RANKED = 1100;
 // Aendert sich, wenn sich das Ergebnis eines Laufs aendern wuerde — erzwingt
 // dann einen Vollaufbau.
 // 3 (18.10.2026): Brett-Zaehler, Spielzeit, Build-Schluessel, players (Paket B+C).
-export const SCRIPT_VERSION = 3;
+// 4 (04.12.2026): Uebercap auf 0..OVERCAP_TOP gedeckelt (K/DA zaehlt Sterne, bis +15).
+export const SCRIPT_VERSION = 4;
 export const FREEZE_DAYS = 7;      // Rang ab Stichtag − 7 wird neu bestimmt, davor eingefroren
 export const FULL_EVERY_DAYS = 7;  // spaetestens so oft alles neu (raeumt auch geloeschte Zeilen der Datei auf)
 // Wochen-Vollaufbau nur bei Start in diesem Fenster (Stunde UTC, Timer So
@@ -721,14 +722,25 @@ const unitsSql = (aliases, compList) => `CREATE TABLE nu AS
     FROM (SELECT bid, unnest(ul) AS u FROM b0)
     WHERE u.characterId IS NOT NULL`;
 
+// Hoechster Uebercap-Wert = oberste Gruppe „+4 oder mehr“. Eine Quelle mit den
+// Masken (OVER_VALUES); die Oberflaeche spiegelt ihn als EXPLORER_OVERCAP_TOP
+// (app/lib/tft-explorer-query.ts, Gleichlauf-Test in explorer-mask.test.mjs).
+export const OVERCAP_TOP = Math.max(...OVER_VALUES);
+
 // traits: nur aktive (tier_current > 0, num_units > 0).
-const traitsSql = `CREATE TABLE nt AS
+// Uebercap = Einheiten (bei K/DA Sterne) ueber der Schwelle der Stufe, gedeckelt
+// auf 0..OVERCAP_TOP — sonst verwerfen die Masken (Pruefung g) ganze Tage.
+// Der Deckel steht IN der CASE-Klausel: least() ueberspringt NULL, ausserhalb
+// wuerden einstufige Traits (NULL) zu OVERCAP_TOP. Gerechnet in SMALLINT, weil
+// num_units ueber 127 laut Bundle moeglich ist (K/DA bis 300).
+export const traitsSql = `CREATE TABLE nt AS
   WITH t AS (
     SELECT bid, x.name AS trait, x.tier_current AS lvl, x.num_units AS num_units
     FROM (SELECT bid, unnest(tl) AS x FROM b0)
   )
   SELECT t.bid, t.trait, t.lvl, t.num_units,
-    CASE WHEN tm.tiers > 1 THEN (t.num_units::TINYINT - tm.min_units::TINYINT) END AS overcap
+    CASE WHEN tm.tiers > 1
+      THEN greatest(least(t.num_units::SMALLINT - tm.min_units::SMALLINT, ${OVERCAP_TOP}), 0)::TINYINT END AS overcap
   FROM t LEFT JOIN trait_min tm ON tm.trait = t.trait AND tm.lvl = t.lvl
   WHERE t.lvl > 0 AND t.num_units > 0`;
 
@@ -780,6 +792,7 @@ async function build({ t0, win, testRun, untilMs, files }) {
     set: String(setNumber),
     days: String(DAYS),
     counts: COUNTS_HASH,
+    overcapTop: String(OVERCAP_TOP),
     ...(FEED_READ ? { feed: `v${FEED_VERSION}` } : {}),
   };
   const countLists = readCountsLists(setNumber);
@@ -1057,6 +1070,7 @@ async function build({ t0, win, testRun, untilMs, files }) {
     // 1b) Zufluss aus dem Nachtlauf (Kopf der Datei). Teil-Aufbau: nur Dateien,
     //     die die vorige Datei noch nicht kennt.
     const feed = { on: FEED_READ, listed: 0, known: [], read: [], failed: [], rows: 0, dupSelf: 0, added: 0, s: 0 };
+    let overcapClipped = null;
     if (FEED_READ) {
       const tf = Date.now();
       let files = listFeedFiles({ set: setNumber, fromDay: addDays(win.w, -1), toDay: win.n, log });
@@ -1173,6 +1187,15 @@ async function build({ t0, win, testRun, untilMs, files }) {
     await run(boardsSql);
     await run(unitsSql(aliases, compList));
     await run(traitsSql);
+    // Gedeckelte Zeilen dieses Laufs (nur neue Bretter): over = ueber der obersten
+    // Gruppe (K/DA normal), under = unter der Schwelle (Bundle passt nicht zum Spiel).
+    {
+      const r = await one(`SELECT count(*) FILTER (WHERE d > ${OVERCAP_TOP}) AS over, count(*) FILTER (WHERE d < 0) AS under
+        FROM (SELECT t.num_units::SMALLINT - tm.min_units::SMALLINT AS d
+              FROM nt t JOIN trait_min tm ON tm.trait = t.trait AND tm.lvl = t.lvl WHERE tm.tiers > 1)`);
+      overcapClipped = { over: num(r.over), under: num(r.under) };
+      if (overcapClipped.under > 0) log(`Uebercap: ${overcapClipped.under} Zeilen unter der Schwelle (Bundle-Schwellen pruefen)`);
+    }
     await run(boardRankSql);
     await run(playersSql);
     await run('DROP TABLE b0');
@@ -1407,6 +1430,7 @@ async function build({ t0, win, testRun, untilMs, files }) {
         files: feed.listed, known: feed.known.length, read: feed.read.length, failed: feed.failed.length,
         rows: feed.rows, dupSelf: feed.dupSelf, added: feed.added, pruned: feedPruned,
       } : null,
+      overcapClipped,
       aggDays: { covered: agg.covered, total: agg.total }, aggNew: agg.newDays, aggSig: agg.token ? AGG_SIG : null,
       aggCarried: agg.carried, aggCarryReason: carryInfo.reason, aggPartCapped: agg.partCapped,
       maskDays: { covered: mask.covered, total: mask.total }, maskNew: mask.newDays, maskCarried: mask.carried,

@@ -89,6 +89,11 @@ export interface ExplorerQuery {
 }
 
 // Grenzen wie im Dienst (LIMITS in explorer-normalize.mjs).
+// Hoechster Uebercap-Wert im Traits-Reiter („+4 oder mehr“). Spiegel von
+// OVERCAP_TOP = max(OVER_VALUES) im Explorer-Bau (scripts/lib/explorer-mask.mjs),
+// Gleichlauf-Test in scripts/lib/explorer-mask.test.mjs.
+export const EXPLORER_OVERCAP_TOP = 4;
+
 export const EXPLORER_LIMITS = { units: 9, items: 6, traits: 6, groups: 3, groupMembers: 6, total: 15 } as const;
 
 const ID_RE = /^[A-Za-z0-9_]{1,64}$/;

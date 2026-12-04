@@ -5,7 +5,7 @@ import { costColor } from '../../../lib/tft-ui';
 import type { TftAssetsBundle } from '../../../lib/tft-cdragon';
 import { regionShortLabel } from '../StatsFilterBar';
 import {
-  EXPLORER_LIMITS, EXPLORER_RANKS, EXPLORER_TABS, filterCount, focusApplies, isWeakRow, roundLabel, showTop1, showTop4,
+  EXPLORER_LIMITS, EXPLORER_OVERCAP_TOP, EXPLORER_RANKS, EXPLORER_TABS, filterCount, focusApplies, isWeakRow, roundLabel, showTop1, showTop4,
   type ExplorerQuery, type ExplorerRank, type ExplorerResponse, type ExplorerRow, type ExplorerTab,
 } from '../../../lib/tft-explorer-query';
 import {
@@ -94,7 +94,10 @@ export default function ExplorerResults({
       case 'items': case 'builds': return r.key.split('|').map(i => itemName(options, assets, i)).join(' + ');
       case 'traits': {
         const m = r.sub ? traitMin(options, assets, r.key, r.sub) : null;
-        return `${traitName(options, assets, r.key)}${m != null ? ` ${m}` : ''}${r.sub2 ? ` +${r.sub2}` : ''}`;
+        // Oberste Uebercap-Gruppe fasst alles ab EXPLORER_OVERCAP_TOP zusammen (Bau deckelt).
+        const over = !r.sub2 ? '' : r.sub2 >= EXPLORER_OVERCAP_TOP
+          ? ` ${t('tft.explorer.x.overTop').replace('{n}', String(EXPLORER_OVERCAP_TOP))}` : ` +${r.sub2}`;
+        return `${traitName(options, assets, r.key)}${m != null ? ` ${m}` : ''}${over}`;
       }
       case 'comps': {
         const [trait, carry] = r.key.split('__');

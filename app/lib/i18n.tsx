@@ -3416,6 +3416,7 @@ const translations = {
   'tft.explorer.x.tab.region': t6('Region', 'Region', '\uC9C0\uC5ED', '\u533A\u57DF', 'Regi\u00F3n', 'R\u00E9gion'),
   'tft.explorer.x.tab.rank': t6('Rang', 'Rank', '\uB7AD\uD06C', '\u6BB5\u4F4D', 'Rango', 'Rang'),
   'tft.explorer.x.split.star': t6('nach Sternen', 'by stars', '\uC131\uAE09\uBCC4', '\u6309\u661F\u7EA7', 'por estrellas', 'par \u00E9toiles'),
+  'tft.explorer.x.overTop': t6('+{n} oder mehr', '+{n} or more', '+{n} \uC774\uC0C1', '+{n}\u53CA\u4EE5\u4E0A', '+{n} o m\u00E1s', '+{n} ou plus'),
   'tft.explorer.x.split.over': t6('nach \u00DCberzahl', 'by overcap', '\uCD08\uACFC \uC778\uC6D0\uBCC4', '\u6309\u8D85\u51FA\u4EBA\u6570', 'por exceso', 'par surplus'),
   'tft.explorer.x.focus': t6('Tr\u00E4ger', 'Holder', '\uCC29\uC6A9 \uC720\uB2DB', '\u88C5\u5907\u8005', 'Portador', 'Porteur'),
   'tft.explorer.x.combo.1': t6('Einzeln', 'Single', '\uB2E8\uC77C', '\u5355\u4EF6', 'Individual', 'Seul'),

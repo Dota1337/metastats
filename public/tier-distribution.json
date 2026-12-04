@@ -1,14 +1,14 @@
 {
   "queue": "RANKED_SOLO_5x5",
-  "month": "August 2026",
-  "fetchedAt": "2026-11-29T02:18:47.673Z",
+  "month": "December 2026",
+  "fetchedAt": "2026-12-04T18:37:16.008Z",
   "source": "esportstales.com (data: leagueofgraphs.com)",
   "tiers": [
     {
       "key": "IRON",
       "label": "Iron",
       "color": "#949494",
-      "pct": 3.4
+      "pct": 3.9
     },
     {
       "key": "BRONZE",
@@ -20,13 +20,13 @@
       "key": "SILVER",
       "label": "Silver",
       "color": "#a9b8c0",
-      "pct": 21
+      "pct": 20
     },
     {
       "key": "GOLD",
       "label": "Gold",
       "color": "#c89b3c",
-      "pct": 24
+      "pct": 23
     },
     {
       "key": "PLATINUM",
@@ -38,31 +38,31 @@
       "key": "EMERALD",
       "label": "Emerald",
       "color": "#00a86b",
-      "pct": 13
+      "pct": 14
     },
     {
       "key": "DIAMOND",
       "label": "Dia",
       "color": "#8090da",
-      "pct": 4
+      "pct": 4.1
     },
     {
       "key": "MASTER",
       "label": "Master",
       "color": "#b778e8",
-      "pct": 0.83
+      "pct": 0.84
     },
     {
       "key": "GRANDMASTER",
       "label": "GM",
       "color": "#ea6c6c",
-      "pct": 0.054
+      "pct": 0.046
     },
     {
       "key": "CHALLENGER",
       "label": "Chall",
       "color": "#f0c040",
-      "pct": 0.023
+      "pct": 0.019
     }
   ]
 }

@@ -465,7 +465,6 @@ const translations = {
   'tft.adv.gamesMin':      t6('Spiele min', 'Games min', '\uACBD\uAE30 \uCD5C\uC18C', '\u573A\u6B21\u6700\u5C0F', 'Partidas m\u00EDn', 'Parties min'),
   'tft.adv.preset.gems':       t6('Hidden Gems', 'Hidden Gems', '\uC228\uC740 \uBCF4\uC11D', '\u9690\u85CF\u5B9D\u85CF', 'Joyas Ocultas', 'P\u00E9pites cach\u00E9es'),
   'tft.adv.preset.safe':       t6('Safe Picks', 'Safe Picks', '\uC548\uC804 \uD53D', '\u7A33\u5065\u9009\u62E9', 'Picks Seguros', 'Picks s\u00FBrs'),
-  'tft.adv.preset.tournament': t6('Tournament-stark', 'Tournament-strong', '\uD1A0\uB108\uBA3C\uD2B8 \uAC15\uC138', '\u6BD4\u8D5B\u5F3A\u52BF', 'Fuerte en torneo', 'Fort en tournoi'),
   'tft.regions.title':         t6('Regionen-Meta', 'Region Meta', '\uC9C0\uC5ED\uBCC4 \uBA54\uD0C0', '\u5730\u533AMeta', 'Meta por regi\u00F3n', 'M\u00E9ta par r\u00E9gion'),
   'tft.regions.subtitle':      t6('Was KR vor dem Westen spielt', 'What KR plays before the West', '\uC11C\uC591\uBCF4\uB2E4 \uBA3C\uC800 \uD55C\uAD6D\uC774 \uD50C\uB808\uC774\uD558\uB294 \uAC83', '\u97E9\u670D\u9886\u5148\u897F\u65B9\u7684\u73A9\u6CD5', 'Lo que KR juega antes que Occidente', 'Ce que la KR joue avant l\'Ouest'),
   'tft.regions.lensKr':        t6('KR voraus', 'KR ahead', 'KR \uC55E\uC11C', '\u97E9\u670D\u9886\u5148', 'KR adelantado', 'KR en avance'),

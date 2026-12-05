@@ -179,7 +179,6 @@ export const COMPANION_TRANSLATIONS = {
   'companion.adv.gamesMin': t6('Spiele min', 'Games min', '경기 최소', '场次最小', 'Partidas mín', 'Parties min'),
   'companion.adv.preset.gems': t6('Hidden Gems', 'Hidden Gems', '숨은 보석', '隐藏宝藏', 'Joyas Ocultas', 'Pépites cachées'),
   'companion.adv.preset.safe': t6('Safe Picks', 'Safe Picks', '안전 픽', '稳健选择', 'Picks Seguros', 'Picks sûrs'),
-  'companion.adv.preset.tournament': t6('Tournament-stark', 'Tournament-strong', '토너먼트 강세', '比赛强势', 'Fuerte en torneo', 'Fort en tournoi'),
   // Ab 0.9: Feinregler der Gegner-Markierung auf Riots Spielerliste.
   'companion.settings.nudge': t6('Gegner-Markierung ausrichten', 'Align opponent marking', '상대 표시 위치 조정', '调整对手标记位置', 'Ajustar marca de rivales', 'Ajuster le marquage des adversaires'),
   'companion.settings.nudgeX': t6('Waagrecht', 'Horizontal', '가로', '水平', 'Horizontal', 'Horizontal'),

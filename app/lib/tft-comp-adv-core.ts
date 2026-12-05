@@ -28,10 +28,9 @@ export const ADV_DEFAULT: AdvancedFilters = {
 export const COST_GROUPS: readonly CostGroup[] = ['all', 'reroll', 'mid', 'fast8'];
 
 // Vorlagen der Seite (AdvancedCompFilters.tsx) — die haeufigsten Such-Muster.
-export const ADV_PRESETS: ReadonlyArray<{ key: 'gems' | 'safe' | 'tournament'; filters: AdvancedFilters }> = [
+export const ADV_PRESETS: ReadonlyArray<{ key: 'gems' | 'safe'; filters: AdvancedFilters }> = [
   { key: 'gems', filters: { ...ADV_DEFAULT, avgPlaceMax: 4.4, pickMaxPct: 5, gamesMin: 200 } },
   { key: 'safe', filters: { ...ADV_DEFAULT, top4MinPct: 55, gamesMin: 300 } },
-  { key: 'tournament', filters: { ...ADV_DEFAULT, top1MinPct: 18, gamesMin: 200 } },
 ];
 
 // Harter Schnitt der Liste (Begruendung bei topFamilyKeys, tft-comp-families.ts).

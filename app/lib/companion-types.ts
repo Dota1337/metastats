@@ -225,6 +225,41 @@ export interface CompanionUnitDetail extends CompanionStats {
   itemSets: Array<CompanionStats & { items: string[] }>;
 }
 
+/**
+ * Ab 0.10 (tables?lang=): Kachel einer Belohnung. `icon` absolut oder null („?"-Feld);
+ * `cost` = Rand in Kostenfarbe (Champion), `gold` = goldener Rand (Radiant-Item),
+ * `tint` = eingefaerbtes „?" (fertiges Item gruen, Emblem grau). egg/choice: Gruppe.
+ */
+export type CompanionLootTile =
+  | { kind: 'icon'; text: string; icon: string | null; cost?: number; gold?: true; tint?: 'full' | 'emblem'; stars?: number; count?: string }
+  | { kind: 'egg' | 'choice'; text: string; tiles: CompanionLootTile[] };
+
+export interface CompanionLootRow {
+  cond: string | null;      // Bedingung links („Stage 2+", „30–59 Bling")
+  chance: number | null;    // Prozent
+  label: string;            // Beschriftung neben den Kacheln
+  tiles: CompanionLootTile[];
+}
+
+export interface CompanionLootTable {
+  key: string;
+  name: string;
+  icon: string | null;
+  badges: string[];         // „Stage 3-2", „Patch 19.1" — fertig uebersetzt
+  subs: { label: string | null; rows: CompanionLootRow[] }[];
+}
+
+/** Ab 0.10: Loot-Tabellen wie /tft/tools/tables, Texte fertig in `lang` (ohne Augment-Reiter). */
+export interface CompanionTablesResponse {
+  v: number;
+  set: number;
+  lang: string;
+  fetchedAt: string;
+  sourceLabel: string;
+  sources: { name: string; url: string }[];
+  sections: { key: string; label: string; tables: CompanionLootTable[] }[];
+}
+
 /** Ab 0.10 (items?list=2): Traeger [Unit, Ø-Platz mit dem Item, Delta zum Ø der Unit ohne Item]. */
 export type CompanionItemHolder = [string, number | null, number | null];
 

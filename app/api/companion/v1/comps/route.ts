@@ -6,9 +6,8 @@
 // den Schalter bleibt die Antwort fuer 0.8.x Zeichen fuer Zeichen wie bisher.
 import { NextRequest } from 'next/server';
 import { GET as compsGET } from '../../../tft/comps/route';
-import { buildCompFamilies, currentSetFamilies, dedupeDupOf, familyCost, topFamilyKeys } from '../../../../lib/tft-comp-families';
+import { buildCompFamilies, currentSetFamilies, dedupeDupOf, dedupeRank, familyCost, topFamilyKeys } from '../../../../lib/tft-comp-families';
 import type { CompFamily } from '../../../../components/tft/CompFamilyRow';
-import { previousPatchOf } from '../../../../lib/snapshot-matrix';
 import type { PatchInfo } from '../../../../lib/tft-filters';
 import type { TftAssetsBundle } from '../../../../lib/tft-cdragon';
 import { callRpc, resolveFilters, rpcWindowArgs } from '../../../../lib/tft-supabase-reader';
@@ -207,10 +206,23 @@ async function listV2(request: NextRequest) {
   });
   attachGuides({ comps } as CompanionCompsResponse, families);
 
+  // Doppel fuer die Kachel-Uebersicht (dedupeByCarry) als Beziehung, dazu die
+  // Reihenfolge, in der die Seite behaelt (dedupeRank: Ø, dann Spiele).
+  const dup = dedupeDupOf(families);
+  const rank = dedupeRank(families);
+  for (const c of comps) {
+    const d = dup.get(c.key); if (d) c.dupOf = d;
+    const r = rank.get(c.key); if (r != null) c.dupRank = r;
+  }
+
   // Varianten je Sortierung: dieselben Zeilen, nur die gezeigte Variante wechselt.
+  // Die Variante bestimmt Brett und Item-Traeger und damit auch, welche Kachel
+  // ein Doppel ist (dedupeInfo) — deshalb dupOf je Sortierung, [] = keins.
   for (const sort of COMPANION_LIST_SORTS) {
     if (sort === 'avg') continue;
-    const bySortFam = new Map(currentSetFamilies(buildCompFamilies(rows, sort, assets), assets).map(f => [f.familyKey, f]));
+    const sortFamilies = currentSetFamilies(buildCompFamilies(rows, sort, assets), assets);
+    const bySortFam = new Map(sortFamilies.map(f => [f.familyKey, f]));
+    const dupS = dedupeDupOf(sortFamilies);
     for (const c of comps) {
       const f = bySortFam.get(c.key);
       if (!f) continue;
@@ -220,24 +232,16 @@ async function listV2(request: NextRequest) {
       for (const k of COMPANION_VARIANT_FIELDS) {
         if (JSON.stringify(alt[k] ?? null) !== JSON.stringify(c[k] ?? null)) (diff as Record<string, unknown>)[k] = alt[k] ?? null;
       }
+      const dS = dupS.get(c.key) ?? null;
+      if (JSON.stringify(dS) !== JSON.stringify(c.dupOf ?? null)) (diff as Record<string, unknown>).dupOf = dS ?? [];
       if (Object.keys(diff).length) (c.bySort ??= {})[sort] = diff;
     }
   }
-  // Doppel fuer die Kachel-Uebersicht (dedupeByCarry) als Beziehung.
-  const dup = dedupeDupOf(families);
-  for (const c of comps) { const d = dup.get(c.key); if (d) c.dupOf = d; }
-
-  // Patch-Auswahl wie die Seite (PatchOptions): aktuell, uebersprungene
-  // Kurz-Patches, Vorpatch mit genug Datentagen.
-  const patches = body.patches ?? [];
-  const newest = patches[0];
-  const previous = newest ? previousPatchOf(patches, newest.patch) : null;
-  const prevIdx = previous ? patches.indexOf(previous) : patches.length;
-  const patchOptions = newest ? [
-    { value: 'current', patch: newest.patch },
-    ...patches.slice(1, prevIdx).map(p => ({ value: p.patch, patch: p.patch })),
-    ...(previous ? [{ value: 'previous', patch: previous.patch }] : []),
-  ] : [];
+  // Nur der aktuelle Patch (User 05.12.2026). App 0.9.0 baut ihr Patch-Menue
+  // aus dieser Liste (filter-bar.ts patchOpts) und zeigt dann nur „Aktuell“;
+  // eine leere Liste wuerde dort den alten Rueckfall mit „Vorpatch“ zeigen.
+  const newest = (body.patches ?? [])[0];
+  const patchOptions = [{ value: 'current', patch: newest?.patch ?? body.filters?.patch ?? 'current' }];
 
   const out: CompanionCompsResponse = {
     v: COMPANION_API_VERSION,

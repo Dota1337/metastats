@@ -234,7 +234,9 @@ test('list=2: nur mit Schalter, Abschalter COMPANION_LIST_V2=0', () => {
 
 test('list=2: Filter mit den Grenzen der Seite, Unsinn faellt auf den Standard', () => {
   const q = companionListQuery(new URLSearchParams('patch=19.1b&bucket=master_plus&days=5&region=euw1&sort=pick'));
-  assert.deepEqual(q, { patch: '19.1b', bucket: 'master_plus', days: 5, region: 'euw1' });
+  assert.deepEqual(q, { patch: 'current', bucket: 'master_plus', days: 5, region: 'euw1' });
+  // Kein Vorpatch in der App (User 05.12.2026): auch gespeicherte Altwerte von 0.9.0 werden `current`.
+  assert.equal(companionListQuery(new URLSearchParams('patch=previous')).patch, 'current');
   const d = companionListQuery(new URLSearchParams('patch=../x&bucket=quatsch&days=99&region=EU%20W'));
   assert.deepEqual(d, { patch: 'current', bucket: 'all', days: 7, region: 'all' });
   assert.equal(companionListQuery(new URLSearchParams('')).days, 3);

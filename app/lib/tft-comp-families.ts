@@ -710,7 +710,8 @@ const isDedupeDup = (k: DedupeInfo, x: DedupeInfo): boolean =>
   (k.named.length > 0 && k.named.every(c => x.carriers.has(c)) && x.named.every(c => k.carriers.has(c)))
   || (k.named.some(c => x.named.includes(c)) && jaccard(k.core, x.core) >= DEDUPE_MIN_JACCARD);
 const dedupeAvp = (f: CompFamily) => f.weightedAvgPlacement ?? Number.POSITIVE_INFINITY;
-const dedupeOrder = (a: DedupeInfo, b: DedupeInfo) => dedupeAvp(a.f) - dedupeAvp(b.f) || (b.f.totalGames ?? 0) - (a.f.totalGames ?? 0);
+const dedupeFamilyOrder = (a: CompFamily, b: CompFamily) => dedupeAvp(a) - dedupeAvp(b) || (b.totalGames ?? 0) - (a.totalGames ?? 0);
+const dedupeOrder = (a: DedupeInfo, b: DedupeInfo) => dedupeFamilyOrder(a.f, b.f);
 
 export function dedupeByCarry(families: CompFamily[]): CompFamily[] {
   const info = families.map(dedupeInfo);
@@ -735,6 +736,15 @@ export function dedupeDupOf(families: CompFamily[]): Map<string, string[]> {
     if (dup.length) out.set(x.f.familyKey, dup);
   });
   return out;
+}
+
+/**
+ * Reihenfolge, in der dedupeByCarry behaelt (Ø, bei Gleichstand mehr Spiele
+ * zuerst), als Rang je Familie. Die App behaelt damit in derselben Reihenfolge
+ * statt in der Reihenfolge der Antwort (die hat keine Gleichstandsregel).
+ */
+export function dedupeRank(families: CompFamily[]): Map<string, number> {
+  return new Map([...families].sort(dedupeFamilyOrder).map((f, i) => [f.familyKey, i]));
 }
 
 // Vorpatch-Vergleich (User 18.10.2026) an Familien und Varianten haengen.

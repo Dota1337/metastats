@@ -18,7 +18,8 @@ import type { PatchDeltaPair, PatchDeltaStart } from '../../../lib/tft-patch-del
 import { deltaTooltip } from '../../../components/tft/PatchDeltaCell';
 import { compPath } from '../../../lib/tft-comp-path';
 import { costColor, HEX_CLIP } from '../../../lib/tft-ui';
-import { familyTierLetter, TIER_COLORS, TIER_LETTERS, TIER_NONE_COLOR, TIER_TOOLTIP_KEY, type TierLetter } from '../../../lib/tft-tier-letter';
+import { familyTierLetter, TIER_COLORS, TIER_NONE_COLOR, TIER_TOOLTIP_KEY, type TierLetter } from '../../../lib/tft-tier-letter';
+import { atlasRows, type AtlasGroup } from '../../../lib/tft-atlas-core';
 import type { StatsInitial } from '../../../lib/seo/initial-data';
 import { tipAttrs, tipEnabled } from '../../../lib/tft-tip';
 import UnitUnlockLock from '../../../components/tft/UnitUnlockLock';
@@ -34,7 +35,7 @@ import { useTftCompsData } from '../../../lib/useTftCompsData';
 // Schalter „Kosten | Tier" (User 20.10.2026): die Tier-Ansicht ordnet dieselben
 // Kacheln in Reihen S+ … C (tft-tier-letter.ts), Adresse ?group=tier.
 
-export type AtlasGroup = 'cost' | 'tier';
+export type { AtlasGroup };
 
 type AtlasRow =
   | { kind: 'cost'; cost: number; families: CompFamily[] }
@@ -69,26 +70,10 @@ export default function AtlasClient({ initialFilters, initial, initialDelta = nu
     const shown = dedupeByCarry(visibleFamilies(currentSetFamilies, topFamilyKeys, '', assets))
       .map(f => ({ f, cost: familyCost(f, assets) }))
       .filter((x): x is { f: CompFamily; cost: number } => x.cost != null);
-    if (group === 'tier') {
-      const byTier = new Map<TierLetter | null, CompFamily[]>();
-      for (const { f } of shown) {
-        const tier = familyTierLetter(f);
-        if (!byTier.has(tier)) byTier.set(tier, []);
-        byTier.get(tier)!.push(f);
-      }
-      // Unter der Mindest-Spielzahl: eigene Reihe „—" ganz unten, nur wenn belegt.
-      return [...TIER_LETTERS, null]
-        .filter(tier => (byTier.get(tier)?.length ?? 0) > 0)
-        .map(tier => ({ kind: 'tier' as const, tier, families: byTier.get(tier)! }));
-    }
-    const byCost = new Map<number, CompFamily[]>();
-    for (const { f, cost } of shown) {
-      if (!byCost.has(cost)) byCost.set(cost, []);
-      byCost.get(cost)!.push(f);
-    }
-    return [5, 4, 3, 2, 1]
-      .filter(c => (byCost.get(c)?.length ?? 0) > 0)
-      .map(c => ({ kind: 'cost' as const, cost: c, families: byCost.get(c)! }));
+    // Reihen-Regel geteilt mit der Overwolf-App (tft-atlas-core.ts).
+    return atlasRows(shown, group, x => x.cost, x => familyTierLetter(x.f)).map(r => (r.kind === 'tier'
+      ? { kind: 'tier' as const, tier: r.tier, families: r.items.map(x => x.f) }
+      : { kind: 'cost' as const, cost: r.cost, families: r.items.map(x => x.f) }));
   }, [currentSetFamilies, topFamilyKeys, assets, group]);
 
   const rowLabel = (cost: number) => {

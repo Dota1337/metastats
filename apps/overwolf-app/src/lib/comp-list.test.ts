@@ -60,6 +60,19 @@ test('Uebersicht: Doppel einer behaltenen Comp fallen weg, sonst bleiben sie', (
   assert.deepEqual(atlasComps([b, c], r).map(x => x.key), ['b', 'c']);
 });
 
+test('Uebersicht: behalten in der Reihenfolge der Seite (dupRank), nicht der Antwort', () => {
+  // Gleicher Ø, b hat mehr Spiele → b zuerst; a gilt als Doppel von b und faellt weg.
+  const a = comp('a', { dupOf: ['b'], dupRank: 1 }); const b = comp('b', { dupOf: ['a'], dupRank: 0 });
+  assert.deepEqual(atlasComps([a, b], resp([a, b])).map(x => x.key), ['b']);
+});
+
+test('Uebersicht: Doppel je Sortierung kommt ueber withVariant', () => {
+  const a = comp('a'); const b = comp('b', { dupOf: ['a'], bySort: { pick: { dupOf: [] } } });
+  const r = resp([a, b]);
+  assert.deepEqual(atlasComps([a, b].map(c => withVariant(c, 'avg')), r).map(x => x.key), ['a']);
+  assert.deepEqual(atlasComps([a, b].map(c => withVariant(c, 'pick')), r).map(x => x.key), ['a', 'b']);
+});
+
 test('Angeheftete Comp: frische Zahlen, Anker, Set-Wechsel, Fehlen nur in der breiten Liste', () => {
   const pin = pinFrom(comp('t__c', { bySort: { pick: { slug: 'p' } }, dupOf: ['z'] }), 19);
   assert.equal(pin.set, 19);

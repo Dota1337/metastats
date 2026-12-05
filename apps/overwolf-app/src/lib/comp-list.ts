@@ -118,10 +118,12 @@ export function visibleComps(resp: CompanionCompsResponse | null | undefined, f:
 }
 
 // Kacheln der Uebersicht ohne Doppelungen (dedupeByCarry der Seite): in der
-// Reihenfolge der Antwort (Ø) behalten, wer keine bereits behaltene Comp als
-// Doppel hat. Eingabe = die gezeigten Comps der Liste ohne Suche.
+// Reihenfolge der Seite (dupRank: Ø, dann Spiele; ohne Feld die Reihenfolge der
+// Antwort) behalten, wer keine bereits behaltene Comp als Doppel hat. Eingabe =
+// die gezeigten Comps der Liste ohne Suche, schon mit der Variante der
+// Sortierung (withVariant) — deren dupOf gilt.
 export function atlasComps(comps: CompanionComp[], resp: CompanionCompsResponse | null | undefined): CompanionComp[] {
-  const order = new Map((resp?.comps ?? []).map((c, i) => [c.key, i]));
+  const order = new Map((resp?.comps ?? []).map((c, i) => [c.key, c.dupRank ?? i]));
   const kept = new Set<string>();
   for (const c of [...comps].sort((a, b) => (order.get(a.key) ?? 1e9) - (order.get(b.key) ?? 1e9))) {
     if (!(c.dupOf ?? []).some(k => kept.has(k))) kept.add(c.key);

@@ -50,9 +50,14 @@ export interface CompanionComp {
    * Standard-Variante (Ø) abweichen. Die Seite zeigt bei „Top 4" die Variante mit
    * der besten Top-4-Rate (buildCompFamilies); die App sortiert selbst.
    */
-  bySort?: Partial<Record<CompanionListSort, { [K in CompanionVariantField]?: CompanionComp[K] | null }>>;
+  bySort?: Partial<Record<CompanionListSort, { [K in CompanionVariantField]?: CompanionComp[K] | null } & {
+    /** Ab 0.10: Doppel je Sortierung (Brett + Item-Traeger der gezeigten Variante entscheiden); [] = keins. */
+    dupOf?: string[] | null;
+  }>>;
   /** Ab 0.9 (?list=2): Comps mit besserem Ø, als deren Doppel diese gilt (Uebersicht, dedupeByCarry). */
   dupOf?: string[];
+  /** Ab 0.10 (?list=2): Reihenfolge, in der die Uebersicht Doppel behaelt (Ø, dann Spiele; dedupeRank). */
+  dupRank?: number;
 }
 
 /** Felder, die von der gezeigten Variante abhaengen (alles andere sind Familienwerte). */

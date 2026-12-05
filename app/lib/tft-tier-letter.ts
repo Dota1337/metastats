@@ -16,12 +16,11 @@
 // Ø von 4,255 steht als 4,25 da und ist deshalb S, nicht A.
 
 import type { TranslationKey } from './i18n';
+import { TIER_LETTERS, type TierLetter } from './tft-tier-order';
 
-export type TierLetter = 'S+' | 'S' | 'A' | 'B' | 'C';
+// Buchstaben + Reihenfolge stehen importfrei in tft-tier-order.ts (Overwolf-App).
+export { TIER_LETTERS, type TierLetter };
 export type EntityKind = 'units' | 'items' | 'comps';
-
-/** Beste zuerst. */
-export const TIER_LETTERS: readonly TierLetter[] = ['S+', 'S', 'A', 'B', 'C'];
 
 // Obergrenzen (einschliesslich) in Hundertsteln fuer S+, S, A, B — darueber C.
 const UPPER: Record<EntityKind, readonly [number, number, number, number]> = {

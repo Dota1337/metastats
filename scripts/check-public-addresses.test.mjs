@@ -4,6 +4,11 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+// Im pre-push-Hook setzt git GIT_DIR/GIT_INDEX_FILE (in einem Worktree absolut).
+// Geerbt landeten `git init`/`git add` des Wegwerf-Repos im echten Repo
+// (05.12.2026: core.bare=true + 6 Probedateien im Index). Nur dieser Prozess.
+for (const k of Object.keys(process.env)) if (k.startsWith('GIT_')) delete process.env[k];
 import {
   boxVariants, certsWithAddress, findPublicIPv4, hasPrivateKey, isPublicIPv4, localBoxIp, scanRepo,
 } from './check-public-addresses.mjs';

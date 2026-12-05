@@ -39,5 +39,9 @@ export function unitInfoSubset(id: string): UnitInfoFile | null {
   const ids = [baseId, ...(all.units[baseId]?.forms ?? [])];
   const units: UnitInfoFile['units'] = {};
   for (const k of ids) if (all.units[k]) units[k] = all.units[k];
-  return { set: all.set, source: all.source, fetchedAt: all.fetchedAt, units };
+  // Rollen der Units mit: unitDisplayStats blendet Mana nur ueber die Rolle aus
+  // (Gnar/Jhin Munition, Smeech Zeit). Ohne sie zeigte die Seite „0/3" Mana.
+  const roles: NonNullable<UnitInfoFile['roles']> = {};
+  for (const u of Object.values(units)) if (u.role && all.roles?.[u.role]) roles[u.role] = all.roles[u.role];
+  return { set: all.set, source: all.source, fetchedAt: all.fetchedAt, units, ...(Object.keys(roles).length ? { roles } : {}) };
 }

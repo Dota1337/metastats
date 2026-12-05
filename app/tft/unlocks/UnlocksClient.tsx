@@ -17,13 +17,12 @@ import {
 import { costColor } from '../../lib/tft-ui';
 import { tipAttrs } from '../../lib/tft-tip';
 import UnitUnlockLock from '../../components/tft/UnitUnlockLock';
-import { tierLetterOf } from '../../lib/tft-tier-letter';
-import { familyLinkKey, SHOWN_BOARD_UNITS, standardListFamilies, type CompApiRow } from '../../lib/tft-comp-families';
+import { familyLinkKey, standardListFamilies, type CompApiRow } from '../../lib/tft-comp-families';
 import { namedCarries } from '../../lib/tft-comp-roles';
 import { compPath } from '../../lib/tft-comp-path';
 import type { CompFamily } from '../../components/tft/CompFamilyRow';
 import type { UnitRow } from '../units/UnitsClient';
-import { unlockLabels, unlockRowsOf, type UnlockRow } from '../../lib/tft-unlock-rows';
+import { sortUnlockRows, unlockCompsOf, unlockLabels, unlockRowsOf } from '../../lib/tft-unlock-rows';
 
 // Unlock-Units (Set 19): stehen erst nach einer Aufgabe im eigenen Laden. Je Unit
 // die Bedingung (MetaTFT, eine Zeile je Bedingung, ohne Bindewort — Baron braucht
@@ -79,33 +78,14 @@ export default function UnlocksClient({ initialFilters, initial }: {
   const compsByUnit = useMemo(() => {
     const out = new Map<string, CompFamily[]>();
     if (!compRows || !assets) return out;
-    const families = standardListFamilies(compRows, assets);
-    // Brett der Hauptzeile wie familyShowsUnit, aber ueber alle Formen und ohne
-    // Gross/Klein-Unterschied.
-    const boards = families.map(f => new Set([...(f.mainComp.typicalUnits || [])]
-      .sort((a, b) => (Number(b.count) || 0) - (Number(a.count) || 0))
-      .slice(0, SHOWN_BOARD_UNITS)
-      .map(u => String(u.characterId).toLowerCase())));
-    for (const r of unlockRows) {
-      const hits = families.filter((_, i) => r.members.some(m => boards[i].has(m)));
-      hits.sort((a, b) => b.totalGames - a.totalGames);
-      out.set(r.id, hits.slice(0, COMPS_PER_UNIT));
-    }
-    return out;
+    return unlockCompsOf(standardListFamilies(compRows, assets), unlockRows, COMPS_PER_UNIT);
   }, [compRows, assets, unlockRows]);
 
   const shown = useMemo(() => {
     const pass = unlockRows.filter(r =>
       (costFilter == null || r.ch.cost === costFilter)
       && (!traitFilter || (r.ch.unlockInfo?.keys ?? []).includes(traitFilter)));
-    // Wie /tft/units: Units unter der Spiele-Grenze der Tier-Buchstaben nach unten.
-    const enough = (r: UnlockRow) => tierLetterOf({ avgPlacement: r.avgPlacement, games: r.games }, 'units') != null;
-    return pass.sort((a, b) =>
-      Number(enough(b)) - Number(enough(a))
-      || (a.avgPlacement ?? 9) - (b.avgPlacement ?? 9)
-      || b.games - a.games
-      || a.ch.cost - b.ch.cost
-      || (labels.get(a.id) ?? a.id).localeCompare(labels.get(b.id) ?? b.id, lang));
+    return sortUnlockRows(pass, r => labels.get(r.id) ?? r.id, lang);
   }, [unlockRows, costFilter, traitFilter, labels, lang]);
 
   const grid = 'md:grid-cols-[3rem_minmax(8rem,12rem)_minmax(0,1fr)_4.5rem_4.5rem_4.5rem_4rem_minmax(11rem,15rem)]';

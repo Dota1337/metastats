@@ -6,7 +6,8 @@
 // den Schalter bleibt die Antwort fuer 0.8.x Zeichen fuer Zeichen wie bisher.
 import { NextRequest } from 'next/server';
 import { GET as compsGET } from '../../../tft/comps/route';
-import { buildCompFamilies, compDeltaKeysOf, currentSetFamilies, dedupeDupOf, dedupeRank, familyCost, topFamilyKeys } from '../../../../lib/tft-comp-families';
+import { buildCompFamilies, compDeltaKeysOf, currentSetFamilies, dedupeDupOf, dedupeRank, familyCost, topFamilyKeys, visibleFamilies } from '../../../../lib/tft-comp-families';
+import { unlockCompsOf, unlockRowsOf } from '../../../../lib/tft-unlock-rows';
 import type { CompFamily } from '../../../../components/tft/CompFamilyRow';
 import type { PatchInfo } from '../../../../lib/tft-filters';
 import type { TftAssetsBundle } from '../../../../lib/tft-cdragon';
@@ -243,6 +244,14 @@ async function listV2(request: NextRequest) {
       if (Object.keys(diff).length) (c.bySort ??= {})[sort] = diff;
     }
   }
+  // Comps je Unlock-Unit wie /tft/unlocks (standardListFamilies = sichtbare
+  // Familien der Standard-Liste, bis 3 je Unit, meistgespielte zuerst).
+  const unlockComps: Record<string, string[]> = {};
+  const standard = visibleFamilies(families, topFamilyKeys(families), '', assets);
+  for (const [id, fams] of unlockCompsOf(standard, unlockRowsOf(assets, []), 3)) {
+    if (fams.length) unlockComps[id] = fams.map(f => f.familyKey);
+  }
+
   // Nur der aktuelle Patch (User 05.12.2026). App 0.9.0 baut ihr Patch-Menue
   // aus dieser Liste (filter-bar.ts patchOpts) und zeigt dann nur „Aktuell“;
   // eine leere Liste wuerde dort den alten Rueckfall mit „Vorpatch“ zeigen.
@@ -269,6 +278,7 @@ async function listV2(request: NextRequest) {
       buckets: [...TIER_BUCKETS],
       regions: REGION_OPTIONS.map(o => (o.label ? { value: o.value, label: o.label } : { value: o.value })),
     },
+    unlockComps,
   };
   return companionJson(out, { cdn: 'public, s-maxage=1800, stale-while-revalidate=21600' });
 }

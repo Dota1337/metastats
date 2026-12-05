@@ -10,8 +10,8 @@
     "groups": 28,
     "tables": 49,
     "rpcs": 43,
-    "files": 13,
-    "edges": 472,
+    "files": 14,
+    "edges": 482,
     "unused": 4,
     "unresolved": 1
   },
@@ -225,7 +225,8 @@
         "app/lib/tft-cdragon.ts",
         "app/lib/tft-classify-comp.ts",
         "app/lib/tft-comp-guides-server.ts",
-        "app/lib/tft-comp-guides.ts"
+        "app/lib/tft-comp-guides.ts",
+        "app/lib/tft-item-texts.ts"
       ],
       "used": true,
       "usedBy": [
@@ -246,6 +247,7 @@
         "app/lib/tft-comp-guides-server.ts",
         "app/lib/tft-comp-guides.ts",
         "app/lib/tft-comp-matchups-server.ts",
+        "app/lib/tft-item-texts.ts",
         "app/lib/tft-supabase-reader.ts"
       ],
       "used": true,
@@ -266,6 +268,7 @@
         "app/lib/snapshot-lookup.ts",
         "app/lib/tft-cdragon.ts",
         "app/lib/tft-comp-guides.ts",
+        "app/lib/tft-item-texts.ts",
         "app/lib/tft-supabase-reader.ts"
       ],
       "used": false,
@@ -281,7 +284,8 @@
         "app/lib/cdragon-base.ts",
         "app/lib/current-set.ts",
         "app/lib/tft-cdragon.ts",
-        "app/lib/tft-comp-guides.ts"
+        "app/lib/tft-comp-guides.ts",
+        "app/lib/tft-item-texts.ts"
       ],
       "used": true,
       "usedBy": [
@@ -300,6 +304,7 @@
         "app/lib/tft-cdragon.ts",
         "app/lib/tft-comp-guides.ts",
         "app/lib/tft-hetzner-matches.ts",
+        "app/lib/tft-item-texts.ts",
         "app/lib/tft-player-search-server.ts"
       ],
       "used": true,
@@ -317,7 +322,8 @@
         "app/lib/cdragon-base.ts",
         "app/lib/current-set.ts",
         "app/lib/tft-cdragon.ts",
-        "app/lib/tft-comp-guides.ts"
+        "app/lib/tft-comp-guides.ts",
+        "app/lib/tft-item-texts.ts"
       ],
       "used": true,
       "usedBy": [
@@ -334,7 +340,8 @@
         "app/lib/cdragon-base.ts",
         "app/lib/current-set.ts",
         "app/lib/tft-cdragon.ts",
-        "app/lib/tft-comp-guides.ts"
+        "app/lib/tft-comp-guides.ts",
+        "app/lib/tft-item-texts.ts"
       ],
       "used": true,
       "usedBy": [
@@ -352,6 +359,7 @@
         "app/lib/current-set.ts",
         "app/lib/tft-cdragon.ts",
         "app/lib/tft-comp-guides.ts",
+        "app/lib/tft-item-texts.ts",
         "app/lib/tft-player-search-server.ts"
       ],
       "used": true,
@@ -370,6 +378,7 @@
         "app/lib/current-set.ts",
         "app/lib/tft-cdragon.ts",
         "app/lib/tft-comp-guides.ts",
+        "app/lib/tft-item-texts.ts",
         "app/lib/tft-loot-tables.ts"
       ],
       "used": false,
@@ -385,7 +394,8 @@
         "app/lib/cdragon-base.ts",
         "app/lib/current-set.ts",
         "app/lib/tft-cdragon.ts",
-        "app/lib/tft-comp-guides.ts"
+        "app/lib/tft-comp-guides.ts",
+        "app/lib/tft-item-texts.ts"
       ],
       "used": true,
       "usedBy": [
@@ -2008,6 +2018,11 @@
       "label": "tft-graph-*.json"
     },
     {
+      "id": "file:tft-item-texts-*.json",
+      "kind": "file",
+      "label": "tft-item-texts-*.json"
+    },
+    {
       "id": "file:tft-loot-tables-*.json",
       "kind": "file",
       "label": "tft-loot-tables-*.json"
@@ -2359,6 +2374,11 @@
     },
     {
       "from": "api:/api/companion/v1/comp",
+      "to": "file:tft-item-texts-*.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/comp",
       "to": "file:tft-metatft-comps-*.json",
       "kind": "reads"
     },
@@ -2390,6 +2410,11 @@
     {
       "from": "api:/api/companion/v1/comps",
       "to": "file:tft-assets.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/comps",
+      "to": "file:tft-item-texts-*.json",
       "kind": "reads"
     },
     {
@@ -2449,6 +2474,11 @@
     },
     {
       "from": "api:/api/companion/v1/delta",
+      "to": "file:tft-item-texts-*.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/delta",
       "to": "file:tft-metatft-comps-*.json",
       "kind": "reads"
     },
@@ -2475,6 +2505,11 @@
     {
       "from": "api:/api/companion/v1/items",
       "to": "file:tft-assets.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/items",
+      "to": "file:tft-item-texts-*.json",
       "kind": "reads"
     },
     {
@@ -2509,6 +2544,11 @@
     },
     {
       "from": "api:/api/companion/v1/lobby",
+      "to": "file:tft-item-texts-*.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/lobby",
       "to": "file:tft-metatft-comps-*.json",
       "kind": "reads"
     },
@@ -2539,6 +2579,11 @@
     },
     {
       "from": "api:/api/companion/v1/lookups",
+      "to": "file:tft-item-texts-*.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/lookups",
       "to": "file:tft-metatft-comps-*.json",
       "kind": "reads"
     },
@@ -2564,6 +2609,11 @@
     },
     {
       "from": "api:/api/companion/v1/player",
+      "to": "file:tft-item-texts-*.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/player",
       "to": "file:tft-metatft-comps-*.json",
       "kind": "reads"
     },
@@ -2585,6 +2635,11 @@
     {
       "from": "api:/api/companion/v1/search",
       "to": "file:tft-assets.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/search",
+      "to": "file:tft-item-texts-*.json",
       "kind": "reads"
     },
     {
@@ -2615,6 +2670,11 @@
     {
       "from": "api:/api/companion/v1/tables",
       "to": "file:tft-assets.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/tables",
+      "to": "file:tft-item-texts-*.json",
       "kind": "reads"
     },
     {
@@ -2645,6 +2705,11 @@
     {
       "from": "api:/api/companion/v1/units",
       "to": "file:tft-assets.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/units",
+      "to": "file:tft-item-texts-*.json",
       "kind": "reads"
     },
     {

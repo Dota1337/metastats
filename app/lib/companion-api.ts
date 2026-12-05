@@ -10,7 +10,12 @@
 import { NextResponse } from 'next/server';
 import type { CompFamily } from '../components/tft/CompFamilyRow';
 import { isThreeStarUnit, parseClusterKey } from './tft-cluster';
-import { tftChampionTileUrl, tftIconUrl, tftTraitDisplayName, type TftAssetsBundle } from './tft-cdragon';
+import { showUnlockLock, tftChampionTileUrl, tftIconUrl, tftTraitDisplayName, tftUnlockTexts, type TftAssetsBundle } from './tft-cdragon';
+import { sortUnlockRows, unlockLabels, unlockRowsOf } from './tft-unlock-rows';
+import { itemTextFor, type ItemTexts } from './tft-item-texts';
+import { formatTftDesc } from './tft-desc-format';
+import { tftStatLabel } from './i18n-tft-stats';
+import type { Lang } from './lang-path';
 import {
   componentCheckFromItems, namedCarries, REROLL_LEVEL_BY_COST, rerollPlan, shownItems, sortUnitsByImportance,
   type CompRoles, type IsComponent, type RoleUnit,
@@ -31,7 +36,7 @@ import { tierBucketFromParam, type TierBucket } from './tft-tier-bucket';
 import {
   COMPANION_API_VERSION,
   type CompanionComp, type CompanionCompUnit, type CompanionLobbyEntry, type CompanionLobbyPlayer,
-  type CompanionLookups, type CompanionMatch, type CompanionStats, type CompanionItemListRow, type CompanionUnitItem, type CompanionUnitListRow, type CompanionVs,
+  type CompanionFeatures, type CompanionLookups, type CompanionMatch, type CompanionStats, type CompanionItemListRow, type CompanionUnlockRow, type CompanionUnitItem, type CompanionUnitListRow, type CompanionVs,
 } from './companion-types';
 
 export * from './companion-types';
@@ -540,4 +545,67 @@ export function companionItemList(rows: readonly ItemRow[], assets: TftAssetsBun
     if (it.holdersCommon?.length) row.holdersCommon = it.holdersCommon;
     return row;
   });
+}
+
+// ---------------------------------------------------------------------------
+// Ab App 0.10: Unlock-Units (units?list=2 → unlocks) und Nachschlagewerte je
+// Sprache (lookups?v=2&lang=).
+
+/**
+ * Unlock-Units wie /tft/unlocks: Werte ueber alle Formen aus den UNGERUNDETEN
+ * Zeilen (unlockRowsOf), Reihenfolge der Seite (sortUnlockRows, englische Namen
+ * als letzter Gleichstand). Bedingungen und Stufe kommen je Sprache aus lookups.
+ */
+export function companionUnlockList(rows: readonly UnitRow[], assets: TftAssetsBundle | null): CompanionUnlockRow[] {
+  const unlockRows = unlockRowsOf(assets, rows as UnitRow[]);
+  const labels = unlockLabels(unlockRows, r => r.ch.name || r.id, tr => tr);
+  return sortUnlockRows(unlockRows, r => labels.get(r.id) ?? r.id, 'en').map(r => {
+    const row: CompanionUnlockRow = {
+      id: r.id,
+      cost: r.ch.cost,
+      games: r.games,
+      avg: round(r.avgPlacement, 2),
+      top4: round(r.top4Rate, 3),
+      pick: round(r.pickRate, 4),
+    };
+    const label = labels.get(r.id);
+    const name = r.ch.name || r.id;
+    if (label && label !== name && label.startsWith(`${name} (`) && label.endsWith(')')) row.twin = label.slice(name.length + 2, -1);
+    return row;
+  });
+}
+
+export interface CompanionLookupsV2Opts {
+  plants?: boolean;
+  lang: Lang;
+  texts: ItemTexts | null;
+  features: CompanionFeatures;
+}
+
+/**
+ * lookups?v=2&lang=: wie bisher, dazu je Unit das Schloss (showUnlockLock), je
+ * Item die Art (itemKindOf) und der Text des Item-Fensters in der Sprache (wie
+ * ItemDetailPanel: Item-Texte, sonst die Beschreibung aus dem Bundle; Werte mit
+ * fertiger Bezeichnung), die Bedingungen der Unlock-Units und die Reiter-Schalter.
+ */
+export function toCompanionLookupsV2(assets: TftAssetsBundle, o: CompanionLookupsV2Opts): CompanionLookups {
+  const base = toCompanionLookups(assets, { plants: o.plants });
+  for (const id of Object.keys(base.champions)) {
+    if (showUnlockLock(assets, id)) base.champions[id].lock = true;
+  }
+  const itemTexts: NonNullable<CompanionLookups['itemTexts']> = {};
+  for (const id of Object.keys(base.items)) {
+    base.items[id].kind = itemKindOf(id, assets);
+    const text = itemTextFor(o.texts, id, o.lang);
+    const meta = assets.items[id];
+    const desc = text?.desc || (meta?.desc ? formatTftDesc(meta.desc) : '');
+    const stats = (text?.stats ?? []).map(s => ({ value: s.value, label: tftStatLabel(s.key, o.lang) }));
+    if (desc || stats.length) itemTexts[id] = { desc, stats };
+  }
+  const unlocks: NonNullable<CompanionLookups['unlocks']> = {};
+  for (const [id, ch] of Object.entries(assets.champions)) {
+    if (ch?.unlock !== true || ch.aliasOf || !ch.unlockInfo) continue;
+    unlocks[id] = { level: ch.unlockInfo.level ?? null, keys: ch.unlockInfo.keys ?? [], texts: tftUnlockTexts(ch, o.lang) };
+  }
+  return { ...base, lang: o.lang, features: o.features, itemTexts, unlocks };
 }

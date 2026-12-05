@@ -8,7 +8,7 @@
 import { NextRequest } from 'next/server';
 import { GET as unitsGET } from '../../../tft/units/route';
 import {
-  COMPANION_API_VERSION, companionJson, companionListQuery, companionPreflight, companionStats, companionUnitList,
+  COMPANION_API_VERSION, companionJson, companionListQuery, companionPreflight, companionStats, companionUnitList, companionUnlockList,
   type CompanionUnitDetail, type CompanionUnitListResponse, type CompanionUnitsResponse,
 } from '../../../../lib/companion-api';
 import { TFT_DEFAULT_BUCKET } from '../../../../lib/tft-tier-bucket';
@@ -62,6 +62,7 @@ async function listV2(request: NextRequest) {
     generatedAt: new Date().toISOString(),
     setStart,
     units: companionUnitList(rows, assets),
+    unlocks: companionUnlockList(rows, assets),
   };
   // Cache der Seiten-Route uebernehmen (6 h, im Patchwechsel 5 min).
   return companionJson(out, { cdn: res.headers.get('Vercel-CDN-Cache-Control') || 'public, s-maxage=1800, stale-while-revalidate=21600' });

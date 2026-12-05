@@ -3,6 +3,7 @@ import { createContext, useContext, useState, useEffect, type ReactNode } from '
 import { usePathname } from 'next/navigation';
 import { COMPANION_TRANSLATIONS } from './i18n-companion';
 import { TABLES_TRANSLATIONS } from './i18n-tables';
+import { TFT_STAT_TRANSLATIONS } from './i18n-tft-stats';
 import { DEFAULT_LANG, LANG_COOKIE, isLang, pathLangOf, switchLangPath, withLangPrefix, type Lang } from './lang-path';
 
 // Sprachcodes stehen in lang-path.ts (Blatt-Modul, auch fuer die Middleware).
@@ -413,20 +414,8 @@ const translations = {
   'tft.builderOpponent': t6('Gegner-Brett', 'Opponent board', '\uC0C1\uB300 \uBCF4\uB4DC', '\u5BF9\u624B\u68CB\u76D8', 'Tablero rival', 'Plateau adverse'),
   'tft.builderShowOpponent': t6('Gegner einblenden', 'Show opponent', '\uC0C1\uB300 \uD45C\uC2DC', '\u663E\u793A\u5BF9\u624B', 'Mostrar rival', 'Afficher l\u2019adversaire'),
   'tft.builderHideOpponent': t6('Gegner ausblenden', 'Hide opponent', '\uC0C1\uB300 \uC228\uAE30\uAE30', '\u9690\u85CF\u5BF9\u624B', 'Ocultar rival', 'Masquer l\u2019adversaire'),
-  // Werte-Namen der Item-Infokarte (Comp-Builder), Schluessel = Symbol %i:<key>%
-  'tft.stat.scaleAD': t6('AD', 'AD', 'AD', 'AD', 'AD', 'AD'),
-  'tft.stat.scaleAP': t6('AP', 'AP', 'AP', 'AP', 'AP', 'AP'),
-  'tft.stat.scaleAS': t6('Angriffstempo', 'Attack Speed', '공격 속도', '攻击速度', 'Velocidad de ataque', 'Vitesse d’attaque'),
-  'tft.stat.scaleArmor': t6('Rüstung', 'Armor', '방어력', '护甲', 'Armadura', 'Armure'),
-  'tft.stat.scaleMR': t6('Magieresistenz', 'Magic Resist', '마법 저항력', '魔法抗性', 'Resistencia mágica', 'Résistance magique'),
-  'tft.stat.scaleHealth': t6('Leben', 'Health', '체력', '生命值', 'Vida', 'PV'),
-  'tft.stat.scaleMana': t6('Mana', 'Mana', '마나', '法力值', 'Maná', 'Mana'),
-  'tft.stat.TFTManaRegen': t6('Mana-Regeneration', 'Mana Regen', '마나 재생', '法力回复', 'Regeneración de maná', 'Régénération de mana'),
-  'tft.stat.scaleCrit': t6('Kritische Trefferchance', 'Crit Chance', '치명타 확률', '暴击几率', 'Prob. de crítico', 'Chances de coup critique'),
-  'tft.stat.scaleCritMult': t6('Kritischer Schaden', 'Crit Damage', '치명타 피해', '暴击伤害', 'Daño crítico', 'Dégâts critiques'),
-  'tft.stat.scaleDA': t6('Schadensverstärkung', 'Damage Amp', '피해 증폭', '伤害增幅', 'Amplificación de daño', 'Amplification des dégâts'),
-  'tft.stat.scaleDR': t6('Haltbarkeit', 'Durability', '내구력', '耐久', 'Durabilidad', 'Durabilité'),
-  'tft.stat.scaleSV': t6('Omnivampirismus', 'Omnivamp', '모든 피해 흡혈', '全能吸血', 'Omnivampirismo', 'Omnivampirisme'),
+  // Werte-Namen der Items: tft.stat.* in i18n-tft-stats.ts (auch fuer die Companion-Huelle).
+  ...TFT_STAT_TRANSLATIONS,
   'tft.builderOwn': t6('Eigenes Brett', 'Your board', '\uB0B4 \uBCF4\uB4DC', '\u6211\u7684\u68CB\u76D8', 'Tu tablero', 'Ton plateau'),
   'tft.compsWithTrait': t6('Top-Comps mit dieser Synergie', 'Top comps with this trait', '\uC774 \uC2DC\uB108\uC9C0\uB97C \uC0AC\uC6A9\uD558\uB294 \uC0C1\uC704 \uC870\uD569', '\u4F7F\u7528\u8BE5\u7F81\u7ECA\u7684\u9876\u7EA7\u9635\u5BB9', 'Mejores comps con esta sinergia', 'Meilleures comps avec cette synergie'),
   'tft.mostUsedItems': t6('H\u00E4ufigste Items', 'Most used items', '\uAC00\uC7A5 \uB9CE\uC774 \uC0AC\uC6A9\uB41C \uC544\uC774\uD15C', '\u6700\u5E38\u7528\u88C5\u5907', '\u00CDtems m\u00E1s usados', 'Objets les plus utilis\u00E9s'),

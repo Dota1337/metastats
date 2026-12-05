@@ -289,3 +289,74 @@ test('units list=2: gezeigte Formen, Buchstaben zuerst, Item-Farbe, Artefakte ge
   assert.deepEqual(lux.artifacts.map(i => i.id), ['X1'], 'unter 30 Kopien bzw. 2 % faellt weg');
   assert.equal(lux.emblems, undefined);
 });
+
+test('lookups v=2: Schloss, Item-Art, Item-Text je Sprache mit Rueckfall, Unlock-Bedingungen, Schalter', async () => {
+  const { toCompanionLookupsV2 } = await import('./companion-api.ts');
+  const assets = {
+    set: 19,
+    iconBase: 'https://raw.communitydragon.org/latest/game/',
+    champions: {
+      U1: { name: 'Unit', cost: 3, icon: 'u.png', traits: ['T1'] },
+      L1: { name: 'Locked', cost: 7, icon: 'l.png', traits: ['T1'], unlock: true,
+        unlockInfo: { level: 8, keys: ['T1'], texts: { en: ['Win with 4 T1'], de: ['Gewinne mit 4 T1'] } } },
+    },
+    items: {
+      F1: { name: 'Full', icon: 'f1.png', composition: ['C1', 'C2'], desc: 'Bundle desc' },
+      P1: { name: 'Potion', icon: 'p1.png' },
+      DA_FooRadiant: { name: 'Radiant', icon: 'r.png', desc: '' },
+    },
+    traits: { T1: { name: 'Trait', icon: 't.png' } },
+    augments: {},
+    active: { items: ['F1', 'P1', 'DA_FooRadiant'] },
+  };
+  const texts = { items: { F1: { i18n: {
+    en: { name: 'Full', desc: 'English text', stats: '15 %i:scaleAD% 10% %i:scaleAS%' },
+    de: { name: 'Voll', desc: 'Deutscher Text', stats: '15 %i:scaleAD% 10% %i:scaleAS%' },
+  } } } };
+  const features = { units: true, items: true, unlocks: true, tables: false, build: true, unitBuilds: true };
+  const de = toCompanionLookupsV2(assets, { lang: 'de', texts, features });
+  assert.equal(de.lang, 'de');
+  assert.deepEqual(de.features, features);
+  assert.equal(de.champions.L1.lock, true);
+  assert.equal(de.champions.U1.lock, undefined);
+  assert.equal(de.items.F1.kind, 'standard');
+  assert.equal(de.itemTexts.F1.desc, 'Deutscher Text');
+  assert.deepEqual(de.itemTexts.F1.stats, [{ value: '15', label: 'AD' }, { value: '10%', label: 'Angriffstempo' }]);
+  assert.deepEqual(de.unlocks, { L1: { level: 8, keys: ['T1'], texts: ['Gewinne mit 4 T1'] } });
+  const ko = toCompanionLookupsV2(assets, { lang: 'ko', texts: null, features });
+  assert.equal(ko.itemTexts.F1.desc, 'Bundle desc');      // ohne Item-Texte: Beschreibung aus dem Bundle
+  assert.equal(ko.itemTexts.P1, undefined);                // nichts zu zeigen
+  assert.deepEqual(ko.unlocks.L1.texts, ['Win with 4 T1']); // Sprache fehlt → Englisch
+  // Alte Antwort ohne v=2 unveraendert
+  const old = toCompanionLookups(assets);
+  assert.equal(old.itemTexts, undefined);
+  assert.equal(old.champions.L1.lock, undefined);
+});
+
+test('units list=2 unlocks: Formen zusammen, Reihenfolge der Seite, Zwilling', async () => {
+  const { companionUnlockList } = await import('./companion-api.ts');
+  const ch = (name, extra = {}) => ({ name, cost: 7, icon: null, traits: ['KDA'], unlock: true, unlockInfo: { level: null, keys: [], texts: {} }, ...extra });
+  const assets = {
+    set: 19,
+    champions: {
+      DA_Sona: ch('Sona'),
+      DA_Sona_Form2: { name: 'Sona', cost: 7, traits: [], aliasOf: 'DA_Sona' },
+      DA_AkaliKDA: ch('Akali', { traits: ['K/DA'] }),
+      DA_AkaliTD: ch('Akali', { traits: ['True Damage'] }),
+      DA_Few: ch('Few'),
+    },
+    items: {}, traits: {}, augments: {},
+  };
+  const row = (characterId, games, avgPlacement, top4Rate, pickRate) => ({ characterId, games, avgPlacement, top4Rate, top1Rate: null, pickRate, items: [] });
+  const rows = [
+    row('DA_Sona', 300, 4.0, 0.5, 0.01), row('DA_Sona_Form2', 100, 5.0, 0.3, 0.002),
+    row('DA_AkaliKDA', 500, 4.2, 0.55, 0.02), row('DA_AkaliTD', 400, 3.9, 0.6, 0.015),
+    row('DA_Few', 50, 2.0, 0.9, 0.001),
+  ];
+  const out = companionUnlockList(rows, assets);
+  assert.deepEqual(out.map(r => r.id), ['DA_AkaliTD', 'DA_AkaliKDA', 'DA_Sona', 'DA_Few']); // Ø 3,9 / 4,2 / 4,25 (Formen gewichtet); Few: unter 200 Spielen ans Ende
+  const sona = out.find(r => r.id === 'DA_Sona');
+  assert.deepEqual([sona.games, sona.avg, sona.top4, sona.pick], [400, 4.25, 0.45, 0.012]);
+  assert.equal(out.find(r => r.id === 'DA_AkaliKDA').twin, 'K/DA');
+  assert.equal(sona.twin, undefined);
+});

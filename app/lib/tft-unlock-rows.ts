@@ -1,5 +1,8 @@
 import type { TftAssetsBundle, TftChampion } from './tft-cdragon';
 import { twinLabels } from './tft-twin-labels';
+import { tierLetterOf } from './tft-tier-letter';
+import { SHOWN_BOARD_UNITS } from './tft-comp-families';
+import type { CompFamily } from '../components/tft/CompFamilyRow';
 
 // Zeilen der Seite /tft/unlocks: je Unlock-Unit (Haupt-Kennung mit Bedingung) die
 // Werte aus der Units-Liste, ueber alle Formen zusammengezaehlt (Sona: 5 Formen,
@@ -63,4 +66,38 @@ export function unlockLabels(
   traitLabel: (englishTraitName: string) => string,
 ): Map<string, string> {
   return twinLabels(rows, { idOf: r => r.id, nameOf, traitsOf: r => r.ch.traits || [], traitLabel });
+}
+
+/** Reihenfolge der Seite: Units mit Tier-Buchstaben-Mindestspielen zuerst, dann Ø, Spiele, Kosten, Name. */
+export function sortUnlockRows<T extends UnlockRow>(rows: T[], labelOf: (r: T) => string, lang: string): T[] {
+  // Wie /tft/units: Units unter der Spiele-Grenze der Tier-Buchstaben nach unten.
+  const enough = (r: UnlockRow) => tierLetterOf({ avgPlacement: r.avgPlacement, games: r.games }, 'units') != null;
+  return rows.sort((a, b) =>
+    Number(enough(b)) - Number(enough(a))
+    || (a.avgPlacement ?? 9) - (b.avgPlacement ?? 9)
+    || b.games - a.games
+    || a.ch.cost - b.ch.cost
+    || labelOf(a).localeCompare(labelOf(b), lang));
+}
+
+/**
+ * Comps je Unlock-Unit wie auf der Unit-Detailseite: Familien der Standard-Liste
+ * (standardListFamilies), in deren gezeigtem Brett (die SHOWN_BOARD_UNITS
+ * meistgespielten Units der Hauptzeile) eine Form der Unit steht, meistgespielte
+ * zuerst. Seite und Companion-Huelle (comps?list=2, unlockComps) nutzen sie.
+ */
+export function unlockCompsOf(families: CompFamily[], rows: UnlockRow[], perUnit: number): Map<string, CompFamily[]> {
+  const out = new Map<string, CompFamily[]>();
+  // Brett der Hauptzeile wie familyShowsUnit, aber ueber alle Formen und ohne
+  // Gross/Klein-Unterschied.
+  const boards = families.map(f => new Set([...(f.mainComp.typicalUnits || [])]
+    .sort((a, b) => (Number(b.count) || 0) - (Number(a.count) || 0))
+    .slice(0, SHOWN_BOARD_UNITS)
+    .map(u => String(u.characterId).toLowerCase())));
+  for (const r of rows) {
+    const hits = families.filter((_, i) => r.members.some(m => boards[i].has(m)));
+    hits.sort((a, b) => b.totalGames - a.totalGames);
+    out.set(r.id, hits.slice(0, perUnit));
+  }
+  return out;
 }

@@ -116,6 +116,8 @@ export interface CompanionCompsResponse {
   patchOptions?: Array<{ value: string; patch: string }>;
   /** Ab 0.9 (?list=2): Raenge und Regionen der Filterleiste, dieselben Listen wie die Seite. */
   filterOptions?: { buckets: string[]; regions: Array<{ value: string; label?: string }> };
+  /** Ab 0.10 (?list=2): je Unlock-Unit bis 3 Comps (Schluessel aus `comps`) wie /tft/unlocks; fehlt = keine. */
+  unlockComps?: Record<string, string[]>;
 }
 
 /** Ab 0.9: Matchups der 40 meistgespielten Comps eines Filters (?list=2&part=vs), erst beim Oeffnen einer Comp. */
@@ -127,13 +129,45 @@ export interface CompanionCompsVsResponse {
 export interface CompanionLookups {
   v: number;
   set: number;
-  champions: Record<string, { name: string; cost: number; icon: string | null; traits: string[] }>;
-  items: Record<string, { name: string; icon: string | null; recipe?: [string, string]; component?: true }>;
+  /** `lock` ab v=2: Schloss auf der Kachel wie die Seite (showUnlockLock). */
+  champions: Record<string, { name: string; cost: number; icon: string | null; traits: string[]; lock?: true }>;
+  /** `kind` ab v=2: Art wie die Items-Seite (itemKindOf). */
+  items: Record<string, { name: string; icon: string | null; recipe?: [string, string]; component?: true; kind?: CompanionItemListRow['kind'] }>;
   traits: Record<string, { name: string; icon: string | null }>;
   shopOdds: Record<number, [number, number, number, number, number]>;
   bagSize: Record<number, number>;
   /** Elderwood-Pflanzen, nur mit ?plants=1 (ab App 0.8.4). Namen je Sprache. */
   plants?: Record<string, { names: Record<'de' | 'en' | 'ko' | 'zh' | 'es' | 'fr', string>; icon: string | null }>;
+  /** Ab v=2 (App 0.10): Sprache der Texte unten. */
+  lang?: string;
+  /** Ab v=2: welche Reiter der Server gerade bedient. */
+  features?: CompanionFeatures;
+  /** Ab v=2: Text des Item-Fensters in `lang` (Beschreibung + Werte mit fertiger Bezeichnung). */
+  itemTexts?: Record<string, { desc: string; stats: Array<{ value: string; label: string }> }>;
+  /** Ab v=2: Unlock-Units — Mindeststufe, genannte Synergien (Filter), Bedingungen in `lang` (eine Zeile je Bedingung). */
+  unlocks?: Record<string, { level: number | null; keys: string[]; texts: string[] }>;
+}
+
+/** Ab lookups?v=2: Reiter an/aus (Schalter auf dem Server). */
+export interface CompanionFeatures {
+  units: boolean;
+  items: boolean;
+  unlocks: boolean;
+  tables: boolean;
+  build: boolean;
+  unitBuilds: boolean;
+}
+
+/** Ab 0.10 (units?list=2 → unlocks): Unlock-Unit wie /tft/unlocks, Werte ueber alle Formen. */
+export interface CompanionUnlockRow {
+  id: string;
+  cost: number;
+  games: number;
+  avg: number | null;
+  top4: number | null;
+  pick: number | null;
+  /** Gleicher Name zweimal (Akali): englischer Synergie-Name. */
+  twin?: string;
 }
 
 export interface CompanionMatch {
@@ -216,6 +250,8 @@ export interface CompanionUnitListResponse {
   /** Set-Start: Units des Ladens ohne Zahlen stehen mit drin (Werte null). */
   setStart: boolean;
   units: CompanionUnitListRow[];
+  /** Ab 0.10: Unlock-Units wie /tft/unlocks, in deren Reihenfolge. */
+  unlocks: CompanionUnlockRow[];
 }
 
 export interface CompanionUnitDetail extends CompanionStats {

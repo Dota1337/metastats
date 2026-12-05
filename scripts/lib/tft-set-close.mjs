@@ -22,15 +22,21 @@ export const CAPPED_SRC = 'master-gekappt';
 export const END_FRESH_HOURS = 36;
 
 const SCORE = 'public.tft_rank_score(tier, rank, lp)';
+// tft_ladder_daily traegt am Set-Start auch Platin und tiefer (Rising-Rueckfall,
+// collect-tft-ladder.mjs). Hier zaehlt nur Smaragd+, wie vorher: Eisen–Platin
+// kommt fuer den Set-Abschluss allein aus collect-tft-low (lowRun).
+const LADDER_TIERS_SQL = `('EMERALD','DIAMOND','MASTER','GRANDMASTER','CHALLENGER')`;
 const APEX_ORD = `case upper(tier) when 'CHALLENGER' then 3 when 'GRANDMASTER' then 2 when 'MASTER' then 1 else 0 end`;
 
 /** Letzte Tagesliste einer Region und ob die Master-Liste dort abgeschnitten war. */
 export async function lastLadderDay(db, set, region) {
   const { rows: [r] } = await db.query(
-    `with d as (select max(day) as day from tft_ladder_daily where set_number = $1 and region = $2)
+    `with d as (select max(day) as day from tft_ladder_daily
+                 where set_number = $1 and region = $2 and tier in ${LADDER_TIERS_SQL})
      select d.day::text as day, count(l.puuid)::int as players,
             count(*) filter (where l.tier = 'MASTER')::int as masters
        from d left join tft_ladder_daily l on l.set_number = $1 and l.region = $2 and l.day = d.day
+                                           and l.tier in ${LADDER_TIERS_SQL}
       group by d.day`, [set, region]);
   return { day: r?.day ?? null, players: Number(r?.players ?? 0), capped: Number(r?.masters ?? 0) >= MASTER_CAP };
 }
@@ -48,6 +54,7 @@ export async function buildSetRanks(db, { set, region, chunk = 5000 }) {
      with cand as (
        select puuid, tier, rank, lp, fetched_at as at, 'riot'::text as src
          from tft_ladder_daily where set_number = ${Number(set)} and region = '${regionLit(region)}'
+                                 and tier in ${LADDER_TIERS_SQL}
        union all
        select puuid, tier, rank, lp, created_at,
               case when agents @> '[{"signal":"estimated"}]' then 'metatft' else 'riot' end
@@ -59,6 +66,7 @@ export async function buildSetRanks(db, { set, region, chunk = 5000 }) {
      ), lad as (
        select distinct on (puuid) puuid, tier, rank, lp, wins + losses as games, fetched_at as at
          from tft_ladder_daily where set_number = ${Number(set)} and region = '${regionLit(region)}'
+                                 and tier in ${LADDER_TIERS_SQL}
         order by puuid, wins + losses desc, fetched_at desc
      ), snap as (
        -- Faellt ein Master aus der Liste, schreibt der Marktwert-Lauf seinen alten
@@ -117,7 +125,8 @@ export async function markEnd(db, { set, region, endedAt, lowRun = null }) {
   const last = await lastLadderDay(db, set, region);
   if (!last.day || last.players === 0) throw new Error(`${region}: keine Ranglisten-Zeile fuer Set ${set}`);
   const { rows: [r] } = await db.query(
-    `with l as (select puuid from tft_ladder_daily where set_number = $1 and region = $2 and day = $3::date),
+    `with l as (select puuid from tft_ladder_daily where set_number = $1 and region = $2 and day = $3::date
+                                                   and tier in ${LADDER_TIERS_SQL}),
      q as (
        select r.puuid,
               exists (select 1 from l where l.puuid = r.puuid) as listed,

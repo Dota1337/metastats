@@ -11,6 +11,11 @@
 // sonst mitten im Lauf gestoppt. Die Partien laufen deshalb ueber eine kleine
 // eigene Decke (RESERVED.ladder in riot-limits.mjs).
 //
+// Rueckfall am Set-Start (tft-rising.mjs): hat eine Region heute weniger als
+// 20 Master+, werden zusaetzlich ganze Divisionen unterhalb von Smaragd
+// geholt, bis mindestens 2.500 Spieler gespeichert sind. Set-Rang und
+// Set-Erkennung bekommen weiter nur Smaragd+. Aus mit RISING_FALLBACK=0.
+//
 // Flags:
 //   --regions euw1,kr   nur diese Regionen
 //   --no-matches        nur die Liste schreiben, keine Partien, keine Namen
@@ -36,12 +41,14 @@ loadEnv();
 
 const { createRiotClient } = await import('./lib/riot-client.mjs');
 const { riotWindowFor, leagueWindow } = await import('./lib/riot-limits.mjs');
-const { fetchLadderEntries } = await import('./lib/tft-league-entries.mjs');
+const { fetchLadderEntries, fetchLowerDivisions } = await import('./lib/tft-league-entries.mjs');
 const { refreshPlayerMatchCache } = await import('./lib/tft-match-cache-pg.mjs');
 const { getRegionalRouting, getAccountRouting } = await import('./lib/regional-routing.mjs');
 const { ACTIVE_REGIONS } = await import('./lib/active-regions.mjs');
 const { CURRENT_SET, loadSetStartDate } = await import('./lib/current-set.mjs');
-const { queryRisingCandidates, RISING_DAYS, RISING_LIMIT } = await import('./lib/tft-rising.mjs');
+const {
+  queryRisingCandidates, RISING_DAYS, RISING_LIMIT, APEX, RISING_FALLBACK_MIN_APEX, RISING_FALLBACK_STORE,
+} = await import('./lib/tft-rising.mjs');
 const { ladderSetFromDb } = await import('./lib/mv-ladder-set.mjs');
 const { loadSetStatesIfAny, observationRows, observeRanks, writableSet } = await import('./lib/tft-set-state.mjs');
 
@@ -63,6 +70,10 @@ for (const r of REGIONS) {
 }
 const NO_MATCHES = args.includes('--no-matches');
 const RETENTION_DAYS = 10;
+const FALLBACK_ON = process.env.RISING_FALLBACK !== '0';
+// Hoechstens so viele Liga-Aufrufe je Region fuer den Rueckfall (~5 min bei
+// 20 Aufrufen je 10,5 s). Greift er, endet die Liste vor der angebrochenen Division.
+const FALLBACK_MAX_CALLS = 600;
 
 const pool = new pg.Pool({ connectionString: DATABASE_URL, max: 4, statement_timeout: 120_000 });
 // Ruhende Verbindungen, die der Server kappt (z. B. DB-Neustart), reissen sonst den Prozess.
@@ -138,7 +149,23 @@ async function collectRegion(region) {
     ? { set: stateSet.set, reason: 'Regionszustand' }
     : await ladderSetFromDb(pool, { region, today, currentSet: CURRENT_SET, entries });
   if (ladderSet.set !== CURRENT_SET) console.log(`[${region}] Rangliste laeuft noch im alten Set ${ladderSet.set}`);
-  const written = await writeLadder(region, entries, ladderSet.set);
+  // Rueckfall erst hier: nach der Set-Pruefung (die sieht nur Smaragd+) und nur im
+  // laufenden Set. Nur auf einer von oben vollstaendigen Liste — fehlt eine
+  // Division darueber, waeren „die besten 500" falsch.
+  const apexCount = [...entries.values()].filter(e => APEX.includes(e.tier)).length;
+  let toWrite = entries;
+  if (FALLBACK_ON && ladderSet.set === CURRENT_SET && apexCount < RISING_FALLBACK_MIN_APEX) {
+    if (incomplete.length) {
+      console.log(`[${region}] Rueckfall ausgelassen: Liste oben unvollstaendig (${incomplete.join(' ')})`);
+    } else {
+      toWrite = new Map(entries);
+      const fb = await fetchLowerDivisions(region, url => league.fetchJson(url), {
+        into: toWrite, minPlayers: RISING_FALLBACK_STORE, maxCalls: FALLBACK_MAX_CALLS, log: m => console.log(m),
+      });
+      console.log(`[${region}] Rueckfall (${apexCount} Master+): +${fb.added} Spieler bis ${fb.lastDivision ?? 'Smaragd'}, ${toWrite.size} gesamt, ${fb.calls} Aufrufe, Ende: ${fb.stop}`);
+    }
+  }
+  const written = await writeLadder(region, toWrite, ladderSet.set);
   // Rang je Spieler und Set (Migration 0126): Hoechststand + letzter Stand. Ein Fehler
   // hier darf den Tagesstand nicht kippen — der naechste Lauf holt es nach.
   if (stateSet.known && process.env.SET_RANK_WRITE !== '0') {
@@ -151,7 +178,7 @@ async function collectRegion(region) {
   }
   console.log(`[${region}] Set ${ladderSet.set} (${ladderSet.reason}): ${written} Spieler geschrieben, ${calls} Aufrufe, ${Math.round((Date.now() - t0) / 1000)} s`
     + (incomplete.length ? `, unvollstaendig: ${incomplete.join(' ')}` : ''));
-  return { region, written, ok: true, set: ladderSet.set };
+  return { region, written, ok: true, set: ladderSet.set, apexCount };
 }
 
 async function missingNames(puuids) {
@@ -211,7 +238,36 @@ async function fillMatches(region, setStartSec) {
       if (!prev || c.startAt < prev.startAt) byPuuid.set(c.puuid, c);
     }
   }
-  const cands = [...byPuuid.values()];
+  return loadMatches(region, [...byPuuid.values()], setStartSec);
+}
+
+// „Alle Regionen" entscheidet global (tft-rising.mjs): ist sie im Rueckfall,
+// koennen dort Spieler aus Regionen stehen, deren eigene Liste noch Master+
+// zeigt — fuer die hat fillMatches keine Partien geholt. Nur, wenn heute
+// irgendeine Region im Rueckfall war; sonst ist „alle" ohnehin Master+, und
+// dessen Kandidaten stecken schon in den Regionslisten.
+async function fillGlobalFallback(covered, setStartSec) {
+  const byKey = new Map();
+  for (const days of RISING_DAYS) {
+    const cands = await queryRisingCandidates(pool, { setNumber: CURRENT_SET, days, region: null, limit: RISING_LIMIT });
+    for (const c of cands) {
+      const k = `${c.puuid}|${c.region}`;
+      if (covered.has(k)) continue;
+      const prev = byKey.get(k);
+      if (!prev || c.startAt < prev.startAt) byKey.set(k, c);
+    }
+  }
+  const byRegion = new Map();
+  for (const c of byKey.values()) {
+    if (!byRegion.has(c.region)) byRegion.set(c.region, []);
+    byRegion.get(c.region).push(c);
+  }
+  const out = await Promise.all([...byRegion].map(([region, cands]) => loadMatches(region, cands, setStartSec, 'alle Regionen')));
+  if (byKey.size === 0) console.log('[alle Regionen] keine zusaetzlichen Kandidaten');
+  return out.flat();
+}
+
+async function loadMatches(region, cands, setStartSec, label = null) {
   const regional = getRegionalRouting(region);
   const riot = clusterClient(regional);
   let fresh = 0;
@@ -230,7 +286,7 @@ async function fillMatches(region, setStartSec) {
       console.log(`[${region}] Partien ${c.puuid.slice(0, 8)}: ${err.message}`);
     }
   }
-  console.log(`[${region}] ${cands.length} Kandidaten, ${fresh} neue Partien${failed ? `, ${failed} Fehler` : ''}`);
+  console.log(`[${region}] ${cands.length} Kandidaten${label ? ` (${label})` : ''}, ${fresh} neue Partien${failed ? `, ${failed} Fehler` : ''}`);
   return cands;
 }
 
@@ -292,6 +348,13 @@ async function main() {
       console.log(`[${r.region}] Kandidaten: ${err.message}`);
       return [];
     })));
+    if (results.some(r => r.ok && r.written > 0 && r.set === CURRENT_SET && r.apexCount < RISING_FALLBACK_MIN_APEX)) {
+      const covered = new Set(all.flat().map(c => `${c.puuid}|${c.region}`));
+      all.push(await fillGlobalFallback(covered, setStartSec).catch(err => {
+        console.log(`[alle Regionen] Kandidaten: ${err.message}`);
+        return [];
+      }));
+    }
     await resolveNames(all.flat());
   }
 

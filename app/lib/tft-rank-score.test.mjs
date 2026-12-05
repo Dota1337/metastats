@@ -13,25 +13,31 @@ test('Leiterpunkte: Stufen, Divisionen, Apex auf dem Master-Sockel', () => {
   assert.equal(rankScore('UNRANKED', 'I', 0), null);
 });
 
-// ratingSql (Box-SQL fuer /tft/rising) muss fuer Smaragd+ dieselben Werte
-// liefern. Ausgewertet wird der CASE-Ausdruck hier mit einem Mini-Interpreter
-// ueber die drei Bausteine, damit kein Postgres noetig ist.
+// ratingSql (Box-SQL fuer /tft/rising) muss fuer jede Stufe dieselben Werte
+// liefern — seit dem Rising-Rueckfall (05.12.2026) auch unterhalb von Smaragd.
+// Ausgewertet wird der erzeugte SQL-Text mit einem Mini-Interpreter, damit kein
+// Postgres noetig ist: erst die Stufen-Tabelle, dann die Divisions-Tabelle.
 function evalRatingSql(tier, rank, lp) {
   const sql = ratingSql('a');
-  const base = /WHEN a\.tier IN \('MASTER','GRANDMASTER','CHALLENGER'\) THEN (\d+)\s+WHEN a\.tier = 'DIAMOND' THEN (\d+)\s+WHEN a\.tier = 'EMERALD' THEN (\d+)/.exec(sql);
-  const divs = Object.fromEntries([...sql.matchAll(/WHEN '(I{1,3}|IV)' THEN (\d+)/g)].map((m) => [m[1], Number(m[2])]));
-  assert.ok(base && Object.keys(divs).length === 4, 'ratingSql hat eine neue Form — Test anpassen');
+  const m = /^\(CASE a\.tier (.+?) ELSE NULL END\s+\+ CASE WHEN a\.tier IN \('MASTER','GRANDMASTER','CHALLENGER'\) THEN 0\s+ELSE CASE a\.rank (.+?) ELSE 0 END END\s+\+ a\.lp\)$/s.exec(sql);
+  assert.ok(m, 'ratingSql hat eine neue Form — Test anpassen');
+  const pairs = (s) => Object.fromEntries([...s.matchAll(/WHEN '([A-Z]+)' THEN (\d+)/g)].map((x) => [x[1], Number(x[2])]));
+  const base = pairs(m[1]);
+  const divs = pairs(m[2]);
+  assert.equal(Object.keys(divs).length, 4);
+  if (!(tier in base)) return null;
   const apex = ['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(tier);
-  const b = apex ? Number(base[1]) : tier === 'DIAMOND' ? Number(base[2]) : Number(base[3]);
-  return b + (apex ? 0 : divs[rank] ?? 0) + lp;
+  return base[tier] + (apex ? 0 : divs[rank] ?? 0) + lp;
 }
 
-test('gleich mit ratingSql fuer Smaragd bis Challenger', () => {
-  for (const tier of ['EMERALD', 'DIAMOND', 'MASTER', 'GRANDMASTER', 'CHALLENGER']) {
+test('gleich mit ratingSql fuer Eisen bis Challenger', () => {
+  const tiers = ['IRON', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'EMERALD', 'DIAMOND', 'MASTER', 'GRANDMASTER', 'CHALLENGER'];
+  for (const tier of tiers) {
     for (const rank of ['IV', 'III', 'II', 'I']) {
       for (const lp of [0, 37, 99]) {
         assert.equal(rankScore(tier, rank, lp), evalRatingSql(tier, rank, lp), `${tier} ${rank} ${lp}`);
       }
     }
   }
+  assert.equal(evalRatingSql('UNRANKED', 'I', 0), null);
 });

@@ -304,3 +304,67 @@ export async function fetchLadderEntries(region, rl, opts = {}) {
 
   return { entries: out, apexLoaded, incomplete, calls };
 }
+
+export const LOWER_TIERS = ['PLATINUM', 'GOLD', 'SILVER', 'BRONZE', 'IRON'];
+
+/**
+ * Rueckfall der Aufsteiger-Seite am Set-Start (tft-rising.mjs): unterhalb von
+ * Smaragd weiter absteigend ganze Divisionen holen (Platin I … Eisen IV), bis
+ * `into` mindestens `minPlayers` Spieler hat. Ganze Divisionen, weil Riot
+ * innerhalb einer Division nicht nach LP sortiert — nur so sind die besten
+ * 500 wirklich die besten.
+ *
+ * Bricht eine Seite ab oder greift der Aufruf-Deckel, wird die angebrochene
+ * Division verworfen und nicht weiter abgestiegen: `into` bleibt dann eine
+ * von oben vollstaendige Liste, nur kuerzer.
+ *
+ * @param {string} region
+ * @param {(url: string) => Promise<any>} rl
+ * @param {{ into: Map<string, any>, minPlayers: number, maxCalls?: number,
+ *   pageGuard?: number, log?: (msg: string) => void }} opts
+ * @returns {Promise<{ calls: number, added: number, lastDivision: string|null,
+ *   stop: 'genug'|'ende'|'fehler'|'deckel'|'seitengrenze' }>}
+ */
+export async function fetchLowerDivisions(region, rl, opts) {
+  const { into, minPlayers, maxCalls = 600, pageGuard = LADDER_PAGE_GUARD } = opts;
+  const log = opts.log || (() => {});
+  let calls = 0;
+  let added = 0;
+  let lastDivision = null;
+  for (const tier of LOWER_TIERS) {
+    for (const div of ['I', 'II', 'III', 'IV']) {
+      if (into.size >= minPlayers) return { calls, added, lastDivision, stop: 'genug' };
+      const part = new Map();
+      let complete = false;
+      let stop = 'seitengrenze';
+      for (let page = 1; page <= pageGuard; page++) {
+        if (calls >= maxCalls) { stop = 'deckel'; break; }
+        const at = new Date();
+        let data;
+        try {
+          data = await rl(`https://${region}.api.riotgames.com/tft/league/v1/entries/${tier}/${div}?page=${page}`);
+        } catch (err) {
+          calls++;
+          log(`  [rueckfall] ${region} ${tier} ${div} Seite ${page}: ${err.message}`);
+          stop = 'fehler';
+          break;
+        }
+        calls++;
+        if (!Array.isArray(data)) { stop = 'fehler'; break; }
+        if (data.length === 0) { complete = true; break; }
+        let fresh = 0;
+        for (const e of data) {
+          if (!e?.puuid || into.has(e.puuid) || part.has(e.puuid)) continue;
+          part.set(e.puuid, { ...normalize(e, tier), at });
+          fresh++;
+        }
+        if (fresh === 0) { complete = true; break; }
+      }
+      if (!complete) return { calls, added, lastDivision, stop };
+      for (const [k, v] of part) into.set(k, v);
+      added += part.size;
+      lastDivision = `${tier}_${div}`;
+    }
+  }
+  return { calls, added, lastDivision, stop: into.size >= minPlayers ? 'genug' : 'ende' };
+}

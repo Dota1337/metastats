@@ -97,6 +97,9 @@ const RANK_SQL = `
     join lateral (
       select t.tier, t.rank, t.lp from tft_ladder_daily t
        where t.puuid = p.puuid and t.region = p.region and t.set_number = p.set_number
+         -- Nur Smaragd+, wie die Tabelle vor dem Rising-Rueckfall (05.12.2026) war:
+         -- Platin-Zeilen am Set-Start sollen die Bewertung nicht still veraendern.
+         and t.tier in ('EMERALD','DIAMOND','MASTER','GRANDMASTER','CHALLENGER')
          and t.fetched_at <= p.at and t.fetched_at >= p.at - interval '48 hours'
          and t.day >= ((p.at - interval '48 hours') at time zone 'UTC')::date - 1
          and t.day <= (p.at at time zone 'UTC')::date

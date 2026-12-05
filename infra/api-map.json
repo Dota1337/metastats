@@ -12,7 +12,7 @@
     "rpcs": 43,
     "files": 15,
     "edges": 491,
-    "unused": 4,
+    "unused": 2,
     "unresolved": 1
   },
   "groups": [
@@ -228,8 +228,11 @@
         "app/lib/tft-patch-label.ts",
         "app/lib/tft-unit-info.ts"
       ],
-      "used": false,
-      "usedBy": []
+      "used": true,
+      "usedBy": [
+        "apps/overwolf-app/src/lib/build-view.test.ts",
+        "apps/overwolf-app/src/lib/build-view.ts"
+      ]
     },
     {
       "id": "api:/api/companion/v1/comp",
@@ -292,8 +295,11 @@
         "app/lib/tft-item-texts.ts",
         "app/lib/tft-supabase-reader.ts"
       ],
-      "used": false,
-      "usedBy": []
+      "used": true,
+      "usedBy": [
+        "apps/overwolf-app/src/lib/stats-view.test.ts",
+        "apps/overwolf-app/src/lib/stats-view.ts"
+      ]
     },
     {
       "id": "api:/api/companion/v1/items",
@@ -311,6 +317,7 @@
       "used": true,
       "usedBy": [
         "apps/overwolf-app/src/lib/api.ts",
+        "apps/overwolf-app/src/lib/stats-view.ts",
         "scripts/compare-companion-parity.mjs"
       ]
     },
@@ -349,7 +356,7 @@
       ],
       "used": true,
       "usedBy": [
-        "apps/overwolf-app/src/lib/api.ts",
+        "apps/overwolf-app/src/lib/stats-view.ts",
         "scripts/compare-companion-parity.mjs"
       ]
     },
@@ -406,6 +413,7 @@
       ],
       "used": true,
       "usedBy": [
+        "apps/overwolf-app/src/lib/stats-view.ts",
         "scripts/compare-companion-parity.mjs"
       ]
     },
@@ -426,7 +434,8 @@
       ],
       "used": true,
       "usedBy": [
-        "apps/overwolf-app/src/lib/api.ts",
+        "apps/overwolf-app/src/lib/stats-view.test.ts",
+        "apps/overwolf-app/src/lib/stats-view.ts",
         "scripts/compare-companion-parity.mjs"
       ]
     },

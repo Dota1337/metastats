@@ -590,3 +590,123 @@ export interface CompanionSearchResponse {
   v: number;
   hits: CompanionSearchHit[];
 }
+
+// ---------------------------------------------------------------------------
+// Ab 0.10 (build?…): Seite „What to build" (/tft/meta-pulse/what-to-build).
+// Der Server rechnet alles (Abfragen, Standard-Stern, Zeilen, Urteil, Suchsatz);
+// die App haelt nur die Einstellungen der Boxen, zeigt an und filtert die Zeilen
+// nach dem gewaehlten Reiter (kind).
+
+/** Reiter einer Box (Item-Sorte). */
+export type CompanionBuildKind = 'standard' | 'artifact' | 'emblem' | 'radiant';
+/** Stern-Wahl einer Box: auto = Standard-Stern der Seite (haeufigster ab 2★, ab 100 Spielen). */
+export type CompanionBuildStar = 'auto' | 'all' | 1 | 2 | 3;
+
+/** Einstellungen einer Box, wie die App sie haelt und an build?… schickt. */
+export interface CompanionBuildBoxState {
+  unit: string;
+  /** Items je Zeile, feste mitgezaehlt. */
+  combo: 1 | 2 | 3;
+  /** Feste Items (sortiert, hoechstens maxFixed). */
+  fixed: string[];
+  /** Verglichene Zeilen als `key` der Zeile; hoechstens 2. */
+  compare: string[];
+  star: CompanionBuildStar;
+  trait: string | null;
+  kind: CompanionBuildKind;
+}
+
+/** Eine Item-Zeile der Box. Reihenfolge der Antwort = Reihenfolge der Seite (am ungerundeten Wert sortiert). */
+export interface CompanionBuildRow {
+  /** Items ohne die festen, sortiert und mit | verbunden (Wert fuer compare). */
+  key: string;
+  /** Items der Zeile ohne die festen, in Anzeige-Reihenfolge. */
+  items: string[];
+  kind: CompanionBuildKind;
+  games: number;
+  /** Ø-Platz, 2 Stellen; null = keine Daten. */
+  avg: number | null;
+  /** ± zum Ø-Platz, 2 Stellen; nur gesetzt, wenn die Seite die Spanne zeigt (ab 30 Spielen). */
+  half: number | null;
+  /** Top 4 / Sieg als Anteil, auf ganze Prozent gerundet (0.42 = 42 %). */
+  top4: number | null;
+  top1: number | null;
+  /** Blass zeigen (unter der Mindestmenge der Box oder unsicher). */
+  faint?: true;
+  /** Keine Zeile vom Dienst: Spiele „<5", bei `capped` „—". */
+  noData?: true;
+  /** „2×" vor dem Namen (Einzel-Zeile, Item steht schon fest). */
+  copies?: number;
+  /** Zeile antippen setzt ihre Items fest wie die Seite: fixed + items, combo = 1 (der Server hebt auf minCombo), compare leer. */
+  canFix?: true;
+  /** Vergleichs-Knopf der Zeile (compare um `key` ergaenzen bzw. entfernen, die letzten zwei bleiben). */
+  canCompare?: true;
+}
+
+/** Urteil eines Vergleichs; winner = Index in box.compare, diff in Plaetzen (2 Stellen). */
+export type CompanionBuildVerdict =
+  | { state: 'few' }
+  | { state: 'tie' }
+  | { state: 'win'; winner: 0 | 1; diff: number };
+
+/** Ab 0.10 (build?unit=…): eine Box, immer neuester Patch. */
+export interface CompanionBuildBox {
+  v: number;
+  /** Box nach den Regeln der Seite bereinigt (Diebeshandschuhe nie fest, compare passend zur Zeilenlaenge); so speichern. */
+  box: CompanionBuildBoxState;
+  filters: { region: string; bucket: string; patch: 'current' };
+  /** Aufgeloester neuester Patch. */
+  patch: string | null;
+  /** Stern, mit dem gerechnet wurde; null = alle. */
+  star: number | null;
+  /** Stern aus der Standard-Regel (box.star = auto). */
+  starAuto: boolean;
+  /** Kleinste waehlbare Itemzahl je Zeile (Knoepfe darunter aus). */
+  minCombo: 1 | 2 | 3;
+  /** Bretter der Unit in der Auswahl (Kopf der Box). */
+  games: number;
+  /** Antwort des Dienstes voll (500 Zeilen): fehlende Zeilen sagen nichts ueber die Spielzahl. */
+  capped: boolean;
+  /** Zeilen aller Reiter; die App zeigt die mit kind = box.kind. */
+  rows: CompanionBuildRow[];
+  /** Synergie-Auswahl der Box (eigene zuerst); count = Units der Stufe 2, null = einstufig. */
+  traits: Array<{ id: string; label: string; count: number | null }>;
+  /** Urteil bei genau zwei verglichenen Zeilen; null = keins. */
+  verdict: CompanionBuildVerdict | null;
+}
+
+/** Ab 0.10 (build?part=options&lang=): Auswahl fuer neue Boxen. */
+export interface CompanionBuildOptions {
+  v: number;
+  set: number | null;
+  maxBoxes: number;
+  maxFixed: number;
+  /** Alle Units (auch Formen), fuer Namen und Bilder. */
+  units: Array<{ id: string; label: string; cost: number; img: string | null; locked?: true }>;
+  /** Plus-Feld der Seite: je Kostenstufe die waehlbaren Units (Formen ohne Basis-Dublette), nach Name. */
+  unitRows: Array<{ cost: number; units: string[] }>;
+  /** Items, die der Explorer kennt (Namen und Bilder der Zeilen und festen Items). */
+  items: Array<{ id: string; label: string; img: string | null; kind: CompanionItemKindOfUnit }>;
+  /** Synergien mit Unit-Zahl je Stufe. */
+  traits: Array<{ id: string; label: string; img: string | null; mins: number[] }>;
+}
+
+/** Ab 0.10 (build?part=question&text=&lang=): Satz der Suchleiste, erkannt wie auf der Seite. */
+export interface CompanionBuildQuestion {
+  v: number;
+  units: string[];
+  fixed: string[];
+  compare: string[];
+  /** Begriffe mit mehreren passenden Items; Wahl mit &choice=<term>:<id> erneut schicken. */
+  ambiguous: Array<{ term: string; ids: string[] }>;
+  /** Irgendetwas erkannt (sonst zeigt die Seite „nicht gefunden"). */
+  found: boolean;
+  /**
+   * Fertige Boxen je erkannter Unit (erste mit den Items, weitere leer); leer bei offener Wahl.
+   * Einsetzen wie die Seite: gleiche Unit vorhanden → nur die erste ersetzt sie; sonst anhaengen,
+   * solange Platz ist; bei voller Liste ersetzt die erste die letzte Box.
+   */
+  boxes: CompanionBuildBoxState[];
+  /** Items ohne Unit: Vorlage fuer die Unit, die als naechste gewaehlt wird (Plus-Feld hervorheben); sonst null. */
+  pending: Omit<CompanionBuildBoxState, 'unit'> | null;
+}

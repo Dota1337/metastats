@@ -24,11 +24,12 @@ import { trustedSelfOrigin } from '../../../../lib/self-origin';
 import { bundleFitsSetStart, isSetStartResponse, servedMetaOf } from '../../../../lib/tft-set-start-rows';
 import { unitSetStartRows, type UnitRow } from '../../../../lib/tft-unit-list';
 import {
-  COMPANION_EXPLORER_FAIL_CACHE, COMPANION_SHORT_CACHE, COMPANION_UNIT_ID, companionUnitBuilds, companionUnitBuildsQuery,
-  companionUnitDetailV2, explorerErrorCode, shortestCdnCache,
-  type CompanionExplorerError, type UnitDetailRawBody, type UnitTimelineRaw,
+  COMPANION_SHORT_CACHE, COMPANION_UNIT_ID, companionUnitBuilds, companionUnitBuildsQuery,
+  companionUnitDetailV2, shortestCdnCache,
+  type UnitDetailRawBody, type UnitTimelineRaw,
 } from '../../../../lib/companion-unit-detail';
-import { serializeExplorerQuery, type ExplorerQuery, type ExplorerResponse } from '../../../../lib/tft-explorer-query';
+import { companionExplorerCall, companionExplorerFailure, innerCdn } from '../../../../lib/companion-explorer';
+import type { ExplorerQuery } from '../../../../lib/tft-explorer-query';
 import { unitExplorerQueries } from '../../../../lib/tft-unit-explorer-query';
 import { isBelowExplorerRanks } from '../../../../lib/tft-unit-basic-builds';
 import type { UnitInfoFile } from '../../../../lib/tft-unit-info';
@@ -91,10 +92,6 @@ async function listV2(request: NextRequest) {
 const DETAIL_SWITCH = () => process.env.COMPANION_STATS_V2 !== '0';
 const BUILDS_SWITCH = () => process.env.COMPANION_UNIT_BUILDS !== '0';
 
-// Edge-Cache einer inneren Antwort: Vercel-CDN-Cache-Control, sonst kurz
-// (degradierte oder nicht cachebare Antworten tragen keinen).
-const innerCdn = (res: Response): string => res.headers.get('Vercel-CDN-Cache-Control') || COMPANION_SHORT_CACHE;
-
 async function loadUnitInfo(request: NextRequest): Promise<UnitInfoFile | null> {
   // Ganze Datei samt Rollen (Mana nur bei Mana-Rolle, unitDisplayStats).
   return fetch(`${trustedSelfOrigin(request.nextUrl)}/tft-unit-info-${CURRENT_SET}.json`)
@@ -139,50 +136,14 @@ async function detailV2(request: NextRequest, id: string) {
   return companionJson(out, { cdn });
 }
 
-type ExplorerResult =
-  | { ok: true; body: ExplorerResponse; cdn: string }
-  | { ok: false; status: number; code: CompanionExplorerError; retryAfter: string | null };
-
 // Frist der ganzen Huelle (maxDuration 60 s): die innere Explorer-Frist ist 40 s je
 // Abfrage, drei nacheinander passten nicht hinein.
 const BUILDS_BUDGET_MS = 50_000;
-// IP des App-Nutzers an die innere Anfrage, sonst zaehlt die Sperre des
-// Explorers (30/min je IP, rate-limit.ts) alle App-Nutzer als „unknown".
-const IP_HEADERS = ['x-vercel-forwarded-for', 'x-real-ip', 'x-forwarded-for'];
 
-async function explorerCall(request: NextRequest, q: ExplorerQuery, deadline: number): Promise<ExplorerResult> {
-  const url = new URL(`/api/tft/explorer?${serializeExplorerQuery(q, { forApi: true })}`, request.nextUrl.origin);
-  const headers = new Headers();
-  for (const h of IP_HEADERS) {
-    const v = request.headers.get(h);
-    if (v) headers.set(h, v);
-  }
-  const left = deadline - Date.now();
-  if (left <= 0) return { ok: false, status: 504, code: 'timeout', retryAfter: null };
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const res = await Promise.race([
-    explorerGET(new NextRequest(url, { headers })),
-    new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), left); }),
-  ]).finally(() => clearTimeout(timer));
-  if (!res) return { ok: false, status: 504, code: 'timeout', retryAfter: null };
-  const body = await res.json().catch(() => null);
-  if (!res.ok || !body) {
-    return { ok: false, status: res.status, code: explorerErrorCode(res.status, body), retryAfter: res.headers.get('retry-after') };
-  }
-  return { ok: true, body: body as ExplorerResponse, cdn: innerCdn(res) };
-}
-
-function explorerFailure(r: Extract<ExplorerResult, { ok: false }>) {
-  // Sperre je IP nie im Edge-Cache: sonst trifft sie alle App-Nutzer derselben Adresse.
-  const limited = r.code === 'rateLimited';
-  const res = companionJson(
-    { v: COMPANION_API_VERSION, error: r.code },
-    limited ? { status: 429, ...NO_STORE } : { status: 503, cdn: COMPANION_EXPLORER_FAIL_CACHE, browser: 'no-store' },
-  );
-  if (r.retryAfter) res.headers.set('Retry-After', r.retryAfter);
-  res.headers.set('Access-Control-Expose-Headers', 'Retry-After');
-  return res;
-}
+// IP-Weitergabe, Frist und Fehlerart: companion-explorer.ts (auch die Huelle build).
+const explorerCall = (request: NextRequest, q: ExplorerQuery, deadline: number) =>
+  companionExplorerCall(explorerGET, request, q, deadline);
+const explorerFailure = companionExplorerFailure;
 
 // ?list=2&part=builds&id=: die drei Explorer-Abfragen der Seite (useUnitExplorer),
 // NACHEINANDER (der Dienst rechnet auf einer Spur), immer neuester Patch. Parallel

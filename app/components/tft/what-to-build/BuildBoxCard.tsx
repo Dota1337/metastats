@@ -7,14 +7,15 @@ import { useI18n, type TranslationKey } from '../../../lib/i18n';
 import type { TftAssetsBundle } from '../../../lib/tft-cdragon';
 import type { ItemBucket } from '../../../lib/tft-item-bucket';
 import { costColor } from '../../../lib/tft-ui';
-import { isWeakRow, type ExplorerResponse } from '../../../lib/tft-explorer-query';
+import type { ExplorerResponse } from '../../../lib/tft-explorer-query';
 import {
-  EXPLORER_ROW_CAP, MIN_GAMES_FOR_RANGE, boxRows, canFix, minCombo, normalizeBox, rowsAreDisjoint, verdictOf,
-  type BoxRow, type BuildBox, type BuildKind, type Combo, type ItemListRules, type VerdictSide,
+  minCombo, normalizeBox,
+  type BoxRow, type BuildBox, type BuildKind, type Combo, type ItemListRules,
 } from '../../../lib/tft-what-to-build';
+import { boxCapped, boxRowView, boxRowsOf, boxTraitChoices, boxVerdict } from '../../../lib/tft-what-to-build-box';
 import { OptIcon } from '../explorer/ExplorerSearchBox';
-import { browseTraits, PICK_KINDS } from '../explorer/explorer-search';
-import { fmtAvg, itemFitsUnit, itemName, type ExplorerOptions } from '../explorer/explorer-options';
+import { PICK_KINDS } from '../explorer/explorer-search';
+import { fmtAvg, itemName, type ExplorerOptions } from '../explorer/explorer-options';
 import type { QueryResult } from './useBuildExplorer';
 
 const KIND_LABEL: Record<BuildKind, TranslationKey> = {
@@ -29,8 +30,6 @@ const COMBOS: { c: Combo; label: TranslationKey }[] = [
 const SKELETON_ROWS = 8;
 // Nachkommastellen und Breiten der Zahlen-Spalten, an einer Stelle.
 const fmtPct0 = (v: number | null) => (v == null ? '—' : `${Math.round(v * 100)}%`);
-const sideOf = (r: BoxRow | undefined): VerdictSide | null =>
-  (r && r.avg != null ? { games: r.games, avg: r.avg, half: r.half ?? 0 } : null);
 const COLS = 'grid grid-cols-[minmax(0,1fr)_4.75rem_2.5rem_3.25rem_1.75rem] @[30rem]:grid-cols-[minmax(0,1fr)_4.75rem_2.5rem_2.5rem_3.25rem_1.75rem] items-center gap-x-1.5';
 const pill = (on: boolean, off = false) => `px-2 py-0.5 rounded text-[11px] border ${
   off ? 'border-border-subtle text-fg-faint cursor-not-allowed'
@@ -65,24 +64,11 @@ export default function BuildBoxCard({
   const shown = items?.data ?? last;
   const stale = !items?.data && !!shown && !items?.error;
 
-  const allRows = useMemo(() => boxRows(shown?.rows, box, {
-    boxGames: shown?.summary.games ?? 0,
-    kindOf,
-    known: id => options.itemById.has(id),
-    fits: (id, carried) => itemFitsUnit(options, box.unit, id, carried),
-    allItems: options.items,
-    lang: options.lang,
-    rules,
-  }), [shown, box, kindOf, options, rules]);
+  // Zeilen, Synergien und Urteil: tft-what-to-build-box.ts (auch die Companion-Huelle build).
+  const allRows = useMemo(() => boxRowsOf(shown, box, options, kindOf, rules), [shown, box, kindOf, options, rules]);
   const rows = allRows.filter(r => r.kind === box.kind);
-  // Volle Antwort: eine fehlende Zeile sagt nichts ueber die Spielzahl.
-  const capped = (shown?.rows?.length ?? 0) >= EXPLORER_ROW_CAP;
-  const traits = useMemo(() => {
-    const own = new Set(unit?.traits ?? []);
-    // Stufe 2 muss mehr als eine Unit bedeuten (Rival: 1/1/2), sonst filtert sie nichts Sinnvolles.
-    const list = (browseTraits(options.traits, options.lang)[0] ?? []).filter(x => x.mins.length < 2 || x.mins[1] > 1);
-    return [...list.filter(x => own.has(x.name)), ...list.filter(x => !own.has(x.name))];
-  }, [options.traits, options.lang, unit]);
+  const capped = boxCapped(shown);
+  const traits = useMemo(() => boxTraitChoices(options, unit?.traits), [options, unit]);
 
   const set = (patch: Partial<BuildBox>) => onChange(b => normalizeBox({ ...b, ...patch }));
   const fix = (r: BoxRow) => {
@@ -97,34 +83,13 @@ export default function BuildBoxCard({
     const on = b.compare.includes(key);
     return normalizeBox({ ...b, compare: on ? b.compare.filter(k => k !== key) : [...b.compare, key].slice(-2) });
   });
-  const canCompare = (r: BoxRow) => r.rest.length === 1 || box.combo === 3;
-
   const verdictLine = useMemo(() => {
-    if (box.compare.length !== 2) return null;
-    const [ka, kb] = box.compare;
-    const ra = allRows.find(r => r.restKey === ka);
-    const rb = allRows.find(r => r.restKey === kb);
-    const kindA = ra?.kind, kindB = rb?.kind;
-    // Nie ueber Sorten hinweg: ein Emblem misst die Comp, nicht das Item.
-    if (ra && rb && kindA !== kindB) return null;
-    const name = (k: string) => k.split('|').map(itemLabel).join(' + ');
-    let a: VerdictSide | null = null;
-    let b: VerdictSide | null = null;
-    if (rowsAreDisjoint(box)) {
-      a = sideOf(ra); b = sideOf(rb);
-      if (shown && (!a || !b)) return t('tft.build.few');
-    } else {
-      const sa = split?.[0]?.data?.summary;
-      const sb = split?.[1]?.data?.summary;
-      if (sa?.avg != null && sb?.avg != null) {
-        a = { games: sa.games, avg: sa.avg, half: sa.half ?? 0 };
-        b = { games: sb.games, avg: sb.avg, half: sb.half ?? 0 };
-      } else if (sa && sb) return t('tft.build.few');
-    }
-    if (!a || !b) return null;
-    const v = verdictOf(a, b);
+    const v = boxVerdict(box, allRows, shown, split);
+    if (!v) return null;
     if (v.state === 'few') return t('tft.build.few');
     if (v.state === 'tie') return t('tft.build.tie');
+    const [ka, kb] = box.compare;
+    const name = (k: string) => k.split('|').map(itemLabel).join(' + ');
     const [win, lose] = v.winner === 0 ? [ka, kb] : [kb, ka];
     return t('tft.build.better').replace('{a}', name(win)).replace('{b}', name(lose)).replace('{d}', v.diff.toFixed(2));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -230,10 +195,8 @@ export default function BuildBoxCard({
             <ul className="max-h-[26rem] overflow-y-auto flex flex-col gap-0.5">
               {rows.map(r => {
                 const on = box.compare.includes(r.restKey);
-                const fixable = canFix(box.fixed.length, r.rest);
-                const faint = r.thin || (r.half != null && isWeakRow({ matches: r.matches, half: r.half }));
+                const { fixable, faint, copies, showRange, comparable } = boxRowView(box, r);
                 const label = r.rest.map(itemLabel).join(' + ');
-                const copies = r.rest.length === 1 ? box.fixed.filter(id => id === r.rest[0]).length + 1 : 1;
                 const body = (
                   <>
                     <span className="flex items-center gap-0.5 shrink-0">
@@ -257,12 +220,12 @@ export default function BuildBoxCard({
                     )}
                     <span className={`text-right text-xs tabular-nums ${faint ? 'text-fg-muted' : 'text-fg-bright'}`}>
                       {r.avg == null ? '—' : fmtAvg(r.avg)}
-                      {r.half != null && r.games >= MIN_GAMES_FOR_RANGE && <span className="text-[10px] text-fg-muted"> ±{r.half.toFixed(2)}</span>}
+                      {showRange && r.half != null && <span className="text-[10px] text-fg-muted"> ±{r.half.toFixed(2)}</span>}
                     </span>
                     <span className={`text-right text-xs tabular-nums ${faint ? 'text-fg-muted' : 'text-fg-secondary'}`}>{fmtPct0(r.top4)}</span>
                     <span className={`hidden @[30rem]:block text-right text-xs tabular-nums ${faint ? 'text-fg-muted' : 'text-fg-secondary'}`}>{fmtPct0(r.top1)}</span>
                     <span className="text-right text-[11px] tabular-nums text-fg-muted">{r.noData ? (capped ? '—' : '<5') : num(r.games)}</span>
-                    {canCompare(r) ? (
+                    {comparable ? (
                       <button type="button" onClick={() => toggleCompare(r.restKey)} aria-pressed={on} aria-label={`${t('tft.build.compare')}: ${label}`} title={t('tft.build.compare')}
                         className={`w-6 h-6 flex items-center justify-center rounded ${on ? 'text-accent' : 'text-fg-muted hover:text-fg-primary'}`}>
                         <svg aria-hidden="true" viewBox="0 0 20 20" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2">

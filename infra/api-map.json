@@ -6,13 +6,13 @@
     "belegen laesst, steht in `unresolved` statt als geratene Kante im Graphen."
   ],
   "counts": {
-    "routes": 90,
+    "routes": 91,
     "groups": 28,
     "tables": 49,
     "rpcs": 43,
     "files": 15,
-    "edges": 484,
-    "unused": 3,
+    "edges": 491,
+    "unused": 4,
     "unresolved": 1
   },
   "groups": [
@@ -22,7 +22,7 @@
     },
     {
       "name": "companion/v1",
-      "count": 10
+      "count": 11
     },
     {
       "name": "tft/comps",
@@ -212,6 +212,24 @@
         "app/components/ChampionBuildsSection.tsx",
         "scripts/publish-lol-builds.mjs"
       ]
+    },
+    {
+      "id": "api:/api/companion/v1/build",
+      "kind": "route",
+      "label": "/api/companion/v1/build",
+      "group": "companion/v1",
+      "file": "app/api/companion/v1/build/route.ts",
+      "via": [
+        "app/lib/cdragon-base.ts",
+        "app/lib/current-set.ts",
+        "app/lib/tft-cdragon.ts",
+        "app/lib/tft-comp-guides.ts",
+        "app/lib/tft-item-texts.ts",
+        "app/lib/tft-patch-label.ts",
+        "app/lib/tft-unit-info.ts"
+      ],
+      "used": false,
+      "usedBy": []
     },
     {
       "id": "api:/api/companion/v1/comp",
@@ -970,9 +988,9 @@
       "via": [],
       "used": true,
       "usedBy": [
-        "app/api/companion/v1/units/route.ts",
         "app/components/tft/explorer/ExplorerFilters.tsx",
         "app/components/tft/unit/useUnitExplorer.ts",
+        "app/lib/companion-explorer.ts",
         "app/lib/useTftExplorer.ts"
       ]
     },
@@ -2376,6 +2394,41 @@
       "from": "api:/api/champions/[id]/builds",
       "to": "ext:ddragon",
       "kind": "fetches"
+    },
+    {
+      "from": "api:/api/companion/v1/build",
+      "to": "ext:cdragon",
+      "kind": "fetches"
+    },
+    {
+      "from": "api:/api/companion/v1/build",
+      "to": "file:tft-assets-*.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/build",
+      "to": "file:tft-assets.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/build",
+      "to": "file:tft-item-texts-*.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/build",
+      "to": "file:tft-metatft-comps-*.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/build",
+      "to": "file:tft-set.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/build",
+      "to": "file:tft-unit-info-*.json",
+      "kind": "reads"
     },
     {
       "from": "api:/api/companion/v1/comp",

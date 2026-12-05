@@ -13,10 +13,11 @@ import {
   type ExplorerMeta, type ExplorerRankStage,
 } from '../../../lib/tft-explorer-query';
 import {
-  MAX_BOXES, applyQuestion, boxFromQuestion, buildQuestionDict, effectiveStar, emptyBox, itemListRules, itemsQuery, parseBuildParams,
-  parseBuildQuestion, rowsAreDisjoint, serializeBuildParams, splitQueries, starsQuery, targetStarOf, traitFilterFor,
+  MAX_BOXES, applyQuestion, boxFromQuestion, buildQuestionDict, emptyBox, itemListRules, parseBuildParams,
+  parseBuildQuestion, serializeBuildParams,
   type BuildBox, type BuildScope, type ParsedQuestion,
 } from '../../../lib/tft-what-to-build';
+import { boxPlan } from '../../../lib/tft-what-to-build-box';
 import { regionShortLabel } from '../StatsFilterBar';
 import { OptIcon } from '../explorer/ExplorerSearchBox';
 import { browseUnits } from '../explorer/explorer-search';
@@ -68,19 +69,11 @@ export default function WhatToBuildView() {
   // Abfragen je Box in Anzeige-Reihenfolge: erst Sterne (fuer den Standard-Stern),
   // dann Items, dann die getrennten Seiten eines Vergleichs.
   const [results, setResults] = useState<QueryResults>({});
-  const plans = useMemo(() => boxes.map(b => {
-    const trait = b.trait ? traitFilterFor(b.trait, options.traitById.get(b.trait)?.mins ?? []) : null;
-    const stars = b.star === 'auto' ? starsQuery(b.unit, scope) : null;
-    // Standard-Stern aus der Stern-Abfrage; bei Fehler alle Sterne. Vor den Assets
-    // keine Items-Abfrage: ohne Trait-Stufen waere es die falsche.
-    const starsDone = stars ? results[queryKey(stars)] : null;
-    const known = ready && (!stars || !!starsDone);
-    const star = known ? effectiveStar(b, starsDone?.data ? targetStarOf(starsDone.data.rows, b.unit) : null) : null;
-    const items = known ? itemsQuery(b, scope, star, trait) : null;
-    const split = known && b.compare.length === 2 && !rowsAreDisjoint(b)
-      ? splitQueries(b, scope, star, trait, b.compare[0], b.compare[1]) : null;
-    return { box: b, starsQ: stars, star, known, items, split };
-  }), [boxes, scope, options, results, ready]);
+  // Plan je Box in tft-what-to-build-box.ts (auch die Companion-Huelle build).
+  const plans = useMemo(() => boxes.map(b => ({
+    box: b,
+    ...boxPlan(b, scope, options, ready, q => results[queryKey(q)]),
+  })), [boxes, scope, options, results, ready]);
 
   const wanted = useMemo(() => plans.flatMap(p => [
     ...(p.starsQ ? [p.starsQ] : []),

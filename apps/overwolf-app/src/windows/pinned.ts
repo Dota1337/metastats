@@ -22,11 +22,14 @@ import type { CompanionComp } from '../../../../app/lib/companion-types.ts';
 const root = document.getElementById('app')!;
 const WIDTH = 340;
 const PICKER_WIDTH = 380;
+// Eingeklappte Auswahl (nur die Suchleiste): 2 cm schmaler als aufgeklappt, User 05.12.2026
+// („nur die Leiste für das Drop-down … 2 cm kleiner"; 1920 px auf 54 cm = 71 px).
+const PICKER_BAR_WIDTH = 310;
 
 // Fensterhoehe folgt dem Inhalt, damit unter dem Overlay nichts Klicks schluckt.
 function fit(): void {
   const el = root.firstElementChild as HTMLElement | null;
-  const w = el?.classList.contains('picker') ? PICKER_WIDTH : WIDTH;
+  const w = el?.classList.contains('picker') ? (read('ms.settings').collapsed ? PICKER_BAR_WIDTH : PICKER_WIDTH) : WIDTH;
   if (el) fitSelf(w, el.getBoundingClientRect().bottom + 2);
   else fitSelf(w, 1);
 }

@@ -131,10 +131,10 @@ test('parseRoster liest alle Spieler mit Leben, Platz und Namen#Tag', () => {
     Leer: null,
   });
   assert.deepEqual(parseRoster(raw), [
-    { name: 'TFT Chillout#EUW', health: 58, rank: null, local: true },
-    { name: 'Gegner#X', health: 0, rank: 7, local: false },
+    { name: 'TFT Chillout#EUW', health: 58, rank: null, local: true, index: 5 },
+    { name: 'Gegner#X', health: 0, rank: 7, local: false, index: null },
   ]);
-  assert.deepEqual(parseRoster({ A: { health: '' } }), [{ name: 'A', health: null, rank: null, local: false }]);
+  assert.deepEqual(parseRoster({ A: { health: '' } }), [{ name: 'A', health: null, rank: null, local: false, index: null }]);
   assert.deepEqual(parseRoster('{}'), []);
   assert.deepEqual(parseRoster('kaputt'), []);
 });
@@ -188,4 +188,10 @@ test('regionFromHandle nur bei bekanntem Tag', () => {
   assert.equal(regionFromHandle('X#1234'), null);
   assert.equal(regionFromHandle('X'), null);
   assert.equal(regionFromHandle(null), null);
+});
+
+test('parseRoster: Sitzplatz (index) fuer die Reihenfolge bei gleichem Leben', () => {
+  const e = parseRoster({ 'A': { index: 5, health: 58, rank: 0, tag_line: 'EUW' }, 'B': { health: 20 } });
+  assert.equal(e.find(x => x.name === 'A#EUW')!.index, 5);
+  assert.equal(e.find(x => x.name === 'B')!.index, null);
 });

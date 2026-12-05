@@ -1,31 +1,34 @@
 // Overlay der angehefteten Comp: Aufstellung je Spielerstufe (Umschalter),
 // Rezepte, Shop-Chancen auf der aktuellen Stufe und Stufenplan.
 //
-// Ohne angeheftete Comp (oder nach ⇄) zeigt es die Comp-Auswahl: Suchfeld und
-// Liste, oben die Comps, von denen schon Units auf dem eigenen Brett stehen
-// (lib/comp-search.ts).
+// Ohne angeheftete Comp (oder nach ⇄) zeigt es ab 0.9 die Comp-Liste wie
+// /tft/comps: Filterleiste, Liste zum Scrollen mit dem Mausrad, Suche nach
+// Comps und Units (lib/comp-list.ts). Keine Vorschlaege nach dem eigenen Brett
+// mehr. Ein Klick ins Suchfeld holt die Tastatur ins Overlay, Escape gibt sie ab.
 // × blendet das Overlay fuer diese Partie aus, die Comp bleibt angeheftet.
 // Liest nur aus dem gemeinsamen Speicher.
 import '../styles/app.css';
 import { read, write, subscribe, patchSettings } from '../lib/store.ts';
-import { t } from '../lib/i18n.ts';
+import { t, lang } from '../lib/i18n.ts';
 import { boot } from '../lib/boot.ts';
-import { makeDraggable, fitSelf, tellBackground } from '../lib/ow.ts';
+import { makeDraggable, fitSelf, tellBackground, requestOverlayFocus } from '../lib/ow.ts';
 import { compLevelling, positioningView, compRecipes } from '../lib/plan.ts';
-import { rankComps, BOARD_MIN_SCORE } from '../lib/comp-search.ts';
-import { h, clear, unitIcon, itemIcon, compUnits, tierBadge, levelTabs, levellingText } from '../lib/dom.ts';
+import { visibleComps, pinFrom, filterSig } from '../lib/comp-list.ts';
+import { filterBar, closeFilterMenu } from '../lib/filter-bar.ts';
+import { h, clear, unitIcon, itemIcon, compUnits, tierBadge, levelTabs, levellingText, fmtAvg, fmtPct } from '../lib/dom.ts';
 import { boardView } from '../lib/board-view.ts';
 import type { CompanionComp } from '../../../../app/lib/companion-types.ts';
 
 const root = document.getElementById('app')!;
 const WIDTH = 340;
-const PICKER_ROWS = 12;
+const PICKER_WIDTH = 380;
 
 // Fensterhoehe folgt dem Inhalt, damit unter dem Overlay nichts Klicks schluckt.
 function fit(): void {
   const el = root.firstElementChild as HTMLElement | null;
-  if (el) fitSelf(WIDTH, el.getBoundingClientRect().bottom + 2);
-  else fitSelf(WIDTH, 1);
+  const w = el?.classList.contains('picker') ? PICKER_WIDTH : WIDTH;
+  if (el) fitSelf(w, el.getBoundingClientRect().bottom + 2);
+  else fitSelf(w, 1);
 }
 
 function collapseBtn(collapsed: boolean): HTMLElement {
@@ -38,46 +41,77 @@ function closeBtn(): HTMLElement {
 
 // Gewaehlte Stufe der Aufstellung; springt beim Wechsel der Comp auf deren Start-Stufe.
 // picking: Auswahl offen, obwohl eine Comp angeheftet ist.
-const ui = { key: '', level: 0, picking: false, query: '' };
+const ui = { key: '', level: 0, picking: false, query: '', listSig: '' };
 
-// ---- Comp-Auswahl -------------------------------------------------------
+// ---- Comp-Liste ----------------------------------------------------------
 // Suchfeld wird einmal gebaut und bleibt stehen, damit Fokus und Cursor beim
-// Tippen und bei neuen Spieldaten erhalten bleiben; nur die Liste wird neu
-// gefuellt.
+// Tippen und bei neuen Daten erhalten bleiben; Filterleiste und Liste werden
+// neu gefuellt.
 const search = h('input', { class: 'picker-search', type: 'search', spellcheck: 'false' });
-search.addEventListener('input', () => { ui.query = search.value; fillList(); });
+search.addEventListener('mousedown', () => requestOverlayFocus());
+search.addEventListener('input', () => { ui.query = search.value; fillList(true); });
 search.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && read('ms.pin')) { ui.picking = false; ui.query = ''; search.value = ''; render(); }
+  if (e.key !== 'Escape') return;
+  if (search.value) { search.value = ''; ui.query = ''; fillList(true); return; }
+  search.blur();
+  if (read('ms.pin')) { ui.picking = false; render(); }
 });
+const body = h('div', { class: 'picker-body' });
 const list = h('div', { class: 'picker-list' });
 
 function pick(c: CompanionComp): void {
   ui.picking = false;
   ui.query = '';
   search.value = '';
-  write('ms.pin', c);
+  search.blur();
+  write('ms.pin', pinFrom(c, read('ms.compList')?.data?.set ?? null, c.slug));
 }
 
-function fillList(): void {
-  const comps = read('ms.comps')?.data.comps ?? [];
+// Wert der gewaehlten Sortierung rechts in der Zeile (bei Ø der Ø-Platz).
+function sortValue(c: CompanionComp): string {
+  switch (read('ms.compFilter').sort) {
+    case 'top4': return fmtPct(c.top4);
+    case 'win': return fmtPct(c.win);
+    case 'pick': return c.pick == null ? '—' : `${(c.pick * 100).toFixed(2)}%`;
+    case 'games': return c.games.toLocaleString(lang());
+    default: return fmtAvg(c.avg);
+  }
+}
+
+// resetScroll: neue Auswahl (Filter, Suche) beginnt oben; ein Nachladen
+// derselben Liste laesst den Scroll-Stand stehen.
+function fillList(resetScroll = false): void {
+  const cl = read('ms.compList');
+  const filter = read('ms.compFilter');
   const lk = read('ms.lookups')?.data ?? null;
-  const live = read('ms.live');
-  const rows = rankComps(comps, live.myUnits, ui.query, lk).slice(0, PICKER_ROWS);
-  clear(list, rows.map(r => {
-    const c = r.comp;
+  const sig = `${filterSig(filter)}|${filter.sort}|${JSON.stringify(filter.adv)}|${ui.query}`;
+  const top = resetScroll || sig !== ui.listSig ? 0 : list.scrollTop;
+  ui.listSig = sig;
+  const data = cl?.data && cl.sig === filterSig(filter) ? cl.data : null;
+  const rows = visibleComps(data, filter, ui.query, lk);
+  const loading = !data && cl?.loading != null;
+  const failed = !data && cl?.failed === filterSig(filter);
+  clear(list, rows.length ? rows.map(c => {
     const targets = new Set(c.reroll?.targets ?? []);
-    return h('button', { class: r.score >= BOARD_MIN_SCORE ? 'picker-row fits' : 'picker-row', type: 'button', onclick: () => pick(c) },
+    return h('button', { class: 'picker-row', type: 'button', onclick: () => pick(c) },
       tierBadge(c.tier),
       h('span', { class: 'picker-carries' }, c.carries.map(id => unitIcon(id, lk, { star3: targets.has(id), size: 'xs' }))),
-      h('span', { class: 'picker-text' },
-        h('span', { class: 'picker-name', title: c.name }, c.name),
-        r.onBoard.length ? h('span', { class: 'picker-chips' },
-          h('span', { class: 'tag ok' }, t('picker.onBoard', { n: r.onBoard.length })),
-        ) : null,
-      ),
+      h('span', { class: 'picker-text' }, h('span', { class: 'picker-name', title: c.name }, c.name)),
+      h('span', { class: 'picker-value' }, sortValue(c)),
     );
-  }));
+  }) : [
+    failed ? h('div', { class: 'empty' }, t('common.offline'), ' ',
+      h('button', { class: 'btn', type: 'button', onclick: () => tellBackground('refresh') }, t('common.retry')))
+      : loading || !cl ? h('div', { class: 'spinner' })
+        : h('div', { class: 'empty' }, '—'),
+  ]);
+  list.scrollTop = top;
   fit();
+}
+
+function fillBody(): void {
+  clear(body, filterBar(() => { fillBody(); }), list);
+  fillList();
 }
 
 function pickerView(collapsed: boolean): void {
@@ -95,13 +129,13 @@ function pickerView(collapsed: boolean): void {
     closeBtn(),
   );
   makeDraggable(head);
-  clear(root, h('div', { class: 'overlay picker' }, head, collapsed ? null : list));
+  clear(root, h('div', { class: 'overlay picker' }, head, collapsed ? null : body));
   if (focused) {
     search.focus();
     if (s0 != null) search.setSelectionRange(s0, s1 ?? s0);
   }
   if (collapsed) fit();
-  else fillList();
+  else fillBody();
 }
 
 // ---- angeheftete Comp ----------------------------------------------------
@@ -120,7 +154,7 @@ function render(): void {
   const head = h('header', { class: 'ov-head' },
     tierBadge(pin.tier),
     h('div', { class: 'ov-title' }, pin.name),
-    settings.compPicker ? h('button', { class: 'win-btn', title: t('picker.switch'), onclick: () => { ui.picking = true; render(); search.focus(); } }, '⇄') : null,
+    settings.compPicker ? h('button', { class: 'win-btn', title: t('picker.switch'), onclick: () => { ui.picking = true; closeFilterMenu(); render(); } }, '⇄') : null,
     collapseBtn(collapsed),
     closeBtn(),
   );
@@ -178,25 +212,20 @@ function render(): void {
 }
 
 const picking = () => !read('ms.pin') || ui.picking;
-// Fingerabdruck der Spieldaten, die die Auswahl-Liste beeinflussen.
-const boardSig = () => JSON.stringify(read('ms.live').myUnits);
 let lastLevel = read('ms.live').level;
 let lastCollapsed = read('ms.settings').collapsed;
 let lastPicker = read('ms.settings').compPicker;
-let lastBoards = boardSig();
 
 void boot(render);
-subscribe(['ms.pin', 'ms.pinDetail', 'ms.lookups', 'ms.comps', 'ms.live', 'ms.settings'], key => {
+subscribe(['ms.pin', 'ms.pinDetail', 'ms.lookups', 'ms.compList', 'ms.compFilter', 'ms.live', 'ms.settings'], key => {
+  if (key === 'ms.compList' || key === 'ms.compFilter') {
+    // Filterleiste und Liste nur in der Auswahl; das Suchfeld bleibt stehen.
+    if (picking() && !read('ms.settings').collapsed && root.firstElementChild?.classList.contains('picker')) fillBody();
+    return;
+  }
   if (key === 'ms.live') {
-    // In der Auswahl zaehlt das eigene Brett (nur die Liste neu fuellen),
-    // sonst nur die Stufe; Shop-Wechsel aendern nichts.
-    if (picking()) {
-      const sig = boardSig();
-      if (sig === lastBoards) return;
-      lastBoards = sig;
-      if (!read('ms.settings').collapsed) fillList();
-      return;
-    }
+    // Nur die Stufe zaehlt (Chancen, fruehes Brett); in der Auswahl nichts.
+    if (picking()) return;
     const l = read('ms.live').level;
     if (l === lastLevel) return;
     lastLevel = l;
@@ -207,6 +236,6 @@ subscribe(['ms.pin', 'ms.pinDetail', 'ms.lookups', 'ms.comps', 'ms.live', 'ms.se
     lastCollapsed = s.collapsed;
     lastPicker = s.compPicker;
   }
-  if (key === 'ms.comps' && picking()) { fillList(); return; }
+  if (key === 'ms.lookups' && picking()) { fillList(); return; }
   render();
 });

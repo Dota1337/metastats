@@ -2,17 +2,17 @@
 // Live-Spalte mit dem eigenen Profil. Die Reiter-Inhalte kommen aus ./main/.
 //
 // Dasselbe Fenster laeuft als main_overlay ueber dem Spiel (ein Bildschirm,
-// Alt+D). Dort laedt es nie selbst: ms.comps/ms.lookups haelt das
-// Hintergrundfenster aktuell, „Erneut laden“ fragt es per Nachricht.
+// Alt+D). Die Comp-Liste (ms.compList) laedt ab 0.9 immer das
+// Hintergrundfenster, „Erneut laden“ fragt es per Nachricht.
 import '../styles/app.css';
 import { read, subscribe } from '../lib/store.ts';
 import { t } from '../lib/i18n.ts';
 import { boot } from '../lib/boot.ts';
-import { loadComps, loadLookups } from '../lib/api.ts';
-import { makeDraggable, minimizeSelf, closeSelf, toggleMaximizeSelf, tellBackground } from '../lib/ow.ts';
+import { loadLookups } from '../lib/api.ts';
+import { makeDraggable, minimizeSelf, closeSelf, toggleMaximizeSelf } from '../lib/ow.ts';
 import { h, clear } from '../lib/dom.ts';
 import { nav, TABS, IS_OVERLAY, setRender, go, type Tab } from './main/ctx.ts';
-import { compsTab, listState } from './main/comps.ts';
+import { compsTab } from './main/comps.ts';
 import { unitsTab } from './main/units.ts';
 import { itemsTab } from './main/items.ts';
 import { historyTab, openPlayer } from './main/history.ts';
@@ -87,15 +87,8 @@ function swapLive(): void {
   else if (next) root.querySelector('.shell')?.append(next);
 }
 
-async function refresh(force = false): Promise<void> {
-  if (IS_OVERLAY) {
-    if (force) tellBackground('refresh');
-    listState.loadFailed = !read('ms.comps');
-    render();
-    return;
-  }
-  const [comps] = await Promise.all([loadComps(force), loadLookups(force)]);
-  listState.loadFailed = !comps;
+async function refresh(): Promise<void> {
+  if (!IS_OVERLAY) await loadLookups();
   render();
 }
 
@@ -120,11 +113,10 @@ if (IS_OVERLAY) {
 }
 
 if (inGame()) nav.tab = 'ingame';
-listState.retry = () => void refresh(true);
 setRender(render);
 void boot(render).then(() => refresh());
 // ms.pinDetail: Levelplan der angehefteten Comp (Reiter Items).
-subscribe(['ms.comps', 'ms.lookups', 'ms.pin', 'ms.pinDetail', 'ms.settings', 'ms.me', 'ms.profile', 'ms.lobby', 'ms.live'], key => {
+subscribe(['ms.compList', 'ms.compFilter', 'ms.lookups', 'ms.pin', 'ms.pinDetail', 'ms.settings', 'ms.me', 'ms.profile', 'ms.lobby', 'ms.live'], key => {
   if (key === 'ms.live') { onLive(); return; }
   if (key === 'ms.profile') { swapLive(); return; }
   if (key === 'ms.lobby' && nav.tab !== 'ingame') return;

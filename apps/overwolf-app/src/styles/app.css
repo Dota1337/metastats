@@ -222,10 +222,20 @@ kbd { background: var(--panel); border: 1px solid var(--line); border-radius: 5p
 .ov-comp .units { padding-bottom: 0; gap: 3px; flex-wrap: nowrap; }
 .ov-comp .unit.sm { width: 28px; height: 28px; }
 
-/* Gegner-Overlay: schmale Spalte links der Spielerliste (ca. 10 % der Bildbreite bei 1080p). */
-.matchup { width: 200px; box-sizing: border-box; padding: 6px 8px; gap: 6px; font-size: 12px; }
-.matchup.moving { min-height: 60px; border: 1px dashed var(--accent); cursor: move; }
-.matchup.moving * { cursor: move; }
+/* Gegner-Markierung auf Riots Spielerliste (ab 0.9): das Fenster deckt die
+   Liste samt Scout-Streifen ab (placement.ts scoreboardBox), Zeilen in Anteilen
+   der Fensterhoehe (80 bzw. 91 von 651 Einheiten). Schrift in vh = waechst mit
+   der Liste. */
+.scoreboard { position: fixed; inset: 0; pointer-events: none; }
+.sb-row { position: absolute; left: 0; right: 0; display: flex; }
+.sb-scout { flex: none; height: 100%; display: flex; align-items: center; justify-content: flex-end; padding-right: 1.2vh; }
+.sb-scout-box { display: flex; flex-direction: column; align-items: flex-end; gap: 0.4vh; max-width: 100%; padding: 0.6vh 1vh; border-radius: 0.9vh;
+  background: rgba(11, 17, 32, .85); border: 1px solid var(--line); font-size: 1.85vh; }
+.sb-scout-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.sb-scout-line { display: flex; align-items: center; gap: 0.4vh; }
+.sb-scout .opp-rank { font-size: 1.7vh; }
+.sb-cell { flex: 1; height: 100%; }
+.sb-cell.dim { background: rgba(0, 0, 0, .62); border-radius: 0.6vh; }
 .opp-row { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding-left: 6px; border-left: 2px solid transparent; }
 .opp-row.next { border-left-color: var(--c5); }
 .opp-row.next .opp-name { color: var(--c5); }
@@ -371,7 +381,8 @@ body.win-main.win-main-overlay { background: transparent; }
 .picker-list { display: flex; flex-direction: column; gap: 2px; max-height: 420px; overflow-y: auto; }
 .picker-row { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 5px 6px; border-radius: 6px; text-align: left; }
 .picker-row:hover { background: var(--card); }
-.picker-row.fits { background: var(--accent-soft); }
+.picker-value { flex: none; min-width: 42px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.picker-body { display: flex; flex-direction: column; gap: 8px; }
 .picker-row .tier { min-width: 20px; height: 20px; font-size: 11px; border-radius: 5px; }
 .picker-carries { display: flex; gap: 2px; flex: none; }
 .picker-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -385,6 +396,40 @@ body.win-main.win-main-overlay { background: transparent; }
 .opp-head .track { flex: none; font-size: 11px; }
 .opp-hp { flex: none; min-width: 20px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .opp-rank { font-size: 11px; font-weight: 600; margin-right: 4px; }
+
+/* ---------- Filterleiste der Comp-Liste (ab 0.9, lib/filter-bar.ts) ---------- */
+
+.filter-bar { display: flex; flex-direction: column; gap: 6px; }
+.fb-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.fb-btn { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 4px 8px; border-radius: 6px;
+  background: var(--panel); border: 1px solid var(--line); font-size: 12px; white-space: nowrap; }
+.fb-btn:hover, .fb-btn.open { border-color: var(--accent); }
+.fb-label { overflow: hidden; text-overflow: ellipsis; }
+.fb-btn .caret { color: var(--muted); font-size: 10px; }
+.fb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 4px; padding: 6px; border-radius: 8px;
+  background: var(--panel); border: 1px solid var(--line); }
+.fb-opt { padding: 5px 8px; border-radius: 6px; text-align: left; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fb-opt:hover { background: var(--card); }
+.fb-opt.active { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+.fb-chip { padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); font-size: 11px; color: var(--muted); white-space: nowrap; }
+.fb-chip:hover { border-color: var(--accent); color: var(--text); }
+.fb-chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+.fb-adv { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; padding: 8px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); }
+.fb-fields { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
+.fb-field { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--muted); }
+.fb-num { width: 74px; padding: 4px 6px; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); outline: none; user-select: text; }
+.fb-num:focus { border-color: var(--accent); }
+.fb-reset { padding: 4px 8px; border-radius: 6px; font-size: 11px; color: var(--muted); border: 1px solid var(--line); }
+.fb-reset:hover { color: var(--text); border-color: var(--accent); }
+.filter-bar.wide { margin-bottom: 8px; }
+.filter-bar.wide .fb-btn { font-size: 13px; padding: 5px 10px; }
+
+/* Feinregler der Gegner-Markierung (Einstellungen) */
+.setting.column { flex-direction: column; align-items: stretch; gap: 8px; }
+.setting-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.nudge { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px 10px; }
+.nudge input[type=range] { width: 100%; accent-color: var(--accent); }
+.nudge output { min-width: 44px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* ---------- Item-Leiste ---------- */
 

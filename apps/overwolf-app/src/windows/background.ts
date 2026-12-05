@@ -15,14 +15,15 @@
 // Alle Fenster-Aktionen laufen in einer Kette (winChain), eine nach der anderen.
 import { APP_SECRET, API_BASE, CLIENT_VERSION } from '../lib/config.ts';
 import { read, write, subscribe, type Live, type RosterRow, type Settings } from '../lib/store.ts';
-import { loadComps, loadLookups, loadCompDetail, loadItemStats, loadLobby, loadPlayer } from '../lib/api.ts';
+import { loadCompList, loadLookups, loadCompDetail, loadItemStats, loadLobby, loadPlayer } from '../lib/api.ts';
+import { filterSig, pinFrom, pinVerdict } from '../lib/comp-list.ts';
 import { show, close, front, moveTo, minimize, setTopmost, setPassThrough, obtain, isVisible } from '../lib/ow.ts';
 import { OVERLAY_NAMES, type OverlayName, type WindowName } from '../lib/windows.ts';
 import { enqueue, flush, clear, idbStore, type OutboxEntry, type SendResult } from '../lib/outbox.ts';
 import { recordBoard, flattenBoards, ownRounds, liveMatchId, type Boards } from '../lib/boards.ts';
 import { saveLocalMatch } from '../lib/history-store.ts';
 import { classifyLaunch, launchSource, type LaunchKind } from '../lib/launch.ts';
-import { rectFromGame, overlayBox } from '../lib/placement.ts';
+import { rectFromGame, overlayBox, scoreboardBox } from '../lib/placement.ts';
 import { decide, type PolicyInput, type Step, type Trigger } from '../lib/window-policy.ts';
 import { toMon, gameMonitor, monitorOf, pickTarget, centerOn, isOffscreen, type Mon } from '../lib/monitors.ts';
 import {
@@ -301,7 +302,8 @@ function onInfo(info: overwolf.games.events.InfoUpdates2Event): void {
   if (roster?.player_status !== undefined) {
     const entries = parseRoster(roster.player_status);
     if (entries.length) {
-      const rows: RosterRow[] = entries.map(({ name, health, rank }) => ({ name, health, rank }));
+      // Sitzplatz (index): Reihenfolge bei gleichem Leben auf Riots Spielerliste.
+      const rows: RosterRow[] = entries.map(({ name, health, rank, index }) => ({ name, health, rank, index }));
       if (JSON.stringify(rows) !== JSON.stringify(live.roster)) p.roster = rows;
     }
     const lp = entries.find(e => e.local);
@@ -598,6 +600,9 @@ function onGameStart(classId: number | null, sessionId: string | null, atStartup
   setItemOffer([], null);
   const d = decideResume(snap, { now, seenAt: now, sessionId, classId, names: [], stage: null, starts: ctxStarts });
   log('game start', { classId, sessionId, atStartup, queueId: launcher.queueId, decision: d });
+  // App mitten im Spiel gestartet: der Client meldet den Modus nicht von
+  // selbst neu. Ohne Modus keine Gegner-Markierung (Double Up sieht genauso aus).
+  if (launcher.queueId == null) askQueueId();
   armFeatures(classId);
   // Die Starts dieser Partie sofort sichern, sonst zaehlt der Schutz gegen
   // Absturz-Schleifen nie bis CRASH_MAX_STARTS.
@@ -672,7 +677,6 @@ function endGame(reason: string): void {
   match = newMatch();
   sawShopVisibleEvent = false;
   oppFresh = false;
-  stopMoving('game end');
   setItemOffer([], null);
   live = { ...emptyMatchState(), updatedAt: Date.now() };
   write('ms.live', live);
@@ -721,6 +725,26 @@ function onLauncherInfo(e: unknown): void {
   if (u.phase !== undefined) launcher.phase = u.phase ?? null;
   if (u.platform) launcher.platform = u.platform;
   log('launcher info', u);
+}
+
+// Modus der laufenden Partie beim Client nachfragen (bis 6 Versuche alle 5 s:
+// die Client-Features greifen erst nach armLauncher).
+function askQueueId(tries = 0): void {
+  if (!activeGame || live.queueId != null) return;
+  try {
+    overwolf.games.launchers.events.getInfo(LAUNCHER_IDS[0], r => {
+      const u = parseLauncherInfo((r as { res?: unknown })?.res);
+      log('launcher getInfo', { ok: r?.success ?? null, queueId: u.queueId ?? null, tries: tries + 1 });
+      if (u.queueId) {
+        launcher.queueId = u.queueId;
+        if (activeGame && live.queueId !== u.queueId) patchLive({ queueId: u.queueId });
+      } else if (tries < 5) {
+        setTimeout(() => askQueueId(tries + 1), 5000);
+      }
+    });
+  } catch (e) {
+    log('launcher getInfo failed', errMsg(e));
+  }
 }
 
 function runningLaunchers(): Promise<overwolf.games.launchers.LauncherInfo[]> {
@@ -892,8 +916,9 @@ function handleLaunch(kind: LaunchKind | null, origin: string | null, cold: bool
 
 // ---------- Overlays ----------
 
-// Lagen: src/lib/placement.ts. Shop und Item-Leiste mit fester Groesse; das
-// Gegner-Overlay nur mit Lage (Groesse setzt es selbst).
+// Lagen: src/lib/placement.ts. Shop, Item-Leiste und (ab 0.9) die
+// Gegner-Markierung mit fester Groesse; die Markierung liegt auf Riots
+// Spielerliste (scoreboardBox, Feinregler in den Einstellungen).
 const PLACED = new Set<OverlayName>(['shop', 'matchup', 'items']);
 const placed = new Set<OverlayName>();
 const shown = new Set<OverlayName>();
@@ -903,9 +928,15 @@ async function place(name: OverlayName): Promise<void> {
   const g = await runningGame();
   const r = g ? rectFromGame(g.logicalWidth || g.width, g.logicalHeight || g.height) : null;
   if (!r) return;
-  const box = overlayBox(name, r, read('ms.settings').matchupPos);
-  await moveTo(name, box.left, box.top, box.width, box.height);
-  placed.add(name);
+  const box = name === 'matchup' ? scoreboardBox(r, read('ms.settings').matchupNudge) : overlayBox(name, r, null);
+  let ok = await moveTo(name, box.left, box.top, box.width, box.height);
+  // Direkt nach dem Oeffnen nimmt Overwolf die Lage manchmal nicht an.
+  if (!ok) {
+    await new Promise(res => setTimeout(res, 800));
+    ok = await moveTo(name, box.left, box.top, box.width, box.height);
+  }
+  if (name === 'matchup') log('overlay placed', { name, ok, box: { l: Math.round(box.left), t: Math.round(box.top), w: Math.round(box.width ?? 0), h: Math.round(box.height ?? 0) }, rect: r });
+  if (ok) placed.add(name);
 }
 
 // Lage neu setzen (Aufloesung gewechselt, Lage verschoben oder zurueckgesetzt).
@@ -925,7 +956,6 @@ async function setOverlay(name: OverlayName, want: boolean): Promise<void> {
     if (name === 'matchup') {
       // Welche Bedingung aus wantedOverlays() das Overlay schliesst.
       log('overlay hidden', { name, tft: !!activeGame && live.inTft, setting: read('ms.settings').opponent, dismissed: live.dismissed.includes(name) });
-      stopMoving('hidden');
     }
     await close(name);
     placed.delete(name);
@@ -966,31 +996,8 @@ let shownMainOverlay = false;
 function dismiss(name: string): void {
   if (!(OVERLAY_NAMES as readonly string[]).includes(name)) return;
   const n = name as OverlayName;
-  if (n === 'matchup') stopMoving('dismissed');
   log('overlay dismissed', n);
   if (!live.dismissed.includes(n)) patchLive({ dismissed: [...live.dismissed, n] });
-}
-
-// Verschiebe-Modus des Gegner-Overlays (Tastenkuerzel oder Knopf in den
-// Einstellungen): das Overlay nimmt kurz die Maus an und zeigt einen Rahmen.
-// Endet nach dem Ablegen, nach 30 s, beim zweiten Druck oder am Spielende.
-const MOVE_MS = 30_000;
-let moveTimer: ReturnType<typeof setTimeout> | null = null;
-
-function toggleMoving(source: string): void {
-  if (live.moving) { stopMoving(source); return; }
-  if (!shown.has('matchup')) { log('move overlay', { source, action: 'not shown' }); return; }
-  if (moveTimer) clearTimeout(moveTimer);
-  moveTimer = setTimeout(() => stopMoving('timeout'), MOVE_MS);
-  patchLive({ moving: true });
-  void setPassThrough('matchup', false).then(ok => log('move overlay', { source, action: 'start', ok }));
-}
-
-function stopMoving(reason: string): void {
-  if (moveTimer) { clearTimeout(moveTimer); moveTimer = null; }
-  if (!live.moving) return;
-  patchLive({ moving: false });
-  void setPassThrough('matchup', true).then(ok => log('move overlay', { reason, action: 'stop', ok }));
 }
 
 // ---------- Daten ----------
@@ -1006,13 +1013,14 @@ async function loadPinDetail(force = false): Promise<void> {
     if (read('ms.pinDetail')) write('ms.pinDetail', null);
     return;
   }
-  const want = `${read('ms.settings').region}|${pin.key}|${pin.guideId ?? ''}`;
+  const filter = read('ms.compFilter');
+  const want = `${filterSig(filter)}|${pin.key}|${pin.slug}|${pin.guideId ?? ''}`;
   const cur = read('ms.pinDetail');
   if (!force && want === pinDetailFor && cur?.key === pin.key && Date.now() - cur.fetchedAt < REFRESH_MS) return;
   pinDetailFor = want;
   try {
     // Dieselbe MetaTFT-Comp wie die Comp-Liste (guide), wie im Hauptfenster.
-    const data = await loadCompDetail(pin.slug, pin.units.map(u => u.id), [...new Set([...pin.carries, ...pin.itemCarriers])], pin.guideId ?? null);
+    const data = await loadCompDetail(pin.slug, pin.units.map(u => u.id), [...new Set([...pin.carries, ...pin.itemCarriers])], pin.guideId ?? null, filter);
     if (read('ms.pin')?.key === pin.key) write('ms.pinDetail', { key: pin.key, fetchedAt: Date.now(), data });
   } catch (e) {
     pinDetailFor = '';
@@ -1020,16 +1028,53 @@ async function loadPinDetail(force = false): Promise<void> {
   }
 }
 
-async function refreshData(force = false): Promise<void> {
-  const [comps] = await Promise.all([loadComps(force), loadLookups(force), loadItemStats(force)]);
-  // Angeheftete Comp mit den frischen Zahlen ersetzen, falls es sie noch gibt.
+// Angeheftete Comp nach einer neuen Liste (comp-list.ts pinVerdict): frische
+// Zahlen, auch wenn sie inzwischen als Teil einer anderen Comp gefuehrt wird;
+// weg bei neuem Set oder wenn sie in der breiten Liste zweimal im Abstand von
+// mindestens 30 min fehlt. Nie waehrend einer Partie.
+const PIN_MISSING_MS = 30 * 60_000;
+let pinMissingAt = 0;
+
+function checkPin(resp: NonNullable<Awaited<ReturnType<typeof loadCompList>>>): void {
   const pin = read('ms.pin');
-  if (pin && comps) {
-    const fresh = comps.comps.find(c => c.key === pin.key);
-    if (fresh) write('ms.pin', fresh);
+  if (!pin) { pinMissingAt = 0; return; }
+  const v = pinVerdict(pin, resp);
+  if (v.action === 'replace') {
+    pinMissingAt = 0;
+    const next = pinFrom(v.comp, resp.set ?? null, pin.slug);
+    if (next.key !== pin.key) log('pin re-anchored', { from: pin.key, to: next.key });
+    if (JSON.stringify(next) !== JSON.stringify(pin)) write('ms.pin', next);
+    return;
   }
+  if (v.action === 'keep' || activeGame) return;
+  if (v.action === 'drop') {
+    log('pin dropped', { key: pin.key, reason: v.reason, pinSet: pin.set ?? null, set: resp.set });
+    write('ms.pin', null);
+    return;
+  }
+  const now = Date.now();
+  if (!pinMissingAt) { pinMissingAt = now; log('pin missing', { key: pin.key, first: true }); return; }
+  if (now - pinMissingAt < PIN_MISSING_MS) return;
+  log('pin dropped', { key: pin.key, reason: 'missing', since: new Date(pinMissingAt).toISOString() });
+  pinMissingAt = 0;
+  write('ms.pin', null);
+}
+
+async function refreshData(force = false): Promise<void> {
+  const [list] = await Promise.all([loadCompList(force), loadLookups(force), loadItemStats(force)]);
+  if (list) checkPin(list);
   await loadPinDetail(force);
 }
+
+// Filter der Comp-Liste gewechselt (Hauptfenster oder Overlay): neue Liste.
+let lastFilterSig = filterSig(read('ms.compFilter'));
+subscribe(['ms.compFilter'], () => {
+  const sig = filterSig(read('ms.compFilter'));
+  if (sig === lastFilterSig) return;
+  lastFilterSig = sig;
+  void loadCompList().then(list => { if (list) checkPin(list); });
+  void loadPinDetail();
+});
 
 // Mitspieler der Partie: einmal je neuer Namensliste, nur aus unserer
 // Datenbank (keine Riot-Abrufe). Leer = Anzeige leer.
@@ -1118,21 +1163,18 @@ overwolf.windows.onStateChanged.addListener(e => {
   if (closed && (OVERLAY_NAMES as readonly string[]).includes(name) && shown.has(name as OverlayName)) {
     shown.delete(name as OverlayName);
     placed.delete(name as OverlayName);
-    if (name === 'matchup') stopMoving('closed');
     syncOverlays();
   }
 });
 
 overwolf.settings.hotkeys.onPressed.addListener(e => {
   if (e?.name === 'toggle_main') void watchdog('hotkey').then(() => runPolicy('hotkey'));
-  else if (e?.name === 'move_matchup') toggleMoving('hotkey');
 });
 
-// Nachrichten der Fenster: Verschieben (Einstellungen), × an einem Overlay,
-// Neu laden (Hauptfenster im Spiel laedt nie selbst).
+// Nachrichten der Fenster: × an einem Overlay, Neu laden (die Comp-Liste laedt
+// ab 0.9 nur das Hintergrundfenster).
 overwolf.windows.onMessageReceived.addListener(m => {
-  if (m?.id === 'move_matchup') toggleMoving('settings');
-  else if (m?.id === 'dismiss') dismiss(String(m.content ?? ''));
+  if (m?.id === 'dismiss') dismiss(String(m.content ?? ''));
   else if (m?.id === 'refresh') void refreshData(true);
   else if (m?.id === 'main_overlay_shown') shownMainOverlay = true;
 });
@@ -1149,11 +1191,9 @@ subscribe(['ms.settings', 'ms.pin', 'ms.me'], key => {
     const settings = read('ms.settings');
     const prev = lastSettings;
     lastSettings = settings;
-    if (settings.region !== prev.region) void loadComps(true);
-    // Gegner-Overlay verschoben oder zurueckgesetzt: an die neue Lage.
-    if (JSON.stringify(settings.matchupPos) !== JSON.stringify(prev.matchupPos)) {
-      log('overlay position', settings.matchupPos);
-      stopMoving('placed');
+    // Feinregler der Gegner-Markierung: an die neue Lage.
+    if (JSON.stringify(settings.matchupNudge) !== JSON.stringify(prev.matchupNudge)) {
+      log('overlay nudge', settings.matchupNudge);
       replace('matchup');
     }
     const reopen = REOPEN.filter(([k, n]) => settings[k] && !prev[k] && live.dismissed.includes(n)).map(([, n]) => n);
@@ -1171,7 +1211,8 @@ subscribe(['ms.settings', 'ms.pin', 'ms.me'], key => {
 });
 
 // Fensterzustaende nach einem Neustart der App: offene Overlays uebernehmen,
-// das Gegner-Overlay wieder durchklickbar machen (Verschieben unterbrochen).
+// das Gegner-Overlay sicher durchklickbar (bis 0.8.5 gab es einen
+// Verschiebe-Modus, der es kurz klickbar machte).
 async function restoreWindowStates(): Promise<void> {
   const states = await Promise.all(OVERLAY_NAMES.map(async n => [n, await isVisible(n)] as const));
   for (const [n, vis] of states) if (vis) shown.add(n);
@@ -1198,6 +1239,14 @@ async function startup(): Promise<void> {
 }
 
 write('ms.live', live);
+// Jede Liste startet mit „Alle Ränge“ wie die Seite (kein gespeicherter Rang);
+// die uebrigen Filter bleiben. Einziger Schreibzugriff des Hintergrundfensters
+// auf ms.compFilter.
+{
+  const f = read('ms.compFilter');
+  if (f.bucket !== 'all') write('ms.compFilter', { ...f, bucket: 'all' });
+  lastFilterSig = filterSig(read('ms.compFilter'));
+}
 void refreshData();
 void flushOutbox();
 setInterval(() => { void refreshData(true); void flushOutbox(); }, REFRESH_MS);

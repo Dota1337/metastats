@@ -11,8 +11,13 @@
 //                matchup (Lage). Das Hintergrundfenster schreibt es NIE.
 //   ms.pin       main (Anheften), pinned (Loesen, Auswahl im Spiel),
 //                background (frische Zahlen derselben Comp)
-//   ms.comps, ms.lookups, ms.itemStats   background und das Desktop-main (api.ts);
+//   ms.comps     bis 0.8.5 (Top 40). 0.9 liest und schreibt ihn nicht mehr —
+//                er bleibt fuer den Rueckweg auf 0.8.5 stehen.
+//   ms.lookups, ms.itemStats   background und das Desktop-main (api.ts);
 //                main_overlay laedt nicht selbst
+//   ms.compFilter  ab 0.9: Filter der Comp-Liste — Fenster main und pinned;
+//                background nur einmal beim App-Start (Rang zurueck auf „Alle")
+//   ms.compList  ab 0.9: Comp-Liste zum Filter — nur background
 //   ms.live, ms.me, ms.pinDetail, ms.resume, ms.lobby, ms.profile, ms.winpos,
 //   ms.item      nur background
 // Bestehende Schluessel und Felder nie umbenennen oder umdeuten: 0.7 muss
@@ -24,6 +29,8 @@ import type { Lang } from './i18n.ts';
 import type { RoundKind } from './gep.ts';
 import type { OverlayName } from './windows.ts';
 import type { MatchSnapshot } from './match-state.ts';
+import type { Nudge } from './placement.ts';
+import { FILTER_DEFAULT, normalizeFilter, type CompFilter, type PinnedComp } from './comp-list.ts';
 
 // Anzeige des Hauptfensters waehrend einer Partie (wie MetaTFT „Main App Display“):
 // auto = zweiter Bildschirm, wenn vorhanden, sonst ueber dem Spiel; overlay =
@@ -49,9 +56,13 @@ export interface Settings {
   compPicker: boolean;      // Comp-Auswahl bei Spielstart zeigen, auch ohne angeheftete Comp
   items: boolean;           // Hinweise bei der Item-Auswahl
   scout: boolean;           // Lobby-Spieler (Rang, letzte Spiele) im Gegner-Overlay bis Stufe 2-1
+  // Ab 0.9.
+  matchupNudge: Nudge;      // Feinregler der Markierung auf Riots Spielerliste
+  v09: boolean;             // Umstellung auf 0.9 erledigt (Gegner-Overlay einmal wieder an)
 }
 
-export interface RosterRow { name: string; health: number | null; rank: number | null }
+// index = Sitzplatz (ab 0.9, fehlt in alten Staenden).
+export interface RosterRow { name: string; health: number | null; rank: number | null; index?: number | null }
 
 export interface Live {
   inTft: boolean;      // laeuft gerade eine TFT-Partie (nicht Kluft)
@@ -76,9 +87,13 @@ export interface Live {
 
 export interface Cached<T> { fetchedAt: number; data: T }
 
+// Comp-Liste zum Filter (sig = filterSig). loading/failed = Signatur des
+// laufenden bzw. gescheiterten Abrufs; die alte Liste bleibt so lange stehen.
+export interface CompList { sig: string; fetchedAt: number; data: CompanionCompsResponse | null; loading: string | null; failed: string | null }
+
 interface Schema {
   'ms.settings': Settings;
-  'ms.pin': CompanionComp | null;
+  'ms.pin': PinnedComp | null;  // ab 0.9 mit `set`
   'ms.comps': Cached<CompanionCompsResponse> | null;
   'ms.lookups': Cached<CompanionLookups> | null;
   'ms.live': Live;
@@ -91,6 +106,9 @@ interface Schema {
   'ms.winpos': { monitorId: string } | null; // Bildschirm, auf den der Nutzer das Hauptfenster im Spiel gelegt hat
   'ms.item': { offer: string[]; stage: string | null; at: number } | null; // offene Item-Auswahl, Karten von links nach rechts
   'ms.itemStats': Cached<CompanionItemsResponse> | null; // Item-Ergebnisse fuer die Item-Leiste im Spiel
+  // Ab 0.9.
+  'ms.compFilter': CompFilter;
+  'ms.compList': CompList | null;
 }
 export type StoreKey = keyof Schema;
 
@@ -101,6 +119,7 @@ const DEFAULTS: { [K in StoreKey]: Schema[K] } = {
   'ms.settings': {
     pinned: true, shop: true, opponent: true, share: true, region: 'all', lang: null, collapsed: false, matchupPos: null,
     mode: 'auto', startWithClient: true, popupOnEnd: true, autoMove: true, compPicker: true, items: true, scout: true,
+    matchupNudge: { dx: 0, dy: 0, scale: 1 }, v09: false,
   },
   'ms.pin': null,
   'ms.comps': null,
@@ -117,6 +136,8 @@ const DEFAULTS: { [K in StoreKey]: Schema[K] } = {
   'ms.winpos': null,
   'ms.item': null,
   'ms.itemStats': null,
+  'ms.compFilter': FILTER_DEFAULT,
+  'ms.compList': null,
 };
 
 export function read<K extends StoreKey>(key: K): Schema[K] {
@@ -127,9 +148,12 @@ export function read<K extends StoreKey>(key: K): Schema[K] {
         const paused = window.localStorage.getItem(LEGACY_PAUSED) === '1';
         return { ...DEFAULTS['ms.settings'], share: !paused } as Schema[K];
       }
+      // Erste Filterwahl: Region aus den Einstellungen bis 0.8.5.
+      if (key === 'ms.compFilter') return normalizeFilter(null, read('ms.settings').region) as Schema[K];
       return DEFAULTS[key];
     }
     const parsed = JSON.parse(raw) as Schema[K];
+    if (key === 'ms.compFilter') return normalizeFilter(parsed) as Schema[K];
     if (key === 'ms.settings') return { ...DEFAULTS['ms.settings'], ...(parsed as Settings) } as Schema[K];
     if (key === 'ms.live') {
       // Bis 0.8.2 stand hier je Gegnername sein Brett (Comp-Erkennung). Das

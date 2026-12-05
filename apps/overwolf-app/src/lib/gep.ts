@@ -186,7 +186,7 @@ export function featuresFor(classId: number | null): string[] {
 // "rank":0,"tag_line":"EUW"},...}. Kommt immer vollstaendig fuer alle acht
 // Spieler (gemessen im Overwolf-Protokoll vom 07.10.2026), am Spielbeginn als {}.
 // Lebende Spieler haben rank 0 bzw. leer, wer ausscheidet bekommt seinen Platz.
-export interface RosterEntry { name: string; health: number | null; rank: number | null; local: boolean }
+export interface RosterEntry { name: string; health: number | null; rank: number | null; local: boolean; index?: number | null }
 
 export function parseRoster(raw: unknown): RosterEntry[] {
   const parsed = jsonish<Record<string, { localplayer?: boolean | string; rank?: number | string; health?: number | string; tag_line?: string } | null>>(raw);
@@ -195,12 +195,15 @@ export function parseRoster(raw: unknown): RosterEntry[] {
   for (const [key, val] of Object.entries(parsed)) {
     if (!key || !val || typeof val !== 'object') continue;
     const rank = Number(val.rank);
+    const index = Number((val as { index?: unknown }).index);
     const health = val.health === '' || val.health == null ? NaN : Number(val.health);
     out.push({
       name: val.tag_line && !key.includes('#') ? `${key}#${val.tag_line}` : key,
       health: Number.isFinite(health) ? health : null,
       rank: Number.isInteger(rank) && rank >= 1 && rank <= 8 ? rank : null,
       local: val.localplayer === true || val.localplayer === 'true',
+      // Sitzplatz: Reihenfolge bei gleichem Leben auf Riots Spielerliste.
+      index: Number.isInteger(index) && index >= 0 && index <= 20 ? index : null,
     });
   }
   return out;
@@ -222,7 +225,7 @@ export function parseLocalPlayer(raw: unknown): { name: string; rank: number | n
 
 // Kampf Nr. n (ab 1) → Stufe×10+Runde. Ab Stufe 2 hat jede Stufe fuenf
 // Spielerkaempfe: x-1, x-2, x-3, x-5, x-6 (x-4 Karussell, x-7 Monster).
-const PVP_ROUNDS = [1, 2, 3, 5, 6];
+export const PVP_ROUNDS = [1, 2, 3, 5, 6] as const;
 export function fightToRound(fight: number): number {
   const n = Math.max(1, Math.floor(fight));
   const stage = 2 + Math.floor((n - 1) / PVP_ROUNDS.length);

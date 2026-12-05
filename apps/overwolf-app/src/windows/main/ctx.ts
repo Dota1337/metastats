@@ -5,6 +5,7 @@ import type { CompanionComp, CompanionLookups } from '../../../../../app/lib/com
 import { read } from '../../lib/store.ts';
 import { t } from '../../lib/i18n.ts';
 import { h } from '../../lib/dom.ts';
+import { withVariant } from '../../lib/comp-list.ts';
 
 export type Tab = 'ingame' | 'comps' | 'units' | 'items' | 'history' | 'settings';
 // „Im Spiel“ steht nur waehrend einer TFT-Partie in der Seitenleiste. Early
@@ -12,7 +13,7 @@ export type Tab = 'ingame' | 'comps' | 'units' | 'items' | 'history' | 'settings
 export const TABS: Tab[] = ['ingame', 'comps', 'units', 'items', 'history', 'settings'];
 
 // Dasselbe Fenster laeuft auch als main_overlay ueber dem Spiel; dort laedt es
-// nie selbst (das Hintergrundfenster haelt ms.comps/ms.lookups aktuell).
+// nie selbst (das Hintergrundfenster haelt ms.compList/ms.lookups aktuell).
 export const IS_OVERLAY = document.body.dataset.window === 'main_overlay';
 
 export const nav = {
@@ -37,8 +38,11 @@ export function lookups(): CompanionLookups | null {
   return read('ms.lookups')?.data ?? null;
 }
 
+// Alle Comps der geladenen Liste (ab 0.9 zum Filter, ms.compList), mit der
+// Variante der gewaehlten Sortierung.
 export function comps(): CompanionComp[] {
-  return read('ms.comps')?.data.comps ?? [];
+  const sort = read('ms.compFilter').sort;
+  return (read('ms.compList')?.data?.comps ?? []).map(c => withVariant(c, sort));
 }
 
 export function unitName(id: string, lk: CompanionLookups | null): string {

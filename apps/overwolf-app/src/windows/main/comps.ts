@@ -1,11 +1,14 @@
-// Reiter Comps: Liste mit zwei Aufklapp-Bereichen je Comp (Positioning wie
-// auf der Homepage, Early Game), Klick auf Details oeffnet die Detailansicht
-// mit Aufstellung, Items je Traeger, Stufenplan und Matchups.
-import type { CompanionComp, CompanionCompDetail, CompanionLookups } from '../../../../../app/lib/companion-types.ts';
+// Reiter Comps: Liste wie /tft/comps (ab 0.9 mit Filterleiste, lib/comp-list.ts)
+// mit zwei Aufklapp-Bereichen je Comp (Positioning wie auf der Homepage, Early
+// Game), Klick auf Details oeffnet die Detailansicht mit Aufstellung, Items je
+// Traeger, Stufenplan und Matchups (Matchups erst beim Oeffnen geladen).
+import type { CompanionComp, CompanionCompDetail, CompanionCompsVsResponse, CompanionLookups } from '../../../../../app/lib/companion-types.ts';
 import { read, write } from '../../lib/store.ts';
 import { t, lang } from '../../lib/i18n.ts';
-import { loadCompDetail, siteUrl } from '../../lib/api.ts';
-import { openExternal } from '../../lib/ow.ts';
+import { loadCompDetail, loadCompVs, siteUrl } from '../../lib/api.ts';
+import { openExternal, tellBackground } from '../../lib/ow.ts';
+import { visibleComps, pinFrom, filterSig } from '../../lib/comp-list.ts';
+import { filterBar } from '../../lib/filter-bar.ts';
 import { compLevelling, positioningView } from '../../lib/plan.ts';
 import { boardView } from '../../lib/board-view.ts';
 import { h, clear, unitIcon, itemIcon, tierBadge, fmtAvg, fmtPct, compUnits, levelTabs, levellingText } from '../../lib/dom.ts';
@@ -17,7 +20,7 @@ type PanelKind = 'pos' | 'early';
 // derselben Comp offen). Liegt im Modul, damit Neuzeichnen und Suche ihn
 // nicht schliessen.
 export const listState = {
-  query: '', loadFailed: false, retry: () => {},
+  query: '',
   open: null as { key: string; kind: PanelKind } | null,
 };
 // Gewaehlte Stufe der Aufstellung (Detailansicht) und des Positioning-Bereichs
@@ -44,7 +47,8 @@ export function statLine(s: { avg: number | null; top4: number | null; win: numb
 
 function pinBtn(c: CompanionComp, pinnedKey: string | null): HTMLElement {
   const pinned = c.key === pinnedKey;
-  return h('button', { class: pinned ? 'btn primary' : 'btn', onclick: () => write('ms.pin', pinned ? null : c) }, pinned ? t('comps.unpin') : t('comps.pin'));
+  const set = read('ms.compList')?.data?.set ?? null;
+  return h('button', { class: pinned ? 'btn primary' : 'btn', onclick: () => write('ms.pin', pinned ? null : pinFrom(c, set, c.slug)) }, pinned ? t('comps.unpin') : t('comps.pin'));
 }
 
 const isOpen = (c: CompanionComp, kind: PanelKind) => listState.open?.key === c.key && listState.open.kind === kind;
@@ -106,6 +110,7 @@ function compRow(c: CompanionComp, lk: CompanionLookups | null, pinnedKey: strin
         h('span', {}, h('b', {}, fmtPct(c.top4)), ' ', t('comps.top4')),
         h('span', {}, h('b', {}, fmtPct(c.win)), ' ', t('comps.win')),
         h('span', { class: 'muted' }, c.games.toLocaleString(lang()), ' ', t('comps.games')),
+        c.pick != null ? h('span', { class: 'muted' }, `${(c.pick * 100).toFixed(2)}%`, ' ', t('comps.pick')) : null,
       ),
       h('div', { class: 'comp-actions' },
         h('button', { class: 'btn', onclick: () => go('comps', { compKey: c.key }) }, t('comps.details')),
@@ -125,49 +130,61 @@ function compRow(c: CompanionComp, lk: CompanionLookups | null, pinnedKey: strin
   );
 }
 
+// Liste zum aktuellen Filter (nicht die alte, waehrend die neue laedt).
+function currentList() {
+  const cl = read('ms.compList');
+  const sig = filterSig(read('ms.compFilter'));
+  return { cl, data: cl?.data && cl.sig === sig ? cl.data : null, sig };
+}
+
 function listView(): HTMLElement {
-  const all = comps();
   const lk = lookups();
   const pin = read('ms.pin');
+  const { data } = currentList();
   const input = h('input', { class: 'search', type: 'search', 'data-keep': 'comps', placeholder: t('comps.search'), value: listState.query });
-  const renderList = () => {
-    const q = listState.query.trim().toLowerCase();
-    const l = q
-      ? all.filter(c => c.name.toLowerCase().includes(q)
-        || c.units.some(u => (lk?.champions[u.id]?.name || u.id).toLowerCase().includes(q)))
-      : all;
-    return l.map(c => compRow(c, lk, pin?.key ?? null));
-  };
+  const renderList = () => visibleComps(data, read('ms.compFilter'), listState.query, lk).map(c => compRow(c, lk, pin?.key ?? null));
   input.addEventListener('input', () => {
     listState.query = input.value;
     const body = document.getElementById('comp-list');
     if (body) clear(body, renderList());
   });
+  const rows = renderList();
   return h('section', { class: 'panel' },
+    filterBar(rerender, { wide: true }),
     h('div', { class: 'toolbar' }, input),
-    all.length === 0 ? compsEmpty() : null,
-    h('div', { id: 'comp-list', class: 'comp-list' }, renderList()),
+    rows.length === 0 ? compsEmpty() : null,
+    h('div', { id: 'comp-list', class: 'comp-list' }, rows),
   );
 }
 
-// Keine Comps: laedt noch, Abruf fehlgeschlagen oder der Server hat keine
-// (dann nicht ewig drehen).
+// Keine Comps: laedt noch, Abruf fehlgeschlagen oder nichts passt zum Filter
+// (dann nicht ewig drehen). Laden macht immer das Hintergrundfenster.
 export function compsEmpty(): HTMLElement {
-  if (read('ms.comps')) return h('div', { class: 'empty' }, t('common.noData'));
-  if (listState.loadFailed) return h('div', { class: 'empty' }, t('common.offline'), ' ', h('button', { class: 'btn', onclick: () => listState.retry() }, t('common.retry')));
+  const { cl, data, sig } = currentList();
+  if (data) return h('div', { class: 'empty' }, '—');
+  if (cl?.failed === sig) {
+    return h('div', { class: 'empty' }, t('common.offline'), ' ', h('button', { class: 'btn', onclick: () => tellBackground('refresh') }, t('common.retry')));
+  }
   return h('div', { class: 'spinner' });
 }
 
 // Die MetaTFT-Comp der Liste gehoert zum Schluessel: wechselt sie (neue
-// Generation), ist es ein anderes Detail.
+// Generation), ist es ein anderes Detail. Ebenso die Filter (ab 0.9).
 export function detailSlotKey(c: CompanionComp): string {
-  return `comp|${read('ms.settings').region}|${c.slug}|${c.guideId ?? 'none'}`;
+  return `comp|${filterSig(read('ms.compFilter'))}|${c.slug}|${c.guideId ?? 'none'}`;
 }
 
 export function compDetailSlot(c: CompanionComp, quiet = false) {
+  const filter = read('ms.compFilter');
   return fetchSlot<CompanionCompDetail>(detailSlotKey(c),
-    () => loadCompDetail(c.slug, c.units.map(u => u.id), [...new Set([...c.carries, ...c.itemCarriers])], c.guideId ?? null),
+    () => loadCompDetail(c.slug, c.units.map(u => u.id), [...new Set([...c.carries, ...c.itemCarriers])], c.guideId ?? null, filter),
     { quiet });
+}
+
+// Matchups zur Liste: ein Abruf je Filter, erst wenn eine Comp offen ist.
+function vsSlot() {
+  const filter = read('ms.compFilter');
+  return fetchSlot<CompanionCompsVsResponse>(`vs|${filterSig(filter)}`, () => loadCompVs(filter));
 }
 
 // Aufstellung mit den Items und 3-Sternen der Comp-Liste; ohne Felder vom
@@ -185,7 +202,8 @@ export function compBoard(c: CompanionComp, d: CompanionCompDetail | null, lk: C
 
 function matchupList(c: CompanionComp, strong: boolean, lk: CompanionLookups | null): HTMLElement | null {
   const byKey = new Map(comps().map(x => [x.key, x]));
-  const rows = Object.entries(c.vs ?? {})
+  const vs = vsSlot();
+  const rows = Object.entries((vs.state === 'ok' ? vs.data.vs[c.key] : c.vs) ?? {})
     .filter(([k, v]) => byKey.has(k) && k !== c.key && (strong ? v[1] > 0.5 : v[1] < 0.5))
     .sort((a, b) => strong ? b[1][1] - a[1][1] : a[1][1] - b[1][1])
     .slice(0, 5);

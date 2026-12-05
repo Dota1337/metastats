@@ -61,3 +61,29 @@ test('overlayBox: Item-Leiste unten mittig, 1320x375 bei 1080p', () => {
   const w = rectFromGame(2560, 1080)!;
   assert.deepEqual(overlayBox('items', w, null), { left: 620, top: 705, width: 1320, height: 375 });
 });
+
+// ---- ab 0.9: Markierung auf Riots Spielerliste --------------------------------
+import { scoreboardBox, clampNudge, SCOREBOARD_HEIGHT } from './placement.ts';
+
+test('scoreboardBox: 1920×1080 = rechter Rand, oben 168, 651 hoch', () => {
+  const r = rectFromGame(1920, 1080)!;
+  assert.deepEqual(scoreboardBox(r, null), { left: 1920 - 430, top: 168, width: 430, height: SCOREBOARD_HEIGHT });
+  assert.equal(SCOREBOARD_HEIGHT, 651);
+});
+
+test('scoreboardBox: skaliert mit der Hoehe, haengt am rechten Rand; Feinregler verschiebt', () => {
+  const r = rectFromGame(2560, 1440)!;
+  const b = scoreboardBox(r, null);
+  assert.equal(b.left + b.width, 2560);
+  assert.equal(b.top, 224);
+  const n = scoreboardBox(r, { dx: 0.01, dy: -0.01, scale: 1.1 });
+  assert.equal(Math.round(n.left + n.width), Math.round(2560 + 14.4));
+  assert.equal(Math.round(n.top), Math.round(224 - 14.4));
+  assert.equal(Math.round(n.height), Math.round(651 * (1440 / 1080) * 1.1));
+});
+
+test('clampNudge: Grenzen und Unsinn', () => {
+  assert.deepEqual(clampNudge(null), { dx: 0, dy: 0, scale: 1 });
+  assert.deepEqual(clampNudge({ dx: 1, dy: -1, scale: 9 }), { dx: 0.06, dy: -0.06, scale: 1.3 });
+  assert.deepEqual(clampNudge({ dx: Number.NaN, scale: 'x' as unknown as number }), { dx: 0, dy: 0, scale: 1 });
+});

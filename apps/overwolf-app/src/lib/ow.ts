@@ -81,11 +81,24 @@ export function fitSelf(width: number, height: number): void {
   });
 }
 
-export async function moveTo(name: WindowName, left: number, top: number, width?: number, height?: number): Promise<void> {
+// Groesse in derselben Form wie fitSelf (auto_dpi_resize): bis 0.8.5 lief sie
+// ueber die alte Form changeSize(id, w, h), die Overwolf als veraltet fuehrt.
+export async function moveTo(name: WindowName, left: number, top: number, width?: number, height?: number): Promise<boolean> {
   const w = await obtain(name);
-  if (!w) return;
-  if (width && height) await new Promise<void>(res => overwolf.windows.changeSize(w.id, Math.round(width), Math.round(height), () => res()));
-  await new Promise<void>(res => overwolf.windows.changePosition(w.id, Math.round(left), Math.round(top), () => res()));
+  if (!w) return false;
+  let ok = true;
+  if (width && height) {
+    ok = await new Promise<boolean>(res => overwolf.windows.changeSize(
+      { window_id: w.id, width: Math.round(width), height: Math.round(height), auto_dpi_resize: true }, r => res(r?.success !== false)));
+  }
+  const moved = await new Promise<boolean>(res => overwolf.windows.changePosition(w.id, Math.round(left), Math.round(top), r => res(r?.success !== false)));
+  return ok && moved;
+}
+
+// Tastatur fuer das eigene Overlay (Suchfeld): nur nach einem Klick des
+// Spielers. Escape gibt sie ans Spiel zurueck (blurSelf).
+export function requestOverlayFocus(): void {
+  try { overwolf.windows.requestOverlayFocus(() => {}); } catch { /* ausserhalb von Overwolf */ }
 }
 
 // Ziehen am Kopf des eigenen Fensters.

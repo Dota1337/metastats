@@ -6,13 +6,13 @@
     "belegen laesst, steht in `unresolved` statt als geratene Kante im Graphen."
   ],
   "counts": {
-    "routes": 88,
+    "routes": 89,
     "groups": 28,
     "tables": 49,
     "rpcs": 43,
     "files": 12,
-    "edges": 458,
-    "unused": 2,
+    "edges": 466,
+    "unused": 3,
     "unresolved": 1
   },
   "groups": [
@@ -21,12 +21,12 @@
       "count": 26
     },
     {
-      "name": "tft/comps",
+      "name": "companion/v1",
       "count": 9
     },
     {
-      "name": "companion/v1",
-      "count": 8
+      "name": "tft/comps",
+      "count": 9
     },
     {
       "name": "tft/marktwert",
@@ -253,6 +253,23 @@
         "apps/overwolf-app/src/lib/comp-list.test.ts",
         "apps/overwolf-app/src/lib/comp-list.ts"
       ]
+    },
+    {
+      "id": "api:/api/companion/v1/delta",
+      "kind": "route",
+      "label": "/api/companion/v1/delta",
+      "group": "companion/v1",
+      "file": "app/api/companion/v1/delta/route.ts",
+      "via": [
+        "app/lib/cdragon-base.ts",
+        "app/lib/current-set.ts",
+        "app/lib/snapshot-lookup.ts",
+        "app/lib/tft-cdragon.ts",
+        "app/lib/tft-comp-guides.ts",
+        "app/lib/tft-supabase-reader.ts"
+      ],
+      "used": false,
+      "usedBy": []
     },
     {
       "id": "api:/api/companion/v1/items",
@@ -2382,6 +2399,46 @@
     {
       "from": "api:/api/companion/v1/comps",
       "to": "fn:get_tft_comp_pairs",
+      "kind": "calls"
+    },
+    {
+      "from": "api:/api/companion/v1/delta",
+      "to": "blob:manifest",
+      "kind": "fetches"
+    },
+    {
+      "from": "api:/api/companion/v1/delta",
+      "to": "db:tft_daily_crawl_meta",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/delta",
+      "to": "ext:cdragon",
+      "kind": "fetches"
+    },
+    {
+      "from": "api:/api/companion/v1/delta",
+      "to": "file:tft-assets-*.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/delta",
+      "to": "file:tft-assets.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/delta",
+      "to": "file:tft-metatft-comps-*.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/delta",
+      "to": "file:tft-set.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/delta",
+      "to": "fn:get_tft_available_patches",
       "kind": "calls"
     },
     {

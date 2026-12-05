@@ -116,7 +116,7 @@ export function groupRecipes(lookups: CompanionLookups | null): RecipeGroup[] {
     const kind: RecipeGroupKind = /Spatula/i.test(parts) ? 'spatula' : /FryingPan/i.test(parts) ? 'pan' : 'items';
     groups[kind].push({ item: id, parts: it.recipe });
   }
-  const name = (r: Recipe) => lookups?.items[r.item]?.name ?? r.item;
+  const name = (r: Recipe) => lookups?.items[r.item]?.label || lookups?.items[r.item]?.name || r.item;
   return (['items', 'spatula', 'pan'] as const)
     .map(kind => ({ kind, recipes: groups[kind].sort((a, b) => name(a).localeCompare(name(b), 'en')) }))
     .filter(g => g.recipes.length > 0);

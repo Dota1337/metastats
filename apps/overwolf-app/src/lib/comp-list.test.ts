@@ -19,9 +19,20 @@ test('normalizeFilter: Unsinn faellt auf den Standard, Westen/Asien = alle Regio
   assert.deepEqual(normalizeFilter(null), FILTER_DEFAULT);
   assert.deepEqual(normalizeFilter(undefined, 'euw1').region, 'euw1');
   assert.equal(normalizeFilter({}, 'west').region, 'all');
-  const f = normalizeFilter({ patch: '../x', bucket: 'GOLD!', days: 12, sort: 'velocity', adv: { avgPlaceMax: 'x', gamesMin: 300, costGroup: 'cheap' } });
+  const f = normalizeFilter({ patch: '../x', bucket: 'GOLD!', days: 12, sort: 'bogus', adv: { avgPlaceMax: 'x', gamesMin: 300, costGroup: 'cheap' } });
   assert.deepEqual(f, { ...FILTER_DEFAULT, adv: { ...ADV_DEFAULT, gamesMin: 300 } });
-  assert.equal(normalizeFilter({ patch: '19.1b', bucket: 'master_plus', days: 7 }).patch, '19.1b');
+  // Ab 0.10 keine Patch-Wahl: ein gespeicherter Patch aus 0.9 faellt auf den aktuellen.
+  assert.equal(normalizeFilter({ patch: '19.1b', bucket: 'master_plus', days: 7 }).patch, 'current');
+  assert.equal(normalizeFilter({ patch: 'previous' }).patch, 'current');
+  assert.equal(normalizeFilter({ sort: 'velocity' }).sort, 'velocity');
+});
+
+test('Trending: nach Δ (beste Verbesserung zuerst, ohne Δ ans Ende), ohne Paar nach Ø', () => {
+  const a = comp('a', { avg: 4.1 }); const b = comp('b', { avg: 4.3 }); const c = comp('c', { avg: 4.0 });
+  const d: Record<string, number | null> = { a: 0.2, b: -0.3, c: null };
+  const f = { ...FILTER_DEFAULT, sort: 'velocity' as const };
+  assert.deepEqual(visibleComps(resp([a, b, c]), f, '', null, x => d[x.key]).map(x => x.key), ['b', 'a', 'c']);
+  assert.deepEqual(visibleComps(resp([a, b, c]), f, '', null).map(x => x.key), ['c', 'a', 'b']);
 });
 
 test('Adressen: Sortierung und Erweitert gehen nicht an den Server', () => {

@@ -11,8 +11,11 @@ import { visibleComps, pinFrom, filterSig } from '../../lib/comp-list.ts';
 import { filterBar } from '../../lib/filter-bar.ts';
 import { compLevelling, positioningView } from '../../lib/plan.ts';
 import { boardView } from '../../lib/board-view.ts';
-import { h, clear, unitIcon, itemIcon, tierBadge, fmtAvg, fmtPct, compUnits, levelTabs, levellingText } from '../../lib/dom.ts';
-import { nav, go, lookups, comps, backBtn, fetchSlot, slotFallback, itemName, rerender } from './ctx.ts';
+import { compDelta } from '../../lib/stats-view.ts';
+import { atlasTileRows } from '../../lib/stats-rows.ts';
+import type { AtlasGroup } from '../../../../../app/lib/tft-atlas-core.ts';
+import { h, clear, unitIcon, itemIcon, tierBadge, fmtAvg, fmtPct, compUnits, levelTabs, levellingText, costClass, LOCK_ICON } from '../../lib/dom.ts';
+import { nav, go, lookups, comps, backBtn, fetchSlot, slotFallback, itemName, rerender, deltaSide } from './ctx.ts';
 import { earlyPanel } from './early.ts';
 
 type PanelKind = 'pos' | 'early';
@@ -100,12 +103,13 @@ function openPanel(c: CompanionComp): HTMLElement | null {
   return null;
 }
 
-function compRow(c: CompanionComp, lk: CompanionLookups | null, pinnedKey: string | null): HTMLElement {
+function compRow(c: CompanionComp, lk: CompanionLookups | null, pinnedKey: string | null, delta: HTMLElement | null = null): HTMLElement {
   return h('article', { class: c.key === pinnedKey ? 'comp pinned' : 'comp' },
     h('div', { class: 'comp-head' },
       tierBadge(c.tier),
       h('div', { class: 'comp-name' }, c.name),
       h('div', { class: 'comp-stats' },
+        delta,
         h('span', {}, h('b', {}, fmtAvg(c.avg)), ' ', t('comps.avg')),
         h('span', {}, h('b', {}, fmtPct(c.top4)), ' ', t('comps.top4')),
         h('span', {}, h('b', {}, fmtPct(c.win)), ' ', t('comps.win')),
@@ -137,12 +141,37 @@ function currentList() {
   return { cl, data: cl?.data && cl.sig === sig ? cl.data : null, sig };
 }
 
+// Ansicht des Reiters: Uebersicht (Kacheln) wie die Seite zuerst (F3), dann Liste.
+export const viewState = { mode: 'overview' as 'overview' | 'list', group: 'cost' as AtlasGroup };
+
+// Δ zum Vorpatch je Comp (Liste bzw. Kacheln); null = kein Paar oder zu wenig Spiele.
+function deltaOfComps(part: 'list' | 'tiles'): ((c: CompanionComp) => number | null) | undefined {
+  const side = deltaSide('comp', part);
+  return side?.pair ? c => compDelta(side, c) : undefined;
+}
+
+function modeTabs(): HTMLElement {
+  return h('div', { class: 'seg-tabs', role: 'tablist' },
+    (['overview', 'list'] as const).map(m => h('button', {
+      class: viewState.mode === m ? 'seg-tab active' : 'seg-tab', type: 'button', role: 'tab', 'aria-selected': viewState.mode === m ? 'true' : 'false',
+      onclick: () => { viewState.mode = m; rerender(); },
+    }, t(m === 'overview' ? 'comps.overview' : 'comps.list'))));
+}
+
+function deltaChip(d: number | null): HTMLElement | null {
+  if (d == null) return null;
+  const r = Number(d.toFixed(2));
+  if (r === 0) return null;
+  return h('span', { class: r < 0 ? 'delta up' : 'delta down', title: t('delta.title') }, `${r < 0 ? '▲' : '▼'} ${Math.abs(r).toFixed(2)}`);
+}
+
 function listView(): HTMLElement {
   const lk = lookups();
   const pin = read('ms.pin');
   const { data } = currentList();
+  const deltaOf = deltaOfComps('list');
   const input = h('input', { class: 'search', type: 'search', 'data-keep': 'comps', placeholder: t('comps.search'), value: listState.query });
-  const renderList = () => visibleComps(data, read('ms.compFilter'), listState.query, lk).map(c => compRow(c, lk, pin?.key ?? null));
+  const renderList = () => visibleComps(data, read('ms.compFilter'), listState.query, lk, deltaOf).map(c => compRow(c, lk, pin?.key ?? null, deltaOf ? deltaChip(deltaOf(c)) : null));
   input.addEventListener('input', () => {
     listState.query = input.value;
     const body = document.getElementById('comp-list');
@@ -150,19 +179,63 @@ function listView(): HTMLElement {
   });
   const rows = renderList();
   return h('section', { class: 'panel' },
-    filterBar(rerender, { wide: true }),
+    filterBar(rerender, { wide: true, trend: !!deltaOf, lead: [modeTabs()] }),
     h('div', { class: 'toolbar' }, input),
     rows.length === 0 ? compsEmpty() : null,
     h('div', { id: 'comp-list', class: 'comp-list' }, rows),
   );
 }
 
+// Kachel wie die Seite (AtlasClient): Sechseck in der Kostenfarbe des Carrys,
+// Ø unten rechts, Δ oben links, Name darunter; Klick oeffnet die Comp.
+function compTile(c: CompanionComp, lk: CompanionLookups | null, d: number | null): HTMLElement {
+  const lead = c.carries[0] ?? c.units[0]?.id ?? '';
+  const ch = lk?.champions[lead];
+  const r = d == null ? 0 : Number(d.toFixed(2));
+  return h('button', { class: 'atlas-tile', type: 'button', title: c.name, onclick: () => go('comps', { compKey: c.key }) },
+    h('span', { class: `hex ${costClass(ch?.cost)}` }, h('span', { class: 'hex-in' }, ch?.icon ? h('img', { src: ch.icon, alt: '', loading: 'lazy' }) : null)),
+    ch?.lock ? h('img', { class: 'tile-lock', src: LOCK_ICON, alt: '' }) : null,
+    c.avg != null ? h('span', { class: 'tile-avg' }, c.avg.toFixed(2)) : null,
+    r !== 0 ? h('span', { class: r < 0 ? 'tile-delta up' : 'tile-delta down' }, r < 0 ? '▲' : '▼') : null,
+    h('span', { class: 'tile-name' }, c.name),
+  );
+}
+
+const COST_PLAN: Record<number, Parameters<typeof t>[0]> = { 5: 'comps.fast9', 4: 'comps.fast8', 3: 'comps.reroll', 2: 'comps.reroll', 1: 'comps.reroll' };
+
+function overviewView(): HTMLElement {
+  const lk = lookups();
+  const { data } = currentList();
+  const f = read('ms.compFilter');
+  const deltaOf = deltaOfComps('list');
+  const tileDelta = deltaOfComps('tiles');
+  const shown = visibleComps(data, f, '', lk, deltaOf);
+  const rows = data ? atlasTileRows(shown, data, viewState.group) : [];
+  const groupTabs = h('div', { class: 'seg-tabs small', role: 'tablist' },
+    (['cost', 'tier'] as const).map(g => h('button', {
+      class: viewState.group === g ? 'seg-tab active' : 'seg-tab', type: 'button', role: 'tab', 'aria-selected': viewState.group === g ? 'true' : 'false',
+      onclick: () => { viewState.group = g; rerender(); },
+    }, t(g === 'cost' ? 'comps.byCost' : 'comps.byTier'))));
+  return h('section', { class: 'panel' },
+    filterBar(rerender, { wide: true, trend: !!deltaOf, lead: [modeTabs(), groupTabs] }),
+    rows.length === 0 ? compsEmpty() : null,
+    h('div', { class: 'atlas' }, rows.map(row => h('div', { class: 'atlas-row' },
+      row.kind === 'cost'
+        ? h('div', { class: 'atlas-label' },
+          h('span', { class: `atlas-cost ${costClass(row.cost)}` }, String(row.cost)),
+          h('span', { class: 'atlas-sub' }, t('comps.costN', { n: row.cost }), h('br', {}), t(COST_PLAN[row.cost] ?? 'comps.reroll')))
+        : h('div', { class: 'atlas-label' }, h('span', { class: `atlas-letter tl-${row.tier ? row.tier.toLowerCase().replace('+', 'plus') : 'none'}` }, row.tier ?? '—')),
+      h('div', { class: 'atlas-tiles' }, row.items.map(c => compTile(c, lk, tileDelta ? tileDelta(c) : null))),
+    ))),
+  );
+}
+
 // Keine Comps: laedt noch, Abruf fehlgeschlagen oder nichts passt zum Filter
 // (dann nicht ewig drehen). Laden macht immer das Hintergrundfenster.
 export function compsEmpty(): HTMLElement {
-  const { cl, data, sig } = currentList();
+  const { data, sig } = currentList();
   if (data) return h('div', { class: 'empty' }, '—');
-  if (cl?.failed === sig) {
+  if (read('ms.loadState').compList?.failed === sig) {
     return h('div', { class: 'empty' }, t('common.offline'), ' ', h('button', { class: 'btn', onclick: () => tellBackground('refresh') }, t('common.retry')));
   }
   return h('div', { class: 'spinner' });
@@ -302,5 +375,5 @@ function detailView(c: CompanionComp): HTMLElement {
 
 export function compsTab(): HTMLElement {
   const c = nav.compKey ? comps().find(x => x.key === nav.compKey) : null;
-  return c ? detailView(c) : listView();
+  return c ? detailView(c) : viewState.mode === 'overview' ? overviewView() : listView();
 }

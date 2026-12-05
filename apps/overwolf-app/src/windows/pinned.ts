@@ -89,8 +89,10 @@ function fillList(resetScroll = false): void {
   ui.listSig = sig;
   const data = cl?.data && cl.sig === filterSig(filter) ? cl.data : null;
   const rows = visibleComps(data, filter, ui.query, lk);
-  const loading = !data && cl?.loading != null;
-  const failed = !data && cl?.failed === filterSig(filter);
+  // Ab 0.10 steht der Ladezustand in ms.loadState (die Liste wird nur mit Daten geschrieben).
+  const ls = read('ms.loadState').compList;
+  const loading = !data && ls?.loading != null;
+  const failed = !data && ls?.failed === filterSig(filter);
   clear(list, rows.length ? rows.map(c => {
     const targets = new Set(c.reroll?.targets ?? []);
     return h('button', { class: 'picker-row', type: 'button', onclick: () => pick(c) },
@@ -202,7 +204,7 @@ function render(): void {
       h('span', { class: 'odds-inline' }, odds.map((p, i) => h('span', { class: `c${i + 1}` }, `${p}%`))),
     ) : null,
     recipes.length ? h('div', { class: 'recipes compact' }, recipes.map(r =>
-      h('div', { class: 'recipe', title: lk?.items[r.item]?.name || r.item },
+      h('div', { class: 'recipe', title: lk?.items[r.item]?.label || lk?.items[r.item]?.name || r.item },
         itemIcon(r.parts[0], lk, 'xs'), h('span', { class: 'op' }, '+'), itemIcon(r.parts[1], lk, 'xs'),
         h('span', { class: 'op' }, '='), itemIcon(r.item, lk, 'sm'),
       ),
@@ -217,8 +219,15 @@ let lastCollapsed = read('ms.settings').collapsed;
 let lastPicker = read('ms.settings').compPicker;
 
 void boot(render);
-subscribe(['ms.pin', 'ms.pinDetail', 'ms.lookups', 'ms.compList', 'ms.compFilter', 'ms.live', 'ms.settings'], key => {
-  if (key === 'ms.compList' || key === 'ms.compFilter') {
+let lastListState = JSON.stringify(read('ms.loadState').compList ?? null);
+subscribe(['ms.pin', 'ms.pinDetail', 'ms.lookups', 'ms.compList', 'ms.compFilter', 'ms.live', 'ms.settings', 'ms.loadState'], key => {
+  if (key === 'ms.loadState') {
+    // Nur der Zustand der Comp-Liste zaehlt hier (andere Listen laden fuer das Hauptfenster).
+    const s = JSON.stringify(read('ms.loadState').compList ?? null);
+    if (s === lastListState) return;
+    lastListState = s;
+  }
+  if (key === 'ms.compList' || key === 'ms.compFilter' || key === 'ms.loadState') {
     // Filterleiste und Liste nur in der Auswahl; das Suchfeld bleibt stehen.
     if (picking() && !read('ms.settings').collapsed && root.firstElementChild?.classList.contains('picker')) fillBody();
     return;

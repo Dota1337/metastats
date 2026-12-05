@@ -14,12 +14,16 @@ import {
 } from '../../../../app/lib/companion-types.ts';
 import { matchesQuery } from './comp-search.ts';
 
+// 'velocity' = „Trending" wie die Seite (ab 0.10): nach dem Δ zum Vorpatch,
+// nur waehlbar, wenn es ein Vergleichspaar gibt; sonst gilt Ø.
+export type CompSort = CompanionListSort | 'velocity';
+
 export interface CompFilter {
-  patch: string;      // current | previous | konkreter Patch
+  patch: string;      // ab 0.10 immer current (die App hat keine Patch-Wahl mehr)
   bucket: string;     // Rang wie TIER_BUCKETS der Seite
   days: number;       // 1..7
   region: string;     // all oder Plattform (euw1 …)
-  sort: CompanionListSort;
+  sort: CompSort;
   adv: AdvancedFilters;
 }
 
@@ -39,11 +43,12 @@ export function normalizeFilter(raw: unknown, fallbackRegion: unknown = 'all'): 
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof CompFilter, unknown>>;
   const a = (r.adv && typeof r.adv === 'object' ? r.adv : {}) as Partial<Record<keyof AdvancedFilters, unknown>>;
   return {
-    patch: typeof r.patch === 'string' && /^(current|previous|\d+\.\d+[a-z]?)$/i.test(r.patch) ? r.patch : 'current',
+    // Kein Vorpatch in der App (User 05.12.): ein gespeicherter Patch aus 0.9 faellt weg.
+    patch: 'current',
     bucket: typeof r.bucket === 'string' && /^[a-z_]{2,24}$/.test(r.bucket) ? r.bucket : 'all',
     days: typeof r.days === 'number' && Number.isInteger(r.days) && r.days >= 1 && r.days <= 7 ? r.days : 3,
     region: listRegion(r.region ?? fallbackRegion),
-    sort: (COMPANION_LIST_SORTS as readonly unknown[]).includes(r.sort) ? r.sort as CompanionListSort : 'avg',
+    sort: (COMPANION_LIST_SORTS as readonly unknown[]).includes(r.sort) || r.sort === 'velocity' ? r.sort as CompSort : 'avg',
     adv: {
       avgPlaceMax: numIn(a.avgPlaceMax, 1, 8),
       top4MinPct: numIn(a.top4MinPct, 0, 100),
@@ -70,8 +75,9 @@ export const detailFilterQuery = (f: CompFilter) => serverQuery(f);
 
 // Gezeigte Variante je Sortierung (bySort traegt nur abweichende Felder; null =
 // bei dieser Variante nicht vorhanden).
-export function withVariant(c: CompanionComp, sort: CompanionListSort): CompanionComp {
-  const d = sort === 'avg' ? null : c.bySort?.[sort];
+export function withVariant(c: CompanionComp, sort: CompSort): CompanionComp {
+  // Trending zeigt die Standard-Variante (die Seite waehlt dort die nach Ø).
+  const d = sort === 'avg' || sort === 'velocity' ? null : c.bySort?.[sort];
   if (!d) return c;
   const out: Record<string, unknown> = { ...c };
   for (const [k, v] of Object.entries(d)) {
@@ -83,9 +89,16 @@ export function withVariant(c: CompanionComp, sort: CompanionListSort): Companio
 
 // Wie compareFamilies der Seite: Ø aufsteigend, sonst absteigend; die Werte
 // sind Familienwerte, haengen also nicht an der Variante.
-export function compareComps(sort: CompanionListSort) {
+export function compareComps(sort: CompSort, deltaOf?: (c: CompanionComp) => number | null) {
   return (a: CompanionComp, b: CompanionComp): number => {
     switch (sort) {
+      // Staerkste Verbesserung zuerst, ohne Δ ans Ende (compareFamilies 'velocity').
+      case 'velocity': {
+        if (!deltaOf) return (a.avg ?? 9) - (b.avg ?? 9);
+        const da = deltaOf(a) ?? Number.POSITIVE_INFINITY;
+        const db = deltaOf(b) ?? Number.POSITIVE_INFINITY;
+        return da === db ? 0 : da - db;
+      }
       case 'top4': return (b.top4 ?? 0) - (a.top4 ?? 0);
       case 'win': return (b.win ?? 0) - (a.win ?? 0);
       case 'pick': return (b.pick ?? 0) - (a.pick ?? 0);
@@ -105,7 +118,8 @@ export function filteredComps(resp: CompanionCompsResponse | null | undefined, f
 }
 
 // Liste wie /tft/comps: gefiltert, die 40 meistgespielten (ohne Suche), sortiert.
-export function visibleComps(resp: CompanionCompsResponse | null | undefined, f: CompFilter, query: string, lk: CompanionLookups | null): CompanionComp[] {
+// deltaOf: Δ je Comp fuer Trending (nur mit Vergleichspaar; ohne gilt Ø).
+export function visibleComps(resp: CompanionCompsResponse | null | undefined, f: CompFilter, query: string, lk: CompanionLookups | null, deltaOf?: (c: CompanionComp) => number | null): CompanionComp[] {
   const filtered = filteredComps(resp, f).map(c => withVariant(c, f.sort));
   const q = query.trim();
   let shown: CompanionComp[];
@@ -114,7 +128,7 @@ export function visibleComps(resp: CompanionCompsResponse | null | undefined, f:
     const top = topKeysByGames(filtered.map(c => ({ key: c.key, games: c.games })));
     shown = top ? filtered.filter(c => top.has(c.key)) : filtered;
   }
-  return [...shown].sort(compareComps(f.sort));
+  return [...shown].sort(compareComps(f.sort, deltaOf));
 }
 
 // Kacheln der Uebersicht ohne Doppelungen (dedupeByCarry der Seite): in der

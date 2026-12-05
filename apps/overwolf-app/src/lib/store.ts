@@ -20,11 +20,23 @@
 //   ms.compList  ab 0.9: Comp-Liste zum Filter — nur background
 //   ms.live, ms.me, ms.pinDetail, ms.resume, ms.lobby, ms.profile, ms.winpos,
 //   ms.item      nur background
+//   ms.view      ab 0.10: sichtbarer Reiter des Hauptfensters (+ offene Unit,
+//                Sterne-/Itemzahl-Wahl der Builds) — nur main/main_overlay;
+//                der Hintergrund laedt danach
+//   ms.unitList, ms.itemList, ms.tables, ms.delta, ms.unitDetail, ms.unitBuilds,
+//   ms.loadState ab 0.10: nur background (lib/api.ts loadList)
+//   ms.buildBoxes, ms.buildAsk  ab 0.10: Einstellungen der What-to-build-Boxen
+//                und der Satz der Suchleiste — nur main/main_overlay
+//   ms.buildOptions, ms.buildAnswer, ms.buildData, ms.buildState  ab 0.10:
+//                Antworten zu build?… — nur background (eine Box nach der anderen)
 // Bestehende Schluessel und Felder nie umbenennen oder umdeuten: 0.7 muss
 // den Speicher von 0.8 noch lesen koennen (Rueckweg).
 import type {
-  CompanionComp, CompanionCompDetail, CompanionCompsResponse, CompanionItemsResponse, CompanionLobbyEntry, CompanionLookups, CompanionPlayerResponse,
+  CompanionBuildBoxState, CompanionBuildOptions, CompanionBuildQuestion, CompanionComp, CompanionCompDetail, CompanionCompsResponse,
+  CompanionDeltaResponse, CompanionItemListResponse, CompanionItemsResponse, CompanionLobbyEntry, CompanionLookups, CompanionPlayerResponse,
+  CompanionTablesResponse, CompanionUnitBuilds, CompanionUnitDetailV2, CompanionUnitListResponse,
 } from '../../../../app/lib/companion-types.ts';
+import { normalizeBoxes, type BuildAsk, type BuildBoxEntry } from './build-view.ts';
 import type { Lang } from './i18n.ts';
 import type { RoundKind } from './gep.ts';
 import type { OverlayName } from './windows.ts';
@@ -89,7 +101,29 @@ export interface Cached<T> { fetchedAt: number; data: T }
 
 // Comp-Liste zum Filter (sig = filterSig). loading/failed = Signatur des
 // laufenden bzw. gescheiterten Abrufs; die alte Liste bleibt so lange stehen.
+// Ab 0.10 bleiben loading/failed hier immer null (Rueckweg 0.9 liest sie noch);
+// der Ladezustand steht in ms.loadState.compList.
 export interface CompList { sig: string; fetchedAt: number; data: CompanionCompsResponse | null; loading: string | null; failed: string | null }
+
+// Ab 0.10: geladene Antwort zu einer Signatur (Filter, Sprache, Unit …).
+export interface ListEntry<T> { sig: string; fetchedAt: number; data: T }
+
+// Ab 0.10: Ladezustand je Liste, eigener kleiner Schluessel — die Listen selbst
+// werden nur mit neuen Daten geschrieben. loading/failed = Signatur des
+// laufenden bzw. gescheiterten Abrufs; code = Fehlerart des Servers
+// (no_explorer, rateLimited, busy …); retryAt = naechster Versuch (Retry-After).
+export interface LoadState { loading: string | null; failed: string | null; code?: string | null; retryAt?: number | null }
+export type LoadName = 'compList' | 'unitList' | 'itemList' | 'tables' | 'delta.unit' | 'delta.item' | 'delta.comp' | 'unitDetail' | 'unitBuilds'
+  | 'buildOptions' | 'buildAnswer';
+
+// Ab 0.10: was das Hauptfenster zeigt; danach laedt der Hintergrund.
+export interface MainView {
+  tab: string;
+  unitId: string | null;
+  star: number | null;  // Builds: Sterne-Wahl, null = alle
+  n: number | null;     // Builds: Itemzahl, null = alle (Standard 3 wie die Seite)
+}
+export type DeltaEntity = 'unit' | 'item' | 'comp';
 
 interface Schema {
   'ms.settings': Settings;
@@ -109,6 +143,21 @@ interface Schema {
   // Ab 0.9.
   'ms.compFilter': CompFilter;
   'ms.compList': CompList | null;
+  // Ab 0.10.
+  'ms.view': MainView;
+  'ms.unitList': ListEntry<CompanionUnitListResponse> | null;
+  'ms.itemList': ListEntry<CompanionItemListResponse> | null;
+  'ms.tables': ListEntry<CompanionTablesResponse> | null;   // sig = Sprache
+  'ms.delta': Partial<Record<DeltaEntity, ListEntry<CompanionDeltaResponse>>>;
+  'ms.unitDetail': ListEntry<CompanionUnitDetailV2> | null;
+  'ms.unitBuilds': ListEntry<CompanionUnitBuilds> | null;
+  'ms.loadState': Partial<Record<LoadName, LoadState>>;
+  'ms.buildBoxes': CompanionBuildBoxState[];
+  'ms.buildAsk': BuildAsk | null;
+  'ms.buildOptions': ListEntry<CompanionBuildOptions> | null;        // sig = Sprache
+  'ms.buildAnswer': ListEntry<CompanionBuildQuestion> | null;        // sig = buildAskSig
+  'ms.buildData': Record<string, BuildBoxEntry>;                     // je Unit der Box
+  'ms.buildState': Record<string, LoadState>;                        // je Unit der Box
 }
 export type StoreKey = keyof Schema;
 
@@ -138,6 +187,20 @@ const DEFAULTS: { [K in StoreKey]: Schema[K] } = {
   'ms.itemStats': null,
   'ms.compFilter': FILTER_DEFAULT,
   'ms.compList': null,
+  'ms.view': { tab: 'comps', unitId: null, star: null, n: 3 },
+  'ms.unitList': null,
+  'ms.itemList': null,
+  'ms.tables': null,
+  'ms.delta': {},
+  'ms.unitDetail': null,
+  'ms.unitBuilds': null,
+  'ms.loadState': {},
+  'ms.buildBoxes': [],
+  'ms.buildAsk': null,
+  'ms.buildOptions': null,
+  'ms.buildAnswer': null,
+  'ms.buildData': {},
+  'ms.buildState': {},
 };
 
 export function read<K extends StoreKey>(key: K): Schema[K] {
@@ -154,6 +217,7 @@ export function read<K extends StoreKey>(key: K): Schema[K] {
     }
     const parsed = JSON.parse(raw) as Schema[K];
     if (key === 'ms.compFilter') return normalizeFilter(parsed) as Schema[K];
+    if (key === 'ms.buildBoxes') return normalizeBoxes(parsed) as Schema[K];
     if (key === 'ms.settings') return { ...DEFAULTS['ms.settings'], ...(parsed as Settings) } as Schema[K];
     if (key === 'ms.live') {
       // Bis 0.8.2 stand hier je Gegnername sein Brett (Comp-Erkennung). Das

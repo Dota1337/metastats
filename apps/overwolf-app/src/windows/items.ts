@@ -19,7 +19,7 @@ function hintView(hint: ItemHint, lk: CompanionLookups | null): HTMLElement {
       h('span', { class: 'muted' }, `Ø ${hint.avg.toFixed(2)}`),
     );
   }
-  const name = lk?.items[hint.item]?.name ?? hint.item;
+  const name = lk?.items[hint.item]?.label || lk?.items[hint.item]?.name || hint.item;
   return h('div', { class: 'item-hint pin' },
     hint.via === 'recipe' || hint.via === 'radiant' ? itemIcon(hint.item, lk, 'sm') : null,
     hint.via === 'recipe' ? h('span', {}, t('items.for', { item: name })) : null,

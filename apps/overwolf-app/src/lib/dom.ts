@@ -32,23 +32,43 @@ export function clear(el: Element, ...children: Array<Child | Child[]>): void {
   }
 }
 
-const COST_CLASS = ['', 'c1', 'c2', 'c3', 'c4', 'c5'];
+// Kosten-Klasse; Kosten ueber 5 (Unlock-Units mit 7) in der Farbe der 5er wie die Seite.
+export function costClass(cost: number | null | undefined): string {
+  return !cost || cost < 1 ? '' : `c${Math.min(cost, 5)}`;
+}
+
+// Schloss der Unlock-Units wie die Seite (UnitUnlockLock, /tft-extra/unlock.png).
+export const LOCK_ICON = 'https://www.metastats.gg/tft-extra/unlock.png';
 
 // stars: gesehener Stern einer Unit (Gegner-Overlay), ab 2 Sternen angezeigt.
-export function unitIcon(id: string, lookups: CompanionLookups | null, opts: { star3?: boolean; stars?: number; items?: string[]; size?: 'xs' | 'sm' | 'md' } = {}): HTMLElement {
+// lock (ab 0.10): Schloss oben rechts bei Unlock-Units (lookups v2 `lock`).
+export function unitIcon(id: string, lookups: CompanionLookups | null, opts: { star3?: boolean; stars?: number; items?: string[]; size?: 'xs' | 'sm' | 'md' | 'lg'; lock?: boolean } = {}): HTMLElement {
   const c = lookups?.champions[id];
   const name = c?.name || id.replace(/^(?:TFT\d*|DA)_(?:\d+_)?/, '');
   const stars = opts.star3 ? 3 : Math.min(opts.stars ?? 0, 4);
-  return h('div', { class: `unit ${opts.size || 'md'} ${COST_CLASS[c?.cost ?? 0] || ''}`, title: name },
+  return h('div', { class: `unit ${opts.size || 'md'} ${costClass(c?.cost)}`, title: name },
     c?.icon ? h('img', { src: c.icon, alt: name, loading: 'lazy' }) : h('span', { class: 'unit-fallback' }, name.slice(0, 3)),
     stars >= 2 ? h('span', { class: `star3 s${stars}` }, '★'.repeat(stars)) : null,
+    opts.lock && c?.lock ? h('img', { class: 'unit-lock', src: LOCK_ICON, alt: '' }) : null,
     opts.items?.length
       ? h('div', { class: 'unit-items' }, opts.items.map(it => itemIcon(it, lookups, 'xs')))
       : null,
   );
 }
 
-export function itemIcon(id: string, lookups: CompanionLookups | null, size: 'xs' | 'sm' | 'md' = 'sm'): HTMLElement {
+// Tier-Buchstabe wie die Seite (Units, Items, Kacheln): Schrift in der Farbe des
+// Buchstabens auf zarter Flaeche; ohne Buchstaben „—".
+export function tierLetter(tier: string | null | undefined): HTMLElement {
+  const k = tier ? tier.toLowerCase().replace('+', 'plus') : 'none';
+  return h('span', { class: `tl tl-${k}` }, tier || '—');
+}
+
+/** Prozent mit einer Stelle wie die Seite (0.508 → „50.8%"). */
+export function fmtPct1(v: number | null | undefined): string {
+  return v == null ? '—' : `${(v * 100).toFixed(1)}%`;
+}
+
+export function itemIcon(id: string, lookups: CompanionLookups | null, size: 'xs' | 'sm' | 'md' | 'lg' = 'sm'): HTMLElement {
   const it = lookups?.items[id];
   const name = it?.name || id.replace(/^(?:TFT\d*|DA)_(?:Item_|Component_)?/, '');
   return it?.icon

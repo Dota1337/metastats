@@ -15,7 +15,11 @@
 // Alle Fenster-Aktionen laufen in einer Kette (winChain), eine nach der anderen.
 import { APP_SECRET, API_BASE, CLIENT_VERSION } from '../lib/config.ts';
 import { read, write, subscribe, type Live, type RosterRow, type Settings } from '../lib/store.ts';
-import { loadCompList, loadLookups, loadCompDetail, loadItemStats, loadLobby, loadPlayer } from '../lib/api.ts';
+import {
+  loadCompList, loadLookups, loadCompDetail, loadItemStats, loadLobby, loadPlayer, loadDelta, loadUnitList, loadUnitDetail, loadUnitBuilds,
+  loadItemList, loadTables, loadBuildOptions, loadBuildBoxes, loadBuildAnswer,
+} from '../lib/api.ts';
+import { retryAfterMs } from '../lib/stats-view.ts';
 import { filterSig, pinFrom, pinVerdict } from '../lib/comp-list.ts';
 import { show, close, front, moveTo, minimize, setTopmost, setPassThrough, obtain, isVisible } from '../lib/ow.ts';
 import { OVERLAY_NAMES, type OverlayName, type WindowName } from '../lib/windows.ts';
@@ -1060,21 +1064,110 @@ function checkPin(resp: NonNullable<Awaited<ReturnType<typeof loadCompList>>>): 
   write('ms.pin', null);
 }
 
+// ---- Listen der Reiter (ab 0.10) --------------------------------------------
+//
+// NACHEINANDER: erst die Comp-Liste (Overlays, angeheftete Comp), dann was der
+// sichtbare Reiter des Hauptfensters braucht (ms.view). Laeuft schon eine
+// Runde, folgt genau eine weitere (die neuesten Wuensche), nie zwei parallel.
+let visibleRunning = false;
+let visibleAgain = false;
+let visibleForce = false;
+let buildsRetry: ReturnType<typeof setTimeout> | null = null;
+let boxesRetry: ReturnType<typeof setTimeout> | null = null;
+const buildsTries = new Map<string, number>();
+
+async function loadVisible(force = false): Promise<void> {
+  visibleForce ||= force;
+  if (visibleRunning) { visibleAgain = true; return; }
+  visibleRunning = true;
+  try {
+    do {
+      visibleAgain = false;
+      const f = visibleForce;
+      visibleForce = false;
+      const list = await loadCompList(f);
+      if (list) checkPin(list);
+      const view = read('ms.view');
+      switch (view.tab) {
+        case 'comps': await loadDelta('comp', f); break;
+        case 'units':
+          if (view.unitId) await loadUnitView(view.unitId, f);
+          else { await loadUnitList(f); await loadDelta('unit', f); }
+          break;
+        case 'unlocks': await loadUnitList(f); break;
+        case 'items': await loadItemList(f); await loadDelta('item', f); break;
+        case 'tables': await loadTables(f); break;
+        case 'build':
+          await loadBuildOptions(f);
+          await loadBuildAnswer();
+          await loadBuildBoxes(retryBoxes, f);
+          break;
+      }
+    } while (visibleAgain);
+  } catch (e) {
+    log('visible load failed', errMsg(e));
+  } finally {
+    visibleRunning = false;
+  }
+}
+
+// Unit-Detail, danach der teure Explorer-Teil (nur mit Explorer und Schalter an).
+async function loadUnitView(id: string, force: boolean): Promise<void> {
+  const d = await loadUnitDetail(id, force) ?? (read('ms.unitDetail')?.data.id === id ? read('ms.unitDetail')!.data : null);
+  if (!d || !d.explorer || read('ms.lookups')?.data.features?.unitBuilds === false) return;
+  const v = read('ms.view');
+  if (v.unitId !== id) return;
+  await loadUnitBuilds(id, v.star, v.n, e => {
+    // 503 belegt / 429 Sperre je IP: nach Retry-After von selbst neu (hoechstens 5-mal je Abfrage).
+    if (e.status !== 503 && e.status !== 429) return {};
+    const key = `${id}|${v.star}|${v.n}`;
+    const tries = (buildsTries.get(key) ?? 0) + 1;
+    buildsTries.set(key, tries);
+    if (tries > 5) return {};
+    const wait = retryAfterMs(e.retryAfter, e.status === 429 ? 30_000 : 10_000);
+    if (buildsRetry) clearTimeout(buildsRetry);
+    buildsRetry = setTimeout(() => { buildsRetry = null; void loadVisible(); }, wait);
+    return { retryAt: Date.now() + wait };
+  });
+}
+
+function retryBoxes(ms: number): void {
+  if (boxesRetry) clearTimeout(boxesRetry);
+  boxesRetry = setTimeout(() => { boxesRetry = null; if (read('ms.view').tab === 'build') void loadBuildBoxes(retryBoxes); }, ms);
+}
+
 async function refreshData(force = false): Promise<void> {
-  const [list] = await Promise.all([loadCompList(force), loadLookups(force), loadItemStats(force)]);
-  if (list) checkPin(list);
+  await Promise.all([loadVisible(force), loadLookups(force), loadItemStats(force)]);
   await loadPinDetail(force);
 }
 
-// Filter der Comp-Liste gewechselt (Hauptfenster oder Overlay): neue Liste.
+// Kurz warten, bis der Nutzer fertig ist (mehrere Klicks = ein Abruf).
+function debounced(fn: () => void, ms: number): () => void {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  return () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => { timer = null; fn(); }, ms);
+  };
+}
+
+// Filter gewechselt (Hauptfenster oder Overlay): neue Liste und neuer Reiter-Inhalt.
 let lastFilterSig = filterSig(read('ms.compFilter'));
+const onFilter = debounced(() => { void loadVisible(); void loadPinDetail(); }, 300);
 subscribe(['ms.compFilter'], () => {
   const sig = filterSig(read('ms.compFilter'));
   if (sig === lastFilterSig) return;
   lastFilterSig = sig;
-  void loadCompList().then(list => { if (list) checkPin(list); });
-  void loadPinDetail();
+  onFilter();
 });
+
+// Reiter, Unit oder Builds-Wahl im Hauptfenster gewechselt.
+const onView = debounced(() => void loadVisible(), 50);
+subscribe(['ms.view'], onView);
+
+// What to build: Boxen geaendert (eine nach der anderen laden), Satz der Suchleiste.
+const onBoxes = debounced(() => { if (read('ms.view').tab === 'build') void loadBuildBoxes(retryBoxes); }, 300);
+subscribe(['ms.buildBoxes'], onBoxes);
+subscribe(['ms.buildAsk'], () => { void loadBuildAnswer(); });
 
 // Mitspieler der Partie: einmal je neuer Namensliste, nur aus unserer
 // Datenbank (keine Riot-Abrufe). Leer = Anzeige leer.
@@ -1176,6 +1269,8 @@ overwolf.settings.hotkeys.onPressed.addListener(e => {
 overwolf.windows.onMessageReceived.addListener(m => {
   if (m?.id === 'dismiss') dismiss(String(m.content ?? ''));
   else if (m?.id === 'refresh') void refreshData(true);
+  // What to build: gescheiterte Boxen neu (frische bleiben).
+  else if (m?.id === 'build-retry') void loadBuildBoxes(retryBoxes, true);
   else if (m?.id === 'main_overlay_shown') shownMainOverlay = true;
 });
 
@@ -1199,6 +1294,8 @@ subscribe(['ms.settings', 'ms.pin', 'ms.me'], key => {
     const reopen = REOPEN.filter(([k, n]) => settings[k] && !prev[k] && live.dismissed.includes(n)).map(([, n]) => n);
     if (reopen.length) patchLive({ dismissed: live.dismissed.filter(n => !reopen.includes(n)) });
     if (settings.scout && !prev.scout) { lobbyKey = ''; void loadLobbyFor(live.roster); }
+    // Neue Sprache: Texte vom Server (Nachschlagewerte, Unit-Faehigkeit, Tabellen, Boxen) neu.
+    if (settings.lang !== prev.lang) { void loadLookups(true); void loadVisible(); }
     // Teilen aus: noch wartende Pakete duerfen nicht mehr rausgehen.
     if (!settings.share) {
       void clear(idbStore)

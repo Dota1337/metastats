@@ -16,7 +16,8 @@ const tierRank = (t: string | null) => {
 
 export function searchText(c: CompanionComp, lk: CompanionLookups | null): string {
   const ids = [...new Set([...c.units.map(u => u.id), ...c.carries])];
-  const parts = [c.name, c.trait, lk?.traits[c.trait]?.name ?? '', ...ids, ...ids.map(id => lk?.champions[id]?.name ?? '')];
+  const parts = [c.name, c.trait, lk?.traits[c.trait]?.name ?? '', lk?.traits[c.trait]?.label ?? '', ...ids,
+    ...ids.map(id => lk?.champions[id]?.name ?? ''), ...ids.map(id => lk?.champions[id]?.label ?? '')];
   return parts.join(' ').toLowerCase();
 }
 

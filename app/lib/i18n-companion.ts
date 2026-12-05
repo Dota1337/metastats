@@ -185,6 +185,105 @@ export const COMPANION_TRANSLATIONS = {
   'companion.settings.nudgeX': t6('Waagrecht', 'Horizontal', '가로', '水平', 'Horizontal', 'Horizontal'),
   'companion.settings.nudgeY': t6('Senkrecht', 'Vertical', '세로', '垂直', 'Vertical', 'Vertical'),
   'companion.settings.nudgeScale': t6('Größe', 'Size', '크기', '大小', 'Tamaño', 'Taille'),
+
+  // Ab 0.10: Reiter der Website. Wortlaut wie die Seite (Schluessel in i18n.tsx in Klammern).
+  'companion.tab.unlocks': t6('Unlocks', 'Unlocks', '해금', '解锁', 'Desbloqueos', 'Déblocages'), // nav.unlocks
+  'companion.tab.tables': t6('Tabellen', 'Tables', '표', '表格', 'Tablas', 'Tableaux'), // nav.tables
+  'companion.tab.build': t6('What to build', 'What to build', '무엇을 만들까', '出什么装备', 'Qué construir', 'Que construire'), // tft.build.title
+  'companion.comps.overview': t6('Übersicht', 'Overview', '개요', '总览', 'Resumen', 'Aperçu'), // tft.comps.tab.overview
+  'companion.comps.list': t6('Liste', 'List', '목록', '列表', 'Lista', 'Liste'), // tft.comps.tab.list
+  'companion.comps.byCost': t6('Kosten', 'Cost', '코스트', '费用', 'Coste', 'Coût'), // tft.comps.atlas.groupCost
+  'companion.comps.byTier': t6('Tier', 'Tier', '티어', '梯队', 'Tier', 'Tier'), // tft.comps.atlas.groupTier
+  'companion.comps.costN': t6('{n} Kosten', '{n} Cost', '{n}코스트', '{n}费', 'Coste {n}', 'Coût {n}'), // tft.comps.atlas.cost
+  'companion.comps.fast9': t6('Fast 9', 'Fast 9', '빠른 9레벨', '速9', 'Nivel 9 rápido', 'Niveau 9 rapide'),
+  'companion.comps.fast8': t6('Fast 8', 'Fast 8', '빠른 8레벨', '速8', 'Nivel 8 rápido', 'Niveau 8 rapide'),
+  'companion.comps.reroll': t6('Reroll', 'Reroll', '리롤', '赌狗', 'Reroll', 'Reroll'),
+  'companion.sort.trending': t6('Trending', 'Trending', '트렌딩', '趋势', 'Tendencia', 'Tendance'), // tft.velocity.trending
+  'companion.delta.new': t6('NEU', 'NEW', '신규', '新', 'NUEVO', 'NOUV.'), // tft.velocity.newComp
+  'companion.delta.vs': t6('Δ vs {p}', 'Δ vs {p}', '{p} 대비 Δ', 'Δ 对比 {p}', 'Δ vs {p}', 'Δ vs {p}'), // tft.delta.vsPatch
+  'companion.delta.title': t6('Δ Platz', 'Δ place', 'Δ 순위', 'Δ 名次', 'Δ posición', 'Δ place'), // tft.explorer.x.delta
+  'companion.common.showMore': t6('+ {n} weitere anzeigen', '+ {n} more', '+ {n} 개 더 보기', '+ 还有 {n} 项', '+ {n} más', '+ {n} de plus'), // tft.player.showMore
+  'companion.common.showLess': t6('Weniger anzeigen', 'Show less', '간단히 보기', '收起', 'Mostrar menos', 'Voir moins'), // tft.player.showLess
+  'companion.col.champion': t6('Champion', 'Champion', '챔피언', '英雄', 'Campeón', 'Champion'), // tft.champion
+  'companion.units.cost': t6('{n}-Cost', '{n}-Cost', '{n}코스트', '{n}费', 'Coste {n}', 'Coût {n}'), // tft.build.costGroup
+  'companion.units.allTraits': t6('Alle Traits', 'All traits', '모든 특성', '所有羁绊', 'Todos los rasgos', 'Toutes les origines'), // tft.unit.trait.allTraits
+  'companion.units.trait': t6('Trait', 'Trait', '특성', '羁绊', 'Rasgo', 'Origine'),
+  'companion.unit.ability': t6('Fähigkeit', 'Ability', '스킬', '技能', 'Habilidad', 'Compétence'), // tft.unit.ability
+  'companion.unit.stats': t6('Werte', 'Stats', '능력치', '属性', 'Estadísticas', 'Statistiques'), // tft.unit.stats
+  'companion.unit.unlock': t6('Freischaltung', 'Unlock', '해금 조건', '解锁条件', 'Desbloqueo', 'Déblocage'), // tft.unlocks.unlock
+  'companion.unit.levelN': t6('Stufe {n}+', 'Level {n}+', '레벨 {n}+', '{n}级+', 'Nivel {n}+', 'Niveau {n}+'), // tft.unlocks.level
+  'companion.unit.starDist': t6('Sterne', 'Star levels', '성급', '星级', 'Estrellas', 'Étoiles'), // tft.unit.starDist
+  'companion.unit.slots': t6('Item-Plätze', 'Item slots', '아이템 슬롯', '装备栏位', 'Slots de objetos', 'Emplacements d’objets'), // tft.itemSlotOrder
+  'companion.unit.slot1': t6('Erster Slot', 'First slot', '첫 번째 슬롯', '第一件装备', 'Primer slot', 'Premier slot'), // tft.slotFirst
+  'companion.unit.slot2': t6('Zweiter Slot', 'Second slot', '두 번째 슬롯', '第二件装备', 'Segundo slot', 'Deuxième slot'), // tft.slotSecond
+  'companion.unit.slot3': t6('Dritter Slot', 'Third slot', '세 번째 슬롯', '第三件装备', 'Tercer slot', 'Troisième slot'), // tft.slotThird
+  'companion.unit.timeline': t6('Patch-Verlauf', 'Patch timeline', '패치 추이', '版本走势', 'Cronología de parches', 'Évolution par patch'), // tft.unitTimeline
+  'companion.unit.placeChange': t6('Platz-Änderung', 'Place Change', '순위 변화', '名次变化', 'Cambio de puesto', 'Écart de place'), // tft.unit.placeChange
+  'companion.unit.playRate': t6('Spielrate', 'Play Rate', '사용률', '使用率', 'Tasa de uso', 'Taux d’utilisation'), // tft.unit.playRate
+  'companion.unit.tabBuilds': t6('Builds', 'Builds', '빌드', '出装', 'Builds', 'Builds'), // tft.explorer.x.tab.builds
+  'companion.unit.tabItems': t6('Items', 'Items', '아이템', '装备', 'Ítems', 'Objets'), // tft.explorer.x.tab.items
+  'companion.unit.stars': t6('Sterne', 'Stars', '별', '星级', 'Estrellas', 'Étoiles'), // tft.stars
+  'companion.unit.starAll': t6('Alle', 'All', '전체', '全部', 'Todos', 'Tous'), // tft.starTierAll
+  'companion.unit.itemsShort': t6('Items', 'Items', '아이템', '装备', 'Ítems', 'Objets'), // tft.itemsShort
+  'companion.unit.itemKind': t6('Itemsorte', 'Item type', '아이템 종류', '装备类型', 'Tipo de ítem', 'Type d\'objet'), // tft.explorer.x.itemKind
+  'companion.unit.openExplorer': t6('Im Explorer öffnen', 'Open in Explorer', '탐색기에서 열기', '在浏览器中打开', 'Abrir en Explorador', 'Ouvrir dans l\'Explorateur'), // tft.drill.openInExplorer
+  'companion.unit.build': t6('Build', 'Build', '빌드', '出装', 'Build', 'Build'), // tft.unit.build
+  'companion.unit.item': t6('Item', 'Item', '아이템', '装备', 'Objeto', 'Objet'), // tft.unit.item
+  'companion.unit.tier': t6('Stufe', 'Tier', '티어', '等级', 'Tier', 'Tier'), // tft.unit.tier
+  'companion.unit.frequency': t6('Häufigkeit', 'Frequency', '빈도', '频率', 'Frecuencia', 'Fréquence'), // tft.unit.frequency
+  'companion.unit.allBoards': t6('Alle {unit}', 'All {unit}', '모든 {unit}', '全部 {unit}', 'Todos los {unit}', 'Tous les {unit}'), // tft.unit.allBoards
+  'companion.unit.recommended': t6('Empfohlene Builds', 'Recommended Builds', '추천 빌드', '推荐出装', 'Builds recomendadas', 'Builds recommandés'), // tft.unit.recommendedBuilds
+  'companion.unit.topItems': t6('Top-Items', 'Top Items', '추천 아이템', '推荐装备', 'Mejores objetos', 'Meilleurs objets'), // tft.unit.topItems
+  'companion.unit.topArtifacts': t6('Meistgespielte Artefakte', 'Most played Artifacts', '많이 쓰인 아티팩트', '最常用神器', 'Artefactos más usados', 'Artefacts les plus joués'), // tft.unit.topArtifacts
+  'companion.unit.topEmblems': t6('Meistgespielte Embleme', 'Most played Emblems', '많이 쓰인 문장', '最常用徽章', 'Emblemas más usados', 'Emblèmes les plus joués'), // tft.unit.topEmblems
+  'companion.unit.compsWith': t6('Comps mit dieser Unit', 'Comps with this unit', '이 유닛을 사용하는 조합', '使用该英雄的阵容', 'Comps con esta unidad', 'Comps avec cette unité'), // tft.compsWithUnit
+  'companion.unl.condition': t6('Bedingung', 'Condition', '조건', '条件', 'Condición', 'Condition'), // tft.unlocks.condition
+  'companion.items.tierList': t6('Tier-Liste', 'Tier list', '티어 리스트', '梯队榜', 'Tier list', 'Tier list'),
+  'companion.items.kind.standard': t6('Craftables', 'Craftables', '조합 아이템', '合成装备', 'Fabricables', 'Fabricables'), // tft.item.kind.items
+  'companion.items.kind.radiant': t6('Radiants', 'Radiants', '래디언트', '光明版', 'Radiantes', 'Radieux'), // tft.item.kind.radiants
+  'companion.items.kind.artifact': t6('Artefakte', 'Artifacts', '아티팩트', '神器', 'Artefactos', 'Artefacts'), // tft.item.bucket.artifact
+  'companion.items.kind.emblem': t6('Embleme', 'Emblems', '문장', '徽章', 'Emblemas', 'Emblèmes'), // tft.item.bucket.emblem
+  'companion.items.kind.potion': t6('Tränke', 'Potions', '물약', '药水', 'Pociones', 'Potions'), // tft.item.kind.potions
+  'companion.items.countN': t6('{n} Items', '{n} items', '아이템 {n}개', '{n}件装备', '{n} objetos', '{n} objets'), // tft.item.count
+  'companion.items.countOne': t6('1 Item', '1 item', '아이템 1개', '1件装备', '1 objeto', '1 objet'), // tft.item.countOne
+  'companion.items.bestHolders': t6('Beste Träger', 'Best item holders', '최고의 사용 챔피언', '最佳装备英雄', 'Mejores portadores', 'Meilleurs porteurs'), // tft.item.bestHolders
+  'companion.items.commonHolders': t6('Häufigste Träger', 'Most common holders', '가장 많이 사용하는 챔피언', '最常装备的英雄', 'Portadores más comunes', 'Porteurs les plus fréquents'), // tft.topUsers
+  'companion.items.holdersDelta': t6('Delta', 'Delta', '델타', '差值', 'Delta', 'Delta'), // tft.item.sortDelta
+  'companion.items.placeDist': t6('Platzverteilung', 'Placement distribution', '순위 분포', '名次分布', 'Distribución de posiciones', 'Répartition des places'), // tft.explorer.x.placeDist
+  'companion.items.place1': t6('Platz 1', '1st', '1위', '第1名', 'Puesto 1', '1re place'), // tft.item.place1
+  'companion.items.place24': t6('Platz 2–4', '2nd–4th', '2–4위', '第2–4名', 'Puesto 2–4', 'Places 2–4'), // tft.item.place24
+  'companion.items.place58': t6('Platz 5–8', '5th–8th', '5–8위', '第5–8名', 'Puesto 5–8', 'Places 5–8'), // tft.item.place58
+  'companion.tables.title': t6('Loot-Tabellen', 'Loot Tables', '전리품 표', '战利品表', 'Tablas de botín', 'Tables de butin'), // tft.tables.title
+  // What to build (BuildBoxCard / WhatToBuildView)
+  'companion.build.placeholder': t6('Unit und Items', 'Unit and items', '유닛과 아이템', '单位和装备', 'Unidad e ítems', 'Unité et objets'), // tft.build.placeholder
+  'companion.build.addUnit': t6('Unit hinzufügen', 'Add unit', '유닛 추가', '添加单位', 'Añadir unidad', 'Ajouter une unité'), // tft.build.addUnit
+  'companion.build.costGroup': t6('{n}-Cost', '{n}-Cost', '{n}코스트', '{n}费', 'Coste {n}', 'Coût {n}'), // tft.build.costGroup
+  'companion.build.apply': t6('Übernehmen', 'Apply', '적용', '应用', 'Aplicar', 'Appliquer'), // tft.explorer.x.apply
+  'companion.build.notFound': t6('Nicht gefunden', 'Not found', '찾을 수 없음', '未找到', 'No encontrado', 'Introuvable'), // tft.explorer.x.notFound
+  'companion.build.or': t6('oder', 'or', '또는', '或', 'o', 'ou'), // tft.explorer.x.or
+  'companion.build.remove': t6('Entfernen', 'Remove', '제거', '移除', 'Quitar', 'Retirer'), // tft.explorer.x.remove
+  'companion.build.starLevel': t6('Sterne', 'Star level', '성급', '星级', 'Nivel de estrella', 'Niveau d\'étoile'), // tft.explorer.starLevel
+  'companion.build.allStars': t6('Alle', 'All', '전체', '全部', 'Todas', 'Toutes'), // tft.build.allStars
+  'companion.build.allTraits': t6('Alle Synergien', 'All traits', '모든 시너지', '所有羁绊', 'Todas las sinergias', 'Toutes les synergies'), // tft.build.allTraits
+  'companion.build.single': t6('Einzel', 'Single', '단일', '单件', 'Individual', 'Seul'), // tft.build.single
+  'companion.build.duo': t6('Duo', 'Duo', '듀오', '双件', 'Dúo', 'Duo'), // tft.build.duo
+  'companion.build.trio': t6('Trio', 'Trio', '트리오', '三件', 'Trío', 'Trio'), // tft.build.trio
+  'companion.build.kind.standard': t6('Items', 'Items', '아이템', '装备', 'Ítems', 'Objets'), // tft.explorer.items
+  'companion.build.kind.artifact': t6('Artefakte', 'Artifacts', '아티팩트', '神器', 'Artefactos', 'Artefacts'), // tft.item.bucket.artifact
+  'companion.build.kind.emblem': t6('Embleme', 'Emblems', '문장', '徽章', 'Emblemas', 'Emblèmes'), // tft.item.bucket.emblem
+  'companion.build.kind.radiant': t6('Radiant', 'Radiant', '래디언트', '光明版', 'Radiantes', 'Radieux'), // tft.item.bucket.radiant
+  'companion.build.avgPlace': t6('Ø Platz', 'Avg place', '평균 순위', '平均名次', 'Posición media', 'Place moy.'), // tft.explorer.sort.avg
+  'companion.build.fix': t6('Festsetzen', 'Lock in', '고정', '固定', 'Fijar', 'Fixer'), // tft.build.fix
+  'companion.build.compare': t6('Vergleichen', 'Compare', '비교', '比较', 'Comparar', 'Comparer'), // tft.build.compare
+  'companion.build.tie': t6('Kein klarer Unterschied', 'No clear difference', '뚜렷한 차이 없음', '无明显差异', 'Sin diferencia clara', 'Pas de différence nette'), // tft.build.tie
+  'companion.build.few': t6('Zu wenig Spiele', 'Too few games', '경기 수 부족', '场次不足', 'Muy pocas partidas', 'Trop peu de parties'), // tft.build.few
+  'companion.build.better': t6('{a} vor {b} · {d} Plätze', '{a} over {b} · {d} places', '{a} > {b} · {d}순위', '{a} 优于 {b} · {d} 名', '{a} antes que {b} · {d} puestos', '{a} devant {b} · {d} places'), // tft.build.better
+  'companion.build.err.busy': t6('Server ausgelastet', 'Server busy', '서버 사용량 많음', '服务器繁忙', 'Servidor ocupado', 'Serveur occupé'), // tft.explorer.x.err.busy
+  'companion.build.err.timeout': t6('Abfrage zu aufwendig', 'Query too heavy', '쿼리가 너무 무거움', '查询过于复杂', 'Consulta demasiado pesada', 'Requête trop lourde'), // tft.explorer.x.err.timeout
+  'companion.build.err.notReady': t6('Diese Ansicht ist ab dem nächsten Datenstand verfügbar', 'This view becomes available with the next data update', '이 보기는 다음 데이터 업데이트부터 이용할 수 있습니다', '此视图将在下次数据更新后可用', 'Esta vista estará disponible con la próxima actualización de datos', 'Cette vue sera disponible à la prochaine mise à jour des données'), // tft.explorer.x.err.notReady
+  'companion.build.err.unavailable': t6('Explorer gerade nicht erreichbar', 'Explorer currently unavailable', '탐색기를 현재 사용할 수 없음', '探索器暂时不可用', 'Explorador no disponible ahora', 'Explorateur indisponible pour le moment'), // tft.explorer.x.err.unavailable
+  'companion.build.retry': t6('Erneut versuchen', 'Try again', '다시 시도', '重试', 'Reintentar', 'Réessayer'), // tft.explorer.x.retry
+  // Eigener Text (die Seite bietet unter Smaragd keinen Rang an): Rang des gemeinsamen Filters zu niedrig.
 } as const;
 
 export type CompanionTranslationKey = keyof typeof COMPANION_TRANSLATIONS;

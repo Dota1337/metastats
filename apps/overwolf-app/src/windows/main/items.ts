@@ -1,64 +1,161 @@
-// Reiter Items: fertige Items, Embleme und besondere Items (Artefakte,
-// strahlende Items, Traenke) mit Ergebnissen; dazu Rezepte und Shop-Chancen,
-// die frueher im Reiter Werkzeuge standen.
-import type { CompanionItemDetail, CompanionItemsResponse, CompanionLookups } from '../../../../../app/lib/companion-types.ts';
+// Reiter Items (ab 0.10) wie /tft/items: Reihen S+ … C und „—" (Reihenfolge
+// je Sortierung vom Server, Reihen mit dem Kern der Seite), Art-Knoepfe, Suche,
+// Δ-Pfeile zum Vorpatch; Klick oeffnet das Item-Fenster mit Beschreibung,
+// Rezept, Werten, Traegern und Platzverteilung. Dazu wie bisher Rezepte und die
+// Shop-Chancen.
+import type { CompanionItemListRow, CompanionLookups } from '../../../../../app/lib/companion-types.ts';
 import { read } from '../../lib/store.ts';
 import { t, lang } from '../../lib/i18n.ts';
-import { loadItem, loadItems } from '../../lib/api.ts';
 import { compLevelling, compRecipes, groupRecipes } from '../../lib/plan.ts';
-import { h, clear, unitIcon, itemIcon, fmtAvg, fmtPct, levellingText } from '../../lib/dom.ts';
-import { nav, go, lookups, itemName, unitName, backBtn, fetchSlot, slotFallback, sortHead, rerender } from './ctx.ts';
-import { recipeRow, statLine } from './comps.ts';
+import { filterBar, type ExtraMenu } from '../../lib/filter-bar.ts';
+import { ITEM_TREND_MIN, filterItems, fmtSigned, holderView, placeShares, rowDelta } from '../../lib/stats-view.ts';
+import { itemTierRows, type ItemSort } from '../../lib/stats-rows.ts';
+import { h, unitIcon, itemIcon, tierLetter, fmtAvg, fmtPct1, levellingText, costClass } from '../../lib/dom.ts';
+import { go, lookups, itemName, unitName, rerender, staleEntry, loadState, listFallback, statsSigNow, deltaSide } from './ctx.ts';
+import { recipeRow } from './comps.ts';
 
-type Kind = 'finished' | 'emblem' | 'special' | 'recipes' | 'odds';
-type SortKey = 'avg' | 'top4' | 'win' | 'games';
-const ui = { kind: 'finished' as Kind, query: '', sort: 'avg' as SortKey, level: 7 };
+type View = 'tiers' | 'recipes' | 'odds';
+const KINDS = ['standard', 'radiant', 'artifact', 'emblem', 'potion'] as const;
+const SORTS: ItemSort[] = ['avg', 'top4', 'win', 'pick', 'games'];
+const SORT_LABEL: Record<ItemSort, Parameters<typeof t>[0]> = {
+  avg: 'comps.avg', top4: 'comps.top4', win: 'comps.win', pick: 'comps.pick', games: 'comps.games', velocity: 'sort.trending',
+};
 
-// Einteilung nach den Spieldaten: Embleme tragen „Emblem" in der Kennung,
-// fertige Items haben ein Rezept, alles andere ist besonders.
-export function itemKind(id: string, lk: CompanionLookups | null): 'finished' | 'emblem' | 'special' | 'component' {
-  const it = lk?.items[id];
-  if (it?.component) return 'component';
-  if (/Emblem/i.test(id)) return 'emblem';
-  return it?.recipe ? 'finished' : 'special';
+const ui = {
+  view: 'tiers' as View,
+  kinds: [] as string[],
+  query: '',
+  sort: 'avg' as ItemSort,
+  item: null as string | null,
+  holders: 'delta' as 'delta' | 'common',
+  level: 7,
+};
+
+const num = (n: number) => n.toLocaleString(lang());
+
+function kindButtons(): HTMLElement {
+  const all = ui.kinds.length === 0;
+  const toggle = (k: string) => {
+    const next = ui.kinds.includes(k) ? ui.kinds.filter(x => x !== k) : [...ui.kinds, k];
+    // Alle gewaehlt = „Alle" wie die Seite.
+    ui.kinds = next.length >= KINDS.length ? [] : next;
+    rerender();
+  };
+  return h('div', { class: 'chips' },
+    h('button', { class: all ? 'chip active' : 'chip', type: 'button', 'aria-pressed': all ? 'true' : 'false', onclick: () => { ui.kinds = []; rerender(); } }, t('common.all')),
+    KINDS.map(k => {
+      const on = ui.kinds.includes(k);
+      return h('button', { class: on ? 'chip active' : 'chip', type: 'button', 'aria-pressed': on ? 'true' : 'false', onclick: () => toggle(k) }, t(`items.kind.${k}`));
+    }),
+  );
 }
 
-function listView(): HTMLElement {
-  const lk = lookups();
-  const slot = fetchSlot<CompanionItemsResponse>('items', loadItems);
-  if (slot.state !== 'ok') return h('div', {}, slotFallback('items', slot));
-  const onSort = (k: string) => { ui.sort = k as SortKey; rerender(); };
-  const tbody = h('tbody', {});
-  const fill = () => {
-    const q = ui.query.trim().toLowerCase();
-    const rows = slot.data.items
-      .filter(i => itemKind(i.id, lk) === ui.kind && (!q || itemName(i.id, lk).toLowerCase().includes(q)))
-      .sort((a, b) => ui.sort === 'avg' ? (a.avg ?? 9) - (b.avg ?? 9) : ((b[ui.sort] ?? -1) as number) - ((a[ui.sort] ?? -1) as number));
-    clear(tbody, rows.map(i => h('tr', { class: 'click', onclick: () => go('items', { itemId: i.id }) },
-      h('td', {}, h('div', { class: 'name-cell' }, itemIcon(i.id, lk, 'md'), itemName(i.id, lk))),
-      h('td', {}, fmtAvg(i.avg)), h('td', {}, fmtPct(i.top4)), h('td', {}, fmtPct(i.win)),
-      h('td', {}, i.games.toLocaleString(lang())),
-      h('td', {}, h('div', { class: 'recipes' }, i.users.slice(0, 4).map(u => unitIcon(u, lk, { size: 'sm' })))),
-    )));
-  };
-  fill();
-  const input = h('input', { class: 'search', type: 'search', 'data-keep': 'items', placeholder: t('items.search'), value: ui.query });
-  input.addEventListener('input', () => { ui.query = input.value; fill(); });
-  return h('div', { class: 'panel' },
-    h('div', { class: 'toolbar' }, input),
-    h('div', { class: 'card' },
-      h('table', { class: 'table' },
-        h('thead', {}, h('tr', {},
-          h('th', {}, ''),
-          sortHead(t('comps.avg'), 'avg', ui.sort, onSort),
-          sortHead(t('comps.top4'), 'top4', ui.sort, onSort),
-          sortHead(t('comps.win'), 'win', ui.sort, onSort),
-          sortHead(t('comps.games'), 'games', ui.sort, onSort),
-          h('th', {}, t('items.bestUsers')),
-        )),
-        tbody,
+function tile(r: CompanionItemListRow, lk: CompanionLookups | null, rated: boolean, d: number | null): HTMLElement {
+  const arrow = rated && d != null && Math.abs(d) >= ITEM_TREND_MIN ? (d < 0 ? 'up' : 'down') : null;
+  return h('button', {
+    class: ui.item === r.id ? 'itile active' : 'itile', type: 'button', title: itemName(r.id, lk),
+    onclick: () => { ui.item = ui.item === r.id ? null : r.id; ui.holders = 'delta'; rerender(); },
+  },
+    itemIcon(r.id, lk, 'lg'),
+    r.avg != null ? h('span', { class: 'itile-avg' }, r.avg.toFixed(2)) : null,
+    arrow ? h('span', { class: `itile-delta ${arrow}` }, arrow === 'up' ? '▲' : '▼') : null,
+  );
+}
+
+function statBox(label: string, value: string): HTMLElement {
+  return h('div', { class: 'stat-box' }, h('b', {}, value), h('span', { class: 'muted' }, label));
+}
+
+// Item-Fenster wie die Seite (ItemDetailPanel): Text in der App-Sprache (lookups v2).
+function detailPanel(r: CompanionItemListRow, lk: CompanionLookups | null): HTMLElement {
+  const text = lk?.itemTexts?.[r.id];
+  const recipe = lk?.items[r.id]?.recipe;
+  const hv = holderView(r, ui.holders);
+  const shares = placeShares(r.win, r.top4);
+  return h('aside', { class: 'card idetail' },
+    h('div', { class: 'idetail-head' },
+      itemIcon(r.id, lk, 'lg'),
+      h('div', { class: 'idetail-title' },
+        h('b', {}, itemName(r.id, lk)),
+        h('div', { class: 'idetail-sub' }, tierLetter(r.tier), h('span', { class: 'muted' }, `${num(r.games)} ${t('comps.games')}`)),
       ),
+      h('button', { class: 'win-btn', type: 'button', 'aria-label': '×', onclick: () => { ui.item = null; rerender(); } }, '×'),
     ),
+    text?.desc ? h('p', { class: 'idetail-desc' }, text.desc) : null,
+    text?.stats.length ? h('div', { class: 'idetail-stats' }, text.stats.map(s => h('span', {}, h('b', {}, s.value), ' ', s.label))) : null,
+    recipe ? recipeRow(r.id, recipe, lk) : null,
+    h('div', { class: 'stat-boxes three' },
+      statBox(t('comps.avg'), fmtAvg(r.avg)), statBox(t('comps.top4'), fmtPct1(r.top4)), statBox(t('comps.win'), fmtPct1(r.win)),
+    ),
+    hv.list.length ? h('div', { class: 'idetail-block' },
+      h('div', { class: 'h3-row' },
+        h('h3', {}, t(hv.best ? 'items.bestHolders' : 'items.commonHolders')),
+        hv.toggle ? h('div', { class: 'seg-tabs small' }, (['delta', 'common'] as const).map(v => h('button', {
+          class: hv.view === v ? 'seg-tab active' : 'seg-tab', type: 'button', onclick: () => { ui.holders = v; rerender(); },
+        }, t(v === 'delta' ? 'items.holdersDelta' : 'items.commonHolders')))) : null,
+      ),
+      h('div', { class: 'holders' }, hv.list.map(([id, avg, delta]) => h('button', {
+        class: 'holder', type: 'button', title: unitName(id, lk), onclick: () => go('units', { unitId: id }),
+      },
+        h('span', { class: `holder-icon ${costClass(lk?.champions[id]?.cost)}` }, lk?.champions[id]?.icon ? h('img', { src: lk.champions[id].icon!, alt: '' }) : null),
+        h('span', { class: 'holder-name' }, unitName(id, lk)),
+        avg != null ? h('span', { class: 'holder-avg muted' }, `${t('comps.avg')} ${avg.toFixed(2)}`) : null,
+        delta != null ? h('span', { class: Number(delta.toFixed(2)) < 0 ? 'holder-d tone-b' : Number(delta.toFixed(2)) > 0 ? 'holder-d tone-w' : 'holder-d muted' }, fmtSigned(delta)) : null,
+      ))),
+    ) : null,
+    shares ? h('div', { class: 'idetail-block' },
+      h('h3', {}, t('items.placeDist')),
+      ([['items.place1', shares[0]], ['items.place24', shares[1]], ['items.place58', shares[2]]] as const).map(([k, v]) => h('div', { class: 'pd-row' },
+        h('span', { class: 'muted' }, t(k)),
+        h('span', { class: 'bar' }, h('span', { class: 'bar-fill', style: `width:${Math.max(1, v * 100)}%` })),
+        h('span', { class: 'pd-pct' }, fmtPct1(v)),
+      )),
+    ) : null,
+  );
+}
+
+function tiersView(): HTMLElement {
+  const lk = lookups();
+  const sig = statsSigNow();
+  const entry = read('ms.itemList');
+  const data = staleEntry(entry);
+  const side = data?.setStart ? null : deltaSide('item');
+  const trend = !!side?.pair;
+  const sort: ItemSort = ui.sort === 'velocity' && !trend ? 'avg' : ui.sort;
+  const sortMenu: ExtraMenu = {
+    id: 'isort', title: t('filter.sort'), label: `${t('filter.sort')}: ${t(SORT_LABEL[sort])}`,
+    options: [...SORTS, ...(trend ? ['velocity' as const] : [])].map(s => ({ value: s, label: t(SORT_LABEL[s]) })),
+    current: sort, onPick: v => { ui.sort = v as ItemSort; },
+  };
+  const deltaOf = (id: string): number | null => {
+    const d = rowDelta(side, id);
+    return d?.kind === 'value' ? d.d : null;
+  };
+  const rows = data ? itemTierRows(filterItems(data.items, ui.kinds, ui.query, lk), sort, trend ? deltaOf : undefined) : [];
+  const picked = ui.item ? data?.items.find(r => r.id === ui.item) ?? null : null;
+  const input = h('input', { class: 'search', type: 'search', 'data-keep': 'items', placeholder: t('items.search'), value: ui.query });
+  // Suche zeichnet neu (die Reihen haengen an der Suche); der Fokus bleibt ueber data-keep.
+  input.addEventListener('input', () => { ui.query = input.value; rerender(); });
+  const stale = !!data && entry?.sig !== sig;
+  return h('div', { class: 'panel' },
+    filterBar(rerender, { wide: true, basic: true, menus: [sortMenu] }),
+    h('div', { class: 'toolbar' }, input),
+    kindButtons(),
+    !data || (stale && loadState('itemList')?.failed === sig) ? listFallback('itemList', sig) : null,
+    data ? h('div', { class: picked ? 'items-grid with-detail' : 'items-grid' },
+      h('div', { class: stale ? 'tier-rows stale' : 'tier-rows' },
+        rows.length ? rows.map(row => {
+          const rated = row.tier != null;
+          const k = row.tier ? row.tier.toLowerCase().replace('+', 'plus') : 'none';
+          return h('div', { class: rated ? `tier-row rated tr-${k}` : 'tier-row' },
+            h('div', { class: `tier-row-letter tl-${k}` }, row.tier === 'S+' || row.tier === 'S' ? h('small', {}, '✦') : null, row.tier ?? '—'),
+            h('div', { class: 'tier-row-items' }, row.items.map(r => tile(r, lk, rated, trend ? deltaOf(r.id) : null))),
+            h('div', { class: 'tier-row-count muted' }, row.items.length === 1 ? t('items.countOne') : t('items.countN', { n: row.items.length })),
+          );
+        }) : h('div', { class: 'empty' }, '—'),
+      ),
+      picked ? detailPanel(picked, lk) : null,
+    ) : null,
   );
 }
 
@@ -103,43 +200,12 @@ function oddsView(): HTMLElement {
   );
 }
 
-function detailView(id: string): HTMLElement {
-  const lk = lookups();
-  const key = `item|${id}`;
-  const slot = fetchSlot<CompanionItemDetail>(key, () => loadItem(id));
-  const d = slot.state === 'ok' ? slot.data : null;
-  const recipe = lk?.items[id]?.recipe;
-  return h('section', { class: 'panel' },
-    h('div', { class: 'detail-head' },
-      backBtn(() => go('items', { itemId: null })),
-      itemIcon(id, lk, 'md'),
-      h('div', { class: 'comp-name' }, itemName(id, lk)),
-    ),
-    d ? statLine(d) : slotFallback(key, slot),
-    recipe ? h('div', { class: 'card' }, h('h3', {}, t('items.recipe')), recipeRow(id, recipe, lk)) : null,
-    d?.users.length ? h('div', { class: 'card' },
-      h('h3', {}, t('items.bestUsers')),
-      h('table', { class: 'table' },
-        h('tr', {}, h('th', {}, ''), h('th', {}, t('comps.avg')), h('th', {}, t('comps.top4')), h('th', {}, t('comps.games'))),
-        d.users.slice(0, 12).map(u => h('tr', { class: 'click', onclick: () => go('units', { unitId: u.id }) },
-          h('td', {}, h('div', { class: 'name-cell' }, unitIcon(u.id, lk, { size: 'sm' }), unitName(u.id, lk))),
-          h('td', {}, fmtAvg(u.avg)), h('td', {}, fmtPct(u.top4)), h('td', {}, u.games.toLocaleString(lang())),
-        )),
-      ),
-    ) : null,
-  );
-}
-
 export function itemsTab(): HTMLElement {
-  if (nav.itemId) return detailView(nav.itemId);
-  const kinds: Array<[Kind, string]> = [
-    ['finished', t('items.finished')], ['emblem', t('items.emblem')], ['special', t('items.special')],
-    ['recipes', t('tools.recipes')], ['odds', t('tools.odds')],
-  ];
+  const views: Array<[View, string]> = [['tiers', t('items.tierList')], ['recipes', t('tools.recipes')], ['odds', t('tools.odds')]];
   return h('section', { class: 'panel' },
-    h('div', { class: 'chips' }, kinds.map(([k, label]) =>
-      h('button', { class: k === ui.kind ? 'chip active' : 'chip', onclick: () => { ui.kind = k; rerender(); } }, label),
+    h('div', { class: 'seg-tabs', role: 'tablist' }, views.map(([v, label]) =>
+      h('button', { class: v === ui.view ? 'seg-tab active' : 'seg-tab', type: 'button', role: 'tab', onclick: () => { ui.view = v; rerender(); } }, label),
     )),
-    ui.kind === 'recipes' ? recipesView() : ui.kind === 'odds' ? oddsView() : listView(),
+    ui.view === 'recipes' ? recipesView() : ui.view === 'odds' ? oddsView() : tiersView(),
   );
 }

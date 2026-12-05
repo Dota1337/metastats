@@ -15,10 +15,11 @@
 
 //
 // Rueckfall am Set-Start (05.12.2026, User: „wenn es keine Spieler mit D2+
-// gibt, die höchsten 500 Spieler jeder Region"): Hat eine Region am Endtag
-// weniger als 20 Master+, zaehlen dort statt Master+ die besten 500 der Region.
-// Der Sammler speichert dafuer ganze Divisionen bis mindestens Platz 2.500 —
-// sonst haette genau der schnellste Aufsteiger keinen Vortagesstand.
+// gibt, die höchsten 500 Spieler jeder Region"): Ergibt die Master+-Liste
+// weniger als 20 Aufsteiger, zaehlen statt Master+ die besten 500 der Region.
+// Hat eine Region heute weniger als 20 Master+, speichert der Sammler dafuer
+// ganze Divisionen bis mindestens Platz 2.500 — sonst haette genau der
+// schnellste Aufsteiger keinen Vortagesstand.
 // „Alle Regionen" entscheidet global: erst Master+ ueberall, nur wenn das
 // weniger als 20 Aufsteiger ergibt, ueberall die besten 500. Sonst schluege ein
 // Platin-Aufsteiger eines kleinen Servers die Master-Aufsteiger aus kr.
@@ -27,7 +28,7 @@ export const LADDER_TIERS = ['CHALLENGER', 'GRANDMASTER', 'MASTER', 'DIAMOND', '
 export const APEX = ['MASTER', 'GRANDMASTER', 'CHALLENGER'];
 export const RISING_DAYS = [1, 3, 5];
 export const RISING_LIMIT = 20;
-/** Unter so vielen Master+ am Endtag gilt in einer Region der Rueckfall. */
+/** Unter so vielen Master+ holt der Sammler zusaetzlich Divisionen unterhalb von Smaragd. */
 export const RISING_FALLBACK_MIN_APEX = RISING_LIMIT;
 /** Im Rueckfall zaehlen die besten so vielen Spieler der Region (Gleichstand zaehlt mit). */
 export const RISING_FALLBACK_TOP = 500;
@@ -76,30 +77,6 @@ export function playstyleOf(share) {
   return 'flexible';
 }
 
-/**
- * Hat eine Region am Endtag weniger als `minApex` Master+? Dann gilt dort der
- * Rueckfall auf die besten 500 ('top'), sonst wie immer Master+ ('apex').
- * Dieselbe Zahl, nach der der Sammler entscheidet: die Master+-Zeilen des
- * Endtags sind genau die an dem Tag geladenen Apex-Listen.
- *
- * @param {import('pg').Pool} pool
- * @param {{ setNumber: number, region: string, minApex?: number }} opts
- * @returns {Promise<'apex'|'top'>}
- */
-export async function risingRegionMode(pool, { setNumber, region, minApex = RISING_FALLBACK_MIN_APEX }) {
-  const { rows: [r] } = await pool.query(
-    `WITH e AS (SELECT max(day) AS end_day FROM tft_ladder_daily WHERE set_number = $1 AND region = $2)
-     SELECT e.end_day,
-            (SELECT count(*)::int FROM tft_ladder_daily l
-              WHERE l.set_number = $1 AND l.region = $2 AND l.day = e.end_day
-                AND l.tier IN ('MASTER','GRANDMASTER','CHALLENGER')) AS apex
-       FROM e`,
-    [setNumber, region],
-  );
-  if (!r?.end_day) return 'apex';
-  return Number(r.apex) < minApex ? 'top' : 'apex';
-}
-
 // Endstand-Menge je Modus. 'apex': Master+ am Endtag. 'top': die besten
 // `$5` der Region am Endtag nach Wertung (rank(): Gleichstand an der Grenze
 // zaehlt mit). Spalten explizit, damit beide Formen gleich aussehen.
@@ -139,8 +116,10 @@ function curSql(mode) {
  * Zuwachs ist dann eher zu klein, nie ueber einen laengeren Zeitraum als
  * angezeigt (im Rueckfall wandert die Speichergrenze taeglich nach oben).
  *
- * mode: weggelassen = Einzelregion nach risingRegionMode; „alle Regionen"
- * erst 'apex', bei weniger als `limit` Treffern 'top' fuer alle.
+ * mode weggelassen: erst 'apex'; ergibt das weniger als `limit` Aufsteiger,
+ * 'top' — fuer eine Region wie fuer „alle Regionen" (User 05.12.2026: auch
+ * eine Region mit genug Master+, aber kaum Aufsteigern, z. B. me1 am
+ * Set-18-Ende 49 Master+ und 1 Aufsteiger, zeigt dann die besten 500).
  *
  * @param {import('pg').Pool} pool
  * @param {{ setNumber: number, days: number, region: string|null, limit: number,
@@ -148,13 +127,9 @@ function curSql(mode) {
  */
 export async function queryRisingCandidates(pool, { setNumber, days, region, limit, mode, top = RISING_FALLBACK_TOP }) {
   if (!mode) {
-    if (region) {
-      mode = await risingRegionMode(pool, { setNumber, region });
-    } else {
-      const apex = await queryRisingCandidates(pool, { setNumber, days, region, limit, mode: 'apex' });
-      if (apex.length >= limit) return apex;
-      return queryRisingCandidates(pool, { setNumber, days, region, limit, mode: 'top', top });
-    }
+    const apex = await queryRisingCandidates(pool, { setNumber, days, region, limit, mode: 'apex' });
+    if (apex.length >= limit) return apex;
+    return queryRisingCandidates(pool, { setNumber, days, region, limit, mode: 'top', top });
   }
   const sql = `
     WITH reg_end AS (

@@ -229,23 +229,32 @@ async function resolveNames(cands) {
   }
 }
 
+// Partien fuer die Master+-Liste UND, falls die zu kurz ist, die Liste der
+// besten 500 (tft-rising.mjs). Die Master+-Liste immer mit: ein Master-
+// Aufsteiger kann in „alle Regionen" stehen, in seiner Region aber von
+// Diamant-Aufsteigern aus den 20 verdraengt sein.
 async function fillMatches(region, setStartSec) {
   const byPuuid = new Map();
-  for (const days of RISING_DAYS) {
-    const cands = await queryRisingCandidates(pool, { setNumber: CURRENT_SET, days, region, limit: RISING_LIMIT });
+  const add = (cands) => {
     for (const c of cands) {
       const prev = byPuuid.get(c.puuid);
       if (!prev || c.startAt < prev.startAt) byPuuid.set(c.puuid, c);
     }
+  };
+  for (const days of RISING_DAYS) {
+    const base = { setNumber: CURRENT_SET, days, region, limit: RISING_LIMIT };
+    const apex = await queryRisingCandidates(pool, { ...base, mode: 'apex' });
+    add(apex);
+    if (apex.length < RISING_LIMIT) add(await queryRisingCandidates(pool, { ...base, mode: 'top' }));
   }
   return loadMatches(region, [...byPuuid.values()], setStartSec);
 }
 
 // „Alle Regionen" entscheidet global (tft-rising.mjs): ist sie im Rueckfall,
 // koennen dort Spieler aus Regionen stehen, deren eigene Liste noch Master+
-// zeigt — fuer die hat fillMatches keine Partien geholt. Nur, wenn heute
-// irgendeine Region im Rueckfall war; sonst ist „alle" ohnehin Master+, und
-// dessen Kandidaten stecken schon in den Regionslisten.
+// zeigt — fuer die hat fillMatches keine Partien geholt. Laeuft jede Nacht;
+// ist „alle" Master+, stecken die Kandidaten schon in den Regionslisten und es
+// wird nichts nachgeholt (kostet dann nur die drei Abfragen).
 async function fillGlobalFallback(covered, setStartSec) {
   const byKey = new Map();
   for (const days of RISING_DAYS) {
@@ -348,13 +357,11 @@ async function main() {
       console.log(`[${r.region}] Kandidaten: ${err.message}`);
       return [];
     })));
-    if (results.some(r => r.ok && r.written > 0 && r.set === CURRENT_SET && r.apexCount < RISING_FALLBACK_MIN_APEX)) {
-      const covered = new Set(all.flat().map(c => `${c.puuid}|${c.region}`));
-      all.push(await fillGlobalFallback(covered, setStartSec).catch(err => {
-        console.log(`[alle Regionen] Kandidaten: ${err.message}`);
-        return [];
-      }));
-    }
+    const covered = new Set(all.flat().map(c => `${c.puuid}|${c.region}`));
+    all.push(await fillGlobalFallback(covered, setStartSec).catch(err => {
+      console.log(`[alle Regionen] Kandidaten: ${err.message}`);
+      return [];
+    }));
     await resolveNames(all.flat());
   }
 

@@ -4,26 +4,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  queryRisingCandidates, risingRegionMode, RISING_FALLBACK_MIN_APEX, RISING_FALLBACK_TOP, RISING_LIMIT,
+  queryRisingCandidates, RISING_FALLBACK_MIN_APEX, RISING_FALLBACK_TOP, RISING_LIMIT,
 } from './tft-rising.mjs';
 import { fetchLowerDivisions, LOWER_TIERS } from './tft-league-entries.mjs';
 
-// Gefälschte DB: beantwortet die Modus-Abfrage mit `apex`, die Kandidaten-
-// Abfrage je nach Modus (erkennbar an rank() … rk <= $5) mit n Zeilen.
-function fakePool({ apex = 0, endDay = '2026-12-05', apexRows = 0, topRows = 0 } = {}) {
+// Gefälschte DB: beantwortet die Kandidaten-Abfrage je nach Modus (erkennbar
+// an rank() … rk <= $5) mit n Zeilen.
+function fakePool({ apexRows = 0, topRows = 0 } = {}) {
   const calls = [];
   const row = (i) => ({
-    puuid: `p${i}`, region: 'euw1', start_day: '2026-12-04', end_day: endDay,
+    puuid: `p${i}`, region: 'euw1', start_day: '2026-12-04', end_day: '2026-12-05',
     start_tier: 'PLATINUM', start_rank: 'II', start_lp: 10, end_tier: 'EMERALD', end_rank: 'IV', end_lp: 20,
     lp_change: 410, games: 12, start_at: '2026-12-04T04:30:00Z', end_at: '2026-12-05T04:30:00Z',
   });
   return {
     calls,
     async query(sql, params) {
-      if (/SELECT e\.end_day/.test(sql)) {
-        calls.push({ kind: 'mode', params });
-        return { rows: [{ end_day: endDay, apex }] };
-      }
       const top = /rk <= \$5/.test(sql);
       calls.push({ kind: top ? 'top' : 'apex', params });
       const n = Math.min(top ? topRows : apexRows, params[3]);
@@ -38,28 +34,28 @@ test('Grenzen wie freigegeben: < 20 Master+, beste 500', () => {
   assert.equal(RISING_FALLBACK_TOP, 500);
 });
 
-test('Region: 19 Master+ → beste 500, 20 Master+ → Master+, ohne Endtag → Master+', async () => {
-  assert.equal(await risingRegionMode(fakePool({ apex: 0 }), { setNumber: 19, region: 'euw1' }), 'top');
-  assert.equal(await risingRegionMode(fakePool({ apex: 19 }), { setNumber: 19, region: 'euw1' }), 'top');
-  assert.equal(await risingRegionMode(fakePool({ apex: 20 }), { setNumber: 19, region: 'euw1' }), 'apex');
-  assert.equal(await risingRegionMode(fakePool({ endDay: null }), { setNumber: 19, region: 'euw1' }), 'apex');
-});
-
-test('Einzelregion im Rueckfall fragt mit den besten 500 ab', async () => {
-  const pool = fakePool({ apex: 3, topRows: 7 });
+test('Einzelregion: weniger als 20 Master+-Aufsteiger → beste 500 (auch mit vielen Master+, z. B. me1)', async () => {
+  const pool = fakePool({ apexRows: 1, topRows: 7 });
   const rows = await queryRisingCandidates(pool, { setNumber: 19, days: 1, region: 'euw1', limit: 20 });
   assert.equal(rows.length, 7);
-  assert.deepEqual(pool.calls.map(c => c.kind), ['mode', 'top']);
+  assert.deepEqual(pool.calls.map(c => c.kind), ['apex', 'top']);
   assert.deepEqual(pool.calls[1].params, [19, 'euw1', 1, 20, 500]);
   assert.equal(rows[0].before.tier, 'PLATINUM');
   assert.equal(rows[0].before.rank, 'II');
 });
 
-test('Einzelregion mit genug Master+ bleibt beim alten Weg (4 Parameter)', async () => {
-  const pool = fakePool({ apex: 400, apexRows: 20 });
+test('Einzelregion mit 20 Master+-Aufsteigern bleibt beim alten Weg (4 Parameter)', async () => {
+  const pool = fakePool({ apexRows: 20, topRows: 20 });
   await queryRisingCandidates(pool, { setNumber: 18, days: 3, region: 'kr', limit: 20 });
-  assert.deepEqual(pool.calls.map(c => c.kind), ['mode', 'apex']);
-  assert.deepEqual(pool.calls[1].params, [18, 'kr', 3, 20]);
+  assert.deepEqual(pool.calls.map(c => c.kind), ['apex']);
+  assert.deepEqual(pool.calls[0].params, [18, 'kr', 3, 20]);
+});
+
+test('Modus fest vorgegeben: genau eine Abfrage', async () => {
+  const pool = fakePool({ apexRows: 0, topRows: 5 });
+  await queryRisingCandidates(pool, { setNumber: 19, days: 1, region: 'me1', limit: 20, mode: 'apex' });
+  await queryRisingCandidates(pool, { setNumber: 19, days: 1, region: 'me1', limit: 20, mode: 'top' });
+  assert.deepEqual(pool.calls.map(c => c.kind), ['apex', 'top']);
 });
 
 test('Alle Regionen: genug Master+-Aufsteiger → kein Rueckfall', async () => {

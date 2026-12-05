@@ -4,6 +4,7 @@
 // Drueberfahren (tip/TftTipCard). Aus UnitAbilityCard herausgezogen, Aussehen
 // unveraendert.
 import type { AbilitySeg, AbilityStyle } from '../../../lib/tft-unit-info';
+import { abilityIconShort, starValueText } from '../../../lib/tft-unit-ability-view';
 
 export const STYLE_CLASS: Record<AbilityStyle, string> = {
   bright: 'text-white font-semibold',
@@ -16,18 +17,13 @@ export const STYLE_CLASS: Record<AbilityStyle, string> = {
   rules: 'text-fg-muted text-[11px] italic',
 };
 
-// Symbole im Text (%i:scaleAP%): kurzes Kürzel.
-const ICON_SHORT: Record<string, string> = {
-  scaleAP: 'AP', scaleAD: 'AD', scaleHealth: 'HP', scaleAS: 'AS', scaleDA: 'DA', scaleArmor: 'AR', scaleMR: 'MR',
-};
-
 export function Seg({ seg, star }: { seg: AbilitySeg; star: number | null }) {
   const cls = seg.style ? STYLE_CLASS[seg.style] : '';
   if (seg.k === 'text') return <span className={cls}>{seg.text}</span>;
   if (seg.k === 'icon') {
     return (
       <span className="inline-block align-[1px] mx-0.5 px-1 rounded bg-surface-overlay text-[9px] font-semibold text-fg-secondary leading-[14px]">
-        {ICON_SHORT[seg.icon] ?? seg.icon.replace(/^scale/, '')}
+        {abilityIconShort(seg.icon)}
       </span>
     );
   }
@@ -46,7 +42,7 @@ export function StarValues({ values, suffix = '', star, className = '' }: {
         <span key={i}>
           {i > 0 && <span className="text-fg-faint">/</span>}
           <span className={shown == null ? 'font-semibold' : i + 1 === shown ? 'font-bold underline decoration-2 underline-offset-2' : 'opacity-45'}>
-            {typeof v === 'number' ? v.toLocaleString('de-DE') : v}
+            {starValueText(v)}
           </span>
         </span>
       ))}

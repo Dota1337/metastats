@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation';
 import { COMPANION_TRANSLATIONS } from './i18n-companion';
 import { TABLES_TRANSLATIONS } from './i18n-tables';
 import { TFT_STAT_TRANSLATIONS } from './i18n-tft-stats';
+import { TFT_UNIT_CARD_TRANSLATIONS } from './i18n-tft-unit';
 import { DEFAULT_LANG, LANG_COOKIE, isLang, pathLangOf, switchLangPath, withLangPrefix, type Lang } from './lang-path';
 
 // Sprachcodes stehen in lang-path.ts (Blatt-Modul, auch fuer die Middleware).
@@ -696,8 +697,8 @@ const translations = {
   'tft.unit.notFound': t6('Unit nicht gefunden', 'Unit not found', '\uC720\uB2DB\uC744 \uCC3E\uC744 \uC218 \uC5C6\uC74C', '\u672A\u627E\u5230\u5355\u4F4D', 'Unidad no encontrada', 'Unit\u00E9 introuvable'),
   'tft.unit.ability': t6('F\u00E4higkeit', 'Ability', '\uC2A4\uD0AC', '\u6280\u80FD', 'Habilidad', 'Comp\u00E9tence'),
   'tft.unit.stats': t6('Werte', 'Stats', '\uB2A5\uB825\uCE58', '\u5C5E\u6027', 'Estad\u00EDsticas', 'Statistiques'),
-  'tft.unit.formDefault': t6('Standard', 'Default', '\uAE30\uBCF8', '\u9ED8\u8BA4', 'Predeterminada', 'Par d\u00E9faut'),
-  'tft.unit.range': t6('Reichweite', 'Range', '\uC0AC\uAC70\uB9AC', '\u5C04\u7A0B', 'Alcance', 'Port\u00E9e'),
+  // Faehigkeits-Karte: tft.unit.formDefault/range in i18n-tft-unit.ts (auch fuer die Companion-Huelle).
+  ...TFT_UNIT_CARD_TRANSLATIONS,
   'tft.unit.recommendedBuilds': t6('Empfohlene Builds', 'Recommended Builds', '\uCD94\uCC9C \uBE4C\uB4DC', '\u63A8\u8350\u51FA\u88C5', 'Builds recomendadas', 'Builds recommand\u00E9s'),
   'tft.unit.topItems': t6('Top-Items', 'Top Items', '\uCD94\uCC9C \uC544\uC774\uD15C', '\u63A8\u8350\u88C5\u5907', 'Mejores objetos', 'Meilleurs objets'),
   'tft.unit.topArtifacts': t6('Meistgespielte Artefakte', 'Most played Artifacts', '\uB9CE\uC774 \uC4F0\uC778 \uC544\uD2F0\uD329\uD2B8', '\u6700\u5E38\u7528\u795E\u5668', 'Artefactos m\u00E1s usados', 'Artefacts les plus jou\u00E9s'),

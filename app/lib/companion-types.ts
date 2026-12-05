@@ -118,6 +118,8 @@ export interface CompanionCompsResponse {
   filterOptions?: { buckets: string[]; regions: Array<{ value: string; label?: string }> };
   /** Ab 0.10 (?list=2): je Unlock-Unit bis 3 Comps (Schluessel aus `comps`) wie /tft/unlocks; fehlt = keine. */
   unlockComps?: Record<string, string[]>;
+  /** Ab 0.10 (?list=2): je Unit die Comps der Standard-Liste mit ihr im gezeigten Brett (Schluessel aus `comps`, Reihenfolge der Liste) wie „Comps mit dieser Unit“ auf /tft/units/[id]; fehlt = keine. */
+  unitComps?: Record<string, string[]>;
 }
 
 /** Ab 0.9: Matchups der 40 meistgespielten Comps eines Filters (?list=2&part=vs), erst beim Oeffnen einer Comp. */
@@ -259,6 +261,151 @@ export interface CompanionUnitDetail extends CompanionStats {
   id: string;
   items: Array<CompanionStats & { id: string }>;
   itemSets: Array<CompanionStats & { items: string[] }>;
+}
+
+// ---------------------------------------------------------------------------
+// Ab App 0.10: Unit-Detail wie /tft/units/[id] (units?list=2&id= und
+// units?list=2&part=builds&id=). Alles Inhaltliche rechnet der Server; die App
+// sortiert, filtert und blaettert nur die gelieferten Zeilen.
+
+export type CompanionUnitBuildSort = 'score' | 'avg' | 'pc' | 'top4' | 'top1' | 'games';
+export type CompanionItemKindOfUnit = 'standard' | 'artifact' | 'emblem' | 'radiant' | 'other';
+
+/** Zeile der Build- bzw. Item-Tabelle (Werte wie tft-unit-build-score / tft-unit-basic-builds). */
+export interface CompanionUnitBuildRow {
+  items: string[];          // Build: 1–3 Items; Item-Tabelle: genau eins
+  games: number;
+  avg: number;              // 2 Stellen
+  top4: number;             // 3 Stellen
+  top1: number | null;      // 3 Stellen; null ohne Explorer
+  /** Place Change, 2 Stellen; null ohne Explorer oder ohne Rest. */
+  pc: number | null;
+  /** Farbe des Place Change am ungerundeten Wert: b = ≤ −0,10 (gut), w = ≥ +0,10 (schlecht). */
+  tone?: 'b' | 'w';
+  share: number;            // Anteil an den Brettern des Bezugs, 3 Stellen
+  tier: 'S' | 'A' | 'B' | 'C' | 'D' | null;
+  /** Unter 30 Spielen: blass zeigen. */
+  weak?: true;
+  /** Nur Item-Tabelle: Art fuer den Filter. */
+  kind?: CompanionItemKindOfUnit;
+}
+
+/** Bezugszeile „Alle Bretter der Unit" mit denselben Filtern. */
+export interface CompanionUnitRefSummary { games: number; avg: number | null; top4: number | null; top1: number | null }
+
+/** Build- und Item-Bereich (Empfehlungen + Tabellen). Indizes zeigen in `builds` bzw. `items`. */
+export interface CompanionUnitBuildsTable {
+  /** true = Tages-Statistik: ohne Stufe, Place Change und Sieg, ohne Stern-/Itemzahl-Wahl. */
+  basic: boolean;
+  /** Reiter in dieser Reihenfolge (Tages-Statistik ohne Builds: nur items). */
+  tabs: Array<'builds' | 'items'>;
+  /** Waehlbare Sortierungen, die erste ist der Standard. */
+  sorts: CompanionUnitBuildSort[];
+  summary: { builds: CompanionUnitRefSummary; items: CompanionUnitRefSummary };
+  builds: CompanionUnitBuildRow[];
+  items: CompanionUnitBuildRow[];
+  /** Zeilen-Indizes je Sortierung, aus ungerundeten Werten (Gleichstand wie die Seite). */
+  order: { builds: Record<CompanionUnitBuildSort, number[]>; items: Record<CompanionUnitBuildSort, number[]> };
+  /** Item-Arten der Filterzeile (nur vorhandene, ab zwei Arten zeigt die Seite den Filter). */
+  kinds: Array<'standard' | 'artifact' | 'emblem' | 'radiant'>;
+  recommended: number[];    // in builds
+  topItems: number[];       // in items
+  artifacts: number[];      // in items, meistgespielte
+  emblems: number[];        // in items, meistgespielte
+}
+
+/** Zeile der Sterne-Karte. */
+export interface CompanionStarDistRow {
+  star: number;
+  games: number;
+  share: number;            // Balkenbreite, 3 Stellen
+  label: string;            // Anteil wie die Seite („<0,1%", „7.4%", „52%")
+  /** Nur mit Explorer: Ø und Top 4 (ganze Prozent) der Stufe. */
+  avg: number | null;
+  top4Pct: number | null;
+}
+
+/** Item-Plaetze eines Sterns (erstes/zweites/drittes Item, je bis 3). */
+export interface CompanionItemSlots {
+  star: number;
+  slots: Array<{ slot: number; items: Array<{ id: string; pct: number; w: number }> }>;
+}
+
+export interface CompanionUnitTimelinePoint {
+  patch: string;
+  label: string;            // Patch wie auf der Seite (tftPatchLabel)
+  avg: number;
+  top4: number;
+  pick: number | null;
+  games: number;
+}
+
+export type CompanionAbilitySeg =
+  | { k: 'text'; text: string; style: string | null }
+  | { k: 'stars'; values: string[]; suffix: string; style: string | null }
+  | { k: 'icon'; icon: string; short: string; style: string | null };
+
+export interface CompanionAbilityForm {
+  name: string | null;
+  mana: { start: number; max: number } | null;
+  /** Sternknoepfe: 3, oder 4 wenn der Text Werte fuer vier Stufen hat. */
+  starCount: number;
+  /** Zeilen aus Segmenten; leere Zeile = Absatz. */
+  lines: CompanionAbilitySeg[][];
+  /** Werte-Reiter, nur Zellen mit Wert; null = Reiter leer. `values` je Stern (fertig formatiert). */
+  stats: Array<{ key: string; label: string; values?: string[]; text?: string }> | null;
+}
+
+export interface CompanionUnitAbility {
+  /** Knoepfe der Formen (Basis zuerst); leer = keine Formen. */
+  buttons: Array<{ id: string; label: string; title: string; icon: string | null }>;
+  /** Zuerst gezeigte Form. */
+  selected: string;
+  forms: Record<string, CompanionAbilityForm>;
+}
+
+/** Ab 0.10 (units?list=2&id=): Unit-Detail ohne Explorer-Teil. */
+export interface CompanionUnitDetailV2 {
+  v: number;
+  id: string;
+  set: number | null;
+  patch: string | null;
+  filters: { region: string; bucket: string; days: number; patch: 'current' };
+  generatedAt: string;
+  hasData: boolean;
+  /** Kernzahlen; null = die Unit hat in diesem Filter keine Spiele. */
+  stats: CompanionStats | null;
+  /** false = Rang unter Smaragd: kein Explorer, Tabellen aus `basic`. */
+  explorer: boolean;
+  /** Unit mit der Unlock-Bedingung (Schluessel in lookups.unlocks); fehlt = keine. */
+  unlockOwner?: string;
+  /** Item-Plaetze je gewaehltem Stern: "0" = keine Wahl, "1".."4"; fehlt = Karte aus. */
+  itemSlots: Record<string, CompanionItemSlots>;
+  /** Tabellen aus der Tages-Statistik — gezeigt ohne Explorer oder wenn part=builds empty/tooThin meldet. */
+  basic: { table: CompanionUnitBuildsTable; starDist: CompanionStarDistRow[] | null } | null;
+  /** Verlauf der letzten Patches; leer unter zwei Punkten (die Seite zeigt dann keine Karte). */
+  timeline: CompanionUnitTimelinePoint[];
+  ability: CompanionUnitAbility | null;
+}
+
+/** Ab 0.10 (units?list=2&part=builds&id=): Explorer-Teil der Unit-Seite, immer neuester Patch. */
+export interface CompanionUnitBuilds {
+  v: number;
+  id: string;
+  filters: { region: string; bucket: string; days: number; star: number | null; itemCount: number | null; patch: 'current' };
+  latestPatch: string | null;
+  /** Bretter der Unit im Explorer (Sterne-Abfrage). */
+  explorerGames: number;
+  /** Kein einziges Brett: die App zeigt `basic` aus dem Detail. */
+  empty: boolean;
+  /** Explorer kennt nur einen Bruchteil der Tagesspiele: die App zeigt `basic` aus dem Detail. */
+  tooThin: boolean;
+  /** Sterne-Knoepfe ohne „Alle" (4 nur, wenn es die Stufe gibt). */
+  starOptions: number[];
+  starDist: CompanionStarDistRow[] | null;
+  table: CompanionUnitBuildsTable;
+  /** „Im Explorer öffnen" je Reiter (metastats.gg, mit Stern/Itemzahl). */
+  explorerUrl: { builds: string; items: string };
 }
 
 /**

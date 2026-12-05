@@ -10,9 +10,9 @@
     "groups": 28,
     "tables": 49,
     "rpcs": 43,
-    "files": 14,
-    "edges": 482,
-    "unused": 4,
+    "files": 15,
+    "edges": 484,
+    "unused": 3,
     "unresolved": 1
   },
   "groups": [
@@ -248,12 +248,15 @@
         "app/lib/tft-comp-guides.ts",
         "app/lib/tft-comp-matchups-server.ts",
         "app/lib/tft-item-texts.ts",
-        "app/lib/tft-supabase-reader.ts"
+        "app/lib/tft-patch-label.ts",
+        "app/lib/tft-supabase-reader.ts",
+        "app/lib/tft-unit-info.ts"
       ],
       "used": true,
       "usedBy": [
         "apps/overwolf-app/src/lib/comp-list.test.ts",
-        "apps/overwolf-app/src/lib/comp-list.ts"
+        "apps/overwolf-app/src/lib/comp-list.ts",
+        "scripts/compare-companion-parity.mjs"
       ]
     },
     {
@@ -289,7 +292,8 @@
       ],
       "used": true,
       "usedBy": [
-        "apps/overwolf-app/src/lib/api.ts"
+        "apps/overwolf-app/src/lib/api.ts",
+        "scripts/compare-companion-parity.mjs"
       ]
     },
     {
@@ -327,7 +331,8 @@
       ],
       "used": true,
       "usedBy": [
-        "apps/overwolf-app/src/lib/api.ts"
+        "apps/overwolf-app/src/lib/api.ts",
+        "scripts/compare-companion-parity.mjs"
       ]
     },
     {
@@ -381,8 +386,10 @@
         "app/lib/tft-item-texts.ts",
         "app/lib/tft-loot-tables.ts"
       ],
-      "used": false,
-      "usedBy": []
+      "used": true,
+      "usedBy": [
+        "scripts/compare-companion-parity.mjs"
+      ]
     },
     {
       "id": "api:/api/companion/v1/units",
@@ -395,11 +402,14 @@
         "app/lib/current-set.ts",
         "app/lib/tft-cdragon.ts",
         "app/lib/tft-comp-guides.ts",
-        "app/lib/tft-item-texts.ts"
+        "app/lib/tft-item-texts.ts",
+        "app/lib/tft-patch-label.ts",
+        "app/lib/tft-unit-info.ts"
       ],
       "used": true,
       "usedBy": [
-        "apps/overwolf-app/src/lib/api.ts"
+        "apps/overwolf-app/src/lib/api.ts",
+        "scripts/compare-companion-parity.mjs"
       ]
     },
     {
@@ -781,6 +791,7 @@
         "app/tft/traits/[name]/TraitDetailClient.tsx",
         "app/tft/units/[id]/UnitDetailClient.tsx",
         "app/tft/unlocks/UnlocksClient.tsx",
+        "scripts/compare-companion-parity.mjs",
         "scripts/lib/revalidate-edge.mjs",
         "scripts/probe-aggregator-readiness.mjs",
         "scripts/publish-snapshot-bundle.mjs",
@@ -959,6 +970,7 @@
       "via": [],
       "used": true,
       "usedBy": [
+        "app/api/companion/v1/units/route.ts",
         "app/components/tft/explorer/ExplorerFilters.tsx",
         "app/components/tft/unit/useUnitExplorer.ts",
         "app/lib/useTftExplorer.ts"
@@ -985,6 +997,7 @@
         "app/lib/snapshot-matrix.ts",
         "app/tft/items/ItemsClient.tsx",
         "app/tft/items/[id]/ItemDetailClient.tsx",
+        "scripts/compare-companion-parity.mjs",
         "scripts/lib/revalidate-edge.mjs",
         "scripts/probe-aggregator-readiness.mjs"
       ]
@@ -1528,6 +1541,7 @@
       ],
       "used": true,
       "usedBy": [
+        "app/api/companion/v1/units/route.ts",
         "app/tft/units/[id]/UnitDetailClient.tsx"
       ]
     },
@@ -1556,6 +1570,7 @@
         "app/tft/units/UnitsClient.tsx",
         "app/tft/units/[id]/UnitDetailClient.tsx",
         "app/tft/unlocks/UnlocksClient.tsx",
+        "scripts/compare-companion-parity.mjs",
         "scripts/lib/revalidate-edge.mjs",
         "scripts/probe-aggregator-readiness.mjs"
       ]
@@ -2048,6 +2063,11 @@
       "label": "tft-stats-*.json"
     },
     {
+      "id": "file:tft-unit-info-*.json",
+      "kind": "file",
+      "label": "tft-unit-info-*.json"
+    },
+    {
       "id": "fn:delete_lol_player_name",
       "kind": "rpc",
       "label": "delete_lol_player_name",
@@ -2429,6 +2449,11 @@
     },
     {
       "from": "api:/api/companion/v1/comps",
+      "to": "file:tft-unit-info-*.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/comps",
       "to": "fn:get_tft_available_patches",
       "kind": "calls"
     },
@@ -2720,6 +2745,11 @@
     {
       "from": "api:/api/companion/v1/units",
       "to": "file:tft-set.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/companion/v1/units",
+      "to": "file:tft-unit-info-*.json",
       "kind": "reads"
     },
     {

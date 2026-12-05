@@ -5,8 +5,11 @@
 // verstecken. Fehlt die Unit in der Datei, zeigt die Karte nichts.
 import { useState } from 'react';
 import { useI18n, type TranslationKey } from '../../../lib/i18n';
-import { tftIconUrl, tftTraitDisplayName, tftTraitLabelByName, type TftAssetsBundle } from '../../../lib/tft-cdragon';
-import { parseAbilityDesc, pickLang, unitDisplayStats, type UnitInfoFile } from '../../../lib/tft-unit-info';
+import type { TftAssetsBundle } from '../../../lib/tft-cdragon';
+import { parseAbilityDesc, pickLang, type UnitInfoFile } from '../../../lib/tft-unit-info';
+import {
+  abilityFormButton, abilityForms, abilityShownId, abilityStarCount, abilityStats, unitStatCells,
+} from '../../../lib/tft-unit-ability-view';
 import { starColor } from '../../../lib/tft-ui';
 import { Seg, StatCell } from './ability-parts';
 
@@ -21,19 +24,16 @@ export default function UnitAbilityCard({ unitId, info, assets }: {
   const [tab, setTab] = useState<Tab>('ability');
   const [star, setStar] = useState<number | null>(null);
   const base = info?.units[unitId];
-  const baseId = base?.formOf ?? unitId;
-  const forms = info?.units[baseId]?.forms ?? [];
+  const { baseId, forms } = info ? abilityForms(info, unitId) : { baseId: unitId, forms: [] as string[] };
   const [form, setForm] = useState<string>(unitId);
   if (!info || !base) return null;
-  const shownId = info.units[form] ? form : unitId;
+  // Formen, Werte und Sternknoepfe: tft-unit-ability-view.ts (auch fuer die Companion-Huelle).
+  const shownId = abilityShownId(info, unitId, form);
   const entry = info.units[shownId]!;
-  // Werte ohne falsche Zahlen: 0 = fehlt, Mana nur bei Mana-Rolle, Angriffsschaden
-  // je Stern aus Riots Kurve (unitDisplayStats, tft-unit-info.ts).
-  const stats = unitDisplayStats(entry.stats ? entry : (info.units[baseId] ?? entry), info);
+  const stats = abilityStats(info, baseId, shownId);
   const name = pickLang(entry.ability.name, lang);
   const lines = parseAbilityDesc(pickLang(entry.ability.desc, lang));
-  // 4★ nur, wenn der Text Werte fuer vier Stufen hat (z. B. Veigar 175/265/395/670).
-  const starCount = Math.max(3, ...lines.flat().map(s => (s.k === 'stars' ? s.values.length : 0)));
+  const starCount = abilityStarCount(lines);
   const statLabel = (k: string) => {
     const key = `tft.stat.${k}` as TranslationKey;
     const v = t(key);
@@ -84,8 +84,7 @@ export default function UnitAbilityCard({ unitId, info, assets }: {
                 {[baseId, ...forms].map(id => {
                   const e = info.units[id];
                   const label = id === baseId ? t('tft.unit.formDefault') : (pickLang(e?.form, lang) ?? id);
-                  const trait = id === baseId ? null : (assets?.champions[id]?.traits || []).find(tr => !/UniqueTrait/i.test(tr)) ?? null;
-                  const icon = trait ? tftIconUrl(assets, assets?.traits[trait]?.icon) : null;
+                  const { icon, title } = abilityFormButton(assets, id, baseId, label, lang);
                   const active = shownId === id;
                   return (
                     <button
@@ -93,7 +92,7 @@ export default function UnitAbilityCard({ unitId, info, assets }: {
                       type="button"
                       aria-pressed={active}
                       onClick={() => setForm(id)}
-                      title={trait ? (tftTraitLabelByName(assets, tftTraitDisplayName(assets, trait, lang), lang) || label) : label}
+                      title={title}
                       className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-medium transition-colors ${
                         active ? 'border-accent-fill bg-accent-fill text-white' : 'border-border-subtle text-fg-secondary hover:border-accent-a40 hover:text-white'
                       }`}
@@ -123,15 +122,15 @@ export default function UnitAbilityCard({ unitId, info, assets }: {
 
         {tab === 'stats' && stats && (
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-[12px]">
-            <StatCell label={statLabel('scaleHealth')} values={stats.hp} star={star} />
-            <StatCell label={statLabel('scaleMana')} text={stats.mana ? `${stats.mana.start}/${stats.mana.max}` : null} />
-            <StatCell label={statLabel('scaleAD')} values={stats.ad} star={star} />
-            <StatCell label={statLabel('scaleAS')} text={stats.attackSpeed != null ? stats.attackSpeed.toFixed(2).replace(/0$/, '') : null} />
-            <StatCell label={statLabel('scaleArmor')} text={stats.armor != null ? String(stats.armor) : null} />
-            <StatCell label={statLabel('scaleMR')} text={stats.magicResist != null ? String(stats.magicResist) : null} />
-            <StatCell label={statLabel('scaleCrit')} text={stats.critChance != null ? `${Math.round(stats.critChance * 100)}%` : null} />
-            <StatCell label={statLabel('scaleCritMult')} text={stats.critMultiplier != null ? `${Math.round(stats.critMultiplier * 100)}%` : null} />
-            <StatCell label={t('tft.unit.range')} text={stats.range != null ? String(stats.range) : null} />
+            {unitStatCells(stats).map(c => (
+              <StatCell
+                key={c.key}
+                label={c.key === 'range' ? t('tft.unit.range') : statLabel(c.key)}
+                values={c.values}
+                text={c.text}
+                star={c.values ? star : null}
+              />
+            ))}
           </dl>
         )}
       </div>

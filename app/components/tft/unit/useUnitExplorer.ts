@@ -9,21 +9,17 @@
 // was sich aendert; schon geladene Antworten bleiben im Speicher der Seite.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  EMPTY_QUERY, LATEST_PATCH, legacyBucketToRanks, serializeExplorerQuery,
-  type ExplorerQuery, type ExplorerResponse, type UnitFilter,
+  serializeExplorerQuery,
+  type ExplorerQuery, type ExplorerResponse,
 } from '../../../lib/tft-explorer-query';
 import type { ExplorerError } from '../../../lib/useTftExplorer';
+import { unitExplorerQueries, type UnitExplorerFilters } from '../../../lib/tft-unit-explorer-query';
 
-export interface UnitExplorerFilters {
-  /** null = neuester Patch. */
-  patch: string | null;
-  star: number | null;
-  /** Items an der Unit (genau); null = egal. */
-  itemCount: number | null;
-}
-
-/** Standardansicht der Seite (Builds mit 3 Items); der Dienst waermt genau diese vor. */
-export const UNIT_DEFAULT_FILTERS: UnitExplorerFilters = { patch: null, star: null, itemCount: 3 };
+// Abfragen ohne React in tft-unit-explorer-query.ts (auch fuer die Companion-Huelle);
+// hier weitergereicht, damit bestehende Importe gelten.
+export {
+  UNIT_DEFAULT_FILTERS, unitBaseQuery, unitExplorerQueries, unitFilterOf, type UnitExplorerFilters,
+} from '../../../lib/tft-unit-explorer-query';
 
 export interface UnitExplorerState {
   stars: ExplorerResponse | null;
@@ -40,41 +36,6 @@ export interface UnitExplorerState {
   empty: boolean;
   error: ExplorerError | null;
   retry: () => void;
-}
-
-export function unitBaseQuery(region: string, bucket: string, patch: string | null): ExplorerQuery {
-  const r = (region || '').toLowerCase();
-  return {
-    ...EMPTY_QUERY,
-    region: r && r !== 'all' ? r : 'all',
-    ranks: legacyBucketToRanks(bucket),
-    patches: [patch || LATEST_PATCH],
-  };
-}
-
-export function unitFilterOf(id: string, f: Pick<UnitExplorerFilters, 'star' | 'itemCount'>, items?: string[]): UnitFilter {
-  return {
-    id,
-    ...(f.star ? { s: f.star, sx: f.star } : {}),
-    ...(f.itemCount ? { n: f.itemCount, nx: f.itemCount } : {}),
-    ...(items?.length ? { it: items } : {}),
-  };
-}
-
-/** Die drei Abfragen der Seite in fester Reihenfolge. Der Explorer-Dienst waermt
- *  die Standardansicht mit denselben Abfragen vor (scripts/lib/explorer-unit-warm.mjs,
- *  der Test dort haelt beide gleich). */
-export function unitExplorerQueries(
-  unitId: string, region: string, bucket: string, patch: string | null,
-  f: Pick<UnitExplorerFilters, 'star' | 'itemCount'>,
-): { stars: ExplorerQuery; items: ExplorerQuery; builds: ExplorerQuery } {
-  const base = unitBaseQuery(region, bucket, patch);
-  const unit = unitFilterOf(unitId, f);
-  return {
-    stars: { ...base, units: [{ id: unitId }], tab: 'units', stars: [1, 2, 3] },
-    items: { ...base, units: [unit], tab: 'items', focus: unitId },
-    builds: { ...base, units: [unit], tab: 'builds', focus: unitId },
-  };
 }
 
 const cache = new Map<string, Promise<ExplorerResponse>>();

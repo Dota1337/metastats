@@ -1,7 +1,7 @@
 // Vorwaermen der Unit-Detailseiten im Explorer-Dienst (Plan 19.10.2026, Teil A1):
 // die drei Abfragen der Standardansicht — alle Regionen und Raenge, neuester Patch,
 // Builds/Items mit 3 Items — je Unit mit genug Brettern. Gleiche Form wie
-// unitExplorerQueries + UNIT_DEFAULT_FILTERS in app/components/tft/unit/useUnitExplorer.ts;
+// unitExplorerQueries + UNIT_DEFAULT_FILTERS in app/lib/tft-unit-explorer-query.ts;
 // der Test legt beide nebeneinander (gleicher Schluessel = Treffer im Dienst).
 
 import { COPLAY_MAX, coplayChosen, coplayPick } from '../../app/lib/tft-explorer-coplay.mjs';

@@ -4,7 +4,7 @@ import { unitWarmBodies, unitsToWarm } from './explorer-unit-warm.mjs';
 import { normalizeQuery } from './explorer-normalize.mjs';
 import { parseExplorerParams, serializeExplorerQuery, toServiceBody } from '../../app/lib/tft-explorer-query.ts';
 import { TFT_DEFAULT_BUCKET } from '../../app/lib/tft-tier-bucket.ts';
-import { UNIT_DEFAULT_FILTERS, unitExplorerQueries } from '../../app/components/tft/unit/useUnitExplorer.ts';
+import { UNIT_DEFAULT_FILTERS, unitExplorerQueries } from '../../app/lib/tft-unit-explorer-query.ts';
 
 test('Vorwaermen trifft dieselben Schluessel wie die Unit-Seite (Adresse → Route → Dienst)', () => {
   const id = 'TFTX_Foo';

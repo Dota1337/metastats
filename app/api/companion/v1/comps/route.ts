@@ -25,6 +25,7 @@ import { fetchCompMatchups } from '../../../../lib/tft-comp-matchups-server';
 import { trustedSelfOrigin } from '../../../../lib/self-origin';
 import { TFT_DEFAULT_BUCKET, TIER_BUCKETS } from '../../../../lib/tft-tier-bucket';
 import { REGION_OPTIONS } from '../../../../lib/tft-region-options';
+import { companionUnitComps } from '../../../../lib/companion-unit-detail';
 
 export const maxDuration = 60;
 
@@ -251,6 +252,9 @@ async function listV2(request: NextRequest) {
   for (const [id, fams] of unlockCompsOf(standard, unlockRowsOf(assets, []), 3)) {
     if (fams.length) unlockComps[id] = fams.map(f => f.familyKey);
   }
+  // Comps je Unit wie „Comps mit dieser Unit" der Unit-Seite (unitListFamilies =
+  // dieselben sichtbaren Familien, gezeigtes Brett traegt die Unit).
+  const unitComps = companionUnitComps(standard);
 
   // Nur der aktuelle Patch (User 05.12.2026). App 0.9.0 baut ihr Patch-Menue
   // aus dieser Liste (filter-bar.ts patchOpts) und zeigt dann nur „Aktuell“;
@@ -279,6 +283,7 @@ async function listV2(request: NextRequest) {
       regions: REGION_OPTIONS.map(o => (o.label ? { value: o.value, label: o.label } : { value: o.value })),
     },
     unlockComps,
+    unitComps,
   };
   return companionJson(out, { cdn: 'public, s-maxage=1800, stale-while-revalidate=21600' });
 }

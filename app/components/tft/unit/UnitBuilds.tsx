@@ -10,16 +10,18 @@ import TftItemIcon from '../TftItemIcon';
 import { tftLabel, type TftAssetsBundle } from '../../../lib/tft-cdragon';
 import { itemBucketOf, type ItemBucket } from '../../../lib/tft-item-bucket';
 import { buildExplorerUrl } from '../../../lib/tft-explorer-url';
-import {
-  BUILD_TIER_COLORS, MIN_TIER_GAMES, buildsWithCount, isThiefsGlovesBuild, scoreBuilds, scoreItems, type Scored,
-} from '../../../lib/tft-unit-build-score';
+import { BUILD_TIER_COLORS, MIN_TIER_GAMES, type Scored } from '../../../lib/tft-unit-build-score';
 import type { UnitBasicBuilds, UnitBuildRow } from '../../../lib/tft-unit-basic-builds';
+import {
+  unitBuildSortFor, unitBuildSorter, unitBuildsDerive, unitStarOptions,
+  type UnitBuildSort, type UnitBuildsTab,
+} from '../../../lib/tft-unit-builds-view';
 import { unitFilterOf, type UnitExplorerFilters, type UnitExplorerState } from './useUnitExplorer';
 import type { ExplorerError } from '../../../lib/useTftExplorer';
 
-type View = 'builds' | 'items';
+type View = UnitBuildsTab;
 type Kind = 'all' | ItemBucket;
-type SortKey = 'score' | 'avg' | 'pc' | 'top4' | 'top1' | 'games';
+type SortKey = UnitBuildSort;
 
 const PAGE = 15;
 // Ohne Explorer gibt es keine Wahl: alle Sterne, jede Itemzahl.
@@ -27,11 +29,6 @@ const BASIC_FILTERS: UnitExplorerFilters = { patch: null, star: null, itemCount:
 const fmtPct = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${(v * 100).toFixed(d)}%`);
 const fmtPc = (v: number | null) => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v).toFixed(2)}`);
 const pcClass = (v: number | null) => (v == null ? 'text-fg-muted' : v <= -0.1 ? 'text-[#3ecf8e]' : v >= 0.1 ? 'text-[#ff6b6b]' : 'text-fg-secondary');
-
-// Embleme aus Augmenten (DA_18_EmblemFloraFatalisAugment, gleicher Name wie das
-// echte) zaehlen nicht — das waere eine Augment-Statistik (feedback_no_augment_stats).
-// Gleiche Regel wie isCompEmblem in tft-comp-outcome.ts.
-const isAugmentGranted = (id: string) => /Augment|Phantom/i.test(id);
 
 export default function UnitBuilds({
   unitId, unitName, region, bucket, assets, data, basic, filters: chosen, setFilters,
@@ -53,7 +50,7 @@ export default function UnitBuilds({
   const [withItem, setWithItem] = useState<string | null>(null);
   const [chosenSort, setSort] = useState<SortKey>('score');
   // Ohne Explorer gibt es weder Stufe noch Place Change noch Siegrate: nach Spielen.
-  const sort: SortKey = basic && (chosenSort === 'score' || chosenSort === 'pc' || chosenSort === 'top1') ? 'games' : chosenSort;
+  const sort: SortKey = unitBuildSortFor(!!basic, chosenSort);
   const [shown, setShown] = useState(PAGE);
 
   const kindOf = (id: string): ItemBucket => itemBucketOf(id, assets);
@@ -61,49 +58,14 @@ export default function UnitBuilds({
   const builds = data.builds;
   const filters = basic ? BASIC_FILTERS : chosen;
 
-  const scoredItems = useMemo((): Scored<UnitBuildRow>[] => {
-    if (basic) return basic.items.filter(s => !isAugmentGranted(s.row.key));
-    if (!items?.rows || !items.summary.avg) return [];
-    return scoreItems(items.rows.filter(r => !isAugmentGranted(r.key)), { games: items.summary.games, avg: items.summary.avg });
-  }, [items, basic]);
-  const maxItemGames = useMemo(() => Math.max(0, ...(items?.rows ?? []).map(r => r.games)), [items]);
-  const scoredBuilds = useMemo((): Scored<UnitBuildRow>[] => {
-    if (basic) return basic.builds.filter(s => !s.row.key.split('|').some(isAugmentGranted));
-    if (!builds?.rows || !builds.summary.avg) return [];
-    const rows = buildsWithCount(builds.rows, filters.itemCount).filter(r => !r.key.split('|').some(isAugmentGranted));
-    return scoreBuilds(rows, { games: builds.summary.games, avg: builds.summary.avg }, maxItemGames);
-  }, [builds, basic, filters.itemCount, maxItemGames]);
-
-  // Seltene Units haben in der Tages-Statistik keine Builds: dann gleich die Items.
-  const views: View[] = basic && scoredBuilds.length === 0 ? ['items'] : ['builds', 'items'];
+  // Bewertung, Empfehlungen und Item-Arten: tft-unit-builds-view.ts (auch fuer die Companion-Huelle).
+  const { scoredItems, scoredBuilds, tabs: views, recommended, topItems, artifacts, emblems, kinds } = useMemo(
+    () => unitBuildsDerive({ basic, items, builds, itemCount: filters.itemCount }, assets),
+    [basic, items, builds, filters.itemCount, assets],
+  );
   const view: View = views.includes(chosenView) ? chosenView : 'items';
 
-  // Empfehlungen: nur normale Items (wie MetaTFT), Stufe nur mit genug Spielen.
-  const isStandardBuild = (key: string) => isThiefsGlovesBuild(key) || key.split('|').every(id => kindOf(id) === 'standard');
-  const rated = (s: Scored<UnitBuildRow>) => !!basic || !!s.tier;
-  const recommended = scoredBuilds.filter(s => rated(s) && isStandardBuild(s.row.key)).slice(0, 5);
-  const topItems = scoredItems.filter(s => rated(s) && kindOf(s.row.key) === 'standard').slice(0, 5);
-  // Artefakte/Embleme: die meistgespielten (User 19.10.2026).
-  const mostPlayed = (b: ItemBucket) => scoredItems.filter(s => kindOf(s.row.key) === b).sort((a, z) => z.row.games - a.row.games).slice(0, 5);
-  const artifacts = mostPlayed('artifact');
-  const emblems = mostPlayed('emblem');
-
-  const kinds = useMemo(() => {
-    const present = new Set(scoredItems.map(s => kindOf(s.row.key)));
-    return (['standard', 'artifact', 'emblem', 'radiant'] as ItemBucket[]).filter(k => present.has(k));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scoredItems, assets]);
-
-  const sorter = (a: Scored<UnitBuildRow>, b: Scored<UnitBuildRow>): number => {
-    switch (sort) {
-      case 'avg': return a.row.avg - b.row.avg;
-      case 'pc': return (a.pc ?? 99) - (b.pc ?? 99);
-      case 'top4': return b.row.top4 - a.row.top4;
-      case 'top1': return (b.row.top1 ?? -1) - (a.row.top1 ?? -1);
-      case 'games': return b.row.games - a.row.games;
-      default: return b.score - a.score;
-    }
-  };
+  const sorter = unitBuildSorter(sort);
   const tableRows = (view === 'builds'
     ? scoredBuilds.filter(s => !withItem || s.row.key.split('|').includes(withItem))
     : scoredItems.filter(s => kind === 'all' || kindOf(s.row.key) === kind)
@@ -112,8 +74,7 @@ export default function UnitBuilds({
 
   const patchOptions = basic ? [] : (data.stars?.meta.patches ?? []).map(p => p.patch);
   // 4★ nur, wenn es die Stufe fuer diese Unit in den Daten gibt (Review 19.10.).
-  const starOptions: (number | null)[] = (data.stars?.rows ?? []).some(r => r.key === unitId && r.sub === 4 && r.games > 0)
-    ? [null, 1, 2, 3, 4] : [null, 1, 2, 3];
+  const starOptions = unitStarOptions(data.stars, unitId);
   const latest = data.latestPatch;
   const explorerHref = (tab: View, its?: string[]) => withLang(buildExplorerUrl({
     units: [unitFilterOf(unitId, filters, its)],

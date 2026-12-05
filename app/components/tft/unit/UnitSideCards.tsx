@@ -12,6 +12,7 @@ import type { TftAssetsBundle } from '../../../lib/tft-cdragon';
 import type { ExplorerResponse } from '../../../lib/tft-explorer-query';
 import { tftPatchLabel } from '../../../lib/tft-patch-label';
 import { starColor } from '../../../lib/tft-ui';
+import { starShareLabel, unitItemSlots, unitStarDistRows, type UnitSlotData } from '../../../lib/tft-unit-builds-view';
 
 export function SideCard({ title, children, aside }: { title: string; children: React.ReactNode; aside?: React.ReactNode }) {
   return (
@@ -35,10 +36,7 @@ export function StarDistCard({ unitId, stars, basic, onPick, active }: {
   active: number | null;
 }) {
   const { t } = useI18n();
-  const rows: { sub: number; games: number; avg: number | null; top4: number | null }[] = basic
-    ? basic.map(b => ({ sub: b.star, games: b.games, avg: null, top4: null }))
-    : (stars?.rows ?? []).filter(r => r.key === unitId && r.sub != null)
-      .map(r => ({ sub: r.sub!, games: r.games, avg: r.avg, top4: r.top4 })).sort((a, b) => a.sub - b.sub);
+  const rows = unitStarDistRows(unitId, stars, basic);
   const total = rows.reduce((a, r) => a + r.games, 0);
   if (!stars && !basic) {
     return (
@@ -71,7 +69,7 @@ export function StarDistCard({ unitId, stars, basic, onPick, active }: {
               <span className="h-2 rounded bg-surface-overlay overflow-hidden">
                 <span className="block h-full rounded" style={{ width: `${Math.max(2, share * 100)}%`, background: starColor(s) }} />
               </span>
-              <span className="text-right tabular-nums text-white">{share < 0.001 ? '<0,1%' : `${(share * 100).toFixed(share < 0.1 ? 1 : 0)}%`}</span>
+              <span className="text-right tabular-nums text-white">{starShareLabel(share)}</span>
               {r.avg != null && r.top4 != null && (
                 <>
                   <span />
@@ -88,36 +86,28 @@ export function StarDistCard({ unitId, stars, basic, onPick, active }: {
   );
 }
 
-type SlotEntry = { item: string; count: number };
-type SlotData = { total: number; entries: SlotEntry[] };
-
 /** Welche Items zuerst gebaut werden (Tages-Statistik, Stern mit den meisten Spielen). */
 export function ItemSlotsCard({ slotsByTier, starGames, star, assets }: {
-  slotsByTier: Record<string, Record<string, SlotData>> | null | undefined;
+  slotsByTier: Record<string, Record<string, UnitSlotData>> | null | undefined;
   starGames: Record<string, number> | null | undefined;
   star: number | null;
   assets: TftAssetsBundle | null;
 }) {
   const { t } = useI18n();
-  if (!slotsByTier) return null;
-  const games = (k: string) => starGames?.[k] ?? 0;
-  const tier = star && slotsByTier[String(star)]
-    ? String(star)
-    : (Object.keys(slotsByTier).sort((a, b) => games(b) - games(a) || a.localeCompare(b))[0] || null);
-  const slots = tier ? slotsByTier[tier] : null;
-  const idx = slots ? Object.keys(slots).sort() : [];
-  if (!tier || !idx.length) return null;
+  // Stern und Plaetze: unitItemSlots in tft-unit-builds-view.ts (auch fuer die Companion-Huelle).
+  const view = unitItemSlots(slotsByTier, starGames, star);
+  if (!view) return null;
+  const { tier } = view;
   const label = (si: string) => (si === '0' ? t('tft.slotFirst') : si === '1' ? t('tft.slotSecond') : t('tft.slotThird'));
   return (
     <SideCard title={t('tft.itemSlotOrder')} aside={<span className="text-[11px]" style={{ color: starColor(Number(tier)) }}>{'★'.repeat(Number(tier))}</span>}>
       <div className="space-y-2.5">
-        {idx.map(si => {
-          const total = slots![si]?.total || 1;
+        {view.slots.map(({ si, total, entries }) => {
           return (
             <div key={si}>
               <div className="text-fg-muted text-[11px] mb-1">{label(si)}</div>
               <div className="space-y-1">
-                {(slots![si]?.entries || []).slice(0, 3).map(e => (
+                {entries.map(e => (
                   <div key={e.item} className="flex items-center gap-2">
                     <TftItemIcon apiName={e.item} assets={assets} className="w-6 h-6" />
                     <div className="flex-1 h-1.5 bg-surface-overlay rounded overflow-hidden">

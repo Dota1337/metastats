@@ -16,11 +16,11 @@
 // Ø von 4,255 steht als 4,25 da und ist deshalb S, nicht A.
 
 import type { TranslationKey } from './i18n';
-import { TIER_LETTERS, type TierLetter } from './tft-tier-order';
+import { TIER_LETTERS, TIER_MIN_GAMES, type EntityKind, type TierLetter } from './tft-tier-order';
 
-// Buchstaben + Reihenfolge stehen importfrei in tft-tier-order.ts (Overwolf-App).
-export { TIER_LETTERS, type TierLetter };
-export type EntityKind = 'units' | 'items' | 'comps';
+// Buchstaben, Reihenfolge und Mindest-Spielzahlen stehen importfrei in
+// tft-tier-order.ts (Overwolf-App).
+export { TIER_LETTERS, TIER_MIN_GAMES, type EntityKind, type TierLetter };
 
 // Obergrenzen (einschliesslich) in Hundertsteln fuer S+, S, A, B — darueber C.
 const UPPER: Record<EntityKind, readonly [number, number, number, number]> = {
@@ -28,9 +28,6 @@ const UPPER: Record<EntityKind, readonly [number, number, number, number]> = {
   units: [399, 425, 439, 479],
   items: [399, 410, 424, 449],
 };
-
-/** Darunter kein Buchstabe („—"), Zufallswerte sollen nicht in S+ landen. */
-export const TIER_MIN_GAMES: Record<EntityKind, number> = { units: 200, items: 150, comps: 50 };
 
 interface TierInput {
   avgPlacement: number | null | undefined;

@@ -25,11 +25,13 @@ import {
   unitExtraOk, unitItemBase, unitItemShowsValue, unitItemTone, unitShownIds, unitsTieredFirst,
   type UnitItem, type UnitRow,
 } from './tft-unit-list';
+import { holdersOf, isListedItem, itemKindOf, itemTierLetter, type ItemRow } from './tft-item-tier-rows';
+import { itemSortRanks } from './tft-item-tier-core';
 import { tierBucketFromParam, type TierBucket } from './tft-tier-bucket';
 import {
   COMPANION_API_VERSION,
   type CompanionComp, type CompanionCompUnit, type CompanionLobbyEntry, type CompanionLobbyPlayer,
-  type CompanionLookups, type CompanionMatch, type CompanionStats, type CompanionUnitItem, type CompanionUnitListRow, type CompanionVs,
+  type CompanionLookups, type CompanionMatch, type CompanionStats, type CompanionItemListRow, type CompanionUnitItem, type CompanionUnitListRow, type CompanionVs,
 } from './companion-types';
 
 export * from './companion-types';
@@ -509,6 +511,33 @@ export function companionUnitList(rows: readonly UnitRow[], assets: TftAssetsBun
     const name = nameOf(u);
     const label = labels.get(u.characterId);
     if (label && label !== name && label.startsWith(`${name} (`)) row.twin = label.slice(name.length + 2, -1);
+    return row;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Ab App 0.10 (items?list=2): Items-Liste wie /tft/items.
+
+/**
+ * Zeilen der Items-Seite: nur gelistete Items (isListedItem), mit Art
+ * (itemKindOf) und Buchstaben (itemTierLetter, eigene Item-Grenzen) — die App
+ * ordnet sie mit groupItemTierRows wie die Seite. Traeger unveraendert (bis 10,
+ * [Unit, Ø, Delta], schon auf 2 Stellen), dazu die Auswahl „Haeufigste Traeger".
+ */
+export function companionItemList(rows: readonly ItemRow[], assets: TftAssetsBundle | null): CompanionItemListRow[] {
+  const listed = rows.filter(it => isListedItem(it.apiName, assets));
+  const ranks = itemSortRanks(listed.map(r => ({ id: r.apiName, games: r.games, avg: r.avgPlacement, top4: r.top4Rate, win: r.top1Rate, pick: r.pickRate })));
+  return listed.map(it => {
+    const row: CompanionItemListRow = {
+      id: it.apiName,
+      ...companionStats(it),
+      pick: round(it.pickRate, 4),
+      kind: itemKindOf(it.apiName, assets),
+      tier: itemTierLetter(it, assets),
+      holders: holdersOf(it),
+      ord: ranks.get(it.apiName)!,
+    };
+    if (it.holdersCommon?.length) row.holdersCommon = it.holdersCommon;
     return row;
   });
 }

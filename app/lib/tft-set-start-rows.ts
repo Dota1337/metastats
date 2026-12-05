@@ -17,7 +17,7 @@
 import type { PatchInfo } from './tft-filters';
 import type { TftAssetsBundle } from './tft-cdragon';
 import { isExcludedItem, isExcludedUnit } from './tft-excluded';
-import { isListedItem } from './tft-item-tier-rows';
+import { isListedItem, type ItemRow } from './tft-item-tier-rows';
 
 export function setStartRowsEnabled(): boolean {
   return process.env.NEXT_PUBLIC_TFT_SET_START_ROWS !== '0';
@@ -82,6 +82,12 @@ export function setStartItemIds(assets: TftAssetsBundle): string[] {
     return !(meta.tags ?? []).some(t => SKIP_ITEM_TAG.test(String(t)));
   });
 }
+
+/** Set-Start-Zeilen der Items-Liste (Seite und Companion-Huelle): Items des Sets ohne Zeile, Werte „—". */
+export const itemSetStartRows = (assets: TftAssetsBundle, rows: ItemRow[]): ItemRow[] => withSetStartRows(
+  rows, setStartItemIds(assets), r => r.apiName,
+  id => ({ apiName: id, games: 0, avgPlacement: null, top4Rate: null, top1Rate: null, pickRate: null, topUsers: [] }),
+);
 
 /** Synergien mit Stufen (Set 19: 49 von 50; Mystical Instrument hat keine). */
 export function setStartTraitIds(assets: TftAssetsBundle): string[] {

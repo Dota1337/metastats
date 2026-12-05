@@ -28,16 +28,9 @@ import {
   filterItems, groupItemsByTier, isListedItem, itemExtraQuery, itemTierLetter,
   parseItemSort, parseItemTypes, type HolderSort, type ItemKind, type ItemRow, type ItemSortBy,
 } from '../../lib/tft-item-tier-rows';
-import { setStartItemIds, withSetStartRows } from '../../lib/tft-set-start-rows';
-import type { TftAssetsBundle } from '../../lib/tft-cdragon';
+import { itemSetStartRows } from '../../lib/tft-set-start-rows';
 
 export type { ItemRow };
-
-// Set-Start (tft-set-start-rows.ts): Items des Sets ohne Zeile, Werte „—".
-const itemSetStartRows = (assets: TftAssetsBundle, rows: ItemRow[]): ItemRow[] => withSetStartRows(
-  rows, setStartItemIds(assets), r => r.apiName,
-  id => ({ apiName: id, games: 0, avgPlacement: null, top4Rate: null, top1Rate: null, pickRate: null, topUsers: [] }),
-);
 
 // Ab hier steht das Fenster neben den Reihen (lg in ItemDetailPanel). Darunter ist
 // es ein Blatt, das die Seite verdeckt: dort muss Zurueck es schliessen.

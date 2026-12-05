@@ -3,7 +3,12 @@
 // Buchstaben, nur wenn belegt. Reine Funktionen, damit die Regeln ohne Browser
 // testbar sind. Grenzen stehen in tft-tier-letter.ts, nicht hier.
 import { itemBucketOf } from './tft-item-bucket';
-import { itemTakesTier, tierLetterOf, TIER_LETTERS, TIER_MIN_GAMES, type TierLetter } from './tft-tier-letter';
+import { itemTakesTier, tierLetterOf, type TierLetter } from './tft-tier-letter';
+import { groupItemTierRows, ITEM_KINDS, ITEM_SORTS, parseItemSort, type ItemKind, type ItemSortBy } from './tft-item-tier-core';
+
+// Arten, Sortierungen und das Ordnen in Reihen stehen importfrei in
+// tft-item-tier-core.ts (die Overwolf-App nutzt sie auch).
+export { ITEM_KINDS, ITEM_SORTS, parseItemSort, type ItemKind, type ItemSortBy };
 import { tftLabel, type TftAssetsBundle } from './tft-cdragon';
 import type { Lang } from './lang-path';
 import type { ItemHolder } from './tft-detail-payload';
@@ -55,19 +60,6 @@ export function holderDeltaText(delta: number): string {
 export function holderDeltaColor(delta: number): string {
   return delta < 0 ? '#3ecf8e' : delta > 0 ? 'var(--pos-loss-text)' : 'var(--fg-secondary)';
 }
-
-export const ITEM_SORTS = ['avg', 'top4', 'win', 'pick', 'games', 'velocity'] as const;
-export type ItemSortBy = (typeof ITEM_SORTS)[number];
-
-export function parseItemSort(v: string | null | undefined): ItemSortBy {
-  return ITEM_SORTS.includes(v as ItemSortBy) ? (v as ItemSortBy) : 'avg';
-}
-
-// Knoepfe der Items-Seite (User 01.11.2026). Wie tft-item-bucket, aber Traenke
-// bekommen einen eigenen Knopf (auch die Radiant-Traenke), und was dort „other"
-// heisst, zaehlt als normales Item, damit nichts nur unter „Alle" auftaucht.
-export const ITEM_KINDS = ['standard', 'radiant', 'artifact', 'emblem', 'potion'] as const;
-export type ItemKind = (typeof ITEM_KINDS)[number];
 
 export function itemKindOf(apiName: string, assets: TftAssetsBundle | null): ItemKind {
   if (/Potion/i.test(apiName)) return 'potion';
@@ -129,65 +121,23 @@ export function itemTierLetter(it: ItemRow, assets: TftAssetsBundle | null): Tie
   return tierLetterOf({ avgPlacement: it.avgPlacement, games: it.games }, 'items');
 }
 
-// Ohne Wert ans Ende, Gleichstand nach Kennung: sonst springen Kacheln zwischen
-// zwei Abrufen.
-function compare(a: ItemRow, b: ItemRow, sort: ItemSortBy, deltaOf?: (apiName: string) => number | null): number {
-  const value = (r: ItemRow): number | null => {
-    switch (sort) {
-      case 'top4': return r.top4Rate == null ? null : -r.top4Rate;
-      case 'win': return r.top1Rate == null ? null : -r.top1Rate;
-      case 'pick': return r.pickRate == null ? null : -r.pickRate;
-      case 'games': return -r.games;
-      // Staerkste Verbesserung zuerst (niedrigerer Ø-Platz ist besser).
-      case 'velocity': return deltaOf ? deltaOf(r.apiName) : null;
-      default: return r.avgPlacement;
-    }
-  };
-  const av = value(a);
-  const bv = value(b);
-  if (av == null && bv == null) return a.apiName.localeCompare(b.apiName);
-  if (av == null) return 1;
-  if (bv == null) return -1;
-  return av - bv || a.apiName.localeCompare(b.apiName);
-}
-
-// Reihe ohne Buchstaben: Traenke, dann zu wenig Spiele, jeweils nach Spielen. Nach
-// Ø stuende die Health Potion vorn — genau der Fall, wegen dem Traenke keinen
-// Buchstaben haben.
-function unratedBlock(it: ItemRow): number {
-  if (/Potion/i.test(it.apiName)) return 0;
-  return it.games >= TIER_MIN_GAMES.items ? 1 : 2;
-}
-
 export interface ItemTierRow {
   tier: TierLetter | null;
   items: ItemRow[];
 }
 
+/** Reihen S+ … C plus „—" (groupItemTierRows, gleiche Regel wie die App). */
 export function groupItemsByTier(
   items: readonly ItemRow[],
   { assets, sort, deltaOf }: { assets: TftAssetsBundle | null; sort: ItemSortBy; deltaOf?: (apiName: string) => number | null },
 ): ItemTierRow[] {
-  const byTier = new Map<TierLetter | null, ItemRow[]>();
-  for (const it of items) {
-    const tier = itemTierLetter(it, assets);
-    const list = byTier.get(tier);
-    if (list) list.push(it);
-    else byTier.set(tier, [it]);
-  }
-  const rows: ItemTierRow[] = [];
-  // Gleich viele Spiele (zum Set-Start alle 0): nach Art wie im Art-Filter, dann Kennung.
-  const kindRank = (id: string) => ITEM_KINDS.indexOf(itemKindOf(id, assets));
-  for (const tier of [...TIER_LETTERS, null]) {
-    const list = byTier.get(tier);
-    if (!list?.length) continue;
-    list.sort(tier
-      ? (a, b) => compare(a, b, sort, deltaOf)
-      : (a, b) => unratedBlock(a) - unratedBlock(b) || b.games - a.games
-        || kindRank(a.apiName) - kindRank(b.apiName) || a.apiName.localeCompare(b.apiName));
-    rows.push({ tier, items: list });
-  }
-  return rows;
+  return groupItemTierRows(items, {
+    stats: r => ({ id: r.apiName, games: r.games, avg: r.avgPlacement, top4: r.top4Rate, win: r.top1Rate, pick: r.pickRate }),
+    tierOf: it => itemTierLetter(it, assets),
+    kindOf: it => itemKindOf(it.apiName, assets),
+    sort,
+    deltaOf,
+  });
 }
 
 /** Platzverteilung aus den vorhandenen Werten. null, wenn ein Wert fehlt: dann

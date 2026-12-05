@@ -225,6 +225,32 @@ export interface CompanionUnitDetail extends CompanionStats {
   itemSets: Array<CompanionStats & { items: string[] }>;
 }
 
+/** Ab 0.10 (items?list=2): Traeger [Unit, Ø-Platz mit dem Item, Delta zum Ø der Unit ohne Item]. */
+export type CompanionItemHolder = [string, number | null, number | null];
+
+/** Ab 0.10 (items?list=2): Zeile wie /tft/items — nur gelistete Items, Reihen ordnet die App (groupItemTierRows). */
+export interface CompanionItemListRow extends CompanionStats {
+  id: string;
+  pick: number | null;
+  kind: 'standard' | 'radiant' | 'artifact' | 'emblem' | 'potion';
+  tier: string | null;      // S+…C (Item-Grenzen), null = Reihe „—"
+  holders: CompanionItemHolder[];
+  /** Nur wenn die Seite den Knopf „Haeufigste Traeger" zeigt. */
+  holdersCommon?: CompanionItemHolder[];
+  /** Platz je Sortierung aus ungerundeten Werten (itemSortRanks) — Gleichstaende wie die Seite. */
+  ord: { avg: number; top4: number; win: number; pick: number; games: number };
+}
+
+export interface CompanionItemListResponse {
+  v: number;
+  set: number | null;
+  patch: string | null;
+  filters: { region: string; bucket: string; days: number; patch: 'current' };
+  generatedAt: string;
+  setStart: boolean;
+  items: CompanionItemListRow[];
+}
+
 export interface CompanionItemRow extends CompanionStats {
   id: string;
   pick: number | null;

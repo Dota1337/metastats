@@ -250,7 +250,8 @@
       ],
       "used": true,
       "usedBy": [
-        "apps/overwolf-app/src/lib/api.ts"
+        "apps/overwolf-app/src/lib/comp-list.test.ts",
+        "apps/overwolf-app/src/lib/comp-list.ts"
       ]
     },
     {

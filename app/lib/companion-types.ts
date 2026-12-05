@@ -185,6 +185,39 @@ export interface CompanionUnitsResponse {
   units: CompanionUnitRow[];
 }
 
+/** Ab 0.10 (units?list=2): Item einer Unit-Zeile wie auf /tft/units. */
+export interface CompanionUnitItem {
+  id: string;
+  games: number;          // Kopien der Unit mit dem Item
+  avg?: number | null;    // nur ab 30 Kopien (darunter zeigt die Seite keinen Wert)
+  top4?: number | null;
+  /** Farbe wie die Seite: b = besser, w = schlechter als der Schnitt der gezeigten Items. */
+  tone?: 'b' | 'w';
+}
+
+/** Ab 0.10 (units?list=2): Zeile wie /tft/units — nur gezeigte Formen, Reihenfolge der Seite. */
+export interface CompanionUnitListRow extends CompanionStats {
+  id: string;
+  pick: number | null;
+  tier: string | null;     // S+…C, null unter der Mindest-Spielzahl (Units 200)
+  items: CompanionUnitItem[];
+  artifacts?: CompanionUnitItem[];
+  emblems?: CompanionUnitItem[];
+  /** Gleicher Name zweimal (Akali): englischer Synergie-Name fuer „Name (Synergie)". */
+  twin?: string;
+}
+
+export interface CompanionUnitListResponse {
+  v: number;
+  set: number | null;
+  patch: string | null;
+  filters: { region: string; bucket: string; days: number; patch: 'current' };
+  generatedAt: string;
+  /** Set-Start: Units des Ladens ohne Zahlen stehen mit drin (Werte null). */
+  setStart: boolean;
+  units: CompanionUnitListRow[];
+}
+
 export interface CompanionUnitDetail extends CompanionStats {
   v: number;
   id: string;

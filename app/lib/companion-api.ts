@@ -15,16 +15,21 @@ import {
   componentCheckFromItems, namedCarries, REROLL_LEVEL_BY_COST, rerollPlan, shownItems, sortUnitsByImportance,
   type CompRoles, type IsComponent, type RoleUnit,
 } from './tft-comp-roles';
-import { familyTierLetter } from './tft-tier-letter';
+import { familyTierLetter, tierLetterOf } from './tft-tier-letter';
 import { BAG_SIZE, SHOP_ODDS } from './tft-roll-odds';
 import { plantIds, plantNames, plantRules } from './tft-elderwood-plants';
 import { matchupVerdict, type MatchupRow } from './tft-comp-matchups';
 import { DAYS_MAX, DAYS_MIN, FILTER_DEFAULTS, filtersToApiQueryString } from './tft-filters';
+import { twinLabels } from './tft-twin-labels';
+import {
+  unitExtraOk, unitItemBase, unitItemShowsValue, unitItemTone, unitShownIds, unitsTieredFirst,
+  type UnitItem, type UnitRow,
+} from './tft-unit-list';
 import { tierBucketFromParam, type TierBucket } from './tft-tier-bucket';
 import {
   COMPANION_API_VERSION,
   type CompanionComp, type CompanionCompUnit, type CompanionLobbyEntry, type CompanionLobbyPlayer,
-  type CompanionLookups, type CompanionMatch, type CompanionStats, type CompanionVs,
+  type CompanionLookups, type CompanionMatch, type CompanionStats, type CompanionUnitItem, type CompanionUnitListRow, type CompanionVs,
 } from './companion-types';
 
 export * from './companion-types';
@@ -450,4 +455,60 @@ export function toLobbyEntry(
     recent: games.map(g => g.placement),
     carries,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Ab App 0.10 (units?list=2): Units-Liste wie /tft/units.
+
+const prettyUnitId = (id: string) => id.replace(/^(?:TFTd*|Setd+|DA)_(?:d+_)?/, '');
+
+function companionUnitItem(it: UnitItem, base?: number | null): CompanionUnitItem {
+  const out: CompanionUnitItem = { id: it.item, games: Number(it.games) || 0 };
+  if (unitItemShowsValue(it)) {
+    out.avg = round(it.avgPlacement, 2);
+    out.top4 = round(it.top4Rate, 3);
+  }
+  if (base !== undefined) {
+    const tone = unitItemTone(base, it);
+    if (tone) out.tone = tone === 'better' ? 'b' : 'w';
+  }
+  return out;
+}
+
+/**
+ * Zeilen der Units-Seite: je Bild nur die meistgespielte Form (unitShownIds),
+ * mit Buchstaben zuerst (unitsTieredFirst), Items mit Farbe, Artefakte und
+ * Embleme gefiltert (unitExtraOk), Zwillings-Synergie (twinLabels, englisch).
+ * `rows` in der Reihenfolge der Seiten-Route, Set-Start-Zeilen schon dabei.
+ */
+export function companionUnitList(rows: readonly UnitRow[], assets: TftAssetsBundle | null): CompanionUnitListRow[] {
+  const shown = unitShownIds(rows, assets);
+  const shownRows = rows.filter(u => shown.has(u.characterId));
+  const nameOf = (u: UnitRow) => assets?.champions[u.characterId]?.name || prettyUnitId(u.characterId);
+  // Englische Namen, Synergie als Rohname: die App setzt beides in ihre Sprache.
+  const labels = twinLabels(shownRows, {
+    idOf: u => u.characterId,
+    nameOf,
+    traitsOf: u => assets?.champions[u.characterId]?.traits ?? [],
+    traitLabel: tr => tr,
+  });
+  return unitsTieredFirst(shownRows).map(u => {
+    const items = u.topItems || [];
+    const base = unitItemBase(items);
+    const row: CompanionUnitListRow = {
+      id: u.characterId,
+      ...companionStats(u),
+      pick: round(u.pickRate, 4),
+      tier: tierLetterOf({ avgPlacement: u.avgPlacement, games: u.games }, 'units'),
+      items: items.map(it => companionUnitItem(it, base)),
+    };
+    const artifacts = (u.artifacts || []).filter(it => unitExtraOk(it, u.games));
+    const emblems = (u.emblems || []).filter(it => unitExtraOk(it, u.games));
+    if (artifacts.length) row.artifacts = artifacts.map(it => companionUnitItem(it));
+    if (emblems.length) row.emblems = emblems.map(it => companionUnitItem(it));
+    const name = nameOf(u);
+    const label = labels.get(u.characterId);
+    if (label && label !== name && label.startsWith(`${name} (`)) row.twin = label.slice(name.length + 2, -1);
+    return row;
+  });
 }

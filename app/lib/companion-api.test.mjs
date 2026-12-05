@@ -246,3 +246,46 @@ test('list=2: innere Abfrage gleicht der Listen-Adresse der Seite', () => {
   const s = companionListInnerQuery({ patch: 'current', bucket: 'all', days: 3, region: 'all' });
   assert.equal(s, 'patch=current&bucket=all&days=3&region=all&source=data');
 });
+
+// --- Ab App 0.10: Units-Liste wie /tft/units (?list=2) ----------------------
+import { companionUnitList } from './companion-api.ts';
+
+test('units list=2: gezeigte Formen, Buchstaben zuerst, Item-Farbe, Artefakte gefiltert, Zwillinge', () => {
+  const assets = {
+    set: 98,
+    champions: {
+      DA_A1: { name: 'Akali', cost: 3, traits: ['KDA', 'Assassin'], icon: '/tft-extra/a1.png' },
+      DA_A2: { name: 'Akali', cost: 3, traits: ['TrueDamage', 'Assassin'], icon: '/tft-extra/a2.png' },
+      DA_Lux: { name: 'Lux', cost: 2, traits: ['Mage'], icon: 'ASSETS/Characters/TFT98_Lux/Lux.png' },
+      DA_LuxFire: { name: 'Lux', cost: 2, traits: ['Fire'], icon: 'ASSETS/Characters/TFT98_Lux/Lux.png' },
+      DA_Low: { name: 'Low', cost: 1, traits: [], icon: '/tft-extra/low.png' },
+    },
+    items: {},
+  };
+  const row = (id, games, avg, extra = {}) => ({ characterId: id, games, avgPlacement: avg, top4Rate: 0.5, top1Rate: 0.1, pickRate: 0.0123456, ...extra });
+  const rows = [
+    row('DA_Low', 50, 2.0),                       // unter 200 Spielen → ohne Buchstaben, ans Ende
+    row('DA_A1', 1000, 4.1),
+    row('DA_A2', 900, 4.3),
+    row('DA_Lux', 800, 4.5, {
+      topItems: [
+        { item: 'I1', games: 400, avgPlacement: 4.0, top4Rate: 0.6 },   // besser als Schnitt (4,33)
+        { item: 'I2', games: 300, avgPlacement: 4.8, top4Rate: 0.4 },   // schlechter
+        { item: 'I3', games: 20, avgPlacement: 1.0, top4Rate: 0.9 },    // unter 30 Kopien: kein Wert
+      ],
+      artifacts: [{ item: 'X1', games: 40, avgPlacement: 3.0 }, { item: 'X2', games: 10, avgPlacement: 3.0 }],
+    }),
+    row('DA_LuxFire', 100, 4.0),                  // gleiche Form, weniger Spiele → nicht gezeigt
+  ];
+  const out = companionUnitList(rows, assets);
+  assert.deepEqual(out.map(r => r.id), ['DA_A1', 'DA_A2', 'DA_Lux', 'DA_Low']);
+  assert.deepEqual(out.map(r => r.tier), ['S', 'A', 'B', null]);
+  assert.equal(out[0].twin, 'KDA');
+  assert.equal(out[1].twin, 'TrueDamage');
+  assert.equal(out[2].twin, undefined);
+  assert.equal(out[0].pick, 0.0123);
+  const lux = out[2];
+  assert.deepEqual(lux.items.map(i => [i.id, i.tone ?? null, i.avg ?? null]), [['I1', 'b', 4], ['I2', 'w', 4.8], ['I3', null, null]]);
+  assert.deepEqual(lux.artifacts.map(i => i.id), ['X1'], 'unter 30 Kopien bzw. 2 % faellt weg');
+  assert.equal(lux.emblems, undefined);
+});

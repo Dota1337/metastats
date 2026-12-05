@@ -21,52 +21,16 @@ import { heroPatch } from '../../lib/tft-patch-label';
 import TftItemIcon from '../../components/tft/TftItemIcon';
 import { tipAttrs } from '../../lib/tft-tip';
 import UnitUnlockLock from '../../components/tft/UnitUnlockLock';
-import { setStartUnitIds, unitMainOf, withSetStartRows } from '../../lib/tft-set-start-rows';
+import {
+  unitExtraOk, unitItemBase, unitItemShowsValue, unitItemTone, unitSetStartRows, unitShownIds, unitsTieredFirst,
+  type UnitItem, type UnitItemTone, type UnitRow,
+} from '../../lib/tft-unit-list';
 import { twinLabels } from '../../lib/tft-twin-labels';
 
-// Ein Item der Reihe; games = Kopien der Unit mit dem Item. Werte fehlen in
-// gespeicherten Staenden von vor 0097.
-export interface UnitItem {
-  item: string;
-  games: number;
-  avgPlacement?: number | null;
-  top4Rate?: number | null;
-}
-
-export interface UnitRow {
-  characterId: string;
-  games: number;
-  avgPlacement: number | null;
-  top4Rate: number | null;
-  top1Rate: number | null;
-  pickRate: number | null;
-  winShare?: number | null;
-  top4Share?: number | null;
-  topItems?: UnitItem[];
-  artifacts?: UnitItem[];
-  emblems?: UnitItem[];
-}
-
-// Ø-Platz unter einem Item erst ab 30 Kopien, Farbe erst ab 100 Kopien und
-// 0,15 Abstand zum Schnitt der gezeigten Items — darunter ist der Unterschied
-// Rauschen (data-skeptic 17.10.: Unsicherheit ~0,23 bei 100 Kopien). Verglichen
-// wird mit den gezeigten Items, nicht mit der Unit: deren Schnitt enthaelt
-// Kopien ohne Items, dann waere fast jedes Item gruen.
-const ITEM_VALUE_MIN = 30;
-const ITEM_COLOR_MIN = 100;
-const ITEM_COLOR_DELTA = 0.15;
-// Artefakte/Embleme rechts: ab 30 Kopien und 2 % der Kopien der Unit, ohne Farbe
-// (Artefakte kommen aus Augments/Beute und stuenden immer gut da).
-const EXTRA_MIN_SHARE = 0.02;
-const BETTER_COLOR = '#3ecf8e';
-const WORSE_COLOR = 'var(--pos-loss-text)';
-
-// Set-Start (tft-set-start-rows.ts): Units des Ladens ohne Zeile, Werte „—".
-const unitSetStartRows = (assets: TftAssetsBundle, rows: UnitRow[]): UnitRow[] => withSetStartRows(
-  rows, setStartUnitIds(assets), r => r.characterId,
-  id => ({ characterId: id, games: 0, avgPlacement: null, top4Rate: null, top1Rate: null, pickRate: null }),
-  unitMainOf(assets),
-);
+// Regeln der Liste (gezeigte Zeilen, Item-Farbe, Set-Start) stehen in
+// tft-unit-list.ts — die Companion-App bekommt dieselben vom Server.
+export type { UnitItem, UnitRow };
+const TONE_COLOR: Record<Exclude<UnitItemTone, null>, string> = { better: '#3ecf8e', worse: 'var(--pos-loss-text)' };
 
 export default function UnitsClient({ initialFilters, initial }: {
   // Vom Server (page.tsx): Filter aus der Adresse + Standard-Rang, dazu die
@@ -110,27 +74,8 @@ export default function UnitsClient({ initialFilters, initial }: {
       .sort((a, b) => a.name.localeCompare(b.name, lang));
   }, [units, assets, lang]);
 
-  // Riot lists shapeshift forms as separate units (Set 18: Lux has ten, one per
-  // trait) — in the shop they are one champion and all share the same icon.
-  // The list shows only the most-played row per icon; the forms keep their own
-  // ids elsewhere (trait pages need them, each form carries its own trait).
-  // Units whose icon is a hash placeholder instead of a character path
-  // (Teemo, Alune, Riftbeasts) are keyed by their own id so they never merge.
-  // Ab Set 19 (Bilder unter /tft-extra/) greift das Symbol nicht; dort fasst
-  // aliasOf die Kennungen einer Unit zusammen (DA_Ahri19 → DA_19_Ahri).
-  const shownIds = useMemo(() => {
-    const best = new Map<string, UnitRow>();
-    const mainOf = assets ? unitMainOf(assets) : () => undefined;
-    for (const u of units) {
-      const icon = assets?.champions[u.characterId]?.icon;
-      const key = icon && /characters\/[^/]+\//i.test(icon)
-        ? `i:${icon}`
-        : `n:${(mainOf(u.characterId) ?? u.characterId).toLowerCase()}`;
-      const cur = best.get(key);
-      if (!cur || u.games > cur.games) best.set(key, u);
-    }
-    return new Set([...best.values()].map(u => u.characterId));
-  }, [units, assets]);
+  // Je Bild bzw. Haupt-Kennung nur die meistgespielte Form (unitShownIds).
+  const shownIds = useMemo(() => unitShownIds(units, assets), [units, assets]);
 
   // Gleicher Name zweimal (Akali K/DA und True Damage): die eigene Synergie dazu,
   // wie auf /tft/unlocks. Ueber alle gezeigten Zeilen, nicht die gefilterten —
@@ -168,20 +113,8 @@ export default function UnitsClient({ initialFilters, initial }: {
       }
       return true;
     }).filter(u => keep.has(u.characterId));
-    // Same sub-gate sort as /tft/items: untiered (low-sample) units go to
-    // the bottom, tiered units keep their api-sorted order. Without this a
-    // niche unit with 200 games + 3.2 avg sits above the popular meta carry
-    // with 50k games + 3.4 avg, which doesn't match user intent.
-    const tiered: UnitRow[] = [];
-    const untiered: UnitRow[] = [];
-    for (const u of passFilter) {
-      if (tierLetterOf({ avgPlacement: u.avgPlacement, games: u.games }, 'units')) {
-        tiered.push(u);
-      } else {
-        untiered.push(u);
-      }
-    }
-    return [...tiered, ...untiered];
+    // Units mit Buchstaben zuerst (unitsTieredFirst).
+    return unitsTieredFirst(passFilter);
   }, [units, assets, costFilter, traitFilter, search, shownIds, labels, lang]);
 
   // Over all loaded units, not `filtered`, so the item column doesn't shift
@@ -353,24 +286,13 @@ const ARTIFACT_SLOT_WIDTH = 'min-w-[101px]';
 
 function UnitItemRow({ u, assets, t }: { u: UnitRow; assets: TftAssetsBundle | null; t: (k: any) => string }) {
   const items = u.topItems || [];
-  const extraOk = (it: UnitItem) => it.games >= ITEM_VALUE_MIN && it.games >= u.games * EXTRA_MIN_SHARE;
-  const artifacts = (u.artifacts || []).filter(extraOk);
-  const emblems = (u.emblems || []).filter(extraOk);
+  const artifacts = (u.artifacts || []).filter(it => unitExtraOk(it, u.games));
+  const emblems = (u.emblems || []).filter(it => unitExtraOk(it, u.games));
   if (items.length === 0 && artifacts.length === 0 && emblems.length === 0) return null;
-  // Vergleichswert der Farbe: Ø-Platz aller gezeigten Items mit Wert, nach Kopien gewichtet.
-  let sum = 0;
-  let n = 0;
-  for (const it of items) {
-    if (it.avgPlacement == null || it.games < ITEM_VALUE_MIN) continue;
-    sum += it.avgPlacement * it.games;
-    n += it.games;
-  }
-  const base = n > 0 ? sum / n : null;
+  const base = unitItemBase(items);
   const colorOf = (it: UnitItem) => {
-    if (base == null || it.avgPlacement == null || it.games < ITEM_COLOR_MIN) return undefined;
-    const d = it.avgPlacement - base;
-    if (Math.abs(d) < ITEM_COLOR_DELTA) return undefined;
-    return d < 0 ? BETTER_COLOR : WORSE_COLOR;
+    const tone = unitItemTone(base, it);
+    return tone ? TONE_COLOR[tone] : undefined;
   };
   return (
     <div className="flex flex-wrap items-start gap-x-3 gap-y-1.5">
@@ -403,7 +325,7 @@ function ItemWithValue({ it, unitGames, color, assets, t }: {
   it: UnitItem; unitGames: number; color?: string; assets: TftAssetsBundle | null; t: (k: any) => string;
 }) {
   const { lang } = useI18n();
-  const showValue = it.avgPlacement != null && it.games >= ITEM_VALUE_MIN;
+  const showValue = unitItemShowsValue(it);
   const name = tftLabel(assets?.items[it.item], lang) || it.item;
   const parts = [name];
   if (showValue) {

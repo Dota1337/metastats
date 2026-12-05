@@ -19,6 +19,8 @@ import { familyTierLetter } from './tft-tier-letter';
 import { BAG_SIZE, SHOP_ODDS } from './tft-roll-odds';
 import { plantIds, plantNames, plantRules } from './tft-elderwood-plants';
 import { matchupVerdict, type MatchupRow } from './tft-comp-matchups';
+import { DAYS_MAX, DAYS_MIN, FILTER_DEFAULTS, PATCH_NAME_RE, filtersToApiQueryString } from './tft-filters';
+import { tierBucketFromParam, type TierBucket } from './tft-tier-bucket';
 import {
   COMPANION_API_VERSION,
   type CompanionComp, type CompanionCompUnit, type CompanionLobbyEntry, type CompanionLobbyPlayer,
@@ -59,6 +61,38 @@ export function companionJson(
 
 export function companionPreflight(): NextResponse {
   return new NextResponse(null, { status: 204, headers: COMPANION_CORS_HEADERS });
+}
+
+// ---------------------------------------------------------------------------
+// Ab App 0.9 (?list=2): Comp-Liste mit den Filtern der Seite.
+
+/** Filter der Comp-Liste ab App 0.9 — dieselben Grenzen wie /tft/comps (tft-filters.ts). */
+export interface CompanionListQuery {
+  patch: string;     // current | previous | konkreter Patch („19.1b“)
+  bucket: TierBucket;
+  days: number;      // DAYS_MIN..DAYS_MAX
+  region: string;
+}
+
+/** Schalter `list=2` (Abschalter COMPANION_LIST_V2=0: Antwort wie bis 0.8.5). */
+export function companionListV2(sp: URLSearchParams, env: string | undefined = process.env.COMPANION_LIST_V2): boolean {
+  return sp.get('list') === '2' && env !== '0';
+}
+
+// Unbekannte Werte fallen auf den Standard der Seite, nie auf einen Fehler: die
+// App zeigt dann die Standardliste statt gar keiner.
+export function companionListQuery(sp: URLSearchParams): CompanionListQuery {
+  const rawPatch = sp.get('patch') || FILTER_DEFAULTS.patch;
+  const patch = rawPatch === 'current' || rawPatch === 'previous' || PATCH_NAME_RE.test(rawPatch) ? rawPatch : FILTER_DEFAULTS.patch;
+  const daysRaw = parseInt(sp.get('days') || String(FILTER_DEFAULTS.days), 10);
+  const days = Number.isFinite(daysRaw) ? Math.max(DAYS_MIN, Math.min(DAYS_MAX, daysRaw)) : FILTER_DEFAULTS.days;
+  const region = /^[a-z0-9_]{2,20}$/.test(sp.get('region') || '') ? sp.get('region')! : FILTER_DEFAULTS.region;
+  return { patch, bucket: tierBucketFromParam(sp.get('bucket')), days, region };
+}
+
+/** Innere Abfrage an /api/tft/comps: dieselbe Adresse wie die Liste der Seite (useTftCompsData). */
+export function companionListInnerQuery(q: CompanionListQuery): string {
+  return `${filtersToApiQueryString({ patch: q.patch, bucket: q.bucket, days: q.days, region: q.region, velocity: 0 })}&source=data`;
 }
 
 // Bild-Pfade der Seite sind teils relativ (/api/img/...). In der App gibt es

@@ -2,9 +2,14 @@
 // nur aktuelles Set), auf das zugeschnitten, was die App anzeigt, statt der
 // Rohzeilen. Die Daten kommen aus der bestehenden Comps-Route im selben
 // Prozess, damit es nur einen Lesepfad zur Datenbank gibt.
+// Ab App 0.9 mit ?list=2: Filter der Seite und alle Comps (listV2 unten); ohne
+// den Schalter bleibt die Antwort fuer 0.8.x Zeichen fuer Zeichen wie bisher.
 import { NextRequest } from 'next/server';
 import { GET as compsGET } from '../../../tft/comps/route';
-import { buildCompFamilies, currentSetFamilies, topFamilyKeys } from '../../../../lib/tft-comp-families';
+import { buildCompFamilies, currentSetFamilies, dedupeDupOf, familyCost, topFamilyKeys } from '../../../../lib/tft-comp-families';
+import type { CompFamily } from '../../../../components/tft/CompFamilyRow';
+import { previousPatchOf } from '../../../../lib/snapshot-matrix';
+import type { PatchInfo } from '../../../../lib/tft-filters';
 import type { TftAssetsBundle } from '../../../../lib/tft-cdragon';
 import { callRpc, resolveFilters, rpcWindowArgs } from '../../../../lib/tft-supabase-reader';
 import { resolveGuideId, guideStyleFromUnits } from '../../../../lib/tft-comp-guides';
@@ -12,11 +17,14 @@ import { parseClusterKey } from '../../../../lib/tft-cluster';
 import { loadGuidesFromDisk } from '../../../../lib/tft-comp-guides-server';
 import {
   COMPANION_API_VERSION, EARLY_MIN_GAMES, buildCompanionVs, buildCompanionVsFromMatchups, companionJson,
-  companionPreflight, earlyBoards, toCompanionComp, type CompanionCompsResponse, type CompPairInput,
+  companionListInnerQuery, companionListQuery, companionListV2,
+  companionPreflight, earlyBoards, toCompanionComp, COMPANION_LIST_SORTS, COMPANION_VARIANT_FIELDS,
+  type CompanionComp, type CompanionCompsResponse, type CompanionCompsVsResponse, type CompPairInput,
 } from '../../../../lib/companion-api';
 import { fetchCompMatchups } from '../../../../lib/tft-comp-matchups-server';
 import { trustedSelfOrigin } from '../../../../lib/self-origin';
-import { TFT_DEFAULT_BUCKET } from '../../../../lib/tft-tier-bucket';
+import { TFT_DEFAULT_BUCKET, TIER_BUCKETS } from '../../../../lib/tft-tier-bucket';
+import { REGION_OPTIONS } from '../../../../lib/tft-region-options';
 
 export const maxDuration = 60;
 
@@ -30,9 +38,12 @@ export function OPTIONS() {
 // die Gegnerlisten der Detailseite. Solange das Fenster keine neuen Tage hat,
 // die alte Paar-Abfrage (ohne Rang, ab 10 Spielen je Sub-Cluster-Paar).
 // Scheitert beides, fehlen nur die Matchups.
+// opp: Gegner-Comps (ab 0.9 nur die Top 40, sonst waechst die Abfrage mit dem
+// Quadrat aller Comps); ohne = jede gegen jede.
 async function companionVs(
   comps: CompanionCompsResponse['comps'],
   filtersPromise: ReturnType<typeof resolveFilters>,
+  opp: CompanionCompsResponse['comps'] | null = null,
 ): Promise<ReturnType<typeof buildCompanionVs>> {
   let f: Awaited<typeof filtersPromise>;
   try {
@@ -42,8 +53,9 @@ async function companionVs(
     return {};
   }
   const fams = [...new Set(comps.flatMap(c => c.members ?? [c.key]))];
+  const oppFams = opp ? [...new Set(opp.flatMap(c => c.members ?? [c.key]))] : fams;
   try {
-    const m = await fetchCompMatchups(f, fams, fams);
+    const m = await fetchCompMatchups(f, fams, oppFams);
     if (m.days > 0) return buildCompanionVsFromMatchups(comps, m.rows);
   } catch (e) {
     console.warn('[companion/comps] comp_matchups skipped, old pairs:', (e as Error).message);
@@ -61,6 +73,8 @@ async function companionVs(
 
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
+  // Ab App 0.9 (?list=2): Filter der Seite, alle Comps, Kosten je Comp.
+  if (companionListV2(sp)) return listV2(request);
   // Region prueft die Comps-Route selbst; hier nur Laenge und Zeichen. Rang: der
   // Standard der Seite, `bucket` der App zaehlt wie bisher nicht.
   const region = /^[a-z0-9_]{2,20}$/.test(sp.get('region') || '') ? sp.get('region')! : 'all';
@@ -118,17 +132,133 @@ export async function GET(request: NextRequest) {
   // Zeile). Die App schickt sie ans Detail mit (?guide=), damit Early Game,
   // Levelplan und Positionen dort aus derselben MetaTFT-Comp kommen. `guideId`
   // und `guides` misst der Abdeckungs-Vertrag (scripts/lib/guide-coverage.mjs).
+  // Spielweise (Reroll / Fast 8) am Key-Carry wie die Comp-Zeile der Seite.
+  attachGuides(out, shown);
+  return companionJson(out, { cdn: 'public, s-maxage=1800, stale-while-revalidate=21600' });
+}
+
+// Anleitung je Comp: dieselbe Zuordnung wie die Comp-Zeile der Seite (am Brett
+// der Zeile) — wie im Zweig bis 0.8.5 oben.
+type Guides = ReturnType<typeof loadGuidesFromDisk>;
+function applyGuide(c: CompanionComp, family: CompFamily, guides: Guides): void {
+  if (!guides) return;
+  const main = family.mainComp;
+  const style = guideStyleFromUnits(parseClusterKey(main.clusterKey || main.slug)?.carry, main.typicalUnits);
+  const id = resolveGuideId(guides, c.members ?? [c.key], c.units.map(u => u.id), [...new Set([...c.carries, ...c.itemCarriers])], style);
+  if (id) c.guideId = id;
+  if (id && Object.keys(earlyBoards(guides.details[id], EARLY_MIN_GAMES)).length > 0) c.hasEarly = true;
+}
+
+function attachGuides(out: CompanionCompsResponse, shown: CompFamily[]): void {
   const guides = loadGuidesFromDisk();
   out.guides = guides ? { set: guides.set, clusterId: guides.clusterId ?? null, fetchedAt: guides.fetchedAt } : null;
-  if (guides) {
-    for (const [i, c] of out.comps.entries()) {
-      // Spielweise (Reroll / Fast 8) am Key-Carry wie die Comp-Zeile der Seite.
-      const main = shown[i].mainComp;
-      const style = guideStyleFromUnits(parseClusterKey(main.clusterKey || main.slug)?.carry, main.typicalUnits);
-      const id = resolveGuideId(guides, c.members ?? [c.key], c.units.map(u => u.id), [...new Set([...c.carries, ...c.itemCarriers])], style);
-      if (id) c.guideId = id;
-      if (id && Object.keys(earlyBoards(guides.details[id], EARLY_MIN_GAMES)).length > 0) c.hasEarly = true;
+  for (const [i, c] of out.comps.entries()) applyGuide(c, shown[i], guides);
+}
+
+// Kurz zwischenspeichern statt no-store: sonst trifft jeder neue Versuch der
+// App wieder die Datenbank (Rang ausserhalb des Vorrats ueber alle Regionen).
+const LIST_FAIL = { cdn: 'public, s-maxage=10, stale-while-revalidate=60', browser: 'no-store' };
+
+// App 0.9 (?list=2): Liste mit Patch/Rang/Tage/Region der Seite. Geliefert
+// werden ALLE Comps des laufenden Sets, sortiert nach Ø wie die Seite. Die
+// Sortierung waehlt auf der Seite auch die gezeigte Variante — die steht je
+// Comp in `bySort` (nur abweichende Felder), damit eine Adresse je Filter
+// reicht. Kosten- und Erweitert-Filter, der Schnitt auf die 40 meistgespielten,
+// die Sortierung und die Suche laufen in der App mit derselben Regel
+// (tft-comp-adv-core.ts) — ein Kosten-Knopf im Spiel wartet so nie aufs Netz.
+// Matchups (Datenbank-Abfrage je Fehlgriff) kommen getrennt mit &part=vs, erst
+// wenn die App eine Comp oeffnet.
+async function listV2(request: NextRequest) {
+  const sp = request.nextUrl.searchParams;
+  const q = companionListQuery(sp);
+  const inner = new URL('/api/tft/comps', request.nextUrl.origin);
+  inner.search = companionListInnerQuery(q);
+  const filtersPromise = resolveFilters(inner.searchParams);
+  filtersPromise.catch(() => {});
+
+  const [res, assets] = await Promise.all([
+    compsGET(new NextRequest(inner)),
+    fetch(`${trustedSelfOrigin(request.nextUrl)}/tft-assets.json`).then(r => (r.ok ? r.json() as Promise<TftAssetsBundle> : null)).catch(() => null),
+  ]);
+  if (!res.ok) {
+    return companionJson({ v: COMPANION_API_VERSION, error: 'comps_unavailable' }, { status: 503, ...LIST_FAIL });
+  }
+  const body = await res.json() as {
+    comps?: Parameters<typeof buildCompFamilies>[0];
+    filters?: { patch?: string; set?: number; bucket?: string; days?: number; region?: string };
+    patches?: PatchInfo[];
+  };
+  const rows = body.comps ?? [];
+  const families = currentSetFamilies(buildCompFamilies(rows, 'avg', assets), assets);
+
+  if (sp.get('part') === 'vs') {
+    // Wie bis 0.8.5: Matchups unter den 40 meistgespielten Comps des Filters.
+    const top = topFamilyKeys(families);
+    const comps = families.filter(f => !top || top.has(f.familyKey)).map(f => toCompanionComp(f, assets));
+    const out: CompanionCompsVsResponse = { v: COMPANION_API_VERSION, vs: await companionVs(comps, filtersPromise) };
+    return companionJson(out, { cdn: 'public, s-maxage=1800, stale-while-revalidate=21600' });
+  }
+
+  const guides = loadGuidesFromDisk();
+  const comps = families.map(f => {
+    const c = toCompanionComp(f, assets);
+    c.cost = assets ? familyCost(f, assets) : null;
+    return c;
+  });
+  attachGuides({ comps } as CompanionCompsResponse, families);
+
+  // Varianten je Sortierung: dieselben Zeilen, nur die gezeigte Variante wechselt.
+  for (const sort of COMPANION_LIST_SORTS) {
+    if (sort === 'avg') continue;
+    const bySortFam = new Map(currentSetFamilies(buildCompFamilies(rows, sort, assets), assets).map(f => [f.familyKey, f]));
+    for (const c of comps) {
+      const f = bySortFam.get(c.key);
+      if (!f) continue;
+      const alt = toCompanionComp(f, assets);
+      applyGuide(alt, f, guides);
+      const diff: Partial<CompanionComp> = {};
+      for (const k of COMPANION_VARIANT_FIELDS) {
+        if (JSON.stringify(alt[k] ?? null) !== JSON.stringify(c[k] ?? null)) (diff as Record<string, unknown>)[k] = alt[k] ?? null;
+      }
+      if (Object.keys(diff).length) (c.bySort ??= {})[sort] = diff;
     }
   }
+  // Doppel fuer die Kachel-Uebersicht (dedupeByCarry) als Beziehung.
+  const dup = dedupeDupOf(families);
+  for (const c of comps) { const d = dup.get(c.key); if (d) c.dupOf = d; }
+
+  // Patch-Auswahl wie die Seite (PatchOptions): aktuell, uebersprungene
+  // Kurz-Patches, Vorpatch mit genug Datentagen.
+  const patches = body.patches ?? [];
+  const newest = patches[0];
+  const previous = newest ? previousPatchOf(patches, newest.patch) : null;
+  const prevIdx = previous ? patches.indexOf(previous) : patches.length;
+  const patchOptions = newest ? [
+    { value: 'current', patch: newest.patch },
+    ...patches.slice(1, prevIdx).map(p => ({ value: p.patch, patch: p.patch })),
+    ...(previous ? [{ value: 'previous', patch: previous.patch }] : []),
+  ] : [];
+
+  const out: CompanionCompsResponse = {
+    v: COMPANION_API_VERSION,
+    set: body.filters?.set ?? assets?.set ?? null,
+    patch: body.filters?.patch ?? null,
+    filters: {
+      region: body.filters?.region ?? q.region,
+      bucket: body.filters?.bucket ?? q.bucket,
+      days: body.filters?.days ?? q.days,
+      patch: q.patch,
+    },
+    generatedAt: new Date().toISOString(),
+    comps,
+    tierScale: 2,
+    guides: guides ? { set: guides.set, clusterId: guides.clusterId ?? null, fetchedAt: guides.fetchedAt } : null,
+    full: true,
+    patchOptions,
+    filterOptions: {
+      buckets: [...TIER_BUCKETS],
+      regions: REGION_OPTIONS.map(o => (o.label ? { value: o.value, label: o.label } : { value: o.value })),
+    },
+  };
   return companionJson(out, { cdn: 'public, s-maxage=1800, stale-while-revalidate=21600' });
 }

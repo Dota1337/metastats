@@ -1,4 +1,5 @@
 'use client';
+import { REGION_OPTIONS as REGION_LIST } from '../../lib/tft-region-options';
 import type { ReactNode } from 'react';
 import { useI18n, type TranslationKey } from '../../lib/i18n';
 import { tftPatchLabel } from '../../lib/tft-patch-label';
@@ -12,24 +13,8 @@ import { usePartialAsOf, usePartialTime } from '../../lib/usePartialAsOf';
 // If you add a region or bucket group there, mirror it here.
 interface Option { value: string; labelKey?: string; label?: string }
 
-const REGION_OPTIONS: Option[] = [
-  { value: 'all',   labelKey: 'tft.filter.allRegions' },
-  { value: 'euw1',  label: 'EUW' },
-  { value: 'eun1',  label: 'EUNE' },
-  { value: 'kr',    label: 'KR' },
-  { value: 'na1',   label: 'NA' },
-  { value: 'br1',   label: 'BR' },
-  { value: 'jp1',   label: 'JP' },
-  { value: 'la1',   label: 'LAN' },
-  { value: 'la2',   label: 'LAS' },
-  { value: 'oc1',   label: 'OCE' },
-  { value: 'tr1',   label: 'TR' },
-  { value: 'ru',    label: 'RU' },
-  { value: 'me1',   label: 'ME' },
-  { value: 'sg2',   label: 'SG' },
-  { value: 'tw2',   label: 'TW' },
-  { value: 'vn2',   label: 'VN' },
-];
+// Liste in lib/tft-region-options.ts (auch die Overwolf-App liest sie).
+const REGION_OPTIONS: readonly Option[] = REGION_LIST;
 
 // Kurzname einer Region (euw1 → EUW), gleiche Quelle wie das Filter-Menue.
 export function regionShortLabel(region: string): string {

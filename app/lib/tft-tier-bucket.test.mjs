@@ -41,7 +41,7 @@ test('Standard: Alle Raenge, eine Stelle fuer Listen, Detailseiten und Server', 
   assert.equal(expandBuckets('quatsch'), BUCKET_GROUPS[TFT_DEFAULT_BUCKET]);
 });
 
-test('jeder Rang und jede Region der Liste kommt auf den Detailseiten unveraendert an', () => {
+test('jeder Rang und jede Region der Liste kommt auf den Detailseiten unveraendert an', async () => {
   const src = read('../components/tft/StatsFilterBar.tsx');
   assert.match(src, /const BUCKET_OPTIONS: Option\[\] = TIER_BUCKETS\.map/);
   for (const bucket of TIER_BUCKETS) {
@@ -51,8 +51,10 @@ test('jeder Rang und jede Region der Liste kommt auf den Detailseiten unveraende
     assert.equal(traitFiltersFrom(sp).bucket, bucket);
     assert.ok(BUCKET_GROUPS[bucket] || expandBuckets(bucket).join() === bucket, `API kennt ${bucket} nicht`);
   }
-  const block = src.match(/const REGION_OPTIONS: Option\[\] = \[([\s\S]*?)\];/);
-  const regions = [...block[1].matchAll(/value:\s*'([^']+)'/g)].map(m => m[1]);
+  // Regionen der Filterleiste liegen seit App 0.9 in tft-region-options.ts.
+  assert.match(src, /from '\.\.\/\.\.\/lib\/tft-region-options'/);
+  const { REGION_OPTIONS } = await import('./tft-region-options.ts');
+  const regions = REGION_OPTIONS.map(o => o.value);
   assert.equal(regions.length, REGION_GROUPS.all.length + 1);
   for (const region of regions) assert.equal(detailFiltersFrom(new URLSearchParams({ region })).region, region);
 });

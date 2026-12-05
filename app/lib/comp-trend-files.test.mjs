@@ -29,10 +29,12 @@ test('Gruppen: Teil der Auswahl der Detailseite, Standard dabei', async () => {
   assert.ok(TREND_BUCKET_GROUPS.includes(TFT_DEFAULT_BUCKET));
   const detail = readFileSync(new URL('../tft/comps/[slug]/CompDetailClient.tsx', import.meta.url), 'utf8');
   assert.match(detail, /<RegionOptions \/>/);
-  const src = readFileSync(new URL('../components/tft/StatsFilterBar.tsx', import.meta.url), 'utf8');
-  const block = src.match(/const REGION_OPTIONS: Option\[\] = \[([\s\S]*?)\];/);
-  assert.ok(block, 'REGION_OPTIONS in StatsFilterBar.tsx nicht gefunden');
-  const values = [...block[1].matchAll(/value:\s*'([^']+)'/g)].map((m) => m[1]);
+  // Regionen der Filterleiste: seit App 0.9 in tft-region-options.ts
+  // (StatsFilterBar und die Overwolf-App lesen dieselbe Liste).
+  const bar = readFileSync(new URL('../components/tft/StatsFilterBar.tsx', import.meta.url), 'utf8');
+  assert.match(bar, /from '\.\.\/\.\.\/lib\/tft-region-options'/);
+  const { REGION_OPTIONS } = await import('./tft-region-options.ts');
+  const values = REGION_OPTIONS.map((o) => o.value);
   assert.deepEqual(TREND_REGION_GROUPS.filter((r) => !values.includes(r)), []);
   assert.equal(values[0], 'all');
 });

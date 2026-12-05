@@ -18,7 +18,7 @@ import { plantBundleFor } from '../../../../lib/tft-classify-comp';
 import { compBoardPlants } from '../../../../lib/tft-comp-board';
 import {
   BOARD_UNIT_RE, COMPANION_API_VERSION, EARLY_MIN_GAMES, POSITIONING_MIN_GAMES,
-  buildCompBoards, companionJson, companionPreflight, companionStats, compPositioning, parseGuideParam, pickLevelBoards,
+  buildCompBoards, companionJson, companionListQuery, companionListV2, companionPreflight, companionStats, compPositioning, parseGuideParam, pickLevelBoards,
   type CellShares, type CompanionCompDetail,
 } from '../../../../lib/companion-api';
 import { TFT_DEFAULT_BUCKET } from '../../../../lib/tft-tier-bucket';
@@ -27,6 +27,10 @@ export const maxDuration = 60;
 
 const NO_STORE = { cdn: 'no-store', browser: 'no-store' };
 const CACHE = { cdn: 'public, s-maxage=1800, stale-while-revalidate=21600' };
+// Ab 0.9 (Filter der Liste): Fehlschlag kurz zwischenspeichern, sonst trifft
+// jeder neue Klick wieder die Datenbank (Rang ausserhalb des Vorrats).
+const FAIL_SHORT = { cdn: 'public, s-maxage=10, stale-while-revalidate=60', browser: 'no-store' };
+const MISSING_SHORT = { cdn: 'public, s-maxage=60', browser: 'no-store' };
 
 export function OPTIONS() {
   return companionPreflight();
@@ -46,17 +50,21 @@ export async function GET(request: NextRequest) {
   // nicht (kein Name, kein Bild) und bekommen weiter Bretter ohne.
   const withPlants = sp.get('plants') === '1';
 
+  // Ab App 0.9 (?list=2): Patch, Rang und Tage der Comp-Liste, damit Detail und
+  // Liste dieselben Zahlen zeigen. Ohne den Schalter wie bis 0.8.5.
+  const lq = companionListV2(sp) ? companionListQuery(sp) : null;
+
   const origin = request.nextUrl.origin;
   const inner = new URL('/api/tft/comps', origin);
   inner.search = new URLSearchParams({
-    slug, patch: 'current', bucket: TFT_DEFAULT_BUCKET, days: '3', region,
+    slug, patch: lq?.patch ?? 'current', bucket: lq?.bucket ?? TFT_DEFAULT_BUCKET, days: String(lq?.days ?? 3), region,
     // Wie die Detailseite — nur fuer diese Anfrage gibt es den vorberechneten
     // Stand (snapshot-matrix DETAIL_MIN_GAMES), sonst rechnet die DB live.
     minGames: '30', variant: 'family',
   }).toString();
   const res = await compsGET(new NextRequest(inner));
   if (!res.ok) {
-    return companionJson({ v: COMPANION_API_VERSION, error: 'comp_unavailable' }, { status: 503, ...NO_STORE });
+    return companionJson({ v: COMPANION_API_VERSION, error: 'comp_unavailable' }, { status: 503, ...(lq ? FAIL_SHORT : NO_STORE) });
   }
   const body = await res.json().catch(() => null) as {
     comp?: {
@@ -72,7 +80,7 @@ export async function GET(request: NextRequest) {
   } | null;
   const comp = body?.comp;
   if (!comp) {
-    return companionJson({ v: COMPANION_API_VERSION, error: 'not_found' }, { status: 404, ...NO_STORE });
+    return companionJson({ v: COMPANION_API_VERSION, error: 'not_found' }, { status: 404, ...(lq ? MISSING_SHORT : NO_STORE) });
   }
 
   // Feld-Anteile je Unit (by-units nimmt hoechstens 12 Units je Anfrage).

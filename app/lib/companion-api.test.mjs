@@ -222,3 +222,25 @@ test('toLobbyEntry: Rang, Platzierungen und haeufigste Carries; unbekannt = leer
   const none = toLobbyEntry('B#EUW', null, []);
   assert.deepEqual(none, { name: 'B#EUW', found: false, tier: null, division: null, lp: null, recent: [], carries: [] });
 });
+
+// --- Ab App 0.9: Comp-Liste mit den Filtern der Seite (?list=2) -------------
+import { companionListInnerQuery, companionListQuery, companionListV2 } from './companion-api.ts';
+
+test('list=2: nur mit Schalter, Abschalter COMPANION_LIST_V2=0', () => {
+  assert.equal(companionListV2(new URLSearchParams('list=2'), undefined), true);
+  assert.equal(companionListV2(new URLSearchParams('list=2'), '0'), false);
+  assert.equal(companionListV2(new URLSearchParams('tiers=2'), undefined), false);
+});
+
+test('list=2: Filter mit den Grenzen der Seite, Unsinn faellt auf den Standard', () => {
+  const q = companionListQuery(new URLSearchParams('patch=19.1b&bucket=master_plus&days=5&region=euw1&sort=pick'));
+  assert.deepEqual(q, { patch: '19.1b', bucket: 'master_plus', days: 5, region: 'euw1' });
+  const d = companionListQuery(new URLSearchParams('patch=../x&bucket=quatsch&days=99&region=EU%20W'));
+  assert.deepEqual(d, { patch: 'current', bucket: 'all', days: 7, region: 'all' });
+  assert.equal(companionListQuery(new URLSearchParams('')).days, 3);
+});
+
+test('list=2: innere Abfrage gleicht der Listen-Adresse der Seite', () => {
+  const s = companionListInnerQuery({ patch: 'current', bucket: 'all', days: 3, region: 'all' });
+  assert.equal(s, 'patch=current&bucket=all&days=3&region=all&source=data');
+});

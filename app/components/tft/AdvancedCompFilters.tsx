@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import { useI18n, type TranslationKey } from '../../lib/i18n';
 import { ADV_DEFAULT, isAdvActive, type AdvancedFilters, type CostGroup } from '../../lib/tft-comp-adv-filters';
+import { ADV_PRESETS, sameThresholds } from '../../lib/tft-comp-adv-core';
 
 // W1-C: Multi-Criteria-Filter — Pro-Tool, um versteckte Power-Comps zu finden
 // (z.B. „avgPlace<4.4 UND pickrate<5% UND games>500" = under-the-radar S-Tier).
@@ -15,11 +16,10 @@ import { ADV_DEFAULT, isAdvActive, type AdvancedFilters, type CostGroup } from '
 // "Hidden Gems" trifft S-Tier-Comps unter 5% Pickrate (= das, was die meisten
 // Leute übersehen). "Safe Picks" priorisiert Konsistenz. "Tournament-strong"
 // belohnt high-roll-potential (Top1) bei akzeptablem Floor.
-const PRESETS: { key: string; labelKey: string; filters: AdvancedFilters }[] = [
-  { key: 'gems',       labelKey: 'tft.adv.preset.gems',       filters: { ...ADV_DEFAULT, avgPlaceMax: 4.4, pickMaxPct: 5, gamesMin: 200 } },
-  { key: 'safe',       labelKey: 'tft.adv.preset.safe',       filters: { ...ADV_DEFAULT, top4MinPct: 55, gamesMin: 300 } },
-  { key: 'tournament', labelKey: 'tft.adv.preset.tournament', filters: { ...ADV_DEFAULT, top1MinPct: 18, gamesMin: 200 } },
-];
+// Werte im importfreien Kern (tft-comp-adv-core.ts) — dieselben Vorlagen in der Overwolf-App.
+const PRESETS: { key: string; labelKey: TranslationKey; filters: AdvancedFilters }[] = ADV_PRESETS.map(p => ({
+  key: p.key, labelKey: `tft.adv.preset.${p.key}` as TranslationKey, filters: p.filters,
+}));
 
 interface Props {
   filters: AdvancedFilters;
@@ -36,10 +36,6 @@ interface Props {
 // 13.11.2026: Kosten- und Preset-Knoepfe stehen in einer Zeile, „Reroll" +
 // „Hidden Gems" wirken zusammen). Deshalb vergleicht die Markierung nur die
 // Schwellen, nicht die Kosten-Wahl.
-function sameThresholds(a: AdvancedFilters, b: AdvancedFilters): boolean {
-  return a.avgPlaceMax === b.avgPlaceMax && a.top4MinPct === b.top4MinPct
-    && a.top1MinPct === b.top1MinPct && a.pickMaxPct === b.pickMaxPct && a.gamesMin === b.gamesMin;
-}
 
 export default function AdvancedCompFilters({ filters, onChange, resultCount, totalCount, trailing }: Props) {
   const { t } = useI18n();

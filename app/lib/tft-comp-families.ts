@@ -10,6 +10,7 @@ import { sumDeltaKeys, type PatchDelta, type PatchDeltaIndex } from './tft-patch
 import { sumMinorRows, type MinorCompRow } from './tft-comp-minor-rows';
 import { boardGroups, boardJoinRule, sumBoardUnits, type BoardGroupOptions, type RestUnit } from './tft-comp-build-group';
 import { familyKeyOf } from './tft-comp-path';
+import { TOP_FAMILY_LIMIT, topKeysByGames } from './tft-comp-adv-core';
 
 // 'velocity' = „Trending": nach dem Vorpatch-Vergleich der Familie
 // (attachPatchDeltas); die Familienbildung selbst rechnet dann wie bei 'avg'.
@@ -56,7 +57,8 @@ export function rowFamilyKey(c: { compKey?: string | null; slug?: string | null;
 
 // Wie viele Comp-Familien die Liste hoechstens zeigt. Gemessen 2026-08-27:
 // die 40 meistgespielten decken 62 % aller Spiele ab.
-export const TOP_FAMILY_LIMIT = 40;
+// Wert und Regel im importfreien Kern (auch die Overwolf-App nutzt sie).
+export { TOP_FAMILY_LIMIT };
 
 // Familien-Aggregation: gruppiert auf <trait>__<carry>. Pro Familie Aggregat
 // (sum games, weighted avg-Placement/Top4/Top1) + Main-Comp = die nach
@@ -436,13 +438,7 @@ export function familyCost(f: CompFamily, assets: TftAssetsBundle): number | nul
 // 40/41 die Sortierung, wer drin ist — und Startdaten (gerechnet mit avg)
 // zeigten andere Familien als die Uebersicht in einer anderen Sortierung.
 export function topFamilyKeys(families: CompFamily[]): Set<string> | null {
-  if (families.length <= TOP_FAMILY_LIMIT) return null;
-  return new Set(
-    [...families]
-      .sort((a, b) => (b.totalGames ?? 0) - (a.totalGames ?? 0) || a.familyKey.localeCompare(b.familyKey))
-      .slice(0, TOP_FAMILY_LIMIT)
-      .map(f => f.familyKey),
-  );
+  return topKeysByGames(families.map(f => ({ key: f.familyKey, games: f.totalGames })), TOP_FAMILY_LIMIT);
 }
 
 /**
@@ -702,23 +698,43 @@ function boardUnitIds(f: CompFamily): Set<string> {
     .map(u => u.characterId));
 }
 
+type DedupeInfo = { f: CompFamily; named: string[]; core: Set<string>; carriers: Set<string> };
+const dedupeInfo = (f: CompFamily): DedupeInfo => ({
+  f,
+  named: namedCarries({ carries: f.carries, tanks: f.tanks }, f.carry),
+  core: boardUnitIds(f),
+  carriers: new Set([...(f.carries || []), ...(f.itemCarriers || [])]),
+});
+// x ist ein Doppel der (besseren, behaltenen) k.
+const isDedupeDup = (k: DedupeInfo, x: DedupeInfo): boolean =>
+  (k.named.length > 0 && k.named.every(c => x.carriers.has(c)) && x.named.every(c => k.carriers.has(c)))
+  || (k.named.some(c => x.named.includes(c)) && jaccard(k.core, x.core) >= DEDUPE_MIN_JACCARD);
+const dedupeAvp = (f: CompFamily) => f.weightedAvgPlacement ?? Number.POSITIVE_INFINITY;
+const dedupeOrder = (a: DedupeInfo, b: DedupeInfo) => dedupeAvp(a.f) - dedupeAvp(b.f) || (b.f.totalGames ?? 0) - (a.f.totalGames ?? 0);
+
 export function dedupeByCarry(families: CompFamily[]): CompFamily[] {
-  const info = families.map(f => ({
-    f,
-    named: namedCarries({ carries: f.carries, tanks: f.tanks }, f.carry),
-    core: boardUnitIds(f),
-    carriers: new Set([...(f.carries || []), ...(f.itemCarriers || [])]),
-  }));
-  const avp = (f: CompFamily) => f.weightedAvgPlacement ?? Number.POSITIVE_INFINITY;
-  const kept: typeof info = [];
-  for (const x of [...info].sort((a, b) => avp(a.f) - avp(b.f) || (b.f.totalGames ?? 0) - (a.f.totalGames ?? 0))) {
-    const dup = kept.some(k =>
-      (k.named.length > 0 && k.named.every(c => x.carriers.has(c)) && x.named.every(c => k.carriers.has(c)))
-      || (k.named.some(c => x.named.includes(c)) && jaccard(k.core, x.core) >= DEDUPE_MIN_JACCARD));
-    if (!dup) kept.push(x);
+  const info = families.map(dedupeInfo);
+  const kept: DedupeInfo[] = [];
+  for (const x of [...info].sort(dedupeOrder)) {
+    if (!kept.some(k => isDedupeDup(k, x))) kept.push(x);
   }
   const keep = new Set(kept.map(k => k.f));
   return families.filter(f => keep.has(f));
+}
+
+/**
+ * Dieselbe Regel als Beziehung: je Familie die Schluessel der Familien davor
+ * (bessere Ø), als deren Doppel sie gilt. Wer die Familien vorher filtert (App:
+ * Kosten, Erweitert), bekommt mit dupOfKeep exakt dedupeByCarry der gefilterten.
+ */
+export function dedupeDupOf(families: CompFamily[]): Map<string, string[]> {
+  const info = [...families.map(dedupeInfo)].sort(dedupeOrder);
+  const out = new Map<string, string[]>();
+  info.forEach((x, i) => {
+    const dup = info.slice(0, i).filter(k => isDedupeDup(k, x)).map(k => k.f.familyKey);
+    if (dup.length) out.set(x.f.familyKey, dup);
+  });
+  return out;
 }
 
 // Vorpatch-Vergleich (User 18.10.2026) an Familien und Varianten haengen.

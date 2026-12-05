@@ -43,19 +43,50 @@ export interface CompanionComp {
   hasEarly?: true;
   /** MetaTFT-Comp mit Anleitung, dieselbe Zuordnung wie die Comp-Seite; fehlt = keine. */
   guideId?: string;
+  /** Ab 0.9 (?list=2): Kosten der Comp wie die Kosten-Knoepfe der Seite (familyCost), null = unbekannt. */
+  cost?: number | null;
+  /**
+   * Ab 0.9 (?list=2): gezeigte Variante je Sortierung, nur die Felder, die von der
+   * Standard-Variante (Ø) abweichen. Die Seite zeigt bei „Top 4" die Variante mit
+   * der besten Top-4-Rate (buildCompFamilies); die App sortiert selbst.
+   */
+  bySort?: Partial<Record<CompanionListSort, { [K in CompanionVariantField]?: CompanionComp[K] | null }>>;
+  /** Ab 0.9 (?list=2): Comps mit besserem Ø, als deren Doppel diese gilt (Uebersicht, dedupeByCarry). */
+  dupOf?: string[];
 }
+
+/** Felder, die von der gezeigten Variante abhaengen (alles andere sind Familienwerte). */
+export const COMPANION_VARIANT_FIELDS = ['units', 'slug', 'name', 'carries', 'itemCarriers', 'traitLevel', 'avgLevel', 'reroll', 'guideId', 'hasEarly'] as const;
+export type CompanionVariantField = typeof COMPANION_VARIANT_FIELDS[number];
+
+/** Sortierungen der Comp-Liste wie /tft/comps (ohne Trend). Die Sortierung waehlt auch die gezeigte Variante. */
+export const COMPANION_LIST_SORTS = ['avg', 'top4', 'win', 'pick', 'games'] as const;
+export type CompanionListSort = typeof COMPANION_LIST_SORTS[number];
 
 export interface CompanionCompsResponse {
   v: number;
   set: number | null;
   patch: string | null;
-  filters: { region: string; bucket: string; days: number };
+  /** `patch` = gewaehlter Patch (current/previous/„19.1b“), nur mit ?list=2. */
+  filters: { region: string; bucket: string; days: number; patch?: string };
   generatedAt: string;
   comps: CompanionComp[];
   /** 2 = Tier-Skala S+–C nach Ø (Abruf mit ?tiers=2, seit 20.10.2026). */
   tierScale?: 2;
   /** Geladene MetaTFT-Datei; null = keine fuer das laufende Set. */
   guides?: { set: number; clusterId: number | null; fetchedAt: string } | null;
+  /** Ab 0.9 (?list=2): ALLE Comps des Filters statt der Top 40, sortiert nach Ø wie die Seite. */
+  full?: true;
+  /** Ab 0.9 (?list=2): Patch-Auswahl wie die Seite (aktuell, uebersprungene Kurz-Patches, Vorpatch). */
+  patchOptions?: Array<{ value: string; patch: string }>;
+  /** Ab 0.9 (?list=2): Raenge und Regionen der Filterleiste, dieselben Listen wie die Seite. */
+  filterOptions?: { buckets: string[]; regions: Array<{ value: string; label?: string }> };
+}
+
+/** Ab 0.9: Matchups der 40 meistgespielten Comps eines Filters (?list=2&part=vs), erst beim Oeffnen einer Comp. */
+export interface CompanionCompsVsResponse {
+  v: number;
+  vs: Record<string, Record<string, CompanionVs>>;
 }
 
 export interface CompanionLookups {

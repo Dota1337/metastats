@@ -115,12 +115,14 @@ input, select { font: inherit; color: var(--text); }
   display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 4px;
   border-radius: 6px; font-weight: 700; font-size: 13px; background: var(--line); color: var(--muted);
 }
-.tier-splus { background: #f472b6; color: #1f0a16; }
-.tier-s { background: #ff5d5d; color: #1a0b0b; }
-.tier-a { background: #ff9f43; color: #1f1206; }
-.tier-b { background: #f7d154; color: #1f1a06; }
-.tier-c { background: #7ed37e; color: #0b1a0b; }
-.tier-d { background: #6aa8e8; color: #08131f; }
+/* Farben wie die Website (TIER_COLORS in app/lib/tft-tier-letter.ts), Stil wie CompRow: Schrift in der Farbe,
+   Flaeche Alpha 0x28, Rand 1,5 px Alpha 0x55. D gibt es seit 20.10.2026 nicht mehr. */
+.tier-splus { color: #f472b6; background: #f472b628; border: 1.5px solid #f472b655; }
+.tier-s { color: #e0c75a; background: #e0c75a28; border: 1.5px solid #e0c75a55; }
+.tier-a { color: #8a73ff; background: #8a73ff28; border: 1.5px solid #8a73ff55; }
+.tier-b { color: #4a9be6; background: #4a9be628; border: 1.5px solid #4a9be655; }
+.tier-c { color: #9aa6b2; background: #9aa6b228; border: 1.5px solid #9aa6b255; }
+.tier-none { color: #6e7e94; background: #6e7e9428; border: 1.5px solid #6e7e9455; }
 
 .units { display: flex; flex-wrap: wrap; gap: 6px; }
 .unit { position: relative; border-radius: 6px; border: 2px solid var(--c1); background: var(--panel); flex: none; }

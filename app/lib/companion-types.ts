@@ -58,11 +58,41 @@ export interface CompanionComp {
   dupOf?: string[];
   /** Ab 0.10 (?list=2): Reihenfolge, in der die Uebersicht Doppel behaelt (Ø, dann Spiele; dedupeRank). */
   dupRank?: number;
+  /**
+   * Ab 0.10 (?list=2): Familien-Schluessel fuer das Δ zum Vorpatch (compDeltaKeysOf),
+   * nur wenn ungleich [key]: `dk` klassisch gezaehlt, `dkc` je Katalog-Comp.
+   */
+  dk?: string[];
+  dkc?: string[];
 }
 
 /** Felder, die von der gezeigten Variante abhaengen (alles andere sind Familienwerte). */
 export const COMPANION_VARIANT_FIELDS = ['units', 'slug', 'name', 'carries', 'itemCarriers', 'traitLevel', 'avgLevel', 'reroll', 'guideId', 'hasEarly'] as const;
 export type CompanionVariantField = typeof COMPANION_VARIANT_FIELDS[number];
+
+/**
+ * Ab 0.10: Δ zum Vorpatch (/api/companion/v1/delta?entity=&bucket=&region=), getrennt von
+ * den Listen geladen. Patch immer `current`. `pair` null = kein Vergleich (Set-Start, zu
+ * junger Patch, Items in west/asia); `pending` = Zahlen der Box fehlen noch.
+ */
+export interface CompanionDeltaPair { patch: string; prev: string }
+export interface CompanionDeltaSide {
+  pair: CompanionDeltaPair | null;
+  pending?: true;
+  /** Units/Items: je Schluessel [Δ Ø-Platz (jetzt − vorher, roh) oder null unter 150 Spielen, 1 = NEU]. */
+  rows?: Record<string, [number | null, 0 | 1]>;
+  /** Comps: Seiten je Familien-Schluessel (familyDeltaFromSums ueber dk/dkc der Comp). */
+  assign?: 'classic' | 'catalog';
+  sums?: Record<string, [number, number, number, number]>;
+}
+export interface CompanionDeltaResponse {
+  v: number;
+  entity: 'unit' | 'item' | 'comp';
+  /** Units/Items: das eine Paar der Seite. Comps: die Liste (Vorpatch, sonst Haupt-Patch). */
+  list: CompanionDeltaSide;
+  /** Nur Comps: Kacheln der Uebersicht, immer gegen den Vorpatch; fehlt = wie `list`. */
+  tiles?: CompanionDeltaSide;
+}
 
 /** Sortierungen der Comp-Liste wie /tft/comps (ohne Trend). Die Sortierung waehlt auch die gezeigte Variante. */
 export const COMPANION_LIST_SORTS = ['avg', 'top4', 'win', 'pick', 'games'] as const;

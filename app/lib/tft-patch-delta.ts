@@ -138,6 +138,29 @@ export function patchDeltaPair(
   return opts.vs === 'base' ? (o.base ?? o.prev) : (o.prev ?? o.base);
 }
 
+/** Regionen, in denen die Items-Seite keinen Trend zeigt (ItemsClient). */
+export const ITEM_NO_TREND_REGIONS: readonly string[] = ['west', 'asia'];
+
+/**
+ * Das Paar je Art und Ansicht — eine Regel fuer die Hooks der Website
+ * (usePatchDelta) und die Companion-Huelle (App: immer Patch `current`):
+ *   - Items: nur gegen den Vorpatch, nicht in den Regionen west/asia.
+ *   - prevOnly (Comp-Uebersicht): nur gegen den Vorpatch.
+ *   - sonst (Units, Comp-Liste, Traits): gewaehltes Ziel, sonst das andere.
+ */
+export function deltaPairFor(
+  entity: PatchDeltaEntity,
+  patches: readonly PatchInfo[],
+  patchFilter: string,
+  opts: { dataEnd?: string | null; vs?: PatchDeltaVs; prevOnly?: boolean; region?: string } = {},
+): PatchDeltaPair | null {
+  if (entity === 'item') {
+    if (opts.region && ITEM_NO_TREND_REGIONS.includes(opts.region)) return null;
+    return patchDeltaPair(patches, patchFilter, { dataEnd: opts.dataEnd, prevOnly: true });
+  }
+  return patchDeltaPair(patches, patchFilter, { dataEnd: opts.dataEnd, vs: opts.vs, prevOnly: opts.prevOnly });
+}
+
 /** Adresse der Abfrage — feste Reihenfolge, Region immer dabei: gleiche
  *  Ansicht = gleicher Edge-Cache-Schluessel. */
 export function patchDeltaQuery(entity: PatchDeltaEntity, bucket: string, region: string, pair: PatchDeltaPair): string {
@@ -215,6 +238,26 @@ export function deltaFromSums(now: PatchDeltaSum | undefined, prev: PatchDeltaSu
 export function patchDeltaOf(index: PatchDeltaIndex | null, key: string): PatchDelta | null {
   if (!index) return null;
   return deltaFromSums(index.now.get(key), index.prev.get(key), index.entity !== 'comp');
+}
+
+/**
+ * Comp-Seiten vorab je Familien-Schluessel (compTraitFamilyKey des Clusters)
+ * summiert: [Spiele jetzt, Σ Platz jetzt, Spiele vorher, Σ Platz vorher].
+ * Liefert die Companion-Huelle; die App summiert damit ueber die Δ-Schluessel
+ * einer Comp (compDeltaKeysOf) — dieselbe Summe wie attachPatchDeltas, weil
+ * jeder Cluster genau einem Familien-Schluessel gehoert.
+ */
+export type PatchDeltaFamilySums = Record<string, [number, number, number, number]>;
+
+export function familyDeltaFromSums(sums: PatchDeltaFamilySums, keys: Iterable<string>): PatchDelta | null {
+  const now: PatchDeltaSum = { g: 0, s: 0 };
+  const prev: PatchDeltaSum = { g: 0, s: 0 };
+  for (const k of new Set(keys)) {
+    const x = sums[k];
+    if (!x) continue;
+    now.g += x[0]; now.s += x[1]; prev.g += x[2]; prev.s += x[3];
+  }
+  return deltaFromSums(now, prev, false);
 }
 
 /** Summe ueber mehrere Comp-Cluster, jede Seite fuer sich (Σ Platz / Σ Spiele

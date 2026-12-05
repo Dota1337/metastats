@@ -6,7 +6,8 @@ import { compTraitFamilyKey, parseClusterKey, parseFamilyKey } from './tft-clust
 import { tftIsEmblem, tftLabel, type LocalizedNames, type TftAssetsBundle } from './tft-cdragon';
 import type { Lang } from './lang-path';
 import { computeRoles, componentCheckFromItems, coreFlexMap, jaccard, namedCarries, rerollPlan, resolveFamilies, sumUnits, type CoreFlexKind } from './tft-comp-roles';
-import { sumDeltaKeys, type PatchDelta, type PatchDeltaIndex } from './tft-patch-delta';
+import { sumDeltaKeys, type PatchDelta, type PatchDeltaFamilySums, type PatchDeltaIndex } from './tft-patch-delta';
+import type { CompAssign } from './snapshot-matrix';
 import { sumMinorRows, type MinorCompRow } from './tft-comp-minor-rows';
 import { boardGroups, boardJoinRule, sumBoardUnits, type BoardGroupOptions, type RestUnit } from './tft-comp-build-group';
 import { familyKeyOf } from './tft-comp-path';
@@ -754,6 +755,32 @@ export function dedupeRank(families: CompFamily[]): Map<string, number> {
 // der Familie (wie ihre uebrigen Zahlen), Unterzeilen den ihrer Variante.
 // sortByDelta (Trending): beste Verbesserung zuerst, ohne Wert ans Ende,
 // Gleichstand nach Ø-Platz. Ohne Index unveraendert.
+/**
+ * Familien-Schluessel, ueber deren Cluster das Δ einer Familie summiert wird.
+ * Beide Seiten je Katalog-Comp gezaehlt: ihre Zeilen tragen schon den
+ * Comp-Schluessel, die klassischen Mitglieder wuerden fremde Comps mitzaehlen.
+ * Zusammengelegte Comp: alle Teil-Comps zaehlen, sonst stuende die Summe gegen
+ * nur eine Teil-Comp des Vorpatches.
+ */
+export function compDeltaKeysOf(f: Pick<CompFamily, 'familyKey' | 'memberKeys' | 'partKeys'>, assign?: CompAssign): string[] {
+  return assign === 'catalog'
+    ? (f.partKeys ?? [f.familyKey])
+    : [...new Set([...(f.memberKeys ?? [f.familyKey]), ...(f.partKeys ?? [])])];
+}
+
+/** Beide Seiten je Familien-Schluessel summiert (Companion-Huelle, familyDeltaFromSums). */
+export function compDeltaFamilySums(index: PatchDeltaIndex): PatchDeltaFamilySums {
+  const out: PatchDeltaFamilySums = {};
+  const add = (k: string, i: 0 | 2, g: number, s: number) => {
+    const fk = compTraitFamilyKey(k);
+    const x = (out[fk] ??= [0, 0, 0, 0]);
+    x[i] += g; x[i + 1] += s;
+  };
+  for (const [k, v] of index.now) add(k, 0, v.g, v.s);
+  for (const [k, v] of index.prev) add(k, 2, v.g, v.s);
+  return out;
+}
+
 export function attachPatchDeltas(
   families: CompFamily[],
   index: PatchDeltaIndex | null,
@@ -766,13 +793,7 @@ export function attachPatchDeltas(
     const list = byFamily.get(fk);
     if (list) list.push(k); else byFamily.set(fk, [k]);
   }
-  // Beide Seiten je Katalog-Comp gezaehlt: ihre Zeilen tragen schon den
-  // Comp-Schluessel, die klassischen Mitglieder wuerden fremde Comps mitzaehlen.
-  // Zusammengelegte Comp: alle Teil-Comps zaehlen, sonst stuende die Summe gegen
-  // nur eine Teil-Comp des Vorpatches.
-  const keysOf = (f: CompFamily) => (index.assign === 'catalog'
-    ? (f.partKeys ?? [f.familyKey])
-    : [...new Set([...(f.memberKeys ?? [f.familyKey]), ...(f.partKeys ?? [])])]);
+  const keysOf = (f: CompFamily) => compDeltaKeysOf(f, index.assign);
   const out = families.map(f => {
     const delta = sumDeltaKeys(index, keysOf(f).flatMap(m => byFamily.get(m) ?? []));
     return {

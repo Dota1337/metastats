@@ -172,3 +172,32 @@ test('Comps: Summe ueber mehrere Cluster, gewichtet nach Spielen, nie NEU', () =
   assert.equal(sumDeltaKeys(idx, ['b']).isNew, false);
   assert.equal(patchDeltaOf(idx, 'b').isNew, false);
 });
+
+// --- deltaPairFor: eine Paar-Regel fuer Website-Hooks und Companion-Huelle ---
+import { deltaPairFor, familyDeltaFromSums } from './tft-patch-delta.ts';
+
+test('deltaPairFor: Items nur gegen den Vorpatch und nicht in west/asia', () => {
+  // Units nehmen dasselbe Paar in jeder Region, Items nicht in west/asia (ItemsClient).
+  assert.deepEqual(deltaPairFor('item', PATCHES, 'current', { region: 'all' }), { patch: '18.4', prev: '18.3' });
+  assert.equal(deltaPairFor('item', PATCHES, 'current', { region: 'west' }), null);
+  assert.equal(deltaPairFor('item', PATCHES, 'current', { region: 'asia' }), null);
+  assert.deepEqual(deltaPairFor('unit', PATCHES, 'current', { region: 'west' }), { patch: '18.4', prev: '18.3' });
+});
+
+test('deltaPairFor: gleiche Wahl wie patchDeltaPair, prevOnly fuer die Comp-Uebersicht', () => {
+  for (const list of [PATCHES, LIVE, LONG_BASE]) {
+    assert.deepEqual(deltaPairFor('unit', list, 'current'), patchDeltaPair(list, 'current'));
+    assert.deepEqual(deltaPairFor('comp', list, 'current', { prevOnly: true }), patchDeltaPair(list, 'current', { prevOnly: true }));
+    assert.deepEqual(deltaPairFor('item', list, 'current'), patchDeltaPair(list, 'current', { prevOnly: true }));
+  }
+});
+
+test('familyDeltaFromSums: Summe ueber Familien-Schluessel, doppelte Schluessel nur einmal, nie NEU', () => {
+  const sums = { A: [200, 800, 200, 900], B: [100, 300, 0, 0] };
+  const d = familyDeltaFromSums(sums, ['A', 'B', 'A', 'X']);
+  // jetzt 1100/300, vorher 900/200
+  assert.ok(Math.abs(d.deltaAvgPlace - (1100 / 300 - 4.5)) < 1e-12);
+  assert.equal(d.isNew, false);
+  assert.equal(familyDeltaFromSums(sums, ['X']), null);
+  assert.equal(familyDeltaFromSums({ B: [200, 600, 0, 0] }, ['B']).deltaAvgPlace, null, 'Vorpatch fehlt → kein Δ');
+});

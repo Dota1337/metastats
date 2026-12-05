@@ -268,3 +268,29 @@ test('Katalog-Comp mit label: Link und Sitemap nennen das label, Gruppe bleibt d
   const old = listFamilyTargets(rows.map(({ compLink, ...r }) => r), null);
   assert.equal(old[0].linkKey, comp);
 });
+
+// --- Companion: Familien-Summen + Δ-Schluessel ergeben dasselbe Δ wie attachPatchDeltas ---
+import { compDeltaFamilySums, compDeltaKeysOf } from './tft-comp-families.ts';
+import { familyDeltaFromSums } from './tft-patch-delta.ts';
+
+test('Companion-Δ: compDeltaFamilySums + compDeltaKeysOf = attachPatchDeltas (klassisch und Katalog)', () => {
+  const rows = [
+    [{ k: K1, g: 300, a: 4.0 }, { k: K2, g: 100, a: 3.0 }, { k: K3, g: 250, a: 2.5 }],
+    [{ k: K1, g: 200, a: 4.5 }, { k: K2, g: 200, a: 4.0 }, { k: K3, g: 180, a: 4.25 }],
+  ];
+  const fams = [
+    famOf(K1),
+    famOf(K1, { memberKeys: [compTraitFamilyKey(K1), compTraitFamilyKey(K3)] }),
+    famOf(K3, { partKeys: [compTraitFamilyKey(K3), compTraitFamilyKey(K1)] }),
+  ];
+  for (const assign of [undefined, 'catalog']) {
+    const idx = buildPatchDeltaIndex('comp', { patch: '18.4', prev: '18.3' },
+      { hasData: true, currentPatch: '18.4', previousPatch: '18.3', current: rows[0], previous: rows[1], ...(assign ? { assign } : {}) });
+    const sums = compDeltaFamilySums(idx);
+    for (const f of fams) {
+      const web = attachPatchDeltas([f], idx, false)[0].delta;
+      const app = familyDeltaFromSums(sums, compDeltaKeysOf(f, idx.assign));
+      assert.deepEqual(app, web, `${f.familyKey} ${assign ?? 'classic'}`);
+    }
+  }
+});

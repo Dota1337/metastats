@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   buildPatchDeltaIndex,
-  patchDeltaPair,
+  deltaPairFor,
   patchDeltaQuery,
   type PatchDeltaEntity,
   type PatchDeltaIndex,
@@ -47,8 +47,8 @@ export function usePatchDelta({ entity, filters, patches, dataEnd = null, prevOn
   initial?: PatchDeltaStart | null;
 }): { pair: PatchDeltaPair | null; index: PatchDeltaIndex | null; loading: boolean } {
   const pair = useMemo(
-    () => patchDeltaPair(patches, filters.patch, { dataEnd, vs: filters.deltaVs, prevOnly }),
-    [patches, filters.patch, filters.deltaVs, dataEnd, prevOnly],
+    () => deltaPairFor(entity, patches, filters.patch, { dataEnd, vs: filters.deltaVs, prevOnly, region: filters.region }),
+    [entity, patches, filters.patch, filters.deltaVs, dataEnd, prevOnly, filters.region],
   );
   const url = enabled && pair ? patchDeltaQuery(entity, filters.bucket, filters.region, pair) : null;
   // Letzte eigene Antwort; null = abgerufen, aber ohne Zahlen.

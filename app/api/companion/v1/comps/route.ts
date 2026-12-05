@@ -6,7 +6,7 @@
 // den Schalter bleibt die Antwort fuer 0.8.x Zeichen fuer Zeichen wie bisher.
 import { NextRequest } from 'next/server';
 import { GET as compsGET } from '../../../tft/comps/route';
-import { buildCompFamilies, currentSetFamilies, dedupeDupOf, dedupeRank, familyCost, topFamilyKeys } from '../../../../lib/tft-comp-families';
+import { buildCompFamilies, compDeltaKeysOf, currentSetFamilies, dedupeDupOf, dedupeRank, familyCost, topFamilyKeys } from '../../../../lib/tft-comp-families';
 import type { CompFamily } from '../../../../components/tft/CompFamilyRow';
 import type { PatchInfo } from '../../../../lib/tft-filters';
 import type { TftAssetsBundle } from '../../../../lib/tft-cdragon';
@@ -202,6 +202,12 @@ async function listV2(request: NextRequest) {
   const comps = families.map(f => {
     const c = toCompanionComp(f, assets);
     c.cost = assets ? familyCost(f, assets) : null;
+    // Δ-Schluessel (Pfeile, Trending) — die Zahlen kommen getrennt (delta-Huelle).
+    const one = (keys: string[]) => keys.length === 1 && keys[0] === c.key;
+    const dk = compDeltaKeysOf(f, 'classic');
+    const dkc = compDeltaKeysOf(f, 'catalog');
+    if (!one(dk)) c.dk = dk;
+    if (!one(dkc)) c.dkc = dkc;
     return c;
   });
   attachGuides({ comps } as CompanionCompsResponse, families);

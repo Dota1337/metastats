@@ -283,7 +283,7 @@ test('units list=2: gezeigte Formen, Buchstaben zuerst, Item-Farbe, Artefakte ge
   assert.equal(out[0].twin, 'KDA');
   assert.equal(out[1].twin, 'TrueDamage');
   assert.equal(out[2].twin, undefined);
-  assert.equal(out[0].pick, 0.0123);
+  assert.equal(out[0].pick, 0.012); // 3 Stellen = Anzeige der Seite (1,2 %)
   const lux = out[2];
   assert.deepEqual(lux.items.map(i => [i.id, i.tone ?? null, i.avg ?? null]), [['I1', 'b', 4], ['I2', 'w', 4.8], ['I3', null, null]]);
   assert.deepEqual(lux.artifacts.map(i => i.id), ['X1'], 'unter 30 Kopien bzw. 2 % faellt weg');
@@ -296,16 +296,16 @@ test('lookups v=2: Schloss, Item-Art, Item-Text je Sprache mit Rueckfall, Unlock
     set: 19,
     iconBase: 'https://raw.communitydragon.org/latest/game/',
     champions: {
-      U1: { name: 'Unit', cost: 3, icon: 'u.png', traits: ['T1'] },
+      U1: { name: 'Unit', cost: 3, icon: 'u.png', traits: ['T1'], names: { de: 'Einheit' } },
       L1: { name: 'Locked', cost: 7, icon: 'l.png', traits: ['T1'], unlock: true,
         unlockInfo: { level: 8, keys: ['T1'], texts: { en: ['Win with 4 T1'], de: ['Gewinne mit 4 T1'] } } },
     },
     items: {
-      F1: { name: 'Full', icon: 'f1.png', composition: ['C1', 'C2'], desc: 'Bundle desc' },
+      F1: { name: 'Full', icon: 'f1.png', composition: ['C1', 'C2'], desc: 'Bundle desc', names: { de: 'Voll', ko: '' } },
       P1: { name: 'Potion', icon: 'p1.png' },
       DA_FooRadiant: { name: 'Radiant', icon: 'r.png', desc: '' },
     },
-    traits: { T1: { name: 'Trait', icon: 't.png' } },
+    traits: { T1: { name: 'Trait', icon: 't.png', names: { de: 'Synergie' } } },
     augments: {},
     active: { items: ['F1', 'P1', 'DA_FooRadiant'] },
   };
@@ -323,10 +323,19 @@ test('lookups v=2: Schloss, Item-Art, Item-Text je Sprache mit Rueckfall, Unlock
   assert.equal(de.itemTexts.F1.desc, 'Deutscher Text');
   assert.deepEqual(de.itemTexts.F1.stats, [{ value: '15', label: 'AD' }, { value: '10%', label: 'Angriffstempo' }]);
   assert.deepEqual(de.unlocks, { L1: { level: 8, keys: ['T1'], texts: ['Gewinne mit 4 T1'] } });
+  // Anzeigenamen in der Sprache, `name` bleibt Englisch; gleicher oder fehlender Name → kein label
+  assert.equal(de.champions.U1.label, 'Einheit');
+  assert.equal(de.champions.U1.name, 'Unit');
+  assert.equal(de.champions.L1.label, undefined);
+  assert.equal(de.items.F1.label, 'Voll');
+  assert.equal(de.items.P1.label, undefined);
+  assert.equal(de.traits.T1.label, 'Synergie');
   const ko = toCompanionLookupsV2(assets, { lang: 'ko', texts: null, features });
   assert.equal(ko.itemTexts.F1.desc, 'Bundle desc');      // ohne Item-Texte: Beschreibung aus dem Bundle
   assert.equal(ko.itemTexts.P1, undefined);                // nichts zu zeigen
   assert.deepEqual(ko.unlocks.L1.texts, ['Win with 4 T1']); // Sprache fehlt → Englisch
+  assert.equal(ko.items.F1.label, undefined);              // leerer Name → Englisch
+  assert.equal(toCompanionLookupsV2(assets, { lang: 'en', texts: null, features }).champions.U1.label, undefined);
   // Alte Antwort ohne v=2 unveraendert
   const old = toCompanionLookups(assets);
   assert.equal(old.itemTexts, undefined);

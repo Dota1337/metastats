@@ -132,10 +132,11 @@ export interface CompanionLookups {
   v: number;
   set: number;
   /** `lock` ab v=2: Schloss auf der Kachel wie die Seite (showUnlockLock). */
-  champions: Record<string, { name: string; cost: number; icon: string | null; traits: string[]; lock?: true }>;
+  /** `label` ab v=2 mit lang: Anzeigename in der Sprache (fehlt = wie `name`); `name` bleibt Englisch. */
+  champions: Record<string, { name: string; label?: string; cost: number; icon: string | null; traits: string[]; lock?: true }>;
   /** `kind` ab v=2: Art wie die Items-Seite (itemKindOf). */
-  items: Record<string, { name: string; icon: string | null; recipe?: [string, string]; component?: true; kind?: CompanionItemListRow['kind'] }>;
-  traits: Record<string, { name: string; icon: string | null }>;
+  items: Record<string, { name: string; label?: string; icon: string | null; recipe?: [string, string]; component?: true; kind?: CompanionItemListRow['kind'] }>;
+  traits: Record<string, { name: string; label?: string; icon: string | null }>;
   shopOdds: Record<number, [number, number, number, number, number]>;
   bagSize: Record<number, number>;
   /** Elderwood-Pflanzen, nur mit ?plants=1 (ab App 0.8.4). Namen je Sprache. */

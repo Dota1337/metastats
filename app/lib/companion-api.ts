@@ -10,7 +10,7 @@
 import { NextResponse } from 'next/server';
 import type { CompFamily } from '../components/tft/CompFamilyRow';
 import { isThreeStarUnit, parseClusterKey } from './tft-cluster';
-import { showUnlockLock, tftChampionTileUrl, tftIconUrl, tftTraitDisplayName, tftUnlockTexts, type TftAssetsBundle } from './tft-cdragon';
+import { showUnlockLock, tftChampionTileUrl, tftIconUrl, tftLabel, tftTraitDisplayName, tftUnlockTexts, type TftAssetsBundle } from './tft-cdragon';
 import { sortUnlockRows, unlockLabels, unlockRowsOf } from './tft-unlock-rows';
 import { itemTextFor, type ItemTexts } from './tft-item-texts';
 import { formatTftDesc } from './tft-desc-format';
@@ -505,7 +505,9 @@ export function companionUnitList(rows: readonly UnitRow[], assets: TftAssetsBun
     const row: CompanionUnitListRow = {
       id: u.characterId,
       ...companionStats(u),
-      pick: round(u.pickRate, 4),
+      // 3 Stellen = die Anzeige der Seite ((pickRate*100).toFixed(1)); 4 Stellen + App-Rundung
+      // wichen bei 5/94 Units um 0,1 ab (Garen 19,4 statt 19,5).
+      pick: round(u.pickRate, 3),
       tier: tierLetterOf({ avgPlacement: u.avgPlacement, games: u.games }, 'units'),
       items: items.map(it => companionUnitItem(it, base)),
     };
@@ -566,7 +568,7 @@ export function companionUnlockList(rows: readonly UnitRow[], assets: TftAssetsB
       games: r.games,
       avg: round(r.avgPlacement, 2),
       top4: round(r.top4Rate, 3),
-      pick: round(r.pickRate, 4),
+      pick: round(r.pickRate, 3), // wie die Unlocks-Seite: eine Nachkommastelle in Prozent
     };
     const label = labels.get(r.id);
     const name = r.ch.name || r.id;
@@ -590,12 +592,22 @@ export interface CompanionLookupsV2Opts {
  */
 export function toCompanionLookupsV2(assets: TftAssetsBundle, o: CompanionLookupsV2Opts): CompanionLookups {
   const base = toCompanionLookups(assets, { plants: o.plants });
+  // Anzeigenamen in der Sprache wie die Seite (tftLabel); `name` bleibt Englisch fuer die Logik.
+  const labelOf = (name: string, label: string | undefined) => (label && label !== name ? label : undefined);
   for (const id of Object.keys(base.champions)) {
     if (showUnlockLock(assets, id)) base.champions[id].lock = true;
+    const label = labelOf(base.champions[id].name, tftLabel(assets.champions[id], o.lang));
+    if (label) base.champions[id].label = label;
+  }
+  for (const id of Object.keys(base.traits)) {
+    const label = labelOf(base.traits[id].name, tftTraitDisplayName(assets, id, o.lang));
+    if (label) base.traits[id].label = label;
   }
   const itemTexts: NonNullable<CompanionLookups['itemTexts']> = {};
   for (const id of Object.keys(base.items)) {
     base.items[id].kind = itemKindOf(id, assets);
+    const label = labelOf(base.items[id].name, tftLabel(assets.items[id], o.lang));
+    if (label) base.items[id].label = label;
     const text = itemTextFor(o.texts, id, o.lang);
     const meta = assets.items[id];
     const desc = text?.desc || (meta?.desc ? formatTftDesc(meta.desc) : '');

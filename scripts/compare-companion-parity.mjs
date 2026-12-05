@@ -63,6 +63,9 @@ try {
     same(`units ${tag}: Reihenfolge`, exp.map(u => u.characterId), appUnits.map(u => u.id));
     same(`units ${tag}: Buchstaben`, exp.map(u => tierLetterOf({ avgPlacement: u.avgPlacement, games: u.games }, 'units')), appUnits.map(u => u.tier));
     same(`units ${tag}: Ø`, exp.map(u => r2(u.avgPlacement)), appUnits.map(u => u.avg));
+    // Pickrate wie angezeigt: Seite (pickRate*100).toFixed(1), App dasselbe auf dem gelieferten Wert.
+    const pct1 = v => (v == null ? '—' : (v * 100).toFixed(1));
+    same(`units ${tag}: Pickrate`, exp.map(u => pct1(u.pickRate)), appUnits.map(u => pct1(u.pick)));
 
     // Unlocks (/tft/unlocks): Werte ueber alle Formen, Reihenfolge der Seite.
     const ur = unlockRowsOf(assets, wu.units ?? []);

@@ -72,6 +72,21 @@ export interface ClassifyResult {
 function unitItems(u: ClassifyUnit): string[] {
   return u.itemNames || u.items || [];
 }
+// Spiegel von withDerivedRarity in scripts/lib/tft-classify-comp.mjs (Regel,
+// Messung und Begruendung dort). Liste identisch, der Paritaetstest prueft es.
+export const RARITY_FROM_COST_SETS: ReadonlySet<number> = new Set([18, 19]);
+export function withDerivedRarity(units: ClassifyUnit[], setNumber: number = CURRENT_SET): ClassifyUnit[] {
+  const set = setNumber || CURRENT_SET;
+  if (!Array.isArray(units) || !RARITY_FROM_COST_SETS.has(set)) return units;
+  const costMap = loadBundleDerived(set).costMap;
+  return units.map(u => {
+    if (!u || typeof u.rarity === 'number') return u;
+    const cost = costMap.get(unitCid(u));
+    if (typeof cost !== 'number' || cost < 1) return u;
+    return { ...u, rarity: Math.min(cost, 5) - 1 };
+  });
+}
+
 function unitCid(u: ClassifyUnit): string {
   return u.character_id || u.characterId || '';
 }
@@ -231,7 +246,9 @@ export function classifyComp(participant: ClassifyParticipant, opts: ClassifyOpt
   });
   const primaryTrait = traits[0];
 
-  const units = participant.units || [];
+  // Cache-Zeilen tragen keine rarity — ergaenzt aus den Set-Kosten (des
+  // Bundles, nicht costMapOverride), Spiegel der mjs.
+  const units = withDerivedRarity(participant.units || [], currentSet);
   if (units.length === 0) return null;
 
   // 1) Hero-Augment override

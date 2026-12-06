@@ -97,7 +97,10 @@ function loadCostMap(setNumber) {
 // Cache-Zeilen (tft_player_match_cache.units) tragen keine rarity, Riot schon —
 // und classifyComp nimmt sie als letzten Gleichstands-Entscheid (unten beim
 // Item-Carry und im Rueckfall). Ohne sie waehlt eine Neu-Einordnung aus dem
-// Cache teils einen anderen Carry als der Schreiber beim ersten Mal.
+// Cache teils einen anderen Carry als der Schreiber beim ersten Mal. Seit
+// 06.12.2026 ruft classifyComp das selbst auf (alle Cache-Leser: Onetricks,
+// Rising, Pros-Spezialitaet, Spieler-Bewertung, Neu-Einordnung). Spiegel in
+// app/lib/tft-classify-comp.ts, Gleichlauf im Paritaetstest.
 // Regel rarity = min(Kosten, 5) − 1, gemessen 06.12.2026 auf der Box gegen
 // Riot-Rohspiele: Set 19 517.272 Bretter (Kosten 7 = Smeech/Sona/Rakan/Baron
 // → rarity 4), danach 0 Abweichungen statt 47.438; Set 18 12.816 Bretter,
@@ -202,7 +205,9 @@ export function classifyComp(participant, opts = {}) {
   });
   const primaryTrait = traits[0];
 
-  const units = participant.units || [];
+  // Cache-Zeilen tragen keine rarity — ergaenzt aus den Set-Kosten, damit ein
+  // Gleichstand wie beim Schreiben mit Riots Rohdaten ausgeht (withDerivedRarity).
+  const units = withDerivedRarity(participant.units || [], currentSet);
   if (units.length === 0) return null;
 
   // 1) Hero-Augment override

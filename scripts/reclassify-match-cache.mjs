@@ -60,7 +60,7 @@
  */
 import { writeFileSync, readFileSync, existsSync, statfsSync } from 'node:fs';
 import pg from 'pg';
-import { classifyComp, classifierBundleReady, withDerivedRarity, RARITY_FROM_COST_SETS } from './lib/tft-classify-comp.mjs';
+import { classifyComp, classifierBundleReady, RARITY_FROM_COST_SETS } from './lib/tft-classify-comp.mjs';
 import { CURRENT_SET } from './lib/current-set.mjs';
 
 const args = process.argv.slice(2);
@@ -158,11 +158,10 @@ function classifyRows(rows, counters) {
     counters.processed++;
     // Participant-Shape aus persistiertem JSONB. Cache-Shape (units):
     // { characterId, tier, items } — classifyComp akzeptiert beide Casings.
-    // rarity fehlt im Cache und wird aus den Set-Kosten ergaenzt, sonst
-    // entschiede ein Gleichstand anders als beim Schreiben (siehe main()).
+    // rarity fehlt im Cache; classifyComp ergaenzt sie selbst (siehe main()).
     const cls = classifyComp({
       traits: row.traits || [],
-      units: withDerivedRarity(row.units || [], SET),
+      units: row.units || [],
       augments: row.augments || [],
       level: row.level ?? 0,
     }, { currentSet: SET, withAugmentSuffix: false });

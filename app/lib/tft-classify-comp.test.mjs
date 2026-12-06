@@ -130,3 +130,47 @@ test('Cluster-Key enthält nie Whitespace oder undefined', () => {
     { numRuns: 2000 },
   );
 });
+
+// ── Set 19 ohne rarity (06.12.2026) ─────────────────────────────────────────
+// Der Lauf oben nutzt Set-17-IDs und das laufende Set — dort greifen weder die
+// Kosten noch die rarity-Ergaenzung. Hier: echte Set-19-IDs ohne rarity (wie im
+// Cache), damit beide Seiten die Ergaenzung identisch durchlaufen.
+// Kosten aus public/tft-assets-19.json: Elise/Kennen 1, Annie/Renekton 2,
+// Tibbers 3, Gwen 5, Smeech 7 (Freischalt-Unit, rarity 4).
+import { RARITY_FROM_COST_SETS as RARITY_SETS_TS } from './tft-classify-comp.ts';
+import { RARITY_FROM_COST_SETS as RARITY_SETS_MJS } from '../../scripts/lib/tft-classify-comp.mjs';
+import { CURRENT_SET as CURRENT_SET_19 } from '../../scripts/lib/current-set.mjs';
+
+const CHAMPS_19 = ['DA_Elise19', 'DA_Kennen19', 'DA_Annie19', 'DA_Renekton19', 'DA_Tibbers19', 'DA_Gwen19', 'DA_Smeech19'];
+const ITEMS_19 = ['DA_InfinityEdge', 'DA_JeweledGauntlet', 'DA_WarmogsArmor', 'DA_GargoyleStoneplate', 'DA_SpearOfShojin'];
+const arbParticipant19 = fc.record({
+  traits: fc.array(fc.record({
+    name: fc.constantFrom('DA_Jazz19', 'DA_IonicSpark19', 'DA_Bodyguard19'),
+    style: fc.integer({ min: 0, max: 4 }),
+    tier_current: fc.integer({ min: 0, max: 4 }),
+  }), { maxLength: 3 }),
+  units: fc.array(fc.record({
+    characterId: fc.constantFrom(...CHAMPS_19),
+    items: fc.array(fc.constantFrom(...ITEMS_19), { maxLength: 3 }),
+    tier: fc.integer({ min: 1, max: 3 }),
+  }), { maxLength: 8 }),
+  level: fc.integer({ min: 1, max: 10 }),
+});
+
+test('Set 19 ohne rarity: TS und MJS identisch (3000 zufaellige Cache-Bretter)', () => {
+  fc.assert(
+    fc.property(arbParticipant19, (participant) => {
+      const opts = { currentSet: 19 };
+      assert.deepEqual(classifyTs(participant, opts), classifyMjs(participant, opts));
+    }),
+    { numRuns: 3000 },
+  );
+});
+
+test('rarity-Regel: gleiche Set-Liste in TS und MJS, laufendes Set gemessen', () => {
+  assert.deepEqual([...RARITY_SETS_TS].sort(), [...RARITY_SETS_MJS].sort());
+  // Schlaegt beim naechsten Set-Wechsel an: erst die Regel min(Kosten,5)−1
+  // gegen Riot-Rohspiele messen (scripts/lib/tft-classify-comp.mjs), dann das
+  // Set eintragen — sonst ordnen alle Cache-Leser wieder ohne rarity ein.
+  assert.ok(RARITY_SETS_MJS.has(CURRENT_SET_19), `Set ${CURRENT_SET_19} fehlt in RARITY_FROM_COST_SETS`);
+});

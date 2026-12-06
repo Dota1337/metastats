@@ -299,9 +299,10 @@ test('Gleichstand: Cache-Zeile mit abgeleiteter rarity = Riot-Rohzeile', () => {
   const opts = { currentSet: 19 };
   const fromRaw = classifyComp(raw, opts);
   assert.equal(fromRaw.carryUnit, 'DA_Smeech19');
-  // Ohne rarity kippt der Gleichstand auf die erste Unit — das war der Fehler.
-  assert.equal(classifyComp({ traits, level: 8, units: cacheUnits }, opts).carryUnit, 'DA_Elise19');
-  const fromCache = classifyComp({ traits, level: 8, units: withDerivedRarity(cacheUnits, 19) }, opts);
+  // (Seit 06.12.2026 ergaenzt classifyComp die rarity selbst; vorher kippte
+  // der Gleichstand hier auf Elise, die erste Unit.)
+  const fromCache = classifyComp({ traits, level: 8, units: cacheUnits }, opts);
+  assert.deepEqual(classifyComp({ traits, level: 8, units: withDerivedRarity(cacheUnits, 19) }, opts), fromCache);
   assert.equal(fromCache.clusterKey, fromRaw.clusterKey);
   assert.equal(fromCache.carryUnit, fromRaw.carryUnit);
 });

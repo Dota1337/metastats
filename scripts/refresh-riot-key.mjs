@@ -24,7 +24,8 @@ import { spawnSync } from 'node:child_process';
 import { request as httpsRequest } from 'node:https';
 import { lookup as dnsLookup } from 'node:dns';
 import sodium from 'libsodium-wrappers';
-import { createVercelDeploy, acquireLock, DeployError, PROD_DOMAIN } from './lib/vercel-deploy.mjs';
+import { createVercelDeploy, acquireLock, PROD_DOMAIN } from './lib/vercel-deploy.mjs';
+import { probeLive } from './lib/live-probe.mjs';
 
 const REPO = 'Dota1337/metastats';
 const LOL_STATUS_URL = 'https://euw1.api.riotgames.com/lol/status/v4/platform-data';
@@ -80,7 +81,9 @@ async function fetchIPv4(url, init = {}) {
       },
     );
     req.on('error', reject);
-    req.setTimeout(20000, () => req.destroy(new Error('Request timeout')));
+    // Fehlercode ETIMEDOUT: daran erkennt der Live-Abruf (lib/live-probe.mjs)
+    // ein Zeitlimit als voruebergehend.
+    req.setTimeout(20000, () => req.destroy(Object.assign(new Error('Request timeout'), { code: 'ETIMEDOUT' })));
     if (init.body) req.write(init.body);
     req.end();
   });
@@ -141,21 +144,18 @@ const dep = createVercelDeploy({
 });
 
 // Letzter Nachweis: die Live-Seite beantwortet einen Abruf, der ohne gueltigen
-// LoL-Key nicht funktionieren kann. 429 ist Riots Ratenbremse und kein Beleg
-// gegen den Key, deshalb zweimal nachfassen.
+// LoL-Key nicht funktionieren kann. 429/5xx ausser 503, Netzfehler und
+// Zeitlimit sind kein Beleg gegen den Key — bis zu drei Versuche, Regeln in
+// scripts/lib/live-probe.mjs. 503 heisst Key-Fehler und bricht sofort ab.
 async function probeLiveKey() {
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    const r = await fetchIPv4(`https://${PROD_DOMAIN}${LIVE_PROBE_PATH}`, {
+  await probeLive({
+    request: () => fetchIPv4(`https://${PROD_DOMAIN}${LIVE_PROBE_PATH}`, {
       headers: { 'User-Agent': 'metastats-refresh-riot-key' },
-    });
-    if (r.status === 200) return;
-    if (r.status === 429 && attempt < 3) { await sleep(POLL_INTERVAL_MS); continue; }
-    const body = (await r.text()).slice(0, 200);
-    throw new DeployError(
-      `Live-Abruf ${LIVE_PROBE_PATH} antwortet HTTP ${r.status}: ${body}`,
-      r.status === 503 ? 'stale-key' : 'unknown',
-    );
-  }
+    }),
+    sleep,
+    pauseMs: POLL_INTERVAL_MS,
+    label: LIVE_PROBE_PATH,
+  });
 }
 
 // ---------------------------------------------------------------------------

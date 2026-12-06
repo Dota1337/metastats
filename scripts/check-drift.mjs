@@ -201,6 +201,9 @@ function read(path) {
     // Erstes Set mit lesbaren Comp-Adressen (SEO Weg C, L2). Set 17 hat
     // 8 Traits namens „Stargazer", deshalb nie rueckwirkend.
     'scripts/build-known-ids.mjs': { count: 1, historic: true },
+    // Einmal-Reparatur der vn2-Zeilen vom Set-19-Start (02.12.2026) — gehoert
+    // fest zu Set 19, darf beim naechsten Set nicht mitwandern.
+    'scripts/oneoff/repair-set19-vn2-bundle-gap.mjs': { count: 1, historic: true },
   };
 
   // SoT ist tft-set.json, NICHT tft-assets.json — nur erstere kennt das

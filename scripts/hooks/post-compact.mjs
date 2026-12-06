@@ -45,8 +45,11 @@ if (status.ok) {
   // sichtbar sein. Blocken tut es seit 2026-09-27 nicht mehr (state.mjs).
   const plan = (() => { try { return readFileSync(PLAN_FILE, 'utf8'); } catch { return ''; } })();
   const drift = status.state?.planHash !== planHash();
+  const hinweis = status.autonomous
+    ? 'Der User hat den Autonom-Modus eingeschaltet; die Freigabe gilt bis „manuelle Freigabe" oder Sitzungsende, auch ueber den Compact. Arbeite den Plan ab. Ein neues Code:-Thema braucht keine neue Freigabe, aber einen eigenen, danach angehaengten Plan mit Verdicts.'
+    : 'Der User hat dieses Thema freigegeben; die Freigabe gilt ueber den Compact hinweg weiter und deckt auch Plan-Ergaenzungen nach dem go. Arbeite den Plan ab. Fuer ein neues Thema brauchst du eine neue Freigabe.';
   parts.push(
-    `<freigegebener-plan hinweis="Der User hat dieses Thema freigegeben; die Freigabe gilt ueber den Compact hinweg weiter und deckt auch Plan-Ergaenzungen nach dem go. Arbeite den Plan ab. Fuer ein neues Thema brauchst du eine neue Freigabe."` +
+    `<freigegebener-plan hinweis="${hinweis}"` +
     ` freigegeben-am="${status.state?.approvedAt || '?'}"` +
     ` freigegeben-mit="${String(status.state?.approvedBy || '').replace(/"/g, "'")}"` +
     ` hash-bei-freigabe="${status.state?.planHash || '-'}" hash-jetzt="${planHash() || '-'}"` +

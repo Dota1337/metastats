@@ -62,6 +62,23 @@ export const APPROVAL_SURVIVES_COMPACT = true;
 export const PLAN_CHANGE_BLOCKS = false;
 
 /**
+ * Autonom-Modus (Runde 11, 06.12.2026): „autonom" vom User oeffnet die Sperre
+ * fuer den Rest der Sitzung, bis „manuelle Freigabe" — ohne Zaehlergrenzen.
+ * Jedes neue `Code:`-Thema braucht trotzdem einen eigenen Plan mit Verdicts
+ * (Themenbeginn, siehe topicPlanText). `false` = alter Stand ohne Modus.
+ */
+export const AUTONOM_MODE = true;
+
+/**
+ * Starten ausdrueckliche Freigaben (go, passt, los, Freigabe-Satz, `Code: … go`)
+ * das Thema frisch, also auch den Themen-Deckel? Beilaeufiges „ok/ja" tut es
+ * nie (Runde 8). Vorher blieb ein erschoepfter Deckel zu, bis ein neues
+ * `Code:` kam — in der Nacht zum 06.12.2026 half dem User selbst ein
+ * „GO für autonome Freigabe!" nicht (32 von 30). `false` = alter Stand.
+ */
+export const EXPLICIT_RESETS_TOPIC = true;
+
+/**
  * Freigabe ueber den Trivial-Ausweg („trivial" / „spot-fix" im Prompt)?
  * Seit Runde 10 (24.10.2026) ein eigenes Feld, das prompt-submit.mjs setzt —
  * vorher die Suche nach dem Wort in `approvedBy`, also in den ersten 60 Zeichen
@@ -96,7 +113,13 @@ export function writeState(sessionId, patch) {
 }
 
 export function clearApproval(sessionId, why) {
-  writeState(sessionId, { approvedAt: null, planHash: null, promptsSinceApproval: 0, trivial: false, clearedBy: why || null });
+  // Seit Runde 11 faellt auch der Autonom-Modus samt Themenbeginn weg:
+  // Sitzungsgrenzen und „manuelle Freigabe" sollen ihn beenden. Ein neues
+  // `Code:` im Autonom-Modus ruft diese Funktion gar nicht erst auf.
+  writeState(sessionId, {
+    approvedAt: null, planHash: null, promptsSinceApproval: 0, trivial: false, clearedBy: why || null,
+    autonomous: false, topicPlanChars: null, topicPlanHead: null,
+  });
 }
 
 /** Globaler (nicht session-gebundener) Zustand — z.B. wann der Drift-Audit zuletzt lief. */
@@ -124,6 +147,30 @@ export function planHash() {
   }
 }
 
+const sha = (text) => createHash('sha1').update(text).digest('hex').slice(0, 12);
+
+/** Stand des Plans beim Themenbeginn: Laenge und Pruefsumme. Kein Plan = leer. */
+export function planSnapshot() {
+  let text = '';
+  try { text = readFileSync(PLAN_FILE, 'utf8'); } catch { text = ''; }
+  return { chars: text.length, head: sha(text) };
+}
+
+/**
+ * Der Plantext, der seit dem Themenbeginn (planSnapshot beim `Code:` im
+ * Autonom-Modus) dazugekommen ist. `scoped: false` = ganze Datei pruefen:
+ * kein Themenbeginn gespeichert, oder der alte Teil wurde umgeschrieben (dann
+ * ist alles neu). Wer anhaengt, laesst den Anfang byte-gleich.
+ */
+export function topicPlanText(s) {
+  if (s?.topicPlanChars == null || !s?.topicPlanHead) return { scoped: false };
+  let text;
+  try { text = readFileSync(PLAN_FILE, 'utf8'); } catch { return { scoped: true, text: '' }; }
+  const n = s.topicPlanChars;
+  if (text.length >= n && sha(text.slice(0, n)) === s.topicPlanHead) return { scoped: true, text: text.slice(n) };
+  return { scoped: false };
+}
+
 /**
  * Gilt die Freigabe noch? Fuenf Verfallsgruende, alle mechanisch:
  *   1. es gab nie eine
@@ -146,11 +193,13 @@ export function planHash() {
 export function approvalStatus(sessionId) {
   const s = readState(sessionId);
   if (!s.approvedAt) return { ok: false, reason: s.clearedBy || 'keine Freigabe fuer diese Session' };
-  if ((s.promptsSinceApproval || 0) > MAX_PROMPTS_PER_APPROVAL) {
+  // Autonom-Modus: keine Zaehlergrenzen, bis „manuelle Freigabe" oder Sitzungsende.
+  const autonomous = AUTONOM_MODE && s.autonomous === true;
+  if (!autonomous && (s.promptsSinceApproval || 0) > MAX_PROMPTS_PER_APPROVAL) {
     return { ok: false, reason: `Freigabe abgelaufen (${s.promptsSinceApproval} Prompts seit der Freigabe, Limit ${MAX_PROMPTS_PER_APPROVAL})` };
   }
-  if ((s.promptsSinceFirstApproval || 0) > MAX_PROMPTS_PER_TOPIC) {
-    return { ok: false, reason: `Freigabe abgelaufen (${s.promptsSinceFirstApproval} Prompts seit der ersten Freigabe zu diesem Plan, Limit ${MAX_PROMPTS_PER_TOPIC}) — Thema per neuem Code:-Auftrag neu aufmachen` };
+  if (!autonomous && (s.promptsSinceFirstApproval || 0) > MAX_PROMPTS_PER_TOPIC) {
+    return { ok: false, reason: `Freigabe abgelaufen (${s.promptsSinceFirstApproval} Prompts seit der ersten Freigabe zu diesem Plan, Limit ${MAX_PROMPTS_PER_TOPIC}) — der User gibt mit „go" neu frei oder mit „autonom" fuer die ganze Sitzung` };
   }
   // Der Trivial-Ausweg hat keine Themengrenze ausser der Session selbst.
   // Innerhalb einer Sitzung ist das gewollt; ueber einen Compact hinweg darf er
@@ -165,7 +214,7 @@ export function approvalStatus(sessionId) {
   if (PLAN_CHANGE_BLOCKS && s.planHash && now && s.planHash !== now) {
     return { ok: false, reason: 'Plan-Datei wurde nach der Freigabe geaendert — der User hat diesen Plan nicht freigegeben' };
   }
-  return { ok: true, state: s };
+  return { ok: true, state: s, autonomous };
 }
 
 /** Alte Session-Dateien aufraeumen (>14 Tage). Laeuft beim SessionStart. */

@@ -118,6 +118,11 @@ if (st && sessionId) {
     if (s.approvedAt && !st.isTrivialApproval(s)) {
       st.writeState(sessionId, { survivedCompact: true });
       notes.push('Plan-Freigabe ueber den Compact hinweg erhalten');
+    } else if (s.approvedAt && st.AUTONOM_MODE && s.autonomous === true) {
+      // Runde 11: im Autonom-Modus faellt nur der Trivial-Ausweg weg, die
+      // Freigabe fuer die Sitzung bleibt (dann wieder mit Plan-Pflicht).
+      st.writeState(sessionId, { trivial: false, survivedCompact: true });
+      notes.push('Autonom-Modus ueber den Compact erhalten, Trivial-Ausweg verfaellt');
     } else if (s.approvedAt) {
       st.clearApproval(sessionId, 'Compact — Trivial-Freigabe verfaellt');
     }

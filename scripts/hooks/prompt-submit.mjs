@@ -7,34 +7,44 @@
 // 2. Die Kernregeln ans Ende des Kontexts haengen. AGENTS.md steht am Kopf und
 //    verliert in langen Sessions gegen die Rezenz; hier landet der Text direkt
 //    vor der Antwort.
-import { readInput, readState, writeState, clearApproval, planHash } from './lib/state.mjs';
-import { isApprovalPrompt, isTrivialPrompt, isNewTopic, isMachinePrompt } from './lib/prompt-words.mjs';
+import { readInput, readState, writeState, clearApproval, planHash, planSnapshot, AUTONOM_MODE, EXPLICIT_RESETS_TOPIC } from './lib/state.mjs';
+import { isTrivialPrompt, isNewTopic, isMachinePrompt, approvalKind, isAutonomousPrompt, isManualPrompt, withoutManual } from './lib/prompt-words.mjs';
 
 const input = readInput();
 const sessionId = input.session_id;
 const prompt = String(input.prompt || '').trim();
 
-// Was als Freigabe, Trivial-Ausweg, neues Thema oder Maschinen-Meldung zaehlt,
-// steht seit Runde 10 (24.10.2026) in lib/prompt-words.mjs — samt Laengengrenze,
-// Rueckfrage-, Vorbehalts- und Verneinungs-Regel und den Belegen dazu.
+// Was als Freigabe, Trivial-Ausweg, neues Thema, Maschinen-Meldung, Autonom-
+// oder Manuell-Wort zaehlt, steht in lib/prompt-words.mjs — samt Laengengrenze,
+// Rueckfrage-, Vorbehalts- und Verneinungs-Regel und den Belegen dazu
+// (Runde 10, 24.10.2026; Runde 11, 06.12.2026).
 const MACHINE = isMachinePrompt(prompt);
-const APPROVAL = isApprovalPrompt(prompt);
-const TRIVIAL = isTrivialPrompt(prompt);
+const MANUAL = !MACHINE && isManualPrompt(prompt);
+// „go, ab jetzt manuelle Freigabe": das Wort „Freigabe" der Manuell-Wendung
+// ist keine Zustimmung, das „go" daneben schon.
+const rest = MANUAL ? withoutManual(prompt) : prompt;
+const KIND = MACHINE ? null : approvalKind(rest);
+const AUTO = !MACHINE && !MANUAL && AUTONOM_MODE && isAutonomousPrompt(prompt);
+const TRIVIAL = !MACHINE && isTrivialPrompt(rest);
+const TOPIC = !MACHINE && isNewTopic(prompt);
+
+const AN = '[metastats] Autonom-Modus AN — Freigabe gilt bis Sitzungsende oder „manuelle Freigabe"';
+const AUS = '[metastats] Autonom-Modus AUS — ab jetzt wieder Freigabe je Thema';
+let meldung = null;
 
 /**
- * Freigabe setzen. Ein zweites „ok" zum selben Plan erneuert das 8er-Fenster,
- * aber NICHT den absoluten Deckel: sonst waere jede beilaeufige Zustimmung eine
- * Verlaengerung ohne Ende. Zurueckgesetzt wird der Deckel nur, wenn es gar
- * keine Freigabe mehr gab — geloescht durch neues `Code:`-Thema oder
- * Sessiongrenze. Frueher reichte ein geaenderter Plan-Hash; seit
- * Plan-Aenderungen nicht mehr blocken, haette stilles Umschreiben plus
- * beilaeufiges „ja" den Deckel sonst wieder aufgefuellt (logic-flow-critic,
- * 27.09.2026). Ein abgelaufener Deckel bleibt abgelaufen, bis das Thema neu
- * per `Code:` aufgemacht wird.
+ * Freigabe setzen. Ein beilaeufiges „ok/ja" erneuert nur das 8er-Fenster,
+ * NICHT den Themen-Deckel: sonst waere jede beilaeufige Zustimmung eine
+ * Verlaengerung ohne Ende, auch nach stillem Plan-Umschreiben
+ * (logic-flow-critic, 27.09.2026). Frisch — beide Zaehler auf 0 — startet sie,
+ * wenn es keine Freigabe mehr gab oder seit Runde 11 (06.12.2026) die Zustimmung
+ * ausdruecklich ist: go, passt, los, Freigabe-Satz, autonom, `Code: … go`. Vorher
+ * blieb ein erschoepfter Deckel zu, bis ein neues `Code:` kam — selbst nach
+ * „GO für autonome Freigabe!". Rueckweg: EXPLICIT_RESETS_TOPIC = false.
  */
-function freigeben(trivial) {
+function freigeben({ trivial = false, explicit = false, autonomous = false } = {}) {
   const s = readState(sessionId);
-  const fresh = !s.approvedAt;
+  const fresh = !s.approvedAt || (explicit && EXPLICIT_RESETS_TOPIC);
   writeState(sessionId, {
     approvedAt: new Date().toISOString(),
     planHash: planHash(),
@@ -44,31 +54,60 @@ function freigeben(trivial) {
     trivial,
     clearedBy: null,
     survivedCompact: fresh ? false : Boolean(s.survivedCompact),
+    autonomous: AUTONOM_MODE && autonomous,
   });
 }
 
-if (sessionId) {
-  if (MACHINE) {
-    // Erteilt nichts, loescht nichts — und zaehlt seit 2026-09-01 auch NICHT
-    // mehr mit. Die Zaehler heissen `promptsSince…` und sollen messen, wie weit
-    // die Arbeit vom letzten echten User-Wort entfernt ist. Eine Subagent-
-    // Fertigmeldung ist kein User-Wort: sie kommt als Folge der freigegebenen
-    // Arbeit selbst. Vorher verbrauchte eine Zweier-Multi-Review 2 der 8
-    // erlaubten Prompts — die Review, die AGENTS.md vorschreibt, hat also die
-    // Freigabe fuer die anschliessende Implementation aufgezehrt. Genau daran
-    // ist Runde 4 gescheitert (reference_discipline_hooks.md).
-  } else if (isNewTopic(prompt) && !APPROVAL) {
+/**
+ * Themenbeginn im Autonom-Modus. Ab hier zaehlt fuer die Sperre nur der
+ * Plantext, der danach angehaengt wird — sonst oeffneten die Verdicts alter
+ * Themen jedes neue (architect + logic-flow-critic, 06.12.2026).
+ */
+function themaMerken() {
+  const { chars, head } = planSnapshot();
+  writeState(sessionId, { topicPlanChars: chars, topicPlanHead: head });
+}
+
+if (sessionId && !MACHINE) {
+  // Maschinen-Meldungen (Subagent-Rueckmeldungen, Hook-Reminder) erteilen
+  // nichts, loeschen nichts und zaehlen seit 2026-09-01 auch NICHT mit: die
+  // Zaehler messen den Abstand zum letzten echten User-Wort. Vorher verbrauchte
+  // eine Zweier-Multi-Review 2 der 8 erlaubten Prompts (Runde 4).
+  const s = readState(sessionId);
+  const warAutonom = AUTONOM_MODE && s.autonomous === true && Boolean(s.approvedAt);
+
+  if (MANUAL) {
+    // Zuerst: zurueck zur Freigabe je Thema, sichtbar mit Grund.
+    clearApproval(sessionId, 'Autonom-Modus aus („manuelle Freigabe")');
+    if (warAutonom) meldung = AUS;
+    if (KIND || TRIVIAL) freigeben({ trivial: TRIVIAL, explicit: KIND === 'explicit' });
+  } else if (TOPIC && (KIND || AUTO)) {
+    // `Code: … go` / `Code: ja` / `Code: … autonom`: neues Thema UND Freigabe —
+    // frisch, nicht als Verlaengerung des alten Themas.
+    clearApproval(sessionId, 'neuer Code:-Task mit Freigabe');
+    const autonomous = AUTO || warAutonom;
+    freigeben({ trivial: TRIVIAL, explicit: true, autonomous });
+    if (autonomous) themaMerken();
+    if (AUTO && !warAutonom) meldung = AN;
+  } else if (TOPIC && TRIVIAL) {
+    // „Code: trivial, Tippfehler in X" ist neues Thema UND Trivial-Ausweg. Bis
+    // 24.10.2026 loeschte er nur die alte Freigabe und erteilte keine.
+    clearApproval(sessionId, 'neuer Code:-Task — Trivial-Ausweg');
+    freigeben({ trivial: true, explicit: true, autonomous: warAutonom });
+  } else if (TOPIC && warAutonom) {
+    // Autonom: die Freigabe gilt fuer folgende Aufgaben weiter (AGENTS.md).
+    // Der Trivial-Ausweg gehoert zum alten Thema und faellt weg; der neue Plan
+    // muss nach diesem Auftrag angehaengt werden.
+    writeState(sessionId, { trivial: false, clearedBy: null, promptsSinceApproval: 0, promptsSinceFirstApproval: 0 });
+    themaMerken();
+  } else if (TOPIC) {
     // Neuer `Code:`-Task = neues Thema. Alte Freigabe verfaellt, und zwar
     // sichtbar: der Assistant sieht den Grund im Gate-Text wieder.
     clearApproval(sessionId, 'neuer Code:-Task — alte Freigabe verfallen');
-    // „Code: trivial, Tippfehler in X" ist neues Thema UND Trivial-Ausweg. Bis
-    // 24.10.2026 loeschte er nur die alte Freigabe und erteilte keine — der
-    // vom User gewaehlte Ausweg lief ins Leere.
-    if (TRIVIAL) freigeben(true);
-  } else if (APPROVAL || TRIVIAL) {
-    freigeben(TRIVIAL);
+  } else if (KIND || TRIVIAL || AUTO) {
+    freigeben({ trivial: TRIVIAL, explicit: KIND === 'explicit' || AUTO, autonomous: AUTO || warAutonom });
+    if (AUTO && !warAutonom) meldung = AN;
   } else {
-    const s = readState(sessionId);
     writeState(sessionId, {
       promptsSinceApproval: (s.promptsSinceApproval || 0) + 1,
       promptsSinceFirstApproval: s.approvedAt ? (s.promptsSinceFirstApproval || 0) + 1 : 0,
@@ -88,16 +127,25 @@ const POINTER = [
   'Volltext: .claude/rules/00-kernregeln.md (Quelle infra/claude-settings/discipline.md).',
 ].join(' ');
 
+// Solange der Autonom-Modus laeuft, steht das in jedem Turn dabei — samt der
+// Pflicht, die er NICHT aufhebt.
+const jetzt = sessionId ? readState(sessionId) : {};
+const ZUSATZ = AUTONOM_MODE && jetzt.autonomous === true && jetzt.approvedAt
+  ? ' Autonom-Modus AN (bis „manuelle Freigabe"): keine neue Freigabe noetig, aber jedes neue Code:-Thema braucht einen eigenen Plan mit Verdicts.'
+  : '';
+const TEXT = POINTER + ZUSATZ;
+
 // Groessenbremse: waechst der Zeiger zum zweiten Regeltext heran, ist der Zweck
 // verfehlt. Dann lieber abschneiden als still teuer werden.
 const POINTER_LIMIT = 500;
 process.stdout.write(JSON.stringify({
   suppressOutput: true,
+  ...(meldung ? { systemMessage: meldung } : {}),
   hookSpecificOutput: {
     hookEventName: 'UserPromptSubmit',
-    additionalContext: POINTER.length > POINTER_LIMIT
-      ? `FEHLER: Per-Turn-Zeiger ist ${POINTER.length} Zeichen lang, erlaubt sind ${POINTER_LIMIT}. Kuerze ihn in scripts/hooks/prompt-submit.mjs.`
-      : POINTER,
+    additionalContext: TEXT.length > POINTER_LIMIT
+      ? `FEHLER: Per-Turn-Zeiger ist ${TEXT.length} Zeichen lang, erlaubt sind ${POINTER_LIMIT}. Kuerze ihn in scripts/hooks/prompt-submit.mjs.`
+      : TEXT,
   },
 }));
 process.exit(0);

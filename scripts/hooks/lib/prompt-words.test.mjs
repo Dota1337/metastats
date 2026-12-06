@@ -1,7 +1,10 @@
 // Tests der Prompt-Deutung (Runde 10, Sicherheitsdurchsicht 24.10.2026).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isApprovalPrompt, isTrivialPrompt, isNewTopic, isMachinePrompt } from './prompt-words.mjs';
+import {
+  isApprovalPrompt, isTrivialPrompt, isNewTopic, isMachinePrompt,
+  approvalKind, isAutonomousPrompt, isManualPrompt, isSentenceApproval, withoutManual,
+} from './prompt-words.mjs';
 
 test('freigabe-aus-rueckfrage: Rueckfragen und Vorbehalte sind keine Freigabe', () => {
   for (const p of ['go', 'Go', 'ok', 'Passt', 'Ja und go', 'Go B', 'Go Freigabe', 'Code: ja', 'passt, los', 'go + server']) {
@@ -47,4 +50,68 @@ test('Runde 11: Subagent-Rueckmeldungen sind Maschinen-Meldungen, auch ohne „<
   for (const p of ['go', 'Hier noch das Go', 'Code: Companion 0.11', 'another session later']) {
     assert.equal(isMachinePrompt(p), false, p);
   }
+  assert.equal(isAutonomousPrompt(meldung), false);
+  assert.equal(approvalKind(meldung), null);
+});
+
+// Woertlich aus der Nacht zum 06.12.2026 — keine davon hat die Sperre geoeffnet.
+const NACHT_1 = 'Sperre den Kaufknopf für 5 Minuten. Der Rest passt. Ich gehe jetzt schlafen. Arbeite autonom weiter, meine Freigabe hast du hiermit. Im Anschluss arbeite den Plan für die Riot Bewerbung aus, damit nach Freigabe wir direkt den Riot Login bei uns verknüpfen können.';
+const NACHT_2 = 'Hier noch das Go';
+const NACHT_3 = 'GO für autonome Freigabe! Wenn ich sage, dass du die Freigabe hast, mache es auch und frag nich andauernd wieder nach!';
+
+test('Runde 11: die drei Freigaben aus der Nacht werden erkannt', () => {
+  assert.equal(approvalKind(NACHT_1), 'explicit');
+  assert.equal(isAutonomousPrompt(NACHT_1), true);
+  assert.equal(approvalKind(NACHT_2), 'explicit');
+  assert.equal(isAutonomousPrompt(NACHT_2), false);
+  assert.equal(isAutonomousPrompt(NACHT_3), true);
+  for (const p of [
+    'autonom', 'Autonom!', 'Code: go arbeite autonom weiter', 'Mach autonom weiter',
+    'du hast meine Freigabe', 'Ich gebe dir die Freigabe.', 'kein Problem, arbeite autonom weiter',
+  ]) assert.ok(approvalKind(p) || isAutonomousPrompt(p), p);
+});
+
+test('Runde 11: Gegenbeispiele der Durchsicht geben nicht frei', () => {
+  for (const p of [
+    'Riot hat die Freigabe erteilt, jetzt den Login einbauen',
+    'Das ist ein No-Go', 'Noch kein Go', 'Das Go-Live ist morgen',
+    'Code: Seite bauen und dann go live', 'Code: Seite bauen, kein go ohne Review',
+    'Du hast die Freigabe nicht.', 'Ich habe dir keine Freigabe gegeben. Mach das rückgängig.',
+    'Hast du die Freigabe?', 'Wenn das klappt, hast du meine Freigabe',
+    'Review ist eingereicht, weiter gehts', 'Passt das so?',
+  ]) assert.equal(approvalKind(p), null, p);
+  assert.equal(isSentenceApproval(`Meine Freigabe hast du. ${'x'.repeat(700)}`), false);
+});
+
+test('Runde 11: autonom nur in festen Formen, nie verneint, nie ueber Dritte', () => {
+  for (const p of [
+    'nicht autonom', 'arbeite nicht autonom', 'Ist der Crawler autonom?', 'autonom aus',
+    'Schluss mit autonom', 'Ich will nicht, dass du autonom arbeitest', 'Autonomie ist aus',
+    'Die Sammler laufen autonom auf der Box', 'The collector works autonomously',
+    'Der Crawler arbeitet autonom', 'Der Autonom-Modus ist kaputt',
+    '- `autonom` → Autonom-Modus AN, Auto-Approval für folgende Tasks bis `manuelle freigabe`',
+    'Beende den autonomen Modus. Ab jetzt manuelle Freigabe.',
+    `Arbeite autonom weiter. ${'x'.repeat(700)}`,
+  ]) assert.equal(isAutonomousPrompt(p), false, p);
+});
+
+test('Runde 11: manuelle Freigabe schaltet ab, das Wort Freigabe darin zaehlt nicht', () => {
+  for (const p of [
+    'manuelle Freigabe', 'Ab jetzt wieder manuelle Freigabe.', 'Freigabe ab jetzt wieder manuell',
+    'autonom aus', 'Autonom-Modus aus', 'Schluss mit autonom', 'Autonomie ist aus',
+    'Beende den autonomen Modus. Ab jetzt manuelle Freigabe.',
+  ]) assert.equal(isManualPrompt(p), true, p);
+  for (const p of ['Was heisst manuelle Freigabe?', 'autonom', NACHT_1, 'Der Crawler laeuft autonom']) {
+    assert.equal(isManualPrompt(p), false, p);
+  }
+  assert.equal(approvalKind(withoutManual('Freigabe ab jetzt wieder manuell')), null);
+  assert.equal(approvalKind(withoutManual('go, ab jetzt manuelle Freigabe')), 'explicit');
+});
+
+test('Runde 11: ok/ja sind beilaeufig, go/passt/los ausdruecklich', () => {
+  for (const p of ['ok', 'Ok', 'ja', 'okay', 'yes']) assert.equal(approvalKind(p), 'casual', p);
+  for (const p of ['go', 'Go B', 'Passt', 'los', 'Ja und go', 'Code: ja', 'freigabe']) {
+    assert.equal(approvalKind(p), 'explicit', p);
+  }
+  assert.equal(approvalKind('<task-notification>go</task-notification>'), null);
 });

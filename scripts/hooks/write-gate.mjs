@@ -102,9 +102,15 @@ try {
     }));
   }
 
-  const blocked = candidates
-    .map((c) => gp.toRel(c.path, PROJECT_DIR, c.base))
-    .filter((r) => !gp.isExempt(r));
+  const rels = candidates.map((c) => gp.toRel(c.path, PROJECT_DIR, c.base));
+  // Seit Runde 11 (06.12.2026): der Freigabe-Zustand ist fuer Werkzeuge IMMER
+  // gesperrt, auch mit Freigabe. Sonst reichte ein Schreibbefehl in einem
+  // offenen 8er-Fenster, um `autonomous: true` zu setzen (logic-flow-critic).
+  // Die Hooks schreiben ihn direkt per fs, nicht ueber Werkzeuge.
+  if (rels.some((r) => typeof r === 'string' && /^\.git\/metastats-discipline(\/|$)/i.test(r))) {
+    deny('Der Freigabe-Zustand (.git/metastats-discipline/) wird nur von den Hooks geschrieben — auch mit Freigabe nicht per Werkzeug. Freigeben kann nur der User mit seiner eigenen Nachricht.');
+  }
+  const blocked = rels.filter((r) => !gp.isExempt(r));
 
   if (!blocked.length) allow();
   // Leerer relativer Pfad heisst "der ganze Arbeitsbaum" (git reset --hard,
@@ -116,12 +122,31 @@ try {
   lautDurch('die Pfad-Pruefung', err);
 }
 
+/**
+ * Plan-Pruefung. Im Autonom-Modus mit gespeichertem Themenbeginn zaehlt nur der
+ * seither angehaengte Plantext — sonst reichten die Verdicts alter Themen fuer
+ * jedes neue (architect + logic-flow-critic, 06.12.2026).
+ */
+function planPruefung(status) {
+  if (status.autonomous) {
+    const t = st.topicPlanText(status.state);
+    if (t.scoped) {
+      if (!t.text.trim()) {
+        return { ok: false, why: 'Autonom-Modus: fuer das neue Code:-Thema fehlt der Plan — in .claude/plan-current.md anhaengen (Ziel, >=3 Alternativen, Verdicts)' };
+      }
+      const r = gp.planQuality(st.PLAN_FILE, () => t.text, null);
+      return r.ok ? r : { ok: false, why: `Autonom-Modus, es zaehlt nur der Plan seit dem letzten Code:-Auftrag: ${r.why}` };
+    }
+  }
+  return gp.planQuality(st.PLAN_FILE);
+}
+
 let status;
 try {
   status = st.approvalStatus(input.session_id);
   if (status.ok) {
     // Der Trivial-Ausweg des Users haengt die Review-Pflicht mit ab.
-    const q = st.isTrivialApproval(status.state) ? { ok: true } : gp.planQuality(st.PLAN_FILE);
+    const q = st.isTrivialApproval(status.state) ? { ok: true } : planPruefung(status);
     if (q.ok) allow();
     status.ok = false;
     status.reason = `Freigabe liegt vor, aber der Plan belegt keine Review: ${q.why}`;

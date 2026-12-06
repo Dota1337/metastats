@@ -149,9 +149,9 @@ Output enthält strukturiert:
 ## Schritt 3: Soft-Gate (User-Approval)
 
 Spec-Output endet mit „WARTE AUF FREIGABE". Ich warte auf User-Reply:
-- `passt` / `ok` / `go` / `freigabe` / `los` → weiter zu Multi-Review (Schritt 4)
+- `passt` / `ok` / `go` / `freigabe` / `los` oder ein Satz wie „meine Freigabe hast du" / „Hier noch das Go" → weiter zu Multi-Review (Schritt 4)
 - Adjustments im Prompt → Spec-Run mit Adjustments als Input
-- `autonom` → Autonom-Modus AN, Auto-Approval für folgende Tasks bis `manuelle freigabe`
+- `autonom` (auch „Arbeite autonom weiter", „autonome Freigabe") → Autonom-Modus AN: die Schreib-Sperre bleibt für die ganze Sitzung offen, ohne Zählergrenzen, bis `manuelle freigabe` oder Sitzungsende. Spec, Multi-Review und Plan mit `## Verdicts` bleiben Pflicht: jedes neue `Code:`-Thema braucht seinen eigenen, danach in `.claude/plan-current.md` angehängten Plan (`scripts/hooks/write-gate.mjs`, Runde 11)
 - Neuer `Code:`-Topic → alter Spec-State verfällt LOUD (nicht silent)
 
 ## Schritt 4: Multi-Review-Phase (wie bisher)

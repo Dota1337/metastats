@@ -933,7 +933,10 @@ So kommst du weiter — in dieser Reihenfolge, ohne Abkuerzung:
    Agent, beginnend mit "- " oder in einer Tabelle. Ohne diesen Block oeffnet
    das Gate auch MIT Freigabe nicht.
 3. Zeig dem User den Kern des Plans (kurz) und WARTE auf Freigabe.
-4. Der User gibt frei mit: go / ok / passt / freigabe / los.
+4. Der User gibt frei mit: go / ok / passt / freigabe / los oder einem Satz
+   wie „meine Freigabe hast du". Mit „autonom" gilt die Freigabe fuer die
+   ganze Sitzung, bis „manuelle Freigabe" — jedes neue Code:-Thema braucht
+   dann trotzdem seinen eigenen, danach angehaengten Plan mit Verdicts.
    Erst dann oeffnet dieses Gate — automatisch, du musst nichts weiter tun.
 
 Trivial-Ausweg (nur wenn es wirklich zutrifft): der User schreibt "trivial"

@@ -25,6 +25,7 @@
 import { isValidRegion } from './regions';
 import { safeNext } from './safe-next';
 import { RSO_EMAIL_DOMAIN } from './riot-rso-email';
+import type { RsoClientAuth, RsoTokenAuth } from './riot-rso-client-auth';
 
 export type RsoMode = 'login' | 'link';
 export type RsoErrorCode =
@@ -180,7 +181,9 @@ export type RsoDeps = {
   now: () => number;
   sleep: (ms: number) => Promise<void>;
   clientId: string;
-  clientSecret: string;
+  /** Ausweis beim Token-Tausch (Basic-Kopf oder client_assertion), je Aufruf
+   *  frisch gebaut — Regeln in riot-rso-client-auth.ts. */
+  clientAuth: RsoClientAuth;
   linkSecret: string;
   /** RIOT_API_KEY_TFT — nur fuer die Anreicherung (User-Entscheid 14.11.2026). */
   tftKey: string | null;
@@ -207,17 +210,24 @@ type RiotAccount = { puuid: string; gameName: string; tagLine: string };
 
 async function exchangeCode(code: string, verifier: string, origin: string, d: RsoDeps):
   Promise<{ kind: 'ok'; accessToken: string } | { kind: 'invalid_grant' } | { kind: 'error' }> {
+  let auth: RsoTokenAuth;
+  try {
+    auth = d.clientAuth(d.now());
+  } catch {
+    d.log('rso_client_auth_failed');
+    return { kind: 'error' };
+  }
   const body = new URLSearchParams({
+    ...auth.body,
     grant_type: 'authorization_code',
     code,
     redirect_uri: `${origin}${RSO_CALLBACK_PATH}`,
     code_verifier: verifier,
   });
-  const basic = Buffer.from(`${d.clientId}:${d.clientSecret}`).toString('base64');
   try {
     const res = await d.fetch(RSO_TOKEN_URL, {
       method: 'POST',
-      headers: { Authorization: `Basic ${basic}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+      headers: { ...auth.headers, 'Content-Type': 'application/x-www-form-urlencoded' },
       body,
       signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS),
       cache: 'no-store',

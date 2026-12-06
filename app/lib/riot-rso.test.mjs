@@ -3,17 +3,22 @@
 // 14.11.2026: neues Konto, Wieder-Login, Verknuepfen, Konflikte, kaputte
 // Cookies, Riot-Fehler, Teilfehler beim Anlegen, gleichzeitiger Erst-Login,
 // fremde Weiterleitungsziele und dass das Geheimnis nie in einer Antwort steht.
+// Seit 06.12.2026 zusaetzlich: Token-Tausch mit Muster-Token und mit eigenem
+// Schluessel („private key JWT"); Schluessel nur zur Laufzeit erzeugt.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { generateKeyPairSync, randomBytes, verify as cryptoVerify } from 'node:crypto';
 import {
   rsoStart, rsoCallback, rsoCookieName, sealRsoCookie, openRsoCookie, rsoUserId, rsoPlaceholderEmail,
   pkceChallenge, RSO_TOKEN_URL, RIOT_ACCOUNT_V1, RSO_COOKIE_MAX_AGE_S,
 } from './riot-rso.ts';
+import { resolveRsoClientAuth, CLIENT_ASSERTION_TYPE } from './riot-rso-client-auth.ts';
 import { safeNext } from './safe-next.ts';
 import { isRiotPlaceholderEmail } from './riot-rso-email.ts';
 
 const SECRET = 'link-secret-0123456789-abcdefghijklmnopqrstuvwxyz';
 const CLIENT_SECRET = 'client-secret-SHOULD-NEVER-LEAK';
+const SECRET_AUTH = resolveRsoClientAuth({ clientId: 'client-id', clientSecret: CLIENT_SECRET, tokenUrl: RSO_TOKEN_URL }).clientAuth;
 const ORIGIN = 'https://www.metastats.gg';
 const T0 = 1_800_000_000_000;
 
@@ -115,7 +120,7 @@ function fakeStore(opts = {}) {
 function deps(riot, store, extra = {}) {
   return {
     fetch: riot.fetch, now: () => T0, sleep: async () => {},
-    clientId: 'client-id', clientSecret: CLIENT_SECRET, linkSecret: SECRET, tftKey: 'RGAPI-tft',
+    clientId: 'client-id', clientAuth: SECRET_AUTH, linkSecret: SECRET, tftKey: 'RGAPI-tft',
     ...store.deps, ...extra,
   };
 }
@@ -385,6 +390,98 @@ test('Geheimnisse stehen in keiner Antwort und keinem Protokoll', async () => {
   const tokenCall = riot.calls.find(c => c.url === RSO_TOKEN_URL);
   assert.ok(!String(tokenCall.init.body).includes(CLIENT_SECRET));
   assert.equal(tokenCall.init.headers.Authorization, `Basic ${Buffer.from(`client-id:${CLIENT_SECRET}`).toString('base64')}`);
+});
+
+// --------------------------------------------- Muster-Token und Schluessel
+
+const jwtPart = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
+const readPart = (p) => JSON.parse(Buffer.from(p, 'base64url').toString('utf8'));
+
+/** Muster-Token wie von Riot: zur Laufzeit gebaut, Signatur egal (prueft Riot). */
+function sampleAssertion(header = { alg: 'RS256', typ: 'JWT' }, claims = {}) {
+  const iat = Math.floor(T0 / 1000);
+  return [
+    jwtPart(header),
+    jwtPart({ iss: 'client-id', sub: 'client-id', aud: RSO_TOKEN_URL, iat, exp: iat + 100 * 365 * 86400, ...claims }),
+    randomBytes(64).toString('base64url'),
+  ].join('.');
+}
+
+function tokenCalls(riot) {
+  return riot.calls.filter(c => c.url === RSO_TOKEN_URL).map(c => ({
+    headers: c.init.headers, form: new URLSearchParams(String(c.init.body)),
+  }));
+}
+
+test('Muster-Token-Weg: Formular traegt Typ + Token, kein Authorization-Kopf, keine client_id', async () => {
+  const sample = sampleAssertion();
+  const setup = resolveRsoClientAuth({ clientId: 'client-id', clientAssertion: sample, tokenUrl: RSO_TOKEN_URL });
+  assert.equal(setup.mode, 'assertion');
+  const riot = fakeRiot();
+  const store = fakeStore();
+  const { r, state, url } = await startFlow();
+  const res = await callback({ state, cookieValue: r.cookie.value }, deps(riot, store, { clientAuth: setup.clientAuth }));
+  assert.equal(res.location, '/tft');
+  const [call] = tokenCalls(riot);
+  assert.equal(call.headers.Authorization, undefined);
+  assert.equal(call.form.get('client_assertion_type'), CLIENT_ASSERTION_TYPE);
+  assert.equal(call.form.get('client_assertion'), sample);
+  assert.equal(call.form.has('client_id'), false);
+  assert.equal(call.form.get('grant_type'), 'authorization_code');
+  assert.equal(call.form.get('code'), 'code-1');
+  assert.equal(call.form.get('redirect_uri'), `${ORIGIN}/auth/riot/callback`);
+  assert.ok(call.form.get('code_verifier'));
+  assert.ok(!JSON.stringify([res, url.toString(), r.cookie, store.log]).includes(sample));
+});
+
+test('Schluessel-Weg: frisches, signiertes Token je Anmeldung (300 s, eigene jti), nichts davon in Antwort oder Protokoll', async () => {
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });
+  const setup = resolveRsoClientAuth({ clientId: 'client-id', privateKey: pem, tokenUrl: RSO_TOKEN_URL });
+  assert.equal(setup.mode, 'key');
+  const riot = fakeRiot();
+  const store = fakeStore();
+  const d = deps(riot, store, { clientAuth: setup.clientAuth });
+  const a = await startFlow();
+  const resA = await callback({ state: a.state, cookieValue: a.r.cookie.value, code: 'code-a' }, d);
+  store.setCurrent(null);
+  const b = await startFlow();
+  await callback({ state: b.state, cookieValue: b.r.cookie.value, code: 'code-b' }, d);
+
+  const calls = tokenCalls(riot);
+  assert.equal(calls.length, 2);
+  const jtis = [];
+  for (const c of calls) {
+    assert.equal(c.headers.Authorization, undefined);
+    assert.equal(c.form.get('client_assertion_type'), CLIENT_ASSERTION_TYPE);
+    assert.equal(c.form.has('client_id'), false);
+    const [h, p, s] = c.form.get('client_assertion').split('.');
+    assert.deepEqual(readPart(h), { alg: 'RS256', typ: 'JWT' });
+    const claims = readPart(p);
+    assert.equal(claims.iss, 'client-id');
+    assert.equal(claims.sub, 'client-id');
+    assert.equal(claims.aud, RSO_TOKEN_URL);
+    assert.equal(claims.iat, Math.floor(T0 / 1000));
+    assert.equal(claims.exp - claims.iat, 300);
+    jtis.push(claims.jti);
+    assert.ok(cryptoVerify('sha256', Buffer.from(`${h}.${p}`), publicKey, Buffer.from(s, 'base64url')));
+  }
+  assert.notEqual(jtis[0], jtis[1]);
+  const all = JSON.stringify([resA, a.url.toString(), a.r.cookie, store.log]);
+  assert.ok(!all.includes(calls[0].form.get('client_assertion')));
+  assert.ok(!all.includes('PRIVATE KEY'));
+});
+
+test('Ausweis laesst sich nicht bauen → exchange, kein Riot-Abruf, nur fester Code im Protokoll', async () => {
+  const riot = fakeRiot();
+  const store = fakeStore();
+  const { r, state } = await startFlow();
+  const boom = () => { throw new Error('geheimer Schluesselinhalt'); };
+  const res = await callback({ state, cookieValue: r.cookie.value }, deps(riot, store, { clientAuth: boom }));
+  assert.equal(res.location, '/auth/login?error=exchange');
+  assert.equal(riot.calls.length, 0);
+  assert.deepEqual(store.log.map(l => l.event), ['rso_client_auth_failed']);
+  assert.ok(!JSON.stringify(store.log).includes('geheim'));
 });
 
 test('Cookie: Version und Signatur werden geprueft', async () => {

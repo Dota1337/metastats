@@ -69,7 +69,9 @@ export function buildRsoDeps(cfg: RsoConfig, server: ReturnType<typeof routeSupa
     now: () => Date.now(),
     sleep: (ms) => new Promise(r => setTimeout(r, ms)),
     clientId: cfg.clientId,
-    clientSecret: cfg.clientSecret,
+    // null kommt hier nicht an (die Routen bauen Deps nur bei enabled); falls
+    // doch, endet der Tausch als fester Fehler statt mit einem leeren Ausweis.
+    clientAuth: cfg.clientAuth ?? (() => { throw new Error('rso_auth_off'); }),
     linkSecret: cfg.linkSecret,
     tftKey: process.env.RIOT_API_KEY_TFT || null,
     currentUserId: async () => {

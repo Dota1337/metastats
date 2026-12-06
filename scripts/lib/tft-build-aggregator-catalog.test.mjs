@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { aggregateMatch, compMinGames, emptyAggregate, finalize, SAVE_MIN_GAMES } from './tft-build-aggregator.mjs';
-import { assignBoard, compClusterKey } from '../../app/lib/tft-comp-catalog.mjs';
+import { assignBoard, compClusterKey, withHeroComps } from '../../app/lib/tft-comp-catalog.mjs';
 
 const A = { key: 'DA_18_Spell__DA_18_Veigar', core: ['DA_18_Veigar', 'DA_18_LeBlanc', 'DA_18_Ornn', 'DA_18_RekSai'], reroll: ['DA_18_Veigar', 'DA_18_LeBlanc'], carries: ['DA_18_Veigar'], targetLevel: null, members: ['DA_18_Spell__DA_18_Veigar'], adopted: [], games: 1000 };
 const B = { key: 'DA_18_Adaptor__DA_18_Aphelios', core: ['DA_18_Aphelios', 'DA_18_Nidalee', 'DA_18_Taric', 'DA_18_Ivern'], reroll: [], carries: ['DA_18_Aphelios'], targetLevel: null, members: ['DA_18_Adaptor__DA_18_Aphelios'], adopted: [], games: 900 };
@@ -166,4 +166,32 @@ test('Klassisch: keine Perfekt-Zaehler, Schluessel wie bisher', () => {
   const out = finalize(agg, { minCompGames: 1 });
   assert.ok(Object.keys(out.byComp).length >= 4);
   for (const v of Object.values(out.byComp)) assert.equal(v.diamond.perfect, null);
+});
+
+test('Helden (heroes): Brett mit Augment-Build zaehlt in der Helden-Comp des Gast-Traits, sonst in der Gast-Comp', () => {
+  const ion = { name: 'DA_IonicSpark19', num_units: 4, style: 2, tier_current: 2, tier_total: 4 };
+  const core = ['DA_MissFortune19', 'DA_Jinx19', 'DA_Gwen19', 'DA_Annie19'];
+  const cat = withHeroComps({ version: 1, comps: [{ key: 'DA_IonicSpark19__DA_MissFortune19', core, reroll: [], carries: ['DA_MissFortune19'], targetLevel: 8, members: ['DA_IonicSpark19__DA_MissFortune19'], adopted: [], games: 900 }] }, ['DA_Annie19']);
+  const board = (i, annieItems) => ({ puuid: `p${i}`, placement: i + 1, level: 8, last_round: 30, augments: [], traits: [ion],
+    units: [unit('DA_MissFortune19', 2, i % 2 ? IE : []), unit('DA_Jinx19'), unit('DA_Gwen19'), unit('DA_Annie19', 2, annieItems)] });
+  const parts = [
+    board(0, ['DA_JeweledGauntlet', 'DA_BlueBuff', 'DA_ArchangelsStaff']),
+    board(1, []),
+    board(2, ['DA_ThiefsGloves', 'DA_JeweledGauntlet', 'DA_BlueBuff']),
+    board(3, ['DA_JeweledGauntlet', 'DA_SteraksGage']),
+  ];
+  const m = { metadata: { match_id: 'EUW1_19' }, info: { queue_id: 1100, tft_set_number: 19, participants: parts } };
+  const count = heroes => {
+    const agg = emptyAggregate();
+    aggregateMatch(m, agg, { tierBucket: 'diamond', currentSet: 19, catalog: cat, heroes });
+    const out = finalize(agg, { minCompGames: 1, minUnitGames: 1 });
+    return Object.fromEntries(Object.entries(out.byComp).map(([k, v]) => [k, v.diamond.games]));
+  };
+  assert.deepEqual(count(true), { 'DA_IonicSpark19@2_DA_Annie19': 1, 'DA_IonicSpark19@2_DA_MissFortune19': 3 });
+  assert.deepEqual(count(false), { 'DA_IonicSpark19@2_DA_MissFortune19': 4 }, 'Schalter aus: nichts umgelegt');
+  // Carry-Items der Helden-Zeile kommen vom Helden.
+  const agg = emptyAggregate();
+  aggregateMatch(m, agg, { tierBucket: 'diamond', currentSet: 19, catalog: cat, heroes: true });
+  const row = finalize(agg, { minCompGames: 1, minUnitGames: 1 }).byComp['DA_IonicSpark19@2_DA_Annie19'].diamond;
+  assert.equal(row.sumPlacement, 1);
 });

@@ -192,7 +192,7 @@ if (CATALOG_FILE !== undefined) {
     process.exit(3);
   }
   CATALOG = chk;
-  console.log(`[catalog] Katalog ${chk.catalogId} (${chk.catalog.comps.length} Comps, Pruefsumme ${chk.hash})`);
+  console.log(`[catalog] Katalog ${chk.catalogId} (${chk.catalog.comps.length} Comps, Pruefsumme ${chk.hash}, Helden ${chk.heroes ? 'an' : 'aus'})`);
 }
 
 const API_KEY = process.env.RIOT_API_KEY_TFT;
@@ -426,7 +426,7 @@ async function main() {
     if (!raw || raw._status) { totalSkipped++; }
     else {
       agg ??= emptyAggregate();
-      if (aggregateMatch(raw, agg, { tierBucket: matchTier[id], currentSet: CURRENT_SET, proPuuids, catalog: CATALOG?.catalog ?? null })) {
+      if (aggregateMatch(raw, agg, { tierBucket: matchTier[id], currentSet: CURRENT_SET, proPuuids, catalog: CATALOG?.catalog ?? null, heroes: CATALOG?.heroes === true })) {
         feed?.add(raw);
       }
       collectNames(raw, namesByPuuid);

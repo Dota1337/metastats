@@ -33,6 +33,8 @@ on:
       - 'app/lib/tft-what-to-build-star.mjs'
       # Comp-Katalog-Regeln (Sammler, Tagestreiber, build-comp-catalog.mjs).
       - 'app/lib/tft-comp-catalog.mjs'
+      # Helden-Builds je Brett (Sammler, Tagestreiber).
+      - 'app/lib/tft-hero-builds.mjs'
       # Gepinntes Zertifikat + boxFetch (refresh-api-server, Vertrag tls-cert, Skripte).
       - 'app/lib/box-tls.mjs'
       # Comp-Verlauf: Format + Rechenregel (scripts/publish-comp-trends.mjs).

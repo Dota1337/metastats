@@ -24,7 +24,9 @@
  *   danach den Snapshot-Publisher starten (gleiche Reihenfolge wie nach dem Nachtlauf)
  *
  * Usage (Box): node scripts/recount-comp-day.mjs --day 2026-12-02 --catalog-id 123 --store <kopie>
- *              [--regions euw1,kr] [--dry-run]
+ *              [--regions euw1,kr] [--dry-run] [--heroes]
+ *   --heroes: Helden-Bretter in die Helden-Comps des Katalogs umlegen (wie der
+ *   Nachtlauf mit COMP_HERO_COLLECT=1; der Katalog muss Helden-Comps haben).
  */
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -55,6 +57,7 @@ const [{ aggregateMatch, compMinGames, emptyAggregate, finalize, SAVE_MIN_GAMES 
 const args = process.argv.slice(2);
 const arg = k => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : undefined; };
 const DRY = args.includes('--dry-run');
+const HEROES = args.includes('--heroes');
 const DAY = arg('--day');
 const CATALOG_ID = Number(arg('--catalog-id'));
 const STORE = arg('--store');
@@ -99,7 +102,7 @@ async function main() {
   if (!version?.catalog?.comps?.length) fail(`Katalog ${CATALOG_ID} nicht gefunden`);
   if (version.catalog.version !== CATALOG_RULES.version) fail(`Katalog ${CATALOG_ID} hat andere Regeln`);
   const regions = readdirSync(`${STORE}/${DAY}`).filter(r => ACTIVE_REGIONS.includes(r) && (!only || only.includes(r))).sort();
-  console.log(`=== Nachzaehlen ${DAY} mit Katalog ${CATALOG_ID} (${version.catalog.comps.length} Comps, Version ab ${String(version.day).slice(0, 10)}), Regionen ${regions.join(',')}${DRY ? ', Probelauf' : ''} ===`);
+  console.log(`=== Nachzaehlen ${DAY} mit Katalog ${CATALOG_ID} (${version.catalog.comps.length} Comps, Version ab ${String(version.day).slice(0, 10)}), Regionen ${regions.join(',')}${DRY ? ', Probelauf' : ''}${HEROES ? ', mit Helden' : ''} ===`);
 
   const done = [];
   const skipped = [];
@@ -117,7 +120,7 @@ async function main() {
     order.order.forEach((id, i) => {
       const raw = store.get(id);
       if (!raw) { missing++; return; }
-      aggregateMatch(raw, agg, { tierBucket: order.tiers[i], currentSet: Number(order.set), proPuuids, catalog: version.catalog });
+      aggregateMatch(raw, agg, { tierBucket: order.tiers[i], currentSet: Number(order.set), proPuuids, catalog: version.catalog, heroes: HEROES });
     });
     const bad = compareWithMeta({ agg, meta, missing, orderSkipped: Number(order.skipped) || 0 });
     if (bad.length > 0) { skipped.push(`${region}: ${bad.slice(0, 3).join('; ')}`); continue; }

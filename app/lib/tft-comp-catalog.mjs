@@ -160,8 +160,9 @@ export function buildCatalog(families, opts = {}) {
       // Auch Obermengen eines eingefrorenen Cores werden Mitglied: eine neue
       // Comp darf eine eingefrorene nie verdraengen (sie bekaeme sonst deren
       // beste Bretter, data-skeptic 20.10.2026: 8 solche Kerne in 10 Tagen).
+      // Helden-Comps (Core = nur der Held) nehmen keine Familien auf.
       const host = [...comps, ...added]
-        .filter(c => isSubset(a.core, new Set(c.core)) || (frozen.has(c) && isSubset(c.core, a.coreSet)))
+        .filter(c => !isHeroComp(c) && (isSubset(a.core, new Set(c.core)) || (frozen.has(c) && isSubset(c.core, a.coreSet))))
         .sort((x, y) => y.core.length - x.core.length || y.games - x.games || x.key.localeCompare(y.key))[0];
       if (host) {
         host.members.push(a.fam);
@@ -339,6 +340,7 @@ export function assignBoard(units, catalog) {
   let bs = 0;
   let bc = false;
   for (const c of catalog?.comps || []) {
+    if (isHeroComp(c)) continue;
     let hits = 0;
     for (const id of c.core) if (ids.has(id)) hits++;
     const share = hits / c.core.length;
@@ -361,7 +363,7 @@ export function assignBoard(units, catalog) {
  * Version der Zuordnungsregel je Brett (assignAny). Steht in der Katalog-Datei,
  * der Sammler prueft sie: ein Kind mit anderer Regel schreibt nicht.
  */
-export const ASSIGN_VERSION = 2;
+export const ASSIGN_VERSION = 3; // 3 = Helden-Comps (06.12.2026)
 
 /**
  * Comp eines unfertigen Bretts (User 02.12.2026: „Spieler die mit den Comps früh
@@ -380,6 +382,7 @@ export function assignRest(units, catalog) {
   let bh = 0;
   let bc = false;
   for (const c of catalog?.comps || []) {
+    if (isHeroComp(c)) continue;
     let hits = 0;
     for (const id of c.core) if (ids.has(id)) hits++;
     if (hits === 0) continue;
@@ -478,6 +481,108 @@ export function compClusterKey(comp, traits) {
   const [trait, carry] = splitFamilyKey(comp.key);
   const t = (traits || []).find(x => x?.name === trait && (x.style ?? 0) > 0);
   return `${trait}@${t?.tier_current ?? 0}_${carry}`;
+}
+
+// ---------- Helden-Comps (User 06.12.2026) ----------
+//
+// Ein Brett, dessen Held den Augment-Build traegt (tft-hero-builds.mjs), zaehlt
+// in der Helden-Comp `<Trait der Gast-Comp>__<Held>` statt in der Gast-Comp.
+// Feste Regel (architect 06.12.2026): ein solcher Schluessel meint immer die
+// Helden-Comp. Erkennbar ohne eigene Spalte an ihrer Form: Core und Carries sind
+// genau der Held, kein Reroll-Satz (echte Comps haben mindestens minCore Units).
+// Nie per Units zugeordnet (assignBoard/assignRest), nie zusammengelegt.
+
+/** Helden-Comp (Form: Core = Carries = [Held] = Carry im Namen). */
+export function isHeroComp(c) {
+  return !!c && Array.isArray(c.core) && c.core.length === 1 && Array.isArray(c.carries) && c.carries.length === 1
+    && c.core[0] === c.carries[0] && (c.reroll?.length ?? 0) === 0 && splitFamilyKey(c.key)[1] === c.core[0];
+}
+
+const heroComp = key => ({ key, core: [splitFamilyKey(key)[1]], reroll: [], carries: [splitFamilyKey(key)[1]],
+  targetLevel: null, members: [key], adopted: [], games: 0, label: key });
+
+/**
+ * Helden-Comps in einen gebauten Katalog (nach carryKeys). Fuer jeden Helden und
+ * jeden Trait einer Comp eine Helden-Comp; Familien `<Trait>__<Held>` gehoeren
+ * nur ihr. Eine Comp, deren Name einen Helden traegt (Juggernaut__Olaf,
+ * Heartsteel__Sett): heisst ihr label nach einem Nicht-Helden, bekommt sie das
+ * label als Namen (Heartsteel__Ezreal, Adresse bleibt), sonst wird sie selbst
+ * die Helden-Comp (Name und Adresse bleiben bei der Helden-Mehrheit) und ihre
+ * uebrigen Familien gehen per assignBoard ihres Cores an eine andere Comp.
+ * Aendert `catalog` und gibt ihn zurueck; ein zweiter Aufruf aendert nichts.
+ * @param {Catalog} catalog
+ * @param {Iterable<string>} heroIds Unit-Kennungen der Helden (heroIdsFor)
+ */
+export function withHeroComps(catalog, heroIds) {
+  const heroes = new Set(heroIds || []);
+  if (heroes.size === 0 || !catalog?.comps) return catalog;
+  const isHeroFam = f => heroes.has(splitFamilyKey(f)[1]);
+  const keys = () => new Set(catalog.comps.map(c => c.key));
+  const rehome = [];
+  const want = new Set();
+  for (const c of [...catalog.comps].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))) {
+    if (isHeroComp(c)) {
+      // Eine Helden-Comp gehoert nur sich selbst.
+      for (const f of [...c.members, ...(c.adopted || [])]) if (f !== c.key && isHeroFam(f)) want.add(f);
+      c.members = [c.key];
+      c.adopted = [];
+      continue;
+    }
+    if (!isHeroFam(c.key)) continue;
+    const label = c.label && c.label !== c.key && !isHeroFam(c.label) && !keys().has(c.label) ? c.label : null;
+    if (label) { c.key = label; continue; }
+    const fams = [...c.members, ...(c.adopted || [])].filter(f => f !== c.key);
+    for (const f of fams) if (isHeroFam(f)) want.add(f);
+    rehome.push({ core: [...c.core], families: fams.filter(f => !isHeroFam(f)) });
+    Object.assign(c, heroComp(c.key), { games: c.games });
+  }
+  const own = new Map(catalog.comps.map(c => [c.key, c]));
+  const plain = () => ({ version: catalog.version, comps: catalog.comps.filter(c => !isHeroComp(c)) });
+  for (const r of rehome) {
+    const host = assignBoard(r.core, plain());
+    if (!host) continue;
+    host.adopted = host.adopted || [];
+    for (const f of r.families) if (!host.adopted.includes(f) && !host.members.includes(f)) host.adopted.push(f);
+  }
+  const traits = new Set(catalog.comps.filter(c => !isHeroComp(c)).map(c => splitFamilyKey(c.key)[0]));
+  for (const t of traits) for (const h of heroes) want.add(`${t}__${h}`);
+  for (const c of catalog.comps) {
+    if (isHeroComp(c)) continue;
+    const drop = [...c.members, ...(c.adopted || [])].filter(isHeroFam);
+    if (drop.length === 0) continue;
+    for (const f of drop) want.add(f);
+    c.members = c.members.filter(f => !isHeroFam(f));
+    c.adopted = (c.adopted || []).filter(f => !isHeroFam(f));
+  }
+  for (const key of [...want].sort()) if (!own.has(key)) { const h = heroComp(key); catalog.comps.push(h); own.set(key, h); }
+  catalog.comps.sort((x, y) => y.games - x.games || (x.key < y.key ? -1 : x.key > y.key ? 1 : 0));
+  return catalog;
+}
+
+/**
+ * Notschalter der Seite (COMP_HERO_READ=0): Helden-Comps zurueck in eine
+ * Comp ihres Traits — die meistgespielte mit dem Helden im Core, sonst die
+ * meistgespielte des Traits. Ohne passende Comp bleibt die Helden-Comp stehen
+ * (sonst fielen Spiele aus der Liste).
+ * @param {Map<string, string>} lookup Familie → Comp (wird nicht veraendert)
+ * @param {Map<string, CatalogComp>} comps Comp → Eintrag (Helden-Comps werden entfernt)
+ * @returns {Map<string, string>} neue lookup
+ */
+export function foldHeroComps(lookup, comps) {
+  const target = new Map();
+  const plain = [...comps.values()].filter(c => !isHeroComp(c))
+    .sort((x, y) => y.games - x.games || (x.key < y.key ? -1 : x.key > y.key ? 1 : 0));
+  for (const c of comps.values()) {
+    if (!isHeroComp(c)) continue;
+    const [trait, hero] = splitFamilyKey(c.key);
+    const same = plain.filter(p => splitFamilyKey(p.key)[0] === trait);
+    const to = same.find(p => p.core.includes(hero)) ?? same[0];
+    if (to) target.set(c.key, to.key);
+  }
+  const out = new Map();
+  for (const [fam, comp] of lookup) out.set(fam, target.get(comp) ?? comp);
+  for (const k of target.keys()) comps.delete(k);
+  return out;
 }
 
 /**

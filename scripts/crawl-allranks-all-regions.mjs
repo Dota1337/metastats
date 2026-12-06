@@ -80,6 +80,7 @@ import {
 } from './lib/daily-crawl-cursor.mjs';
 import { decideDay, buildAfterLoop, catalogFileBody, catalogCollectOn } from './lib/comp-catalog-day.mjs';
 import { createCatalogStore, unitCheckForSet } from './lib/comp-catalog-store.mjs';
+import { heroIdsFor } from '../app/lib/tft-hero-builds.mjs';
 import { loadCurrentSet } from './lib/current-set.mjs';
 import { waitForBundle, bundleReady, BUNDLE_WAIT_MS } from './lib/tft-bundle-ready.mjs';
 
@@ -339,6 +340,10 @@ const catalogCollectFor = patch => catalogCollectOn({
   patch,
 });
 const CATALOG_BUILD = process.env.COMP_CATALOG_BUILD !== '0';
+// Helden-Comps (User 06.12.2026): neue Versionen bekommen sie, die Kinder legen
+// Helden-Bretter um. Aus (Standard) → nichts davon.
+const HERO_COLLECT = process.env.COMP_HERO_COLLECT === '1';
+const heroesFor = set => (HERO_COLLECT ? heroIdsFor(set) : null);
 
 async function withCatalogStore(fn) {
   const client = new pg.Client({
@@ -390,7 +395,7 @@ async function prepareCatalogDay(targetDay, label, cursor) {
     } else if (!decision) {
       const d = await withCatalogStore(store => decideDay({
         day: targetDay, set: label.set, patch: label.patch, switchOn: collect.on, store,
-        isUnit: unitCheckForSet(label.set), log: msg => console.log(`    ${msg}`),
+        isUnit: unitCheckForSet(label.set), heroes: heroesFor(label.set), log: msg => console.log(`    ${msg}`),
       }));
       catalog = d.catalog ?? null;
       decision = setCatalogDecision(cursor, d);
@@ -398,7 +403,7 @@ async function prepareCatalogDay(targetDay, label, cursor) {
     console.log(`    [comp-catalog] ${targetDay}: ${decision.mode}${decision.catalogId ? ` (Katalog ${decision.catalogId})` : ''}, Grund ${decision.reason}`);
     if (decision.mode !== 'catalog') return { decision, args: [], file: null };
     const file = `${CURSOR_DIR}/comp-catalog-${targetDay}.json`;
-    const body = catalogFileBody({ day: targetDay, decision: { ...decision, catalog } });
+    const body = catalogFileBody({ day: targetDay, decision: { ...decision, catalog }, heroes: HERO_COLLECT });
     writeCatalogFile(file, body);
     return { decision, args: ['--catalog', file], file, body };
   } catch (err) {
@@ -416,7 +421,7 @@ async function runCatalogAfterLoop(targetDay, label, decision) {
       const patch = (await store.dayPatch(label.set, targetDay)) ?? label.patch;
       return buildAfterLoop({
         day: targetDay, set: label.set, patch, decision, store,
-        isUnit: unitCheckForSet(label.set), log: msg => console.log(`    ${msg}`),
+        isUnit: unitCheckForSet(label.set), heroes: heroesFor(label.set), log: msg => console.log(`    ${msg}`),
       });
     });
     if (!res.built) console.log(`    [comp-catalog] nach dem Lauf keine neue Version (${res.reason})`);

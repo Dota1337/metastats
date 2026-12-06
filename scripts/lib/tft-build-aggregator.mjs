@@ -36,7 +36,8 @@ const SHADOW_UNITS = 20;
 import { damageCarryItemsForSet, defensiveItemsForSet } from './tft-item-classes.mjs';
 import { classifyComp as classifyCompUnified } from './tft-classify-comp.mjs';
 import { familyKeyFromCluster } from './companion-positions.mjs';
-import { assignAny, compClusterKey, isPerfect, keyCarryOf, perfectEvaluable } from '../../app/lib/tft-comp-catalog.mjs';
+import { assignAny, compClusterKey, isHeroComp, isPerfect, keyCarryOf, perfectEvaluable, splitFamilyKey } from '../../app/lib/tft-comp-catalog.mjs';
+import { heroBuildItemsFor, heroOfBoard } from '../../app/lib/tft-hero-builds.mjs';
 
 // Fertige Items fuer persistTopItems (DB-Tabelle tft_daily_unit_top_items,
 // Item-Reihe auf /tft/units). Raus: Bauteile, Embleme, Thief's Gloves und
@@ -395,12 +396,21 @@ function classifyComp(participant, opts = {}) {
 // Items). Unfertige Bretter (frueh ausgeschieden) gehen ueber die Rest-Regel an
 // die Comp mit den meisten Core-Units (User 02.12.2026) und zaehlen in derselben
 // Zeile. Ohne einen Core-Treffer → null, das Brett bekommt keine Zeile.
-function catalogRowOf(participant, catalog) {
+// Helden (User 06.12.2026, heroes): traegt der Held den Augment-Build, zaehlt das
+// Brett in der Helden-Comp `<Trait der Gast-Comp>__<Held>` — fehlt sie im
+// Katalog, bleibt es in der Gast-Comp.
+function catalogRowOf(participant, catalog, heroes = null) {
   const units = new Set();
   for (const u of participant.units || []) if (isPlayableUnitId(u.character_id)) units.add(u.character_id);
   const hit = assignAny(units, catalog);
   if (!hit) return null;
-  const { comp, rest } = hit;
+  let { comp } = hit;
+  const { rest } = hit;
+  if (heroes) {
+    const hero = heroOfBoard(participant.units, heroes.lists);
+    const hc = hero ? heroes.byKey.get(`${splitFamilyKey(comp.key)[0]}__${hero}`) : null;
+    if (hc) comp = hc;
+  }
   const carry = keyCarryOf(comp);
   let carryItems = [];
   for (const u of participant.units || []) {
@@ -409,6 +419,20 @@ function catalogRowOf(participant, catalog) {
     if (items.length > carryItems.length) carryItems = items;
   }
   return { clusterKey: compClusterKey(comp, participant.traits), countKey: comp.key, carryUnit: carry, carryItems: [...carryItems].sort(), comp, rest };
+}
+
+// Helden-Listen und Helden-Comps eines Katalogs, einmal je Katalog-Objekt.
+// null = keine Helden-Comps im Katalog oder keine Listen fuer das Set.
+const heroSetupCache = new WeakMap();
+function heroSetup(catalog, currentSet) {
+  let hit = heroSetupCache.get(catalog);
+  if (hit === undefined) {
+    const byKey = new Map((catalog.comps || []).filter(isHeroComp).map(c => [c.key, c]));
+    const lists = heroBuildItemsFor(currentSet);
+    hit = byKey.size > 0 && lists.size > 0 ? { byKey, lists } : null;
+    heroSetupCache.set(catalog, hit);
+  }
+  return hit;
 }
 
 // Zwei Bretter derselben Comp: klassisch gleicher Schluessel, mit Katalog
@@ -493,7 +517,8 @@ export function aggregateMatch(rawMatch, agg, opts) {
   // „umkaempft“; die klassische Einteilung bleibt fuer den Schaden-Atlas und
   // die Schattenzaehlung (aus ihr wird der naechste Katalog gebaut).
   const catalog = opts.catalog ?? null;
-  const rowClass = catalog ? participants.map(p => catalogRowOf(p, catalog)) : compClass;
+  const heroes = catalog && opts.heroes === true ? heroSetup(catalog, currentSet) : null;
+  const rowClass = catalog ? participants.map(p => catalogRowOf(p, catalog, heroes)) : compClass;
   if (catalog) {
     for (const c of rowClass) {
       if (c && !c.rest) continue;

@@ -129,11 +129,12 @@ function guardBlocks(a, b) {
 }
 
 /**
- * Paare „x gehoert zu y" aus der Eingabe, ohne Gruppen zu bilden.
+ * Paare „x gehoert zu y" aus der Eingabe, ohne Gruppen zu bilden. `locked`:
+ * Comps, die nie zusammengelegt werden (Helden-Comps, User 06.12.2026).
  * @returns {Array<{ from: string, to: string, rule: 'R1'|'R2' }>}
  */
-export function mergePairs(input, costOf) {
-  const list = [...input.values()].filter(c => c.games >= MERGE_RULES.minGames);
+export function mergePairs(input, costOf, locked = null) {
+  const list = [...input.values()].filter(c => c.games >= MERGE_RULES.minGames && !locked?.has(c.key));
   const reroll = new Map(list.map(c => [c.key, isRerollComp(c, costOf)]));
   const isEnd = c => Number(costOf(c.carry)) === MERGE_RULES.endCost;
   const pairs = [];
@@ -264,13 +265,16 @@ const hashOf = text => {
  * Katalog gar nicht vorkommt, zaehlt nicht: die Comp bleibt dann fuer sich.
  * @param {Map<string, string>} lookup Familie → Comp
  * @param {Map<string, string>} targets Comp → Grund-Comp (mergeTargets)
+ * @param {Set<string> | null} [locked] Comps, die nie zusammengelegt werden
+ *   (Helden-Comps) — auch nicht ueber eine schon gespeicherte Zuordnung
  * @returns {{ lookup: Map<string, string>, partOf: Map<string, string>, parts: Map<string, string[]>, stamp: string | null }}
  *   partOf/parts nur fuer zusammengelegte Comps, Grund-Comp in parts zuerst; stamp
  *   kennzeichnet den Stand (null = nichts zusammengelegt).
  */
-export function applyMerges(lookup, targets) {
+export function applyMerges(lookup, targets, locked = null) {
   const known = new Set(lookup.values());
-  const active = new Map([...targets].filter(([from, to]) => known.has(from) && known.has(to)));
+  const active = new Map([...targets].filter(([from, to]) => known.has(from) && known.has(to)
+    && !locked?.has(from) && !locked?.has(to)));
   if (active.size === 0) return { lookup, partOf: new Map(), parts: new Map(), stamp: null };
   const roots = new Set(active.values());
   const out = new Map();

@@ -20,7 +20,7 @@ import { resolve } from 'node:path';
 import pg from 'pg';
 import { CURRENT_SET } from './lib/current-set.mjs';
 import { supabasePgUrl } from './lib/pg-url.mjs';
-import { aliasMap, familyOfCluster } from '../app/lib/tft-comp-catalog.mjs';
+import { aliasMap, familyOfCluster, isHeroComp } from '../app/lib/tft-comp-catalog.mjs';
 import { createCatalogStore, patchFamily } from './lib/comp-catalog-store.mjs';
 import { addMergeRow, mergePairs, newMergeInput, resolveMerges, MERGE_RULES } from '../app/lib/tft-comp-merge.mjs';
 
@@ -101,7 +101,9 @@ async function main() {
 
     const fixedRows = await client.query(
       `select from_key as "from", to_key as "to", rule from public.tft_comp_merge where set_number = $1 and patch_family = $2`, [set, family]);
-    const added = resolveMerges(mergePairs(input, costOf), input, fixedRows.rows);
+    // Helden-Comps nie zusammenlegen (User 06.12.2026), auch nicht als Ziel.
+    const locked = new Set(version.catalog.comps.filter(isHeroComp).map(c => c.key));
+    const added = resolveMerges(mergePairs(input, costOf, locked), input, fixedRows.rows);
     for (const m of added) console.log(`  ${m.rule} ${m.from} (${m.fromGames}) -> ${m.to} (${m.toGames})`);
     console.log(`[comp-merge] gespeichert bisher ${fixedRows.rows.length}, neu ${added.length}${dryRun ? ' (nur Probelauf)' : ''}`);
     if (dryRun || added.length === 0) return;

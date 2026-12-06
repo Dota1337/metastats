@@ -25,7 +25,7 @@
 // klassisch; `catalogId` in den Antworten verraet, welcher Stand gilt.
 import { callRpc, resolveDataEnd, type ResolvedFilters } from './tft-supabase-reader';
 import { compTraitFamilyKey, parseFamilyKey } from './tft-cluster';
-import { mergedAliasMap, type CatalogComp, type Catalog } from './tft-comp-catalog.mjs';
+import { foldHeroComps, isHeroComp, mergedAliasMap, type CatalogComp, type Catalog } from './tft-comp-catalog.mjs';
 import { compReadableEnabled, readableForKey, type CompNameTable } from './tft-comp-path';
 import { applyMerges, mergeRowsForWindow, mergeTargets, noMerges } from './tft-comp-merge.mjs';
 
@@ -74,6 +74,10 @@ export function compCatalogReadEnabled(): boolean {
   return process.env.COMP_CATALOG_READ !== '0';
 }
 
+export function compHeroReadEnabled(): boolean {
+  return process.env.COMP_HERO_READ !== '0';
+}
+
 // 18.4 < 18.5 < 18.5b < 18.10 — aelteste zuerst, der neuere gewinnt.
 export function comparePatchLabels(a: string, b: string): number {
   const pa = /^(\d+)\.(\d+)([a-z]?)$/.exec(a);
@@ -110,14 +114,17 @@ async function loadView(set: number, start: string, end: string, patches: string
   const comps = new Map<string, CatalogComp>();
   for (const cat of catalogs) for (const c of cat.comps) comps.set(c.key, c);
   const baseId = sorted.map(r => `${r.patch}:${r.hash}`).join(',');
-  const baseLookup = mergedAliasMap(catalogs);
+  // Helden-Comps (User 06.12.2026): eigene Comps, nie zusammengelegt.
+  // Notschalter COMP_HERO_READ=0 legt sie in eine Comp ihres Traits zurueck.
+  const baseLookup = compHeroReadEnabled() ? mergedAliasMap(catalogs) : foldHeroComps(mergedAliasMap(catalogs), comps);
+  const heroKeys = new Set([...comps.values()].filter(isHeroComp).map(c => c.key));
   // Comps zusammenlegen (0109): hier, damit Liste, Detail, Duelle und Vorrat
   // dieselbe Zuordnung sehen. Fehler → Comps getrennt, die Seite bleibt stehen.
   const mergeRows = await mergeRead;
   const mergeFailed = mergeRows === null;
   const windowFamilies = [...new Set(sorted.map(r => r.patch.replace(/[a-z]$/, '')))];
   const merged = mergeRows
-    ? applyMerges(baseLookup, mergeTargets(mergeRowsForWindow(mergeRows, windowFamilies)))
+    ? applyMerges(baseLookup, mergeTargets(mergeRowsForWindow(mergeRows, windowFamilies)), heroKeys)
     : noMerges(baseLookup);
   for (const list of merged.parts.values()) for (const part of list.slice(1)) comps.delete(part);
   return {

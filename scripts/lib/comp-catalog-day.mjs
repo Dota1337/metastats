@@ -26,13 +26,19 @@
 // Jede neue Version uebernimmt die Comp-Namen, die in Zeilen der Familie schon
 // stehen (carryKeys) — sonst fielen deren Spiele aus der Liste.
 //
+// Helden-Comps (User 06.12.2026, COMP_HERO_COLLECT=1): jede neu gebaute Version
+// bekommt nach carryKeys die Helden-Comps (withHeroComps); die Katalog-Datei sagt
+// den Kindern, ob sie Helden-Bretter umlegen (heroes). Schalter aus → keine neuen
+// Helden-Comps, die Kinder legen nichts um; vorhandene bleiben in eingefrorenen
+// Versionen stehen, damit gezaehlte Zeilen ihre Comp behalten.
+//
 // Der Store (comp-catalog-store.mjs) wird hereingereicht, damit die Regeln ohne
 // Datenbank testbar sind (comp-catalog-day.test.mjs).
 
-import { buildCatalog, carryKeys, catalogHash, scaledMinGames, ASSIGN_VERSION, CATALOG_RULES } from '../../app/lib/tft-comp-catalog.mjs';
+import { buildCatalog, carryKeys, catalogHash, scaledMinGames, withHeroComps, ASSIGN_VERSION, CATALOG_RULES } from '../../app/lib/tft-comp-catalog.mjs';
 import { patchFamily } from './comp-catalog-store.mjs';
 
-export const CATALOG_FILE_PROTOCOL = 2; // 2 = mit assignVersion (02.12.2026)
+export const CATALOG_FILE_PROTOCOL = 3; // 2 = mit assignVersion (02.12.2026), 3 = mit heroes (06.12.2026)
 export const WARMUP_DAYS = 3;
 export const FALLBACK_MAX_AGE_DAYS = 3;
 
@@ -103,7 +109,7 @@ export function catalogCollectOn({ collect, fromPatch, patch }) {
  * @returns {Promise<{ mode: 'classic' | 'catalog', reason: string, set: number, patch: string,
  *   catalogId?: number, hash?: string, catalog?: import('../../app/lib/tft-comp-catalog.mjs').Catalog }>}
  */
-export async function decideDay({ day, set, patch, switchOn, store, isUnit, log = () => {} }) {
+export async function decideDay({ day, set, patch, switchOn, store, isUnit, heroes = null, log = () => {} }) {
   const base = { set, patch };
   if (!switchOn) return { mode: 'classic', reason: 'switch-off', ...base };
   const family = patchFamily(patch);
@@ -142,6 +148,7 @@ export async function decideDay({ day, set, patch, switchOn, store, isUnit, log 
         ? buildCatalog(families, { isUnit, prev: prev.catalog, freeze: true, minGames })
         : buildCatalog(families, { isUnit, names, minGames });
       carryKeys(catalog, await store.usedComps(set, family, end));
+      if (heroes?.length) withHeroComps(catalog, heroes);
       if (prev && catalogHash(catalog) === prev.hash) {
         v = prev;
         log(`[comp-catalog] ${day}: Katalog unveraendert, weiter mit ${prev.catalogId}`);
@@ -166,7 +173,7 @@ export async function decideDay({ day, set, patch, switchOn, store, isUnit, log 
 }
 
 /** Version D nach einem klassischen Tag oder einem Anlauftag mit dem vorigen Katalog. */
-export async function buildAfterLoop({ day, set, patch, decision, store, isUnit, log = () => {} }) {
+export async function buildAfterLoop({ day, set, patch, decision, store, isUnit, heroes = null, log = () => {} }) {
   if (decision?.mode === 'catalog' && decision.reason !== 'warmup-prev') return { built: false, reason: 'catalog-day' };
   const family = patchFamily(patch);
   if (await store.hasLaterDay(set, day)) return { built: false, reason: 'not-newest' };
@@ -189,6 +196,7 @@ export async function buildAfterLoop({ day, set, patch, decision, store, isUnit,
     : buildCatalog(families, { isUnit, names, minGames });
   if (catalog.comps.length === 0) return { built: false, reason: 'empty' };
   carryKeys(catalog, used);
+  if (heroes?.length) withHeroComps(catalog, heroes);
   if (own && catalogHash(catalog) === own.hash) return { built: false, reason: 'unchanged' };
   const v = await store.insertVersion({ set, family, day, catalog, inputFrom: days[0], inputTo: day, families: families.length });
   log(`[comp-catalog] ${day}: Version ${v.catalogId} nach dem Lauf (${catalog.comps.length} Comps aus ${families.length} Familien, `
@@ -196,10 +204,15 @@ export async function buildAfterLoop({ day, set, patch, decision, store, isUnit,
   return { built: true, catalogId: v.catalogId, comps: catalog.comps.length, families: families.length };
 }
 
-/** Inhalt der Katalog-Datei fuer die Kinder (--catalog). */
-export function catalogFileBody({ day, decision }) {
+/**
+ * Inhalt der Katalog-Datei fuer die Kinder (--catalog). `heroes`: Helden-Bretter
+ * in die Helden-Comps umlegen (Schalter COMP_HERO_COLLECT; wirkt nur, wenn der
+ * Katalog Helden-Comps hat).
+ */
+export function catalogFileBody({ day, decision, heroes = false }) {
   return {
     protocol: CATALOG_FILE_PROTOCOL,
+    heroes: heroes === true,
     rulesVersion: decision.catalog.version,
     assignVersion: ASSIGN_VERSION,
     set: decision.set,
@@ -220,6 +233,7 @@ export function checkCatalogFile(body, { set, patch, day }) {
   if (body.protocol !== CATALOG_FILE_PROTOCOL) return { ok: false, error: `Protokoll ${body.protocol} statt ${CATALOG_FILE_PROTOCOL}` };
   if (body.rulesVersion !== CATALOG_RULES.version) return { ok: false, error: `Regeln ${body.rulesVersion} statt ${CATALOG_RULES.version}` };
   if (body.assignVersion !== ASSIGN_VERSION) return { ok: false, error: `Zuordnung ${body.assignVersion} statt ${ASSIGN_VERSION}` };
+  if (typeof body.heroes !== 'boolean') return { ok: false, error: 'Helden-Angabe fehlt' };
   if (body.set !== set || body.patch !== patch || body.day !== day) {
     return { ok: false, error: `Datei fuer ${body.set}/${body.patch}/${body.day}, Lauf ${set}/${patch}/${day}` };
   }
@@ -227,5 +241,5 @@ export function checkCatalogFile(body, { set, patch, day }) {
   if (!Array.isArray(body.comps) || body.comps.length === 0) return { ok: false, error: 'Katalog ohne Comps' };
   const catalog = { version: body.rulesVersion, comps: body.comps };
   if (catalogHash(catalog) !== body.hash) return { ok: false, error: 'Pruefsumme passt nicht' };
-  return { ok: true, catalog, catalogId: body.catalogId, hash: body.hash };
+  return { ok: true, catalog, catalogId: body.catalogId, hash: body.hash, heroes: body.heroes };
 }

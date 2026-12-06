@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCatalog, assignAny, assignBoard, assignRest, carryKeys, isPerfect, perfectEvaluable, keyCarryOf, scaledMinGames, compClusterKey, aliasMap, mergedAliasMap, splitFamilyKey, familyOfCluster, catalogHash } from './tft-comp-catalog.mjs';
+import { buildCatalog, assignAny, assignBoard, assignRest, carryKeys, isPerfect, perfectEvaluable, keyCarryOf, scaledMinGames, compClusterKey, aliasMap, mergedAliasMap, splitFamilyKey, familyOfCluster, catalogHash, isHeroComp, withHeroComps, foldHeroComps } from './tft-comp-catalog.mjs';
 
 // Familie mit `games` Spielen; units: id → [Anwesenheit 0..1, 3★-Anteil 0..1].
 const fam = (key, games, units, top4ByLevel) => ({
@@ -311,4 +311,81 @@ test('Perfekt nur bewertbar mit Reroll-Satz oder Zielstufe; Carry im Namen', () 
   assert.equal(perfectEvaluable({ ...base, reroll: ['a'] }), true);
   assert.equal(perfectEvaluable(null), false);
   assert.equal(keyCarryOf(base), 'DA_18_Aphelios');
+});
+
+// ---------- Helden-Comps (User 06.12.2026) ----------
+
+const hc = (key, core, extra = {}) => ({ key, core, reroll: [], carries: [core[0]], targetLevel: 8, members: [key], adopted: [], games: 100, ...extra });
+
+test('Helden-Comps: je Trait und Held eine, Familien gehoeren nur ihr, nie per Units zugeordnet', () => {
+  const cat = { version: 1, comps: [
+    hc('Ion__MF', ['MF', 'Jinx', 'Gwen', 'Annie'], { members: ['Ion__MF', 'Ion__Annie', 'Front__Annie'], games: 900 }),
+    hc('Jug__Kayle', ['Kayle', 'Yuumi', 'Karthus', 'Mel'], { games: 500 }),
+  ] };
+  withHeroComps(cat, ['Annie', 'Olaf']);
+  const keys = cat.comps.map(c => c.key);
+  // Ion/Jug je Held + Front__Annie (stand als Familie in einer Comp).
+  assert.deepEqual(keys.slice().sort(), ['Front__Annie', 'Ion__Annie', 'Ion__MF', 'Ion__Olaf', 'Jug__Annie', 'Jug__Kayle', 'Jug__Olaf']);
+  assert.deepEqual(cat.comps.find(c => c.key === 'Ion__MF').members, ['Ion__MF']);
+  const alias = aliasMap(cat);
+  assert.equal(alias.get('Ion__Annie'), 'Ion__Annie');
+  assert.equal(alias.get('Front__Annie'), 'Front__Annie');
+  assert.ok(isHeroComp(cat.comps.find(c => c.key === 'Jug__Olaf')));
+  assert.equal(isHeroComp(cat.comps.find(c => c.key === 'Ion__MF')), false);
+  // Ein Brett nur mit Annie landet nie in einer Helden-Comp (Rest-Regel: Gast-Comp).
+  assert.equal(assignAny(['Annie'], cat).comp.key, 'Ion__MF');
+  assert.equal(assignAny(['MF', 'Jinx', 'Gwen', 'Annie'], cat).comp.key, 'Ion__MF');
+  // Zweiter Aufruf aendert nichts.
+  const h = catalogHash(cat);
+  assert.equal(catalogHash(withHeroComps(cat, ['Annie', 'Olaf'])), h);
+  // Ohne Helden: unveraendert.
+  const plain = { version: 1, comps: [hc('Ion__MF', ['MF', 'Jinx', 'Gwen', 'Annie'])] };
+  const before = catalogHash(plain);
+  assert.equal(catalogHash(withHeroComps(plain, [])), before);
+});
+
+test('Helden-Comps: Comp mit Helden-Namen — label nach Nicht-Held wird Name, sonst wird sie die Helden-Comp', () => {
+  const cat = { version: 1, comps: [
+    // Heartsteel: label nach Ezreal → heisst Heartsteel__Ezreal, Helden-Comp neu.
+    hc('HS__Sett', ['Sett', 'Ezreal', 'Ahri', 'Gnar'], { members: ['HS__Sett', 'HS__Ezreal'], label: 'HS__Ezreal', games: 800 }),
+    // Juggernaut: label ist der Held → Helden-Comp, die uebrigen Familien gehen an Jug__Kayle.
+    hc('Jug__Olaf', ['Olaf', 'Kayle', 'Yuumi', 'Karthus'], { members: ['Jug__Olaf', 'Jug__Karthus'], label: 'Jug__Olaf', games: 600 }),
+    hc('Jug__Kayle', ['Kayle', 'Yuumi', 'Karthus', 'Mel'], { games: 500 }),
+  ] };
+  withHeroComps(cat, ['Sett', 'Olaf']);
+  const by = new Map(cat.comps.map(c => [c.key, c]));
+  assert.ok(by.has('HS__Ezreal') && !isHeroComp(by.get('HS__Ezreal')));
+  assert.deepEqual(by.get('HS__Ezreal').members, ['HS__Ezreal']);
+  assert.ok(isHeroComp(by.get('HS__Sett')));
+  assert.ok(isHeroComp(by.get('Jug__Olaf')));
+  assert.equal(by.get('Jug__Olaf').label, 'Jug__Olaf');
+  assert.deepEqual(by.get('Jug__Olaf').members, ['Jug__Olaf']);
+  assert.ok(by.get('Jug__Kayle').adopted.includes('Jug__Karthus'));
+  const alias = aliasMap(cat);
+  assert.equal(alias.get('Jug__Karthus'), 'Jug__Kayle');
+  assert.equal(alias.get('HS__Sett'), 'HS__Sett');
+  // Bretter des alten Olaf-Cores gehen jetzt an Jug__Kayle.
+  assert.equal(assignAny(['Olaf', 'Kayle', 'Yuumi', 'Karthus'], cat).comp.key, 'Jug__Kayle');
+});
+
+test('Helden-Comps: Einfrieren nimmt sie mit, neue Familien werden nie ihr Mitglied', () => {
+  const prev = withHeroComps({ version: 1, comps: [hc('Ion__MF', ['MF', 'Jinx', 'Gwen', 'Annie'])] }, ['Annie']);
+  const units = { MF: [1], Jinx: [1], Gwen: [1], Annie: [1], Lux: [1] };
+  // Neue Familie mit Annie im Core, Trait ohne Comp: darf nicht in Ion__Annie landen.
+  const cat = buildCatalog([fam('Glit__Lux', 400, units)], { isUnit: () => true, prev, freeze: true });
+  const alias = aliasMap(cat);
+  assert.notEqual(alias.get('Glit__Lux'), 'Ion__Annie');
+  assert.ok(cat.comps.some(c => c.key === 'Ion__Annie' && isHeroComp(c)));
+});
+
+test('Helden-Comps: Notschalter legt sie in eine Comp ihres Traits zurueck', () => {
+  const cat = withHeroComps({ version: 1, comps: [
+    hc('Ion__MF', ['MF', 'Jinx', 'Gwen', 'Annie'], { games: 900 }),
+    hc('Ion__Zeri', ['Zeri', 'Jinx', 'Gwen', 'Lux'], { games: 950 }),
+  ] }, ['Annie', 'Olaf']);
+  const comps = new Map(cat.comps.map(c => [c.key, c]));
+  const lookup = foldHeroComps(aliasMap(cat), comps);
+  assert.equal(lookup.get('Ion__Annie'), 'Ion__MF', 'Annie steht im Core von Ion__MF');
+  assert.equal(lookup.get('Ion__Olaf'), 'Ion__Zeri', 'sonst die meistgespielte des Traits');
+  assert.equal([...comps.values()].filter(isHeroComp).length, 0);
 });

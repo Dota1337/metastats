@@ -185,3 +185,12 @@ test('Sicht ohne Zuordnung: nichts aendert sich, kein Stand', () => {
   assert.equal(res.stamp, null);
   assert.equal(res.parts.size, 0);
 });
+
+test('Helden-Comps werden nie zusammengelegt, auch nicht ueber eine gespeicherte Zuordnung', () => {
+  const lookup = new Map([['B__Kennen', 'B__Kennen'], ['B__Sera', 'B__Sera'], ['X__a', 'X__a'], ['X__b', 'X__b']]);
+  const targets = new Map([['B__Kennen', 'B__Sera'], ['X__a', 'X__b']]);
+  const out = applyMerges(lookup, targets, new Set(['B__Kennen']));
+  assert.equal(out.lookup.get('B__Kennen'), 'B__Kennen');
+  assert.equal(out.lookup.get('X__a'), 'X__b');
+  assert.equal(applyMerges(lookup, targets).lookup.get('B__Kennen'), 'B__Sera', 'ohne Sperre wie bisher');
+});

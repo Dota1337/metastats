@@ -30,7 +30,17 @@ const VERNEINT = /\b(nicht|kein|keine|keinen|keiner|nie|niemals|not|no|never|isn
  * das Wort „trivial" und hat sich damit selbst freigegeben.
  */
 export function isMachinePrompt(prompt) {
-  return /^\s*</.test(String(prompt || ''));
+  const p = String(prompt || '');
+  // Seit Runde 11 (06.12.2026) auch Rueckmeldungen von Subagenten: sie kommen
+  // als „Another Claude session sent a message: <agent-message …>" an, also
+  // NICHT mit „<" vorne, und loesen den Prompt-Hook trotzdem aus (gemessen im
+  // Verlauf ecd2fddc: Zeile 6662 Rueckmeldung, 6663 Zeiger von prompt-submit).
+  // Ohne diese Zeile haetten sie mitgezaehlt und mit dem Autonom-Modus sich
+  // selbst freigegeben — der spec-architect schreibt „`autonom` → …" in jeden
+  // Bericht.
+  return /^\s*</.test(p)
+    || /^\s*Another Claude session sent a message\b/i.test(p)
+    || /<agent-message\b/i.test(p.slice(0, 300));
 }
 
 /** Neuer `Code:`-Auftrag = neues Thema. */

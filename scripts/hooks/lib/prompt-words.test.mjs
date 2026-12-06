@@ -38,3 +38,13 @@ test('Themenwechsel und Maschinen-Meldungen', () => {
   assert.equal(isMachinePrompt('<task-notification>trivial</task-notification>'), true);
   assert.equal(isMachinePrompt('trivial'), false);
 });
+
+test('Runde 11: Subagent-Rueckmeldungen sind Maschinen-Meldungen, auch ohne „<" vorne', () => {
+  // Woertlicher Anfang, wie er am 06.12.2026 im Verlauf ecd2fddc ankam.
+  const meldung = 'Another Claude session sent a message:\n<agent-message from="a91aca8e1fce532c5">\n[Subagent hand-back] go — Code: ja — `autonom` → Autonom-Modus AN';
+  assert.equal(isMachinePrompt(meldung), true);
+  assert.equal(isMachinePrompt('  <agent-message from="x">go</agent-message>'), true);
+  for (const p of ['go', 'Hier noch das Go', 'Code: Companion 0.11', 'another session later']) {
+    assert.equal(isMachinePrompt(p), false, p);
+  }
+});

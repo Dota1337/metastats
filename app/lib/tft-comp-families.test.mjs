@@ -4,6 +4,7 @@ import {
   attachPatchDeltas, topFamilyKeys, visibleFamilies, currentSetFamilies, TOP_FAMILY_LIMIT, buildCompFamilies, leanCompRow,
   familyShowsUnit, SHOWN_BOARD_UNITS, itemListFamilies, ITEM_COMP_LIMIT, ITEM_COMP_MIN_COPIES, compareFamilies,
   familyLinkKey, compLinkKey, listFamilyTargets, markNameSuffixes, familyRowsFor,
+  chipsFromParams, chipsToQuery, knownChips, compSearchOptions,
 } from './tft-comp-families.ts';
 import { compTraitFamilyKey } from './tft-cluster.ts';
 import { buildPatchDeltaIndex } from './tft-patch-delta.ts';
@@ -130,6 +131,55 @@ test('visibleFamilies: Suche findet Unit auf dem gezeigten Brett und Helden-Augm
   assert.deepEqual(keys('tibbers'), ['h']);
   assert.deepEqual(keys('bühne', 'de'), ['h']);
   assert.deepEqual(keys('soraka'), ['z']);
+});
+
+test('visibleFamilies: Kaertchen — alle muessen passen, genannter Carry zuerst, Freitext zusaetzlich', () => {
+  const assets = {
+    set: 19, items: {}, augments: {},
+    traits: { DA_Trait: { name: 'Stargazer' }, DA_Other: { name: 'Ionic Spark' } },
+    champions: { DA_Carry: { name: 'Lulu' }, DA_Annie19: { name: 'Annie' }, DA_Gwen19: { name: 'Gwen' }, DA_X: { name: 'Soraka' } },
+  };
+  const board = (...ids) => ({ clusterKey: 'k', typicalUnits: ids.map((id, i) => ({ characterId: id, count: 10 - i })) });
+  const fams = [
+    fam('b', 50, { mainComp: board('DA_Carry', 'DA_Annie19') }),
+    fam('g', 40, { trait: 'DA_Other', mainComp: board('DA_Annie19', 'DA_Gwen19') }),
+    fam('n', 10, { carries: ['DA_Annie19'], mainComp: board('DA_Gwen19') }),
+    fam('z', 1, { trait: 'DA_Other', mainComp: board('DA_X') }),
+  ];
+  const keys = (q, chips) => visibleFamilies(fams, new Set(['z']), q, assets, 'en', chips).map(f => f.familyKey);
+  const unit = id => ({ kind: 'unit', id });
+  // Annie: genannter Carry (n) vor Brett-Treffern in Eingangsreihenfolge; ohne Kaertchen der Top-Schnitt.
+  assert.deepEqual(keys('', [unit('DA_Annie19')]), ['n', 'b', 'g']);
+  // UND: Annie + Gwen nur, wo beide stehen.
+  assert.deepEqual(keys('', [unit('DA_Annie19'), unit('DA_Gwen19')]), ['n', 'g']);
+  // Trait-Kaertchen: Trait der Comp.
+  assert.deepEqual(keys('', [{ kind: 'trait', id: 'DA_Other' }]), ['g', 'z']);
+  assert.deepEqual(keys('', [unit('DA_Annie19'), { kind: 'trait', id: 'DA_Other' }]), ['g']);
+  // Freitext dazu: nur, was auch zum Text passt (Gwen steht nur auf den Brettern → Eingangsreihenfolge).
+  assert.deepEqual(keys('gwen', [unit('DA_Annie19')]), ['g', 'n']);
+  // Leer: unveraendert, auch dasselbe Array-Ergebnis wie ohne Parameter.
+  assert.deepEqual(keys('', []), ['z']);
+  assert.deepEqual(visibleFamilies(fams, new Set(['z']), '', assets).map(f => f.familyKey), ['z']);
+});
+
+test('Kaertchen in der Adresse: lesen, schreiben, fremde Zeichen und Doppel verwerfen', () => {
+  const sp = new URLSearchParams('units=DA_Annie19,DA_Gwen19,DA_Annie19,<x>&traits=DA_IonicSpark19&patch=current');
+  const chips = chipsFromParams(sp);
+  assert.deepEqual(chips, [{ kind: 'unit', id: 'DA_Annie19' }, { kind: 'unit', id: 'DA_Gwen19' }, { kind: 'trait', id: 'DA_IonicSpark19' }]);
+  assert.equal(chipsToQuery(chips), '&units=DA_Annie19,DA_Gwen19&traits=DA_IonicSpark19');
+  assert.equal(chipsToQuery([]), '');
+  assert.deepEqual(chipsFromParams(new URLSearchParams('')), []);
+  const assets = { champions: { DA_Annie19: {} }, traits: {} };
+  assert.deepEqual(knownChips(chips, assets), [{ kind: 'unit', id: 'DA_Annie19' }]);
+  assert.deepEqual(knownChips(chips, null), []);
+});
+
+test('compSearchOptions: Units der Bretter und Traits der Comps, die das Bundle kennt', () => {
+  const assets = { traits: { DA_T: {} }, champions: { DA_A: {}, DA_B: {} } };
+  const fams = [fam('a', 1, { trait: 'DA_T', variants: [{ typicalUnits: [{ characterId: 'DA_B' }, { characterId: 'DA_Unknown' }] }, { typicalUnits: [{ characterId: 'DA_A' }] }] }),
+    fam('b', 1, { trait: 'DA_Gone', variants: [] })];
+  assert.deepEqual(compSearchOptions(fams, assets), { units: ['DA_A', 'DA_B'], traits: ['DA_T'] });
+  assert.deepEqual(compSearchOptions(fams, null), { units: [], traits: [] });
 });
 
 test('markNameSuffixes: gleiche Namen bekommen den Key-Carry, wer ihn schon im Namen hat bleibt', () => {

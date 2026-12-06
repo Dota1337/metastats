@@ -678,9 +678,10 @@ export function visibleFamilies(
   search: string,
   assets: TftAssetsBundle | null,
   lang: Lang = 'en',
+  chips: readonly CompSearchChip[] = [],
 ): CompFamily[] {
   const q = search.trim().toLowerCase();
-  if (!q || !assets) {
+  if ((!q && chips.length === 0) || !assets) {
     return topKeys ? families.filter(f => topKeys.has(f.familyKey)) : families;
   }
   // Gezeigter und englischer Name zaehlen beide, auch auf Deutsch sagt man „Elderwood“.
@@ -688,26 +689,99 @@ export function visibleFamilies(
     const en = (meta?.name || id.replace(/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?/, '')).toLowerCase();
     return en.includes(q) || !!tftLabel(meta, lang)?.toLowerCase().includes(q) || id.toLowerCase().includes(q);
   };
+  const unitChips = chips.filter(c => c.kind === 'unit').map(c => c.id);
+  const traitChips = chips.filter(c => c.kind === 'trait').map(c => c.id);
   const nameHits: CompFamily[] = [];
   const boardHits: CompFamily[] = [];
   for (const f of families) {
     // Alle Carries der Familie durchsuchen — nach dem Zusammenlegen steht
     // z. B. Soraka nicht mehr im Familien-Key, ist aber zweiter Carry.
     const carryIds = [...new Set([f.carry, ...f.carries].filter(Boolean))];
-    if (hit(assets.traits[f.trait], f.trait) || carryIds.some(cid => hit(assets.champions[cid], cid))) {
-      nameHits.push(f);
-      continue;
-    }
-    const onBoard = [...(f.mainComp?.typicalUnits || [])]
+    const shown = () => [...(f.mainComp?.typicalUnits || [])]
       .sort((a, b) => (Number(b.count) || 0) - (Number(a.count) || 0))
       .slice(0, SHOWN_BOARD_UNITS)
-      .some(u => hit(assets.champions[u.characterId], u.characterId));
+      .map(u => u.characterId);
+    // Kaertchen (User 06.12.2026, „mit Enter die Unit locken" wie MetaTFT):
+    // jedes muss passen — Unit unter den gezeigten oder genannter Carry, Trait
+    // der Comp. Danach Freitext wie bisher.
+    if (traitChips.some(id => id !== f.trait)) continue;
+    if (unitChips.length) {
+      const board = new Set(shown());
+      if (unitChips.some(id => !carryIds.includes(id) && !board.has(id))) continue;
+    }
+    const chipName = unitChips.some(id => carryIds.includes(id));
+    if (!q) {
+      (chipName || unitChips.length === 0 ? nameHits : boardHits).push(f);
+      continue;
+    }
+    if (hit(assets.traits[f.trait], f.trait) || carryIds.some(cid => hit(assets.champions[cid], cid))) {
+      (chipName || unitChips.length === 0 ? nameHits : boardHits).push(f);
+      continue;
+    }
+    const onBoard = shown().some(id => hit(assets.champions[id], id));
     if (onBoard || familyHeroBadges(f, assets).some(id => {
       const a = assets.augments[id];
       return hit(a, id) || tftAugmentLocalised(a, lang).name.toLowerCase().includes(q);
     })) boardHits.push(f);
   }
   return [...nameHits, ...boardHits];
+}
+
+/** Kaertchen der Comp-Suche: Unit oder Trait (Kennung aus dem Bundle). */
+export interface CompSearchChip {
+  kind: 'unit' | 'trait';
+  id: string;
+}
+
+const CHIP_PARAM: Record<CompSearchChip['kind'], string> = { unit: 'units', trait: 'traits' };
+const CHIP_ID = /^[A-Za-z0-9_]{1,64}$/;
+
+/**
+ * Kaertchen aus der Adresse (`?units=DA_Annie19,DA_Gwen19&traits=…`), in der
+ * Reihenfolge der Adresse, ohne Doppel und ohne fremde Zeichen. Kennungen,
+ * die das Bundle nicht kennt, faellt erst die Anzeige weg (knownChips).
+ */
+export function chipsFromParams(sp: { get(name: string): string | null }): CompSearchChip[] {
+  const out: CompSearchChip[] = [];
+  for (const kind of ['unit', 'trait'] as const) {
+    for (const id of (sp.get(CHIP_PARAM[kind]) || '').split(',')) {
+      if (CHIP_ID.test(id) && !out.some(c => c.kind === kind && c.id === id)) out.push({ kind, id });
+    }
+  }
+  return out.slice(0, 12);
+}
+
+/** Adress-Teil der Kaertchen (`&units=…&traits=…`), leer ohne Kaertchen. */
+export function chipsToQuery(chips: readonly CompSearchChip[]): string {
+  let qs = '';
+  for (const kind of ['unit', 'trait'] as const) {
+    const ids = chips.filter(c => c.kind === kind).map(c => c.id);
+    if (ids.length) qs += `&${CHIP_PARAM[kind]}=${ids.join(',')}`;
+  }
+  return qs;
+}
+
+/** Nur Kaertchen, die das Bundle kennt (alte Adresse aus einem frueheren Set). */
+export function knownChips(chips: readonly CompSearchChip[], assets: TftAssetsBundle | null): CompSearchChip[] {
+  if (!assets) return [];
+  return chips.filter(c => (c.kind === 'unit' ? !!assets.champions?.[c.id] : !!assets.traits?.[c.id]));
+}
+
+/**
+ * Vorschlaege fuer die Kaertchen: Units auf den Brettern und Traits der Comps
+ * der geladenen Liste — andere ergaeben keinen Treffer.
+ */
+export function compSearchOptions(families: CompFamily[], assets: TftAssetsBundle | null): { units: string[]; traits: string[] } {
+  if (!assets) return { units: [], traits: [] };
+  const units = new Set<string>();
+  const traits = new Set<string>();
+  for (const f of families) {
+    if (assets.traits?.[f.trait]) traits.add(f.trait);
+    for (const v of f.variants || []) {
+      for (const u of v.typicalUnits || []) if (assets.champions?.[u.characterId]) units.add(u.characterId);
+    }
+  }
+  return { units: [...units].sort(), traits: [...traits].sort() };
 }
 
 // Die API-Zeilen, aus denen die Standardansicht der Liste und der Uebersicht

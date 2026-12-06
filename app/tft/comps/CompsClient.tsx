@@ -13,7 +13,11 @@ import { useI18n } from '../../lib/i18n';
 import { tftChampionTileUrl, tftLabel, type TftAssetsBundle } from '../../lib/tft-cdragon';
 import TftHero from '../../components/tft/TftHero';
 import AdvancedCompFilters from '../../components/tft/AdvancedCompFilters';
-import { visibleFamilies as pickVisibleFamilies, type CompApiRow, type CompSortBy } from '../../lib/tft-comp-families';
+import {
+  visibleFamilies as pickVisibleFamilies, chipsFromParams, chipsToQuery, compSearchOptions, knownChips,
+  type CompApiRow, type CompSearchChip, type CompSortBy,
+} from '../../lib/tft-comp-families';
+import CompSearchBox from '../../components/tft/CompSearchBox';
 import type { Filters } from '../../lib/tft-filters';
 import type { StatsInitial } from '../../lib/seo/initial-data';
 import { useTftCompsData } from '../../lib/useTftCompsData';
@@ -40,16 +44,19 @@ export default function CompsClient({ initialFilters, initial }: {
   // + raw apiNames. Bei leerer Query passiert nichts. Memo-Stage nach
   // families damit Sort + Family-Aggregation intakt bleiben.
   const [search, setSearch] = useState('');
+  // Kaertchen (Unit/Trait per Enter, User 06.12.2026) stehen in der Adresse
+  // (?units=, ?traits=), damit ein geteilter Link sie behaelt.
+  const [chips, setChips] = useState<CompSearchChip[]>(() => chipsFromParams(searchParams));
   // Suche und Vergleich brauchen alle Comps, die Startdaten tragen nur die 40
   // gezeigten Familien: volle Liste ab dem ersten Fokus aufs Suchfeld bzw.
-  // sofort, wenn die Adresse eine Comp zum Vergleich mitbringt.
-  const [wantFull, setWantFull] = useState(() => !!initialCompareA);
+  // sofort, wenn die Adresse eine Comp zum Vergleich oder Kaertchen mitbringt.
+  const [wantFull, setWantFull] = useState(() => !!initialCompareA || chips.length > 0);
   const {
     filters, handleFiltersChange, adv, setAdv, sortBy, chooseSort,
     advCounts, hasData, patches, assets, loading, error, retry,
     currentPatchLabel, families, currentSetFamilies, topFamilyKeys,
     partial, awaitingStored, awaitingFull, dataEnd, partialAt, deltaView,
-  } = useTftCompsData({ initialFilters, initial, wantFull });
+  } = useTftCompsData({ initialFilters, initial, wantFull, extraQuery: chipsToQuery(chips) });
 
   // Compare-Selection State (für /tft/comps/compare User-Flow): bis zu 2 Slugs
   // gleichzeitig. Bei 3. Click rotiert die Liste (FIFO) — User kann ohne Reset
@@ -69,9 +76,12 @@ export default function CompsClient({ initialFilters, initial }: {
     });
   };
 
+  // Unbekannte Kennungen (alte Adresse) fallen still weg.
+  const activeChips = useMemo(() => knownChips(chips, assets), [chips, assets]);
+  const searchOptions = useMemo(() => compSearchOptions(currentSetFamilies, assets), [currentSetFamilies, assets]);
   const visibleFamilies = useMemo(
-    () => pickVisibleFamilies(currentSetFamilies, topFamilyKeys, search, assets, lang),
-    [currentSetFamilies, topFamilyKeys, search, assets, lang],
+    () => pickVisibleFamilies(currentSetFamilies, topFamilyKeys, search, assets, lang, activeChips),
+    [currentSetFamilies, topFamilyKeys, search, assets, lang, activeChips],
   );
 
   return (
@@ -89,13 +99,14 @@ export default function CompsClient({ initialFilters, initial }: {
         />
 
         <div className="mb-2">
-          <input
-            type="text"
-            value={search}
+          <CompSearchBox
+            text={search}
+            onText={v => { setWantFull(true); setSearch(v); }}
+            chips={activeChips}
+            onChips={next => { setWantFull(true); setChips(next); }}
+            options={searchOptions}
+            assets={assets}
             onFocus={() => setWantFull(true)}
-            onChange={e => { setWantFull(true); setSearch(e.target.value); }}
-            placeholder={t('tft.search.comps')}
-            className="w-full sm:w-96 bg-surface-raised border border-border-subtle rounded px-3 py-1.5 text-sm text-white placeholder:text-fg-faint outline-none focus:border-accent-a60"
           />
         </div>
 

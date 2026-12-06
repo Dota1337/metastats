@@ -3011,10 +3011,14 @@ const translations = {
     'Buscar sinergia…', 'Rechercher une synergie…'
   ),
   'tft.search.comps': t6(
-    'Comp suchen (Trait oder Carry)…', 'Search comp (trait or carry)…',
-    '조합 검색 (시너지 또는 캐리)…', '搜索阵容 (羁绊或核心)…',
-    'Buscar comp (sinergia o carry)…', 'Rechercher comp (synergie ou carry)…'
+    'Comp suchen (Unit oder Trait)…', 'Search comp (unit or trait)…',
+    '조합 검색 (유닛 또는 시너지)…', '搜索阵容 (英雄或羁绊)…',
+    'Buscar comp (unidad o sinergia)…', 'Rechercher comp (unité ou synergie)…'
   ),
+  // Kaertchen der Comp-Suche (User 06.12.2026): Typ im Vorschlag, Entfernen-Knopf.
+  'tft.search.kindUnit': t6('Unit', 'Unit', '유닛', '英雄', 'Unidad', 'Unité'),
+  'tft.search.kindTrait': t6('Trait', 'Trait', '시너지', '羁绊', 'Sinergia', 'Synergie'),
+  'tft.search.removeChip': t6('{name} entfernen', 'Remove {name}', '{name} 제거', '移除 {name}', 'Quitar {name}', 'Retirer {name}'),
   'tft.search.pros': t6(
     'Pro suchen (Name, Team)…', 'Search pro (name, team)…',
     '프로 검색 (이름, 팀)…', '搜索职业选手 (姓名、队伍)…',

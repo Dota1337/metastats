@@ -322,7 +322,8 @@ export function compsStart<Row extends CompApiRow>(sp: URLSearchParams): Promise
     // aus den Zeilen der Standard-Familien kaeme ein anderes Ergebnis. Ein
     // Vergleich aus der Adresse (compareA) laedt sie sofort: Startdaten waeren
     // doppelt uebertragen.
-    skip: sp.has('adv') || sp.get('sort') === 'velocity' || sp.has('compareA'),
+    // Kaertchen der Suche (?units=, ?traits=) suchen ebenfalls ueber alle Comps.
+    skip: sp.has('adv') || sp.get('sort') === 'velocity' || sp.has('compareA') || sp.has('units') || sp.has('traits'),
     partial: true,
     // Wie die Route: jede Zeile bekommt ihre Comp (compKey), auch in Staenden
     // von vor dem Katalog.

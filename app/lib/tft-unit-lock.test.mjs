@@ -52,6 +52,7 @@ test('Sets ohne Unlock-Mechanik: kein Schloss', () => {
 // fehlt es auf einer neuen Seite still). Ausnahmen nur mit Grund.
 const NO_LOCK_OK = {
   // Such- und Auswahllisten zeigen kein Schloss (wie MetaTFT).
+  'components/tft/CompSearchBox.tsx': 'Vorschlaege und Kaertchen der Comp-Suche',
 };
 test('jede Datei mit Unit-Bildern setzt das Schloss ein', async () => {
   const { readdirSync, statSync } = await import('node:fs');

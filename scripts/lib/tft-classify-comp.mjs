@@ -94,6 +94,29 @@ function loadCostMap(setNumber) {
   return loadBundleDerived(setNumber).costMap;
 }
 
+// Cache-Zeilen (tft_player_match_cache.units) tragen keine rarity, Riot schon —
+// und classifyComp nimmt sie als letzten Gleichstands-Entscheid (unten beim
+// Item-Carry und im Rueckfall). Ohne sie waehlt eine Neu-Einordnung aus dem
+// Cache teils einen anderen Carry als der Schreiber beim ersten Mal.
+// Regel rarity = min(Kosten, 5) − 1, gemessen 06.12.2026 auf der Box gegen
+// Riot-Rohspiele: Set 19 517.272 Bretter (Kosten 7 = Smeech/Sona/Rakan/Baron
+// → rarity 4), danach 0 Abweichungen statt 47.438; Set 18 12.816 Bretter,
+// 0 statt 1.184. Set 17 hat eine andere Skala (5 → 6, Summon Kosten 11 → 9),
+// deshalb nur fuer gemessene Sets — bei einem neuen Set erst messen, dann
+// eintragen. Vorhandene rarity bleibt, unbekannte Units und Kosten <= 0 auch.
+export const RARITY_FROM_COST_SETS = new Set([18, 19]);
+export function withDerivedRarity(units, setNumber) {
+  const set = setNumber || CURRENT_SET;
+  if (!Array.isArray(units) || !RARITY_FROM_COST_SETS.has(set)) return units;
+  const costMap = loadCostMap(set);
+  return units.map(u => {
+    if (!u || typeof u.rarity === 'number') return u;
+    const cost = costMap.get(unitCid(u));
+    if (typeof cost !== 'number' || cost < 1) return u;
+    return { ...u, rarity: Math.min(cost, 5) - 1 };
+  });
+}
+
 // Bereit-Pruefung fuer Schreiber, die Spiele einordnen und speichern (06.12.2026,
 // Vorfall vn2 02.12.: 279 Zeilen ohne tft-assets-19.json eingeordnet). EINE
 // Regel: dieselbe wie der Tagestreiber (bundleReady — Datei da, richtiges Set,

@@ -249,3 +249,59 @@ test('Board ganz ohne Items fällt auf die Legacy-Rangfolge zurück statt zu cra
   });
   assert.equal(res.carryUnit, 'TFT17_Lulu', 'gleiche Item-Zahl → höherer Star gewinnt');
 });
+
+// ── rarity aus den Set-Kosten (06.12.2026) ─────────────────────────────────
+// Cache-Zeilen tragen keine rarity; die Neu-Einordnung ergaenzt sie, damit ein
+// Gleichstand so ausgeht wie beim Schreiben mit Riots Rohdaten. Echte Set-19-
+// IDs aus public/tft-assets-19.json: Elise 1 Kosten, Gwen 5, Smeech 7
+// (Freischalt-Unit, Riot rarity 4).
+import { withDerivedRarity, RARITY_FROM_COST_SETS } from './tft-classify-comp.mjs';
+
+test('withDerivedRarity: Kosten 1-5 → rarity 0-4, Kosten 7 → 4', () => {
+  const out = withDerivedRarity([
+    { characterId: 'DA_Elise19', tier: 1, items: [] },
+    { characterId: 'DA_Gwen19', tier: 1, items: [] },
+    { characterId: 'DA_Smeech19', tier: 1, items: [] },
+  ], 19);
+  assert.deepEqual(out.map(u => u.rarity), [0, 4, 4]);
+});
+
+test('withDerivedRarity: vorhandene rarity bleibt, unbekannte Unit bekommt kein Feld', () => {
+  const [kept, unknown] = withDerivedRarity([
+    { characterId: 'DA_Gwen19', rarity: 2 },
+    { characterId: 'DA_GibtEsNicht19' },
+  ], 19);
+  assert.equal(kept.rarity, 2);
+  assert.equal('rarity' in unknown, false);
+});
+
+test('withDerivedRarity: ungemessenes Set bleibt unveraendert', () => {
+  assert.equal(RARITY_FROM_COST_SETS.has(17), false);
+  const units = [{ characterId: 'TFT17_Bard', tier: 1, items: [] }];
+  assert.equal(withDerivedRarity(units, 17), units);
+});
+
+test('Gleichstand: Cache-Zeile mit abgeleiteter rarity = Riot-Rohzeile', () => {
+  const traits = [trait('DA_Jazz19', 1, 1)];
+  // Beide ohne Damage-Item, gleich viele Items, gleicher Stern → Rueckfall
+  // entscheidet ueber rarity. Riot: Smeech rarity 4 schlaegt Elise rarity 0.
+  const raw = {
+    traits, level: 8,
+    units: [
+      { character_id: 'DA_Elise19', tier: 1, rarity: 0, itemNames: ['DA_WarmogsArmor'] },
+      { character_id: 'DA_Smeech19', tier: 1, rarity: 4, itemNames: ['DA_GargoyleStoneplate'] },
+    ],
+  };
+  const cacheUnits = [
+    { characterId: 'DA_Elise19', tier: 1, items: ['DA_WarmogsArmor'] },
+    { characterId: 'DA_Smeech19', tier: 1, items: ['DA_GargoyleStoneplate'] },
+  ];
+  const opts = { currentSet: 19 };
+  const fromRaw = classifyComp(raw, opts);
+  assert.equal(fromRaw.carryUnit, 'DA_Smeech19');
+  // Ohne rarity kippt der Gleichstand auf die erste Unit — das war der Fehler.
+  assert.equal(classifyComp({ traits, level: 8, units: cacheUnits }, opts).carryUnit, 'DA_Elise19');
+  const fromCache = classifyComp({ traits, level: 8, units: withDerivedRarity(cacheUnits, 19) }, opts);
+  assert.equal(fromCache.clusterKey, fromRaw.clusterKey);
+  assert.equal(fromCache.carryUnit, fromRaw.carryUnit);
+});

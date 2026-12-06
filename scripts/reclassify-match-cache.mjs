@@ -60,7 +60,7 @@
  */
 import { writeFileSync, readFileSync, existsSync, statfsSync } from 'node:fs';
 import pg from 'pg';
-import { classifyComp, classifierBundleReady } from './lib/tft-classify-comp.mjs';
+import { classifyComp, classifierBundleReady, withDerivedRarity, RARITY_FROM_COST_SETS } from './lib/tft-classify-comp.mjs';
 import { CURRENT_SET } from './lib/current-set.mjs';
 
 const args = process.argv.slice(2);
@@ -158,9 +158,11 @@ function classifyRows(rows, counters) {
     counters.processed++;
     // Participant-Shape aus persistiertem JSONB. Cache-Shape (units):
     // { characterId, tier, items } — classifyComp akzeptiert beide Casings.
+    // rarity fehlt im Cache und wird aus den Set-Kosten ergaenzt, sonst
+    // entschiede ein Gleichstand anders als beim Schreiben (siehe main()).
     const cls = classifyComp({
       traits: row.traits || [],
-      units: row.units || [],
+      units: withDerivedRarity(row.units || [], SET),
       augments: row.augments || [],
       level: row.level ?? 0,
     }, { currentSet: SET, withAugmentSuffix: false });
@@ -212,10 +214,23 @@ async function writeUpdates(client, updates) {
 }
 
 async function main() {
+  // Beendete Sets werden nie mehr geaendert (User 02.12.2026), und der Cache
+  // faellt nicht unter die Set-Sperre der Datenbank — also hier abbrechen.
+  if (SET !== CURRENT_SET) {
+    console.error(`FAIL: Set ${SET} ist nicht das laufende Set (${CURRENT_SET}) — beendete Sets werden nicht neu eingeordnet.`);
+    process.exit(1);
+  }
+  // Der Cache speichert Units ohne rarity; withDerivedRarity ergaenzt sie aus
+  // den Set-Kosten (gemessen 06.12.2026: Set 19 danach 25.899 von 25.899
+  // Zeilen gleich wie beim Schreiben, ohne 2.666 anders). Die Regel ist je Set
+  // gemessen — fuer ein neues Set erst messen, dann RARITY_FROM_COST_SETS
+  // ergaenzen, sonst waere der Lauf wieder verlustbehaftet.
+  if (!RARITY_FROM_COST_SETS.has(SET)) {
+    console.error(`FAIL: Kosten→rarity-Regel fuer Set ${SET} nicht gemessen (RARITY_FROM_COST_SETS in tft-classify-comp.mjs) — ohne sie aendert der Lauf korrekte Zeilen.`);
+    process.exit(1);
+  }
   // Ohne Set-Datei schriebe der Lauf das ganze Set mit dem stillen Fail-Safe
-  // falsch (06.12.2026). Achtung auch MIT Datei: der Cache speichert Units ohne
-  // rarity — bei Gleichstand waehlt die Neu-Einordnung teils einen anderen Carry
-  // als beim Erst-Einordnen (gemessen 06.12.: 44 von 600 korrekten Set-19-Zeilen).
+  // falsch (06.12.2026).
   const ready = classifierBundleReady(SET);
   if (!ready.ok) {
     console.error(`FAIL: ${ready.why} — ohne Set-Datei wird nichts neu eingeordnet.`);

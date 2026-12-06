@@ -39,7 +39,6 @@ globalThis.fetch = async (input, init = {}) => {
       return typeof history === 'number' ? json({ message: 'boom' }, history) : json(history);
     }
     if (url.includes('/tft_player_rank_backfill_state')) return method === 'GET' ? json([]) : new Response(null, { status: 201 });
-    if (url.includes('/tft_player_marketvalue_snapshots')) return json([]);
     return json([]);
   }
   if (url.startsWith('https://tft.dakgg.io/')) {

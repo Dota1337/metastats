@@ -262,7 +262,8 @@
       "rowFilter": { "column": "rated", "eq": true },
       "maxLagDays": 2,
       "minRows": 2000,
-      "note": "Seit Migration 0088 zählen nur bewertete Zeilen (rated=true): Platzhalter für abgestiegene Spieler ('nicht bewertet') dürfen einen Tag ohne echte Werte nicht frisch aussehen lassen. Der Lauf schreibt über den Tag verteilt und dauert >24h. Die Frische misst der neueste vorhandene Tag (nicht zwingend heute), die Row-Zahl der letzte ABGESCHLOSSENE Tag — am laufenden Tag wäre sie per Konstruktion ein Teilstand (Befund B, 2026-08-18)."
+      "minRowsRef": { "source": "ladder-d2plus", "factor": 0.5 },
+      "note": "Seit Migration 0088 zählen nur bewertete Zeilen (rated=true): Platzhalter für abgestiegene Spieler ('nicht bewertet') dürfen einen Tag ohne echte Werte nicht frisch aussehen lassen. Der Lauf schreibt über den Tag verteilt und dauert >24h. Die Frische misst der neueste vorhandene Tag (nicht zwingend heute), die Row-Zahl der letzte ABGESCHLOSSENE Tag — am laufenden Tag wäre sie per Konstruktion ein Teilstand (Befund B, 2026-08-18). Seit 06.12.2026 gilt min(2000, aufgerundet 0,5 × Diamant-II+-Spieler der Riot-Rangliste desselben Tages im laufenden Set, Hetzner): zum Set-19-Start leerte Riot die Ranglisten — gemessen 04.12. 1 Spieler / 5 bewertete Zeilen, 05.12. 38 / 53, 06.12. 168 / 209, vorher 28.11.–01.12. 89.493–89.657 Spieler und 83.213–139.050 Zeilen je Tag. Fehlt die Rangliste des Tages, gilt 2000. Die Frische ruht, solange die Rangliste seit dem neuesten Marktwert-Tag keinen Diamant-II+-Spieler des laufenden Sets gelistet hat."
     },
     {
       "id": "tft/ladder-daily",
@@ -293,11 +294,12 @@
       "backend": "hetzner",
       "table": "tft_match_lobby",
       "dateColumn": "captured_at",
-      "windowDays": 1,
-      "minRows": 50000,
+      "windowDays": 2,
+      "minRows": 70000,
+      "minRowsRef": { "source": "marketvalue-rated", "factor": 0.3 },
       "setStartQuietDays": 14,
       "armed": true,
-      "note": "Lobbys aller 8 Spieler, mitgeschrieben beim Nachladen der Spiele (LOBBY_CAPTURE=1). Fehlen sie, rechnet die Bewertung nur noch mit dem erwarteten Platz 4,5. Scharf seit 08.11.2026: gemessen 108.027–298.955 Zeilen je vollem Tag (31.10.–07.11.), 189.503 in den letzten 24 h; Schwelle 50.000 = knapp die Haelfte des kleinsten Tages."
+      "note": "Lobbys aller 8 Spieler, mitgeschrieben beim Nachladen der Spiele (LOBBY_CAPTURE=1). Fehlen sie, rechnet die Bewertung nur noch mit dem erwarteten Platz 4,5. Scharf seit 08.11.2026: gemessen 108.027–298.955 Zeilen je vollem Tag (31.10.–07.11.), 189.503 in den letzten 24 h; Schwelle 50.000 = knapp die Haelfte des kleinsten Tages. Seit 06.12.2026 Fenster 2 Tage und min(70.000, aufgerundet 0,3 × bewertete Marktwerte desselben Fensters im laufenden Set, Hetzner): das 24-h-Fenster lag gegen wechselnde Laufzeiten des Marktwert-Laufs (13 h / 6 h) und meldete den 01.12. faelschlich. Ende Set 18 laut Review 0,58–0,63 Lobbys je bewerteter Zeile, kleinste 2-Tages-Summe 128.408 (nicht mehr nachmessbar, aeltester Eintrag der Tabelle 02.12. 02:20 UTC). Seit Set-19-Start 35 / 286 / 4.601 / 10.177 Lobbys (02./04./05./06.12.); am 06.12. 14.778 Lobbys gegen 262 bewertete Zeilen in 2 Tagen."
     },
     {
       "id": "tft/trait-style-axis",
@@ -321,7 +323,8 @@
       "rowFilter": { "column": "rated", "eq": true },
       "maxLagDays": 2,
       "minRows": 2000,
-      "note": "Seit Migration 0088 nur bewertete Zeilen (rated=true), wie marketvalue/hetzner-snapshots. BRICHT AKTUELL ABSICHTLICH. Der Read-Path von Vercel liest hier; ohne diesen Vertrag bleibt ein toter Sync unsichtbar (HOCH-1). Gezählt wird der letzte abgeschlossene Tag: der Sync läuft alle 6h und hat den laufenden Tag zwangsläufig nur teilweise gespiegelt (Befund B, 2026-08-18)."
+      "minRowsRef": { "source": "ladder-d2plus", "factor": 0.5 },
+      "note": "Seit 06.12.2026 Mindestzahl und Frische-Ruhe wie marketvalue/hetzner-snapshots (Bezug Riot-Rangliste des gezaehlten Tages aus Hetzner, Set-19-Start); nicht auf der Box gilt die feste Schwelle 2000. Seit Migration 0088 nur bewertete Zeilen (rated=true), wie marketvalue/hetzner-snapshots. BRICHT AKTUELL ABSICHTLICH. Der Read-Path von Vercel liest hier; ohne diesen Vertrag bleibt ein toter Sync unsichtbar (HOCH-1). Gezählt wird der letzte abgeschlossene Tag: der Sync läuft alle 6h und hat den laufenden Tag zwangsläufig nur teilweise gespiegelt (Befund B, 2026-08-18)."
     },
     {
       "id": "marketvalue/regionen-abdeckung",
@@ -348,7 +351,8 @@
       "groups": ["euw1", "eun1", "tr1", "ru", "me1", "na1", "br1", "la1", "la2", "kr", "jp1", "oc1", "sg2", "tw2", "vn2"],
       "rowFilter": { "column": "rated", "eq": true },
       "maxLagDays": 2,
-      "note": "Seit Migration 0088 nur bewertete Zeilen (rated=true): eine Region, die nur noch Platzhalter für abgestiegene Spieler schreibt, ist nicht frisch. Der eigentliche Rhythmus-Wächter, direkt an der Quelle. Ziel des Rundlaufs (2026-08-04) ist: jede Region spätestens alle 36h neu berechnet. Der bestehende globale Vertrag marketvalue/hetzner-snapshots kann das nicht sehen — er prüft die Tabelle als Ganzes und stand die vollen 53 Tage auf grün, während neun Regionen eingefroren waren, weil euw1 allein die 2000 Zeilen lieferte. maxLagDays 2 statt 1,5, weil snapshot_date eine DATE-Spalte ist: eine Region, die gestern um 02:00 lief und heute um 22:00 wieder drankommt, liegt bei 44h und darf nicht fälschlich Alarm auslösen. Schlägt der Vertrag an, reicht der Durchsatz nicht mehr für den Rundlauf."
+      "minRowsRef": { "source": "ladder-d2plus", "minPlayers": 3 },
+      "note": "Seit 06.12.2026 prueft er eine Region nur, wenn die Riot-Rangliste des laufenden Sets an heute-2 oder heute-1 mindestens 3 Diamant-II+-Spieler hatte; hat die Region dort gar keine Ranglisten-Zeilen, wird normal geprueft. Anlass Set-19-Start: me1 und ru am 06.12. mit 0 solchen Spielern (letzter bewerteter Tag 01.12.), 12 von 15 Regionen am 04./05.12. unter 3. Seit Migration 0088 nur bewertete Zeilen (rated=true): eine Region, die nur noch Platzhalter für abgestiegene Spieler schreibt, ist nicht frisch. Der eigentliche Rhythmus-Wächter, direkt an der Quelle. Ziel des Rundlaufs (2026-08-04) ist: jede Region spätestens alle 36h neu berechnet. Der bestehende globale Vertrag marketvalue/hetzner-snapshots kann das nicht sehen — er prüft die Tabelle als Ganzes und stand die vollen 53 Tage auf grün, während neun Regionen eingefroren waren, weil euw1 allein die 2000 Zeilen lieferte. maxLagDays 2 statt 1,5, weil snapshot_date eine DATE-Spalte ist: eine Region, die gestern um 02:00 lief und heute um 22:00 wieder drankommt, liegt bei 44h und darf nicht fälschlich Alarm auslösen. Schlägt der Vertrag an, reicht der Durchsatz nicht mehr für den Rundlauf."
     },
 
     {
@@ -977,8 +981,8 @@
       "type": "set-abschluss",
       "check": "sperre",
       "backend": "hetzner",
-      "rejectsSeen": { "box": 0, "supa": 0 },
-      "note": "User 02.12.2026: beendete Sets duerfen nicht mehr geaendert werden. Prueft in beiden Datenbanken, dass die Ausloeser da und an sind, dass alle Funktionen gleich sind und dass niemand versucht hat, ein abgeschlossenes Set zu aendern. Meldet der Vertrag Abweisungen: Schreiber finden, abstellen, dann rejectsSeen auf den neuen Zaehlerstand setzen."
+      "rejectsSeen": { "box": 0, "supa": 3 },
+      "note": "User 02.12.2026: beendete Sets duerfen nicht mehr geaendert werden. Prueft in beiden Datenbanken, dass die Ausloeser da und an sind, dass alle Funktionen gleich sind und dass niemand versucht hat, ein abgeschlossenes Set zu aendern. Meldet der Vertrag Abweisungen: Schreiber finden, abstellen, dann rejectsSeen auf den neuen Zaehlerstand setzen. supa 3 seit 06.12.2026: 3 Abweisungen zwischen 03.12. 23:51 und 04.12. 23:04 UTC, alle Box-Schreiber per Journal ausgeschlossen; einziger Schreiber nur auf Supabase ist der Profilabruf (tft_player_rank_history). Ursache nicht belegt — wahrscheinlich Aufruf-Region auf alter Zeile oder Ladefehler; beides abgestellt (Commit 3669dc12, guardLockedRows). Neue Faelle stehen im Vercel-Log als [rank-history] set_lock_predicted."
     },
     {
       "id": "set-abschluss/zustand",

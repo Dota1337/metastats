@@ -23,6 +23,36 @@ const TIER_VAL = {
 // Roman division → number. Only used to gate Diamond (II+ rated, III/IV not).
 const DIV_VAL = { I: 1, II: 2, III: 3, IV: 4 };
 
+// Bewertungsgrenze "Diamant II und hoeher" an EINER Stelle (06.12.2026). Der
+// Marktwert-Treiber waehlt damit aus, wen er bewertet
+// (scripts/daily-marketvalue-snapshot.mjs), der Laufzeit-Vertrag zaehlt damit
+// die Riot-Rangliste tft_ladder_daily (scripts/lib/contracts.mjs, minRowsRef
+// 'ladder-d2plus'). computeBaseValue unten bleibt die Wertungsregel und muss
+// dazu passen — Gleichlauf prueft scripts/lib/contracts-minrows-ref.test.mjs.
+export const D2PLUS_TIERS = Object.freeze(['DIAMOND', 'MASTER', 'GRANDMASTER', 'CHALLENGER']);
+export const D2PLUS_DIAMOND_DIVISIONS = Object.freeze(['I', 'II']);
+
+/** Diamant II oder hoeher? Apex-Stufen haben keine Division. */
+export function isDiamond2Plus(tier, rank) {
+  const t = String(tier || '').toUpperCase();
+  if (!D2PLUS_TIERS.includes(t)) return false;
+  return t !== 'DIAMOND' || D2PLUS_DIAMOND_DIVISIONS.includes(String(rank || '').toUpperCase());
+}
+
+/**
+ * Dieselbe Grenze als SQL-Bedingung (Spalten in Grossbuchstaben wie bei Riot,
+ * so stehen sie in tft_ladder_daily). Nur feste Literale aus den Konstanten
+ * oben, Spaltennamen werden geprueft.
+ */
+export function diamond2PlusSql(tierCol = 'tier', rankCol = 'rank') {
+  for (const col of [tierCol, rankCol]) {
+    if (!/^[a-z_][a-z0-9_]*$/.test(col)) throw new Error(`ungueltiger Spaltenname ${JSON.stringify(col)}`);
+  }
+  const list = (xs) => xs.map(x => `'${x}'`).join(', ');
+  const apex = D2PLUS_TIERS.filter(t => t !== 'DIAMOND');
+  return `(${tierCol} in (${list(apex)}) or (${tierCol} = 'DIAMOND' and ${rankCol} in (${list(D2PLUS_DIAMOND_DIVISIONS)})))`;
+}
+
 export function computeBaseValue(ranked, playerRank) {
   if (!ranked || !ranked.tier) {
     return { rated: false, baseValue: 0, notRatedReason: 'unranked' };

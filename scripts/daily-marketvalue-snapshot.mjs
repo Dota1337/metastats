@@ -100,7 +100,7 @@ import {
   writeUnratedMarker,
   makeNullPopulation,
 } from './lib/tft-marketvalue-pipeline.mjs';
-import { computeBaseValue } from './lib/tft-marketvalue.mjs';
+import { computeBaseValue, D2PLUS_TIERS, D2PLUS_DIAMOND_DIVISIONS } from './lib/tft-marketvalue.mjs';
 import { shouldPersistPopulation } from './lib/tft-mv-population-guard.mjs';
 import { ACTIVE_REGIONS } from './lib/active-regions.mjs';
 import { loadSetStartDate, daysSinceSetStart } from './lib/current-set.mjs';
@@ -147,7 +147,9 @@ const POP_BYPASS_REGIONS = new Set(['me1']);
 // Set-Nummer. scripts/check-drift.mjs meldet sonst ein Set-Literal.
 const GRACE_DAYS_AFTER_START = 14;
 
-const D2_TIERS = ['DIAMOND', 'MASTER', 'GRANDMASTER', 'CHALLENGER'];
+// Grenze Diamant II+ steht in scripts/lib/tft-marketvalue.mjs — dort zaehlt
+// auch der Laufzeit-Vertrag die Rangliste (06.12.2026).
+const D2_TIERS = D2PLUS_TIERS;
 
 // Default-Caps für Daily-Lauf — bewusst klein, weil startTime den
 // Match-ID-Range schon stark einschränkt. Patch-Day-Override via --max-ids 100.
@@ -1071,7 +1073,7 @@ async function processRegion(region) {
     const candidates = [];
     for (const e of entries.values()) {
       if (knownRated.has(e.puuid) || newcomerTried.has(e.puuid)) continue;
-      if (e.tier === 'DIAMOND' && e.rank !== 'I' && e.rank !== 'II') continue;
+      if (e.tier === 'DIAMOND' && !D2PLUS_DIAMOND_DIVISIONS.includes(e.rank)) continue;
       candidates.push(e);
     }
     // Rueckkehrer zuerst: ihr letzter sichtbarer Stand ist "nicht bewertet",

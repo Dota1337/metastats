@@ -24,11 +24,13 @@ import { join } from 'node:path';
 
 export const STORE_FORMAT = 1;
 export const DEFAULT_STORE_ROOT = '/mnt/HC_Volume_105869432/metastats-tft-slices';
-// 9 Sammeltage (D … D-8): das laengste Fenster der Seite sind 7 Tage bis zum
-// letzten vollen Tag (DAYS_MAX in app/lib/tft-filters.ts), der neunte Tag ist
-// Puffer fuer einen ausgefallenen Nachtlauf (wie MATCHUP_KEEP_DAYS im Writer).
-// Ein voller Tag ~0,5 GB (05.12.2026: 494 MB). Test haelt >= DAYS_MAX + 2.
-export const STORE_KEEP_DAYS = 9;
+// 40 Sammeltage (User 06.12.2026, vorher kurz 9): nachzaehlbar sind damit nicht
+// nur die Fenster der Listen (7 Tage, DAYS_MAX in app/lib/tft-filters.ts),
+// sondern auch die 30-Tage-Verlaufskurve (COMP_TREND_WINDOW_DAYS) und der
+// Vergleich mit dem Vorpatch (laengster Patch plus Vorpatch, wie
+// SHADOW_KEEP_DAYS im Writer). Ein voller Tag ~0,5 GB (05.12.2026: 494 MB),
+// zusammen ~20 GB. Test haelt >= DAYS_MAX + 2 und >= COMP_TREND_WINDOW_DAYS + 2.
+export const STORE_KEEP_DAYS = 40;
 // Weniger als der laufende Tag und sein Vortag raeumt nie auf: eine leere oder
 // zu kurze Liste wuerde sonst auch das laufende Stueck loeschen.
 export const STORE_MIN_KEEP_DAYS = 2;

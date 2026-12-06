@@ -125,8 +125,9 @@ test('Ablage: pruneStore behaelt nur die genannten Tage', () => {
   }
 });
 
-test('Ablage: 9 Sammeltage, Monats-/Jahreswechsel und Schalttag, nie weniger als 2', () => {
-  const week = recentDays('2027-01-03', STORE_KEEP_DAYS);
+test('Ablage: Sammeltage zaehlen, Monats-/Jahreswechsel und Schalttag, nie weniger als 2', () => {
+  assert.equal(recentDays('2026-12-06', STORE_KEEP_DAYS).length, STORE_KEEP_DAYS);
+  const week = recentDays('2027-01-03', 9);
   assert.equal(week.length, 9);
   assert.equal(week[0], '2027-01-03');
   assert.equal(week[8], '2026-12-26');
@@ -142,7 +143,7 @@ test('Ablage: 9 Sammeltage, Monats-/Jahreswechsel und Schalttag, nie weniger als
     assert.deepEqual(pruneStore(root, ['2026-12-06']), []);
     assert.equal(readdirSync(root).length, days.length);
     // Grenze: D-8 (28.11.) bleibt, D-9 und aelter gehen.
-    assert.deepEqual(pruneStore(root, recentDays('2026-12-06', STORE_KEEP_DAYS)), ['2026-11-25', '2026-11-26', '2026-11-27']);
+    assert.deepEqual(pruneStore(root, recentDays('2026-12-06', 9)), ['2026-11-25', '2026-11-26', '2026-11-27']);
     assert.ok(existsSync(join(root, '2026-11-28')) && existsSync(join(root, '2026-12-06')));
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -155,6 +156,10 @@ test('Ablage reicht fuer das laengste Fenster der Seite plus Puffer', () => {
   assert.ok(m, 'DAYS_MAX nicht gefunden');
   // Laufender Tag + 7 Fenstertage + 1 Puffer fuer einen ausgefallenen Nachtlauf.
   assert.ok(STORE_KEEP_DAYS >= Number(m[1]) + 2, `STORE_KEEP_DAYS ${STORE_KEEP_DAYS} < DAYS_MAX ${m[1]} + 2`);
+  // Verlaufskurve (30-Tage-Ansicht, Dateien 35 Tage) ebenso nachzaehlbar.
+  const trend = /export const COMP_TREND_WINDOW_DAYS = (\d+);/.exec(readFileSync(new URL('../../app/lib/comp-trend-files.mjs', import.meta.url), 'utf8'));
+  assert.ok(trend, 'COMP_TREND_WINDOW_DAYS nicht gefunden');
+  assert.ok(STORE_KEEP_DAYS >= Number(trend[1]) + 2, `STORE_KEEP_DAYS ${STORE_KEEP_DAYS} < COMP_TREND_WINDOW_DAYS ${trend[1]} + 2`);
 });
 
 test('Spiel-IDs aller aktiven Regionen passen zum Ablage-Muster', () => {

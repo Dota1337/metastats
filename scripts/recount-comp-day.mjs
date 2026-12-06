@@ -13,8 +13,8 @@
  *
  * Ablage NIE die laufende benutzen, sondern eine Kopie (--store): pruneStore
  * loescht Tage, und store.get loescht unlesbare Dateien. Die Ablage behaelt seit
- * 06.12.2026 STORE_KEEP_DAYS (9) Sammeltage — nachzaehlbar ist also das ganze
- * 7-Tage-Fenster, aeltere Tage nicht.
+ * 06.12.2026 STORE_KEEP_DAYS (40) Sammeltage — nachzaehlbar sind also die
+ * Listen-Fenster, die 30-Tage-Verlaufskurve und der Vorpatch-Vergleich.
  *
  * Sperren: die des Tageslaufs (belegt → Ende) und je Region die Schreib-Sperre.
  * Meldet sich der Nachtlauf an (.want), endet der Lauf nach der laufenden Region.

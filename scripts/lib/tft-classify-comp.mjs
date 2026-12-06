@@ -33,6 +33,7 @@ import { resolve } from 'node:path';
 import { damageCarryItemsForSet } from './tft-item-classes.mjs';
 import { compDefiningAugmentSlug } from './tft-comp-defining-augments.mjs';
 import { CURRENT_SET } from './current-set.mjs';
+import { bundleReady } from './tft-bundle-ready.mjs';
 
 // Beides aus EINEM Bundle-Parse, per Set memoisiert:
 //   costMap        — characterId → cost, fuer den Cost-Aware-Swap
@@ -91,6 +92,31 @@ function loadBundleDerived(setNumber) {
 }
 function loadCostMap(setNumber) {
   return loadBundleDerived(setNumber).costMap;
+}
+
+// Bereit-Pruefung fuer Schreiber, die Spiele einordnen und speichern (06.12.2026,
+// Vorfall vn2 02.12.: 279 Zeilen ohne tft-assets-19.json eingeordnet). EINE
+// Regel: dieselbe wie der Tagestreiber (bundleReady — Datei da, richtiges Set,
+// genug Units) UND der Klassifizierer hat die Daten wirklich geladen. Ist die
+// Datei gut, wird der 60-s-Fehlerspeicher oben geleert — sonst ordnete er nach
+// dem Deploy noch bis zu 60 s ohne Datei ein (so 2 Zeilen um 02:22:35 UTC).
+// Nicht bereit wird hoechstens alle 30 s je Set neu geprueft (die Datei hat
+// ~2 MB); einmal geladen bleibt bereit. Laeuft relativ zu process.cwd() wie
+// loadBundleDerived.
+const _readyChecked = new Map();
+const READY_RECHECK_MS = 30_000;
+export function classifierBundleReady(setNumber, { now = Date.now } = {}) {
+  const set = setNumber || CURRENT_SET;
+  if (_bundleCache.has(set)) return { ok: true };
+  const last = _readyChecked.get(set);
+  if (last && now() - last.at < READY_RECHECK_MS) return last.res;
+  let res = bundleReady(process.cwd(), set);
+  if (res.ok) {
+    _bundleFail.delete(set);
+    if (loadBundleDerived(set).costMap.size === 0) res = { ok: false, why: `public/tft-assets-${set}.json ohne Unit-Kosten` };
+  }
+  _readyChecked.set(set, { at: now(), res });
+  return res;
 }
 
 // Hero-Augment-Pattern: `TFT<N>_Augment_<UnitName>Carry` oder `<UnitName>GodAugment`.

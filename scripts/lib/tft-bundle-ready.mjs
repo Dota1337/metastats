@@ -37,6 +37,54 @@ export function bundleReady(root, set) {
 }
 
 /**
+ * Schutz fuer Schreiber, die einzelne Spiele einordnen und speichern
+ * (refreshPlayerMatchCache, 06.12.2026): kein Spiel wird ohne die Set-Datei
+ * seines Sets eingeordnet. `ready(set)` → { ok, why } (classifierBundleReady).
+ *
+ * gate(set, 'skip'): nicht bereit → 'skip' (der Aufrufer speichert das Spiel
+ *   nicht; es fehlt im Cache und wird beim naechsten Abruf neu geholt).
+ * gate(set, 'wait'): nicht bereit → warten, alle Aufrufer desselben Sets teilen
+ *   sich EIN Warten. Kommt die Datei nicht binnen timeoutMs, wirft es (code
+ *   BUNDLE_MISSING) — der Spieler faellt in diesem Lauf aus, statt mit falschen
+ *   Comps gespeichert zu werden. Danach wird fuer dieses Set nicht noch einmal
+ *   gewartet, nur geprueft: sonst wartete jeder weitere Spieler erneut Stunden.
+ * Ergebnis 'ok' | 'skip'. Zeit und Schlaf sind fuer Tests einspeisbar.
+ */
+export function createBundleGate({
+  ready, timeoutMs = BUNDLE_WAIT_MS, pollMs = BUNDLE_POLL_MS, log = () => {},
+  now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+} = {}) {
+  const waits = new Map();
+  const gaveUp = new Set();
+  return async function gate(set, mode = 'wait') {
+    let res = ready(set);
+    if (res.ok) return 'ok';
+    if (mode === 'skip') return 'skip';
+    if (!gaveUp.has(set)) {
+      if (!waits.has(set)) {
+        log(`${res.why} — warte bis zu ${Math.round(timeoutMs / 60_000)} min auf die Set-Datei`);
+        const p = (async () => {
+          const start = now();
+          let r = ready(set);
+          while (!r.ok && now() - start < timeoutMs) {
+            await sleep(pollMs);
+            r = ready(set);
+          }
+          if (r.ok) log(`Set-Datei fuer Set ${set} da nach ${Math.round((now() - start) / 60_000)} min`);
+          else gaveUp.add(set);
+          return r;
+        })();
+        waits.set(set, p);
+        p.finally(() => { if (waits.get(set) === p) waits.delete(set); });
+      }
+      res = await waits.get(set);
+      if (res.ok) return 'ok';
+    }
+    throw Object.assign(new Error(`bundle_missing: ${res.why}`), { code: 'BUNDLE_MISSING' });
+  };
+}
+
+/**
  * Wartet, bis bundleReady ok ist, hoechstens timeoutMs. Gibt das letzte Ergebnis
  * zurueck (ok oder der letzte Grund). Zeit und Schlaf sind fuer Tests einspeisbar.
  */

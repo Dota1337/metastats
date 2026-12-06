@@ -128,7 +128,7 @@ const SET_RX = /^TFT(\d+)_/;
 // `set_number: snap.setNumber ?? 0` (tft-match-cache-pg.mjs) auf JEDE
 // Set-18-Zeile eine 0. Gemessen am 2026-08-26 gegen einen Live-Match:
 // info.tft_set_number = 18, erste Unit = "DA_18_Alistar".
-function detectSetNumber(info) {
+export function detectSetNumber(info) {
   const declared = info?.tft_set_number ?? info?.tftSetNumber;
   if (typeof declared === 'number' && declared > 0) return declared;
   for (const p of info?.participants || []) {

@@ -320,7 +320,15 @@ async function refreshOnePlayer(puuid, region) {
   //    gerade der Cache-Abruf der Spieler-Bewertung, erst darauf warten — sonst
   //    holen beide dieselben Matches doppelt bei Riot.
   await cacheInflight.get(`${puuid}|${region}`)?.catch(() => {});
-  await refreshPlayerMatchCache(pool, puuid, region, regional, riot, { force: true });
+  // Fehlt die Set-Datei eines neuen Spiels (Set-Start, bevor der Deploy sie
+  // bringt), wird es nicht gespeichert und hier kein Marktwert geschrieben:
+  // ein Wert von heute schoebe den Startpunkt des Nachtlaufs (letzter
+  // Bewertungstag − 1 h) ueber das ausgelassene Spiel, es kaeme nie nach.
+  const cacheRes = await refreshPlayerMatchCache(pool, puuid, region, regional, riot, { force: true, onMissingBundle: 'skip' });
+  if (cacheRes.bundleSkipped > 0) {
+    console.log(`[refresh] ${region}: ${cacheRes.bundleSkipped} Spiele ohne Set-Datei → kein Marktwert geschrieben`);
+    return { ok: true, rated: false, reason: 'set_file_missing', sampleSize: 0 };
+  }
 
   // 1b) Backfill Supabase with ANY cached matches not yet mirrored. The
   //     refresh above only mirrors *new* rows — for players who were
@@ -485,7 +493,9 @@ function refreshCacheShared(puuid, region, opts) {
   const key = `${puuid}|${region}`;
   if (inflight.has(key)) return inflight.get(key);
   if (cacheInflight.has(key)) return cacheInflight.get(key);
-  const p = refreshPlayerMatchCache(pool, puuid, region, REGIONAL[region], riot, opts)
+  // Besucher-Abruf: ohne Set-Datei nicht stundenlang warten, das Spiel
+  // auslassen — der naechste Abruf holt es (refreshPlayerMatchCache).
+  const p = refreshPlayerMatchCache(pool, puuid, region, REGIONAL[region], riot, { ...opts, onMissingBundle: 'skip' })
     .finally(() => cacheInflight.delete(key));
   cacheInflight.set(key, p);
   return p;

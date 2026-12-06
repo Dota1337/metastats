@@ -60,7 +60,7 @@
  */
 import { writeFileSync, readFileSync, existsSync, statfsSync } from 'node:fs';
 import pg from 'pg';
-import { classifyComp } from './lib/tft-classify-comp.mjs';
+import { classifyComp, classifierBundleReady } from './lib/tft-classify-comp.mjs';
 import { CURRENT_SET } from './lib/current-set.mjs';
 
 const args = process.argv.slice(2);
@@ -212,6 +212,15 @@ async function writeUpdates(client, updates) {
 }
 
 async function main() {
+  // Ohne Set-Datei schriebe der Lauf das ganze Set mit dem stillen Fail-Safe
+  // falsch (06.12.2026). Achtung auch MIT Datei: der Cache speichert Units ohne
+  // rarity — bei Gleichstand waehlt die Neu-Einordnung teils einen anderen Carry
+  // als beim Erst-Einordnen (gemessen 06.12.: 44 von 600 korrekten Set-19-Zeilen).
+  const ready = classifierBundleReady(SET);
+  if (!ready.ok) {
+    console.error(`FAIL: ${ready.why} — ohne Set-Datei wird nichts neu eingeordnet.`);
+    process.exit(1);
+  }
   const pool = new pg.Pool({ connectionString: PG_URL, statement_timeout: TIMEOUT_MS, max: 2 });
   // Ruhende Verbindungen, die der Server kappt (z. B. DB-Neustart), reissen sonst den Prozess.
   pool.on('error', (e) => console.error(`DB-Verbindung verworfen: ${e.message}`));

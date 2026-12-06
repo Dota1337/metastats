@@ -38,7 +38,7 @@ import pg from 'pg';
 import { createRiotClient } from './lib/riot-client.mjs';
 import { riotWindowFor } from './lib/riot-limits.mjs';
 import { getRegionalRouting, getAccountRouting, isValidRegion } from './lib/regional-routing.mjs';
-import { classifyComp } from './lib/tft-classify-comp.mjs';
+import { classifyComp, classifierBundleReady } from './lib/tft-classify-comp.mjs';
 import {
   familyKeyFromCluster, isRiotMatchId, isRiotHandle, groupKey, aggregateCells, staleRows, regionFromMatchId,
   pseudonym, isPseudonym, shouldSeal, isFinalClass, classColumns, storedClass, collidingIds,
@@ -198,6 +198,10 @@ async function fromRiot(matchId, puuid, region) {
   const p = (md.info?.participants || []).find(x => x.puuid === puuid);
   if (!p) return { skip: 'not_in_match' };
   const set = Number(md.info.tft_set_number);
+  // Ohne Set-Datei ordnete classifyComp still falsch ein, und seal() schriebe
+  // das endgueltig fest (06.12.2026). Offen lassen — der naechste Lauf (alle
+  // 15 min) versucht es wieder (isFinalClass: nur Kennung oder not_in_match).
+  if (set > 0 && !classifierBundleReady(set).ok) return { skip: 'bundle_missing' };
   let cls = null;
   try { cls = classifyComp(p, { currentSet: set }); } catch (e) { return { skip: `classify_error:${e.message.slice(0, 60)}` }; }
   if (!cls?.clusterKey) return { skip: 'unclassified', set, queue: md.info.queue_id };

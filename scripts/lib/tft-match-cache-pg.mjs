@@ -9,7 +9,9 @@
 // and the parallel CREATE TABLE on Hetzner. Both keep (puuid, match_id) as
 // the PK so upserts are safe under concurrent crawls.
 
-import { buildSnapshotForPlayer } from './tft-marketvalue.mjs';
+import { buildSnapshotForPlayer, detectSetNumber } from './tft-marketvalue.mjs';
+import { classifierBundleReady } from './tft-classify-comp.mjs';
+import { createBundleGate } from './tft-bundle-ready.mjs';
 import { timed } from './perf-timing.mjs';
 import { loadCurrentSet } from './current-set.mjs';
 import { buildLobbyRow, lobbyCaptureEnabled, lobbySet, noteLobbyFailure, saveLobbies } from './tft-match-lobby.mjs';
@@ -24,6 +26,18 @@ const RIOT_HISTORY_PAGE = 200;
 const RIOT_HISTORY_MAX = 1000;          // hard ceiling Riot returns
 const TFT_RANKED_QUEUE = 1100;
 
+// Kein Spiel ohne die Set-Datei seines Sets einordnen (06.12.2026): am 02.12.
+// ordnete der Marktwert-Lauf 279 vn2-Zeilen aus Set 19 ein, bevor
+// tft-assets-19.json auf der Box lag — falsche Comps, die der Cache nie wieder
+// neu holt (on conflict do nothing) und die sich aus dem Cache auch nicht exakt
+// neu berechnen lassen (Units ohne rarity). Hier sitzt der Schutz, weil alle
+// Cache-Schreiber hier durchgehen: Marktwert-Lauf, Ranglisten-Sammler,
+// refresh-api. Der Tagestreiber wartet schon selbst (crawl-allranks).
+const defaultBundleGate = createBundleGate({
+  ready: (set) => classifierBundleReady(set),
+  log: (msg) => console.log(`[cache] ${msg}`),
+});
+
 /**
  * Bring a player's match cache up to date with Riot.
  *
@@ -32,11 +46,18 @@ const TFT_RANKED_QUEUE = 1100;
  * @param {string} region          platform routing value (euw1, kr, …)
  * @param {string} regional        regional routing (europe/americas/asia/sea)
  * @param {{ fetchJson: (url: string, opts?: { safe?: boolean }) => Promise<any> }} riot
- * @param {{ force?: boolean, maxStaleMinutes?: number, startTimeSec?: number, maxIds?: number, concurrency?: number, syncSupabase?: boolean, log?: (s: string) => void }} [opts]
- * @returns {Promise<{ cached: number, newMatches: number, skippedFresh: boolean }>}
+ * onMissingBundle: fehlt die Set-Datei eines Spiels — 'wait' (Standard, Hintergrund-
+ * Laeufe: warten, nach 3 h Fehler fuer diesen Spieler) oder 'skip' (Besucher-
+ * Abrufe: Spiel nicht speichern, `bundleSkipped` zaehlt es; der naechste Abruf
+ * holt es neu). bundleGate nur fuer Tests.
+ * @param {{ force?: boolean, maxStaleMinutes?: number, startTimeSec?: number, maxIds?: number, concurrency?: number, syncSupabase?: boolean, log?: (s: string) => void, onMissingBundle?: 'wait'|'skip', bundleGate?: (set: number, mode: string) => Promise<'ok'|'skip'> }} [opts]
+ * @returns {Promise<{ cached: number, newMatches: number, skippedFresh: boolean, bundleSkipped?: number }>}
  */
 export async function refreshPlayerMatchCache(db, puuid, region, regional, riot, opts = {}) {
   const log = opts.log || (() => {});
+  const onMissingBundle = opts.onMissingBundle === 'skip' ? 'skip' : 'wait';
+  const bundleGate = opts.bundleGate || defaultBundleGate;
+  let bundleSkipped = 0;
   const maxStale = opts.maxStaleMinutes ?? STALE_AFTER_MINUTES_DEFAULT;
   // startTimeSec: limit the id walk to the current set (caller passes the
   // set-start epoch); maxIds: cap the cold backfill. Without these a cold
@@ -124,6 +145,11 @@ export async function refreshPlayerMatchCache(db, puuid, region, regional, riot,
     );
     if (!raw || raw._status) return;
     if ((raw.info?.queue_id ?? raw.info?.queueId) !== TFT_RANKED_QUEUE) return;
+    const matchSet = detectSetNumber(raw.info);
+    if (matchSet && (await bundleGate(matchSet, onMissingBundle)) === 'skip') {
+      bundleSkipped++;
+      return;
+    }
     const row = buildCachedRow(raw, puuid, region);
     if (row) newRows.push(row);
     if (row && captureSet != null && row.set_number === captureSet) {
@@ -175,8 +201,8 @@ export async function refreshPlayerMatchCache(db, puuid, region, regional, riot,
   const total = await timed('cache.countCachedTotal', () => countCachedTotal(db, puuid));
   await timed('cache.upsertFetchState', () => upsertFetchState(db, puuid, region, recentIds[0], total, initialBackfill || true));
 
-  log(`[cache] +${newRows.length} new matches, ${total} cached total`);
-  return { cached: total, newMatches: newRows.length, skippedFresh: false };
+  log(`[cache] +${newRows.length} new matches, ${total} cached total${bundleSkipped ? `, ${bundleSkipped} ohne Set-Datei uebersprungen` : ''}`);
+  return { cached: total, newMatches: newRows.length, skippedFresh: false, bundleSkipped };
 }
 
 // ── Riot helpers ────────────────────────────────────────────────────────────

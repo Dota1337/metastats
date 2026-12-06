@@ -6,7 +6,8 @@
 //      Kind, genau einmal, unter der Sperre des Treibers. Das Kind nimmt die
 //      Sperre nicht selbst — es erkennt den Treiber an LOCK_OWNER_ENV.
 //   2. Nacharbeit nur, wenn gesammelt ODER umbenannt wurde: VACUUM, Sperre frei,
-//      Publisher (erst wenn er nicht mehr laeuft), Explorer bei Umbenennung.
+//      Publisher (Nachlauf-Marker + Start, triggerPublisherRun), Explorer bei
+//      Umbenennung.
 // Die Umbenennung aendert den Exit-Code des Treibers nie — an ihm haengt die
 // OnSuccess-Kette (catchup, Marktwert).
 
@@ -19,8 +20,13 @@ export const LOCK_OWNER_ENV = 'METASTATS_DAILY_CRAWL_LOCK_OWNER';
 export const RELABEL_TIMEOUT_MS = 30 * 60_000;
 export const PUBLISHER_UNIT = 'metastats-snapshot-publisher.service';
 export const EXPLORER_UNIT = 'metastats-explorer-build.service';
-export const PUBLISHER_WAIT_MS = 30 * 60_000;
-export const PUBLISHER_POLL_MS = 30_000;
+// Nachlauf-Marker des Publishers. Gleicher Pfad in
+// infra/hetzner/metastats-snapshot-publisher.service (erstes ExecStartPre
+// loescht ihn, ExecStopPost startet bei Marker einmal neu) — der Test prueft den
+// Gleichlauf. Nur /run/lock ist fuer Treiber und Publisher beschreibbar
+// (ReadWritePaths). Nicht die `.want`-Datei (Vorfahrt-Signal der Sperre) und
+// nicht die Markerdatei der Umbenennung.
+export const PUBLISHER_RERUN_MARKER = '/run/lock/metastats-snapshot-publisher.rerun';
 
 /** Dieselbe Sperrdatei fuer Treiber, Watchdog-Nachholen und Umbenennung von Hand. */
 export function dailyCrawlLockPath(env = process.env, exists = existsSync) {
@@ -83,21 +89,35 @@ export function maintenanceTables(dailyTables) {
   return [...dailyTables, 'tft_player_names', 'tft_player_marketvalue_snapshots'];
 }
 
-export function unitBusy(state) {
-  return ['active', 'activating', 'reloading', 'deactivating'].includes(String(state ?? '').trim());
+/** Marker-Pfad auf der Box; null abseits (kein /run/lock, dort auch kein systemd). */
+export function publisherRerunMarkerPath(exists = existsSync) {
+  return exists('/run/lock') ? PUBLISHER_RERUN_MARKER : null;
 }
 
 /**
- * Wartet, bis probe() keinen laufenden Zustand mehr meldet — hoechstens maxMs.
- * probe() gibt den Zustand zurueck (oder null, wenn er sich nicht lesen laesst).
+ * Startet den Publisher nach einem Lauf mit neuen Daten: erst der Marker, dann
+ * IMMER der Start (systemctl start --no-block, `start`):
+ *   - Publisher inaktiv: er startet, sein erstes ExecStartPre verbraucht den Marker.
+ *   - Publisher laeuft (Type=oneshot): der Start verschmilzt mit dem laufenden
+ *     und verpufft; am Ende sieht ExecStopPost den Marker und startet einmal neu.
+ * Bis 06.12.2026 wartete der Treiber hier bis zu 30 min und gab dann auf — am
+ * 05.12. fehlte so der nachgeholte EUW-Tag bis zum naechsten Tag in den Listen.
+ * Marker zuerst: endete der Publisher zwischen Start und Marker, blieben die
+ * Daten sonst liegen. rerun=false (3-Stunden-Stueck): kein Marker, sonst liefe
+ * der Publisher nach jedem Stueck doppelt. Ein Schreibfehler am Marker
+ * verhindert den Start nicht.
  */
-export async function waitUntilIdle({ probe, sleep, now = Date.now, maxMs = PUBLISHER_WAIT_MS, pollMs = PUBLISHER_POLL_MS }) {
-  const t0 = now();
-  for (;;) {
-    const state = probe();
-    const waitedMs = now() - t0;
-    if (!unitBusy(state)) return { idle: true, state, waitedMs };
-    if (waitedMs >= maxMs) return { idle: false, state, waitedMs };
-    await sleep(Math.min(pollMs, Math.max(0, maxMs - waitedMs)));
+export function triggerPublisherRun({ rerun, markerPath, writeMarker, start }) {
+  let marked = false;
+  let markError = null;
+  if (rerun && markerPath) {
+    try {
+      writeMarker(markerPath);
+      marked = true;
+    } catch (err) {
+      markError = err?.message || String(err);
+    }
   }
+  start();
+  return { marked, markError };
 }

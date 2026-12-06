@@ -11,7 +11,7 @@
     "tables": 49,
     "rpcs": 43,
     "files": 15,
-    "edges": 491,
+    "edges": 492,
     "unused": 2,
     "unresolved": 1
   },
@@ -148,7 +148,9 @@
       "label": "/api/account/riot",
       "group": "account",
       "file": "app/api/account/riot/route.ts",
-      "via": [],
+      "via": [
+        "app/lib/riot-rso.ts"
+      ],
       "used": true,
       "usedBy": [
         "app/auth/account/AccountClient.tsx",
@@ -753,6 +755,7 @@
         "app/compare/page.tsx",
         "app/player/[slug]/PlayerClient.tsx",
         "scripts/check-write-routes.mjs",
+        "scripts/lib/live-probe.test.mjs",
         "scripts/refresh-highelo-marketvalues.mjs",
         "scripts/refresh-riot-key.mjs"
       ]
@@ -2354,6 +2357,11 @@
     }
   ],
   "edges": [
+    {
+      "from": "api:/api/account/riot",
+      "to": "ext:riot-api",
+      "kind": "fetches"
+    },
     {
       "from": "api:/api/ai-coach",
       "to": "db:players",

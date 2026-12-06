@@ -63,6 +63,7 @@ import { openSync, closeSync, writeSync, readFileSync, existsSync, unlinkSync } 
 import { fileURLToPath } from 'node:url';
 import { isIsoDay, readDataEndHandoff, readPartialDayHandoff } from './lib/data-end-handoff.mjs';
 import { revalidateEdge } from './lib/revalidate-edge.mjs';
+import { LIST_RETRY_BUDGET_MS, applyListRetry, listManifestEntry, listRetryOutcome } from './lib/publish-retry.mjs';
 
 // Single-Source-of-Truth: TS-Datei app/lib/snapshot-matrix.ts wird via
 // `npm run build:snapshot-matrix` (Multi-Review 2026-06-25 Option C) zu
@@ -268,8 +269,8 @@ export function mergeBaseError({ mergeMode, manifestUrlSet, baseEntryCount, allo
 // die Edge-Kopie der letzten 6 h und der Route-seitige Publisher-Bypass
 // (isSnapshotPublisher) kaeme nie zum Zug. Ein Wert pro Lauf reicht: innerhalb
 // eines Laufs ist jede Permutation nur einmal dran — Ausnahme der zweite
-// Versuch lueckenhafter Detail-Staende, der deshalb `${RUN_ID}-r2` nimmt
-// (gemessen 15.10.2026: gleiche Adresse → MISS, dann HIT).
+// Versuch lueckenhafter Detail-Staende und fehlgeschlagener Listen, der deshalb
+// `${RUN_ID}-r2` nimmt (gemessen 15.10.2026: gleiche Adresse → MISS, dann HIT).
 const RUN_ID = `${Date.now().toString(36)}`;
 
 // Volle Tage (Migration 0095): EIN Endtag E fuer den ganzen Lauf, als &end= an
@@ -360,7 +361,7 @@ export function pinDataEnd({ env = process.env, endArg = END_ARG, mergeMode = ME
   return { end: isIsoDay(apiDataEnd) ? apiDataEnd : null, source: 'api' };
 }
 
-function buildUrl(apiPath, p) {
+function buildUrl(apiPath, p, pubId = RUN_ID) {
   const qs = new URLSearchParams({
     patch: p.patch,
     region: p.region,
@@ -373,7 +374,7 @@ function buildUrl(apiPath, p) {
   if (p.minGames > 0) qs.set('minGames', String(p.minGames));
   if (DATA_END) qs.set('end', DATA_END);
   setPartialParams(qs);
-  qs.set('_pub', RUN_ID);
+  qs.set('_pub', pubId);
   return `${BASE}${apiPath}?${qs.toString()}`;
 }
 
@@ -666,12 +667,14 @@ function patchDrift(payload, resolvedPatch) {
     : `patch drift: key=${resolvedPatch} body=${p}`;
 }
 
-async function publishPermutation(endpoint, apiPath, perm, patches) {
+// retry: zweiter Versuch einer fehlgeschlagenen Liste am Laufende — eigener
+// Edge-Cache-Buster (scripts/lib/publish-retry.mjs).
+async function publishPermutation(endpoint, apiPath, perm, patches, { retry = false } = {}) {
   const resolvedPatch = resolvePermPatch(perm, patches);
   if (!resolvedPatch) {
     return { skipped: true, reason: `no resolved patch for alias ${perm.patch}` };
   }
-  const url = buildUrl(apiPath, perm);
+  const url = buildUrl(apiPath, perm, retry ? `${RUN_ID}-r2` : RUN_ID);
   const t0 = Date.now();
   const payload = await fetchPayload(url);
   const fetchMs = Date.now() - t0;
@@ -1005,6 +1008,8 @@ async function main() {
   // aber ausserhalb der 2-%-Quote, damit sie keinen Nachtlauf kippen.
   let totalOptionalErrors = 0;
   let totalBytes = 0;
+  // Fehlgeschlagene Listen fuer den zweiten Versuch nach der Detail-Welle.
+  const listFailures = [];
 
   for (const [endpoint, spec] of Object.entries(MATRIX)) {
     if (ENDPOINT_FILTER && endpoint !== ENDPOINT_FILTER) continue;
@@ -1046,9 +1051,14 @@ async function main() {
         // veraltet sein, aber nicht patch-falsch.
         const carryPatch = resolvePermPatch(p, patches);
         const carryKey = carryPatch ? snapshotKey(endpoint, { ...p, patch: carryPatch }) : null;
+        let carried = false;
         if (carryKey && baseEntries[carryKey] && !manifestEntries[carryKey]) {
           manifestEntries[carryKey] = baseEntries[carryKey];
           totalCarried++;
+          carried = true;
+        }
+        if (carryKey) {
+          listFailures.push({ endpoint, apiPath: spec.apiPath, perm: p, key: carryKey, optional: Boolean(p.optional), carried });
         }
         continue;
       }
@@ -1061,13 +1071,7 @@ async function main() {
         totalUploaded += r.uploaded ? 1 : 0;
         endpointOk++;
         totalBytes += r.bytes;
-        manifestEntries[r.key] = {
-          key: r.key,
-          url: r.url,
-          bytes: r.bytes,
-          builtAt: r.builtAt,
-          ...(r.window ?? {}),
-        };
+        manifestEntries[r.key] = listManifestEntry(r);
       }
     }
     const dt = ((Date.now() - t0) / 1000).toFixed(1);
@@ -1188,6 +1192,45 @@ async function main() {
       endpointStats['comps-detail'] = { ok: detailOk, total: detailPerms.length };
       console.log(`[${ts()}] comps-detail: ${detailOk}/${detailPerms.length} ok (${detailPartial} lueckenhaft), ${Object.keys(entries).length} Manifest-Eintraege, ${carried} weitergetragen, in ${dDt}s`);
     }
+  }
+
+  // Zweiter Versuch fehlgeschlagener Listen (06.12.2026, Regeln und Grund in
+  // scripts/lib/publish-retry.mjs): nach der Detail-Welle, wenn die Datenbank
+  // weniger ausgelastet ist, und VOR den Abbruch-Guards, damit eine gerettete
+  // Liste dort als Erfolg zaehlt. Hoechstens LIST_RETRY_BUDGET_MS lang.
+  if (listFailures.length > 0) {
+    const rT0 = Date.now();
+    const retryUntil = rT0 + LIST_RETRY_BUDGET_MS;
+    console.log(`[${ts()}] === Listen: ${listFailures.length} fehlgeschlagen — zweiter Versuch ===`);
+    const again = await processWithConcurrency(
+      listFailures,
+      (f) => (Date.now() < retryUntil
+        ? publishPermutation(f.endpoint, f.apiPath, f.perm, patches, { retry: true })
+        : { budget: true }),
+      CONCURRENCY,
+    );
+    const tally = {
+      errors: totalErrors, optionalErrors: totalOptionalErrors, carried: totalCarried,
+      uploaded: totalUploaded, skipped: totalSkipped, empty: totalEmpty, bytes: totalBytes,
+    };
+    const counts = {};
+    again.forEach((r, i) => {
+      const f = listFailures[i];
+      const o = listRetryOutcome(f, r, { dryRun: DRY_RUN });
+      applyListRetry({ tally, endpointStats, entries: manifestEntries }, f, o);
+      counts[o.status] = (counts[o.status] ?? 0) + 1;
+      const p = f.perm;
+      const why = r?.error ?? r?.reason;
+      console.log(`  ↻ ${f.endpoint}${f.optional ? ' (optional)' : ''} ${p.patch}/${p.region}/${p.days}d/${p.bucket}: ${o.status}${why ? ` (${why})` : ''}`);
+    });
+    ({
+      errors: totalErrors, optionalErrors: totalOptionalErrors, carried: totalCarried,
+      uploaded: totalUploaded, skipped: totalSkipped, empty: totalEmpty, bytes: totalBytes,
+    } = tally);
+    const rDt = ((Date.now() - rT0) / 1000).toFixed(1);
+    console.log(`[${ts()}] Listen: zweiter Versuch ${counts.fixed ?? 0}/${listFailures.length} da, ${counts.empty ?? 0} leer, `
+      + `${counts.skipped ?? 0} verworfen, ${counts.failed ?? 0} weiter Fehler`
+      + `${counts.budget ? `, ${counts.budget} ohne Versuch (Zeitbudget)` : ''} in ${rDt}s`);
   }
 
   // --- Abbruch-Guards VOR dem Manifest-Write --------------------------------

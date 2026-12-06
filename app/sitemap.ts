@@ -14,6 +14,7 @@ import { getLatestDdragonVersion } from './lib/ddragon-version-server';
 import { LANGS, langAlternates, langPathsEnabled, withLangPrefix } from './lib/lang-path';
 import { lolHome, TFT_HOME } from './lib/games';
 import { TFT_UNLOCKS_ACTIVE, UNLOCKS_PATH } from './lib/tft-unlocks';
+import { loadUnitRows, unitSitemapIds } from './lib/sitemap-units';
 
 // Die Route ist dynamisch (das Snapshot-Manifest wird mit cache: 'no-store'
 // gelesen, snapshot-lookup.ts), ein `revalidate` griffe nicht. Deshalb merkt
@@ -25,9 +26,6 @@ const SOURCE_TTL_MS = 6 * 60 * 60 * 1000;
 // der Seitentitel. Faellt eine Quelle aus, fehlen nur ihre Eintraege — die
 // statischen Seiten stehen immer drin.
 const SOURCE_TIMEOUT_MS = 8000;
-// Units mit weniger Spielen sind Randerscheinungen (Beschwoerungen, kaum
-// gespielte Fuenfer) — deren Detailseiten haben zu wenig Inhalt.
-const MIN_UNIT_GAMES = 100;
 
 type Freq = NonNullable<MetadataRoute.Sitemap[number]['changeFrequency']>;
 interface Entry { path: string; priority: number; changeFrequency: Freq }
@@ -64,9 +62,13 @@ const STATIC_ROUTES: Entry[] = [
 
 // Standardansicht der Listen (alle Regionen, 3 Tage, Standard-Rang, aktueller
 // Patch) — dieselben Snapshot-Schluessel, die ein Besucher ohne Filter trifft.
-async function listSnapshot(endpoint: 'comps' | 'units' | 'items' | 'traits', bucket?: string) {
+// `days` nur fuer den Units-Ersatz (app/lib/sitemap-units.ts).
+async function listSnapshot(
+  endpoint: 'comps' | 'units' | 'items' | 'traits',
+  { bucket, days = 3 }: { bucket?: string; days?: number } = {},
+) {
   return withTimeout(lookupSnapshot(endpoint, {
-    patch: null, region: 'all', days: 3, bucket: bucket ?? TFT_DEFAULT_BUCKET, minGames: 0, setNumber: CURRENT_SET,
+    patch: null, region: 'all', days, bucket: bucket ?? TFT_DEFAULT_BUCKET, minGames: 0, setNumber: CURRENT_SET,
   }), SOURCE_TIMEOUT_MS);
 }
 
@@ -95,14 +97,16 @@ async function compEntries(): Promise<Loaded> {
   return { entries, keep: !fallback };
 }
 
-async function unitEntries(): Promise<Entry[]> {
-  const hit = await listSnapshot('units');
-  const units = (hit?.payload as { units?: Array<{ characterId?: string; games?: number }> } | undefined)?.units;
+// Units der Standardansicht; fehlt deren Snapshot, ersatzweise 7 bzw. 1 Tag
+// (Regeln in app/lib/sitemap-units.ts) — ein Ersatz wird nicht 6 h gemerkt.
+async function unitEntries(): Promise<Loaded> {
   const champions = tftAssets()?.champions;
-  if (!Array.isArray(units) || !champions) return [];
-  return units
-    .filter(u => typeof u.characterId === 'string' && champions[u.characterId] && (u.games ?? 0) >= MIN_UNIT_GAMES)
-    .map(u => ({ path: `/tft/units/${encodeURIComponent(u.characterId!)}`, priority: 0.6, changeFrequency: 'daily' as const }));
+  if (!champions) return [];
+  const loaded = await loadUnitRows(async days => (await listSnapshot('units', { days }))?.payload ?? null);
+  if (!loaded) return [];
+  const entries = unitSitemapIds(loaded.units, champions)
+    .map(id => ({ path: `/tft/units/${encodeURIComponent(id)}`, priority: 0.6, changeFrequency: 'daily' as const }));
+  return { entries, keep: loaded.keep };
 }
 
 // Gespielte Items, die Riot im laufenden Set auch anbietet (active.items),
@@ -149,7 +153,7 @@ async function lolChampionEntries(): Promise<Entry[]> {
 
 // Nur volle Ergebnisse merken: eine ausgefallene Quelle wird beim naechsten
 // Abruf neu versucht statt 6 Stunden leer zu bleiben. `keep: false` = Ersatz-
-// Ergebnis (Comps ohne Katalog), gilt nur fuer diesen Abruf.
+// Ergebnis (Comps ohne Katalog, Units aus 7 bzw. 1 Tag), gilt nur fuer diesen Abruf.
 type Loaded = Entry[] | { entries: Entry[]; keep: boolean };
 const memo = new Map<string, { at: number; entries: Entry[] }>();
 

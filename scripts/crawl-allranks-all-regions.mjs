@@ -70,8 +70,8 @@ import { laneGroups, runLanes, lanesOn, crawlConcurrency, sliceSwitch, sliceTooL
 import { storeRoot, pruneStore, prevDay } from './lib/tft-match-store.mjs';
 import {
   EXPLORER_UNIT, LOCK_OWNER_ENV, PUBLISHER_UNIT, RELABEL_TIMEOUT_MS,
-  dailyCrawlLockPath, maintenanceTables, readRelabelStatus, relabelChildArgs,
-  rollupDays, shouldPostCrawl, shouldRunRelabel, waitUntilIdle,
+  dailyCrawlLockPath, maintenanceTables, publisherRerunMarkerPath, readRelabelStatus, relabelChildArgs,
+  rollupDays, shouldPostCrawl, shouldRunRelabel, triggerPublisherRun,
 } from './lib/daily-crawl-post.mjs';
 import {
   DEFAULT_K, DEFAULT_MAX_ATTEMPTS, cursorPath, startSeed, readCursor,
@@ -122,17 +122,6 @@ const childEnv = () => ({ ...process.env, TFT_WRITE_LOCK: WRITE_LOCK });
 const WANT_WAIT_MS = 30 * 60_000;
 process.on('SIGTERM', () => process.exit(143));
 
-// systemd-Zustand einer Unit, null ohne systemctl (nicht auf der Box).
-function unitState(unit) {
-  try {
-    const r = spawnSync('systemctl', ['is-active', unit], { encoding: 'utf8', timeout: 15_000 });
-    if (r.error) return null;
-    return (r.stdout || '').trim() || null;
-  } catch {
-    return null;
-  }
-}
-
 // Ziele von systemctl start hier: metastats-snapshot-publisher.service
 // (PUBLISHER_UNIT) und metastats-explorer-build.service (EXPLORER_UNIT). Im
 // Klartext, weil die Systemkarte (build-system-map.mjs) Unit-Namen nur im
@@ -152,20 +141,20 @@ function startUnit(unit, label, why) {
 // resume skips — with --resume-gaps a No-Op is the common case, and a needless
 // full publish loads Supabase ~3x/day for nothing. Audit HIGH-1. Best-effort
 // (no systemctl off the box).
-// Laeuft der Publisher noch (Type=oneshot), wuerde ein Start verpuffen — dann
-// begrenzt warten. Die Markerdatei der Umbenennung sorgt dafuer, dass er die
-// betroffenen Patches neu rechnet statt alte Snapshots wiederzuverwenden.
-async function triggerPublisher(why) {
-  const wait = await waitUntilIdle({
-    probe: () => unitState(PUBLISHER_UNIT),
-    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+// Laeuft der Publisher noch (Type=oneshot), verpufft der Start — deshalb setzen
+// Nachtlauf und Nachholen vorher den Nachlauf-Marker, und die Unit startet nach
+// ihrem Ende einmal neu (ExecStopPost). Kein Warten mehr (bis 06.12.2026: 30 min,
+// dann aufgegeben). Stuecke (rerun=false) setzen keinen Marker. Regeln:
+// triggerPublisherRun in lib/daily-crawl-post.mjs.
+function triggerPublisher(why, { rerun = true } = {}) {
+  const r = triggerPublisherRun({
+    rerun,
+    markerPath: publisherRerunMarkerPath(),
+    writeMarker: (p) => writeFileSync(p, `${new Date().toISOString()} ${why}\n`),
+    start: () => startUnit(PUBLISHER_UNIT, 'publisher', why),
   });
-  if (wait.waitedMs > 0) console.log(`    [publisher] waited ${Math.round(wait.waitedMs / 1000)}s for the running publisher`);
-  if (!wait.idle) {
-    console.log(`    [publisher] still ${wait.state} — start skipped, its next run picks up the relabel marker`);
-    return;
-  }
-  startUnit(PUBLISHER_UNIT, 'publisher', why);
+  if (r.marked) console.log('    [publisher] Nachlauf-Marker gesetzt — laeuft er gerade, rechnet er nach dem Ende einmal neu');
+  if (r.markError) console.log(`    [publisher] Nachlauf-Marker nicht geschrieben (${r.markError}) — laeuft er gerade, kommen die neuen Spiele erst mit dem naechsten Lauf`);
 }
 
 // C1 — post-crawl VACUUM (ANALYZE) targets. After a bulk-upsert the Supabase
@@ -556,7 +545,7 @@ async function runSliceMode() {
   await runMaintenanceVacuum(SLICE_VACUUM_TABLES);
   releaseLock(LOCK_PATH);
   lockHeld = false;
-  await triggerPublisher(`slice ${day}: ${done} Regionen`);
+  triggerPublisher(`slice ${day}: ${done} Regionen`, { rerun: false });
 }
 
 async function main() {
@@ -760,10 +749,10 @@ async function main() {
     await runMaintenanceVacuum();
     await runMatchupRollup(targetDay);
     // Ab hier wird nichts mehr bei Riot oder in die Tagestabellen geschrieben;
-    // das Warten auf den Publisher soll den naechsten Lauf nicht aufhalten.
+    // der Rest (Publisher, Explorer, Vertrag) soll den naechsten Lauf nicht aufhalten.
     releaseLock(LOCK_PATH);
     lockHeld = false;
-    await triggerPublisher(relabelChanged > 0 ? `${done} region(s) crawled, ${relabelChanged} day(s) relabeled` : 'work done this run');
+    triggerPublisher(relabelChanged > 0 ? `${done} region(s) crawled, ${relabelChanged} day(s) relabeled` : 'work done this run');
     // Der Explorer liest die Patch-Namen aus denselben Tabellen.
     if (relabelChanged > 0) startUnit(EXPLORER_UNIT, 'explorer', `${relabelChanged} day(s) relabeled`);
 

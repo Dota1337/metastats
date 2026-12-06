@@ -12,6 +12,14 @@ EnvironmentFile=/etc/metastats-crawler/env
 # parallel, ohne Cap (TimeoutStartSec=infinity).
 TimeoutStartSec=infinity
 TimeoutStopSec=120
+# Nachlauf-Marker (06.12.2026): der Tagestreiber legt ihn an, bevor er den
+# Publisher startet (scripts/lib/daily-crawl-post.mjs PUBLISHER_RERUN_MARKER).
+# Laeuft der Publisher gerade, verschmilzt dieser Start mit dem laufenden und
+# verpufft — ExecStopPost unten startet ihn dann einmal neu. Als ERSTES
+# ExecStartPre geloescht: was vorher ankam, sieht dieser Lauf; was danach
+# ankommt, loest den Nachlauf aus. Nur /run/lock ist fuer Treiber und
+# Publisher beschreibbar (ReadWritePaths, Neustart der Box loescht ihn — tmpfs).
+ExecStartPre=-/bin/rm -f /run/lock/metastats-snapshot-publisher.rerun
 # Schwere Comp-Listen (Region alle x breite Raenge) vorab in die DB rechnen
 # (Migration 0070), damit die Route sie nicht live rechnen muss. "-": ein
 # Fehler hier darf den Publisher nicht blockieren — die Route rechnet dann live.
@@ -25,6 +33,18 @@ ExecStartPre=-/usr/bin/node scripts/publish-comp-trends.mjs
 # --concurrency 1 + Pausen im Skript (22.11.2026): mit 2 gleichzeitigen Abrufen
 # brachen abends 18-20 Uhr MEZ bis zu 59 Besucher-Anfragen je Stunde ab.
 ExecStart=/usr/bin/node scripts/publish-snapshot-bundle.mjs --concurrency 1
+# Nachlauf: liegt der Marker, startet der Publisher nach diesem Lauf einmal neu.
+# Nur nach einem echten Ende des Laufs (Exit-Code, auch ein Fehler) — nicht nach
+# Stopp von Hand oder Shutdown (Node endet auf SIGTERM mit 143, ein Kill gibt
+# EXIT_CODE=killed, ein Stopp vor ExecStart setzt EXIT_CODE gar nicht).
+# `restart`, nicht `start`: waehrend ExecStopPost laeuft der Start-Auftrag
+# dieses oneshot-Laufs noch (Zustand deactivating); ein `start` verschmoelze
+# damit und verpuffte, `restart` wartet das Ende ab und startet dann neu
+# (systemd 255 job_install/job_finish_and_invalidate, Box-Stand 06.12.2026).
+# --no-block Pflicht, sonst wartet systemctl auf den eigenen Auftrag (Deadlock).
+# Marker vor dem Neustart loeschen: scheitert das, gibt es keinen Neustart und
+# damit keine Endlosschleife.
+ExecStopPost=-/bin/sh -c 'f=/run/lock/metastats-snapshot-publisher.rerun; [ -e "$$f" ] && [ "$$SERVICE_RESULT" != signal ] && [ "$$EXIT_CODE" = exited ] && [ "$$EXIT_STATUS" != 143 ] && rm -f "$$f" && systemctl restart --no-block metastats-snapshot-publisher.service || true'
 # Vor dem Haertungs-Boden: apply-hardening-floor.mjs nimmt hinter dem Boden nur
 # die dort eingetragenen Ausnahmen an.
 StateDirectory=metastats-comp-trend

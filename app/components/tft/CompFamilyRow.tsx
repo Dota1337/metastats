@@ -55,6 +55,9 @@ export interface CompFamily {
   augments: Array<{ apiName: string; count: number }>;
   // Vorpatch-Vergleich (attachPatchDeltas); fehlt ohne Vergleich.
   delta?: PatchDelta | null;
+  // Key-Carry in Klammern hinter dem Namen, wenn eine andere Familie gleich
+  // heisst (buildCompFamilies, markNameSuffixes); fehlt sonst.
+  nameSuffix?: string;
 }
 
 // Haupt- UND Unterzeilen zeigen auf die Adresse, die die Comp-Seite als
@@ -135,7 +138,7 @@ export default function CompFamilyRow({
           compareSelected={compareSelected}
           onCompareToggle={onCompareToggle}
           roles={familyRoles}
-          nameTrait={family.trait}
+          nameTrait={family.trait} nameSuffix={family.nameSuffix ?? null}
           boardToggle={boardToggle}
           onGuide={setGuide}
         />
@@ -170,7 +173,7 @@ export default function CompFamilyRow({
         compareSelected={compareSelected}
         onCompareToggle={onCompareToggle}
         roles={familyRoles}
-        nameTrait={family.trait}
+        nameTrait={family.trait} nameSuffix={family.nameSuffix ?? null}
         boardToggle={boardToggle}
         onGuide={setGuide}
       />

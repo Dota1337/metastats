@@ -21,6 +21,7 @@ import type { PatchDelta, PatchDeltaPair } from '../../lib/tft-patch-delta';
 import { deltaTooltip } from './PatchDeltaCell';
 import { tipAttrs } from '../../lib/tft-tip';
 import UnitUnlockLock from './UnitUnlockLock';
+import UnitHeroBadge from './UnitHeroBadge';
 
 // Dense, scannable row layout for /tft/comps. Replaces the narrative
 // CompCard so pros can survey 20+ comps at a glance — avg-placement is
@@ -119,6 +120,7 @@ export default function CompRow({
   onCompareToggle = null,
   roles: rolesProp = null,
   nameTrait = null,
+  nameSuffix = null,
   boardToggle = null,
   onGuide,
 }: {
@@ -146,6 +148,9 @@ export default function CompRow({
   // ihrer Hauptvariante, die Detailseite aber nach der Comp. Fehlt es, der
   // Trait der eigenen Kennung.
   nameTrait?: string | null;
+  // Key-Carry in Klammern, wenn eine andere Familie gleich heisst
+  // (CompFamily.nameSuffix); nur Hauptzeilen.
+  nameSuffix?: string | null;
   // Knopf fuer das Aufstellungsbrett (CompBoardPanel). Das Brett selbst rendert
   // CompFamilyRow unter der Zeile — ausserhalb des role=link-Containers.
   // onPrefetch laedt beim Zeigen/Fokussieren vor (150 ms Verzoegerung).
@@ -309,7 +314,7 @@ export default function CompRow({
       <BookmarkButton
         type="comp"
         bookmarkKey={comp.slug}
-        label={`${traitDisplay}${named.length ? ` · ${named.map(carryNameOf).join(' & ')}` : ''}`}
+        label={`${traitDisplay}${named.length ? ` · ${named.map(carryNameOf).join(' & ')}` : ''}${nameSuffix ? ` (${carryNameOf(nameSuffix)})` : ''}`}
         size="lg"
       />
     </>
@@ -474,8 +479,18 @@ export default function CompRow({
               </span>
             )}
           </div>
-          {(descriptor || comp.avgLevel != null) && (
-            <div className="flex items-center gap-1.5 mt-0.5 text-[10px] tabular-nums">
+          {(nameSuffix || descriptor || comp.avgLevel != null) && (
+            <div className="flex items-center gap-1.5 mt-0.5 text-[10px] tabular-nums min-w-0">
+              {/* Namens-Zusatz gleichnamiger Comps (User 06.12.2026: zweite
+                  Zeile statt Klammer im Namen, der sonst abgeschnitten wurde). */}
+              {nameSuffix && (
+                <>
+                  <span {...tipAttrs('unit', nameSuffix, { title: tftChampionTooltip(assets, nameSuffix) || null })} className="text-fg-secondary truncate">
+                    {(t('tft.comp.withCarry') as string).replace('{name}', carryNameOf(nameSuffix))}
+                  </span>
+                  {(descriptor || comp.avgLevel != null) && <span className="text-fg-faint" aria-hidden="true">·</span>}
+                </>
+              )}
               {descriptor && (
                 <span
                   className="px-1.5 py-[1px] rounded text-[10px] font-medium"
@@ -555,6 +570,7 @@ export default function CompRow({
                 >
                   {url && <img src={url} alt={tftLabel(ch, lang) || ''} className="w-full h-full object-cover" />}
                   <UnitUnlockLock assets={assets} id={u.characterId} />
+                  <UnitHeroBadge assets={assets} unit={u} items={items.map(it => it.apiName)} />
                   {showThreeStar && (
                     <div className="absolute -top-1 -left-1 bg-star3-badge text-black text-[11px] font-bold rounded-full px-[4px] h-[18px] min-w-[18px] flex items-center justify-center shadow leading-none">
                       3★

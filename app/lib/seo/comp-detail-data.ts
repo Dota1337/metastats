@@ -9,17 +9,18 @@ import 'server-only';
 // Familien-Ansicht (Standard); ?variant=exact und der Pro-Vergleich
 // (bucket=pro_pool) sind nie vorgerechnet und kommen weiter aus dem Browser.
 import { lookupCompDetailSnapshot } from '../comp-detail-snapshot';
-import { detailCatalogFor } from '../tft-comp-catalog-resolver';
+import { detailCatalogFor, listPayloadWithCatalog } from '../tft-comp-catalog-resolver';
 import { DETAIL_MIN_GAMES } from '../snapshot-matrix';
 import { compDetailKey, detailFiltersFrom } from '../tft-detail-filters';
-import { parseClusterKey } from '../tft-cluster';
-import { compDetailTarget } from '../tft-comp-path';
+import { compTraitFamilyKey, parseClusterKey } from '../tft-cluster';
+import { compDetailTarget, familyKeyOf } from '../tft-comp-path';
 import { compDefiningAugmentApiNameFromSlug } from '../tft-comp-defining-augments';
 import type { TftAssetsBundle } from '../tft-cdragon';
 import { tftAssets } from '../og/data';
 import { withTimeout } from '../og/frame';
 import { assetsForVisitor, subsetBundle } from './initial-data';
-import { deadline, resolveFor } from './detail-data';
+import { deadline, resolveFor, snapshotPayload, type Resolved } from './detail-data';
+import { compNameSuffixes, type CompApiRow } from '../tft-comp-families';
 
 // Groessere Staende nicht ins HTML: gemessen 15.10.2026 78–112 KB je Stand,
 // das HTML traegt ihn zweimal (Seite + Daten fuer React).
@@ -30,6 +31,29 @@ export interface CompDetailInitial {
   /** Antwort von /api/tft/comps?slug=…&minGames=30 (Familien-Ansicht). */
   detail: { hasData?: boolean; comp?: unknown; filters?: { dataEnd?: string | null } };
   assets: TftAssetsBundle;
+  /** Namens-Zusatz wie in der Liste derselben Filter (Key-Carry), fehlt ohne Doppel. */
+  nameSuffix?: string | null;
+}
+
+// Namens-Zusatz (User 06.12.2026: Detailseite heisst wie die Liste): aus dem
+// Listen-Stand derselben Filter, ueber alle Familien (compNameSuffixes). Der
+// Stand liegt 5 min im Speicher (snapshotPayload), die Zuordnung je Stand hier.
+const suffixCache = new WeakMap<object, Promise<Map<string, string>>>();
+async function nameSuffixFor(r: Resolved, bundle: TftAssetsBundle, keys: string[]): Promise<string | null> {
+  const payload = await snapshotPayload('comps', r);
+  if (!payload) return null;
+  let map = suffixCache.get(payload);
+  if (!map) {
+    map = listPayloadWithCatalog(payload).then(p => compNameSuffixes(Array.isArray(p.comps) ? p.comps as CompApiRow[] : [], bundle));
+    suffixCache.set(payload, map);
+    map.catch(() => suffixCache.delete(payload));
+  }
+  const m = await map;
+  for (const k of keys) {
+    const s = m.get(k);
+    if (s) return s;
+  }
+  return null;
 }
 
 /**
@@ -97,6 +121,9 @@ export async function compDetailStart(routeKey: string, sp: URLSearchParams): Pr
   const left = deadline();
   const r = await resolveFor({ region: f.region, bucket: f.bucket, days: String(f.days) }, left);
   if (!r) return null;
+  // Namens-Zusatz parallel, im selben Zeitbudget; ohne Antwort kein Zusatz.
+  const suffixKeys = [routeKey, familyKeyOf(routeKey), compTraitFamilyKey(slug)].filter((k): k is string => !!k);
+  const suffixP = withTimeout(nameSuffixFor(r, bundle, suffixKeys).catch(() => null), left());
   // Comp-Katalog wie die Route: nur Staende desselben Katalogs und derselben
   // Comp; Slug ohne Comp oder keine Antwort rechtzeitig → keine Startdaten.
   const cat = await withTimeout(detailCatalogFor(r, slug), left());
@@ -109,5 +136,6 @@ export async function compDetailStart(routeKey: string, sp: URLSearchParams): Pr
   if (!hit || !(hit.blobBytes <= MAX_BLOB_BYTES)) return null;
   const detail = hit.payload as CompDetailInitial['detail'] | null;
   if (!detail?.hasData || !detail.comp) return null;
-  return { key: compDetailKey(slug, f, 'family'), detail, assets: await assetsForVisitor(compAssets(bundle, detail)) };
+  const [assets, nameSuffix] = await Promise.all([assetsForVisitor(compAssets(bundle, detail)), suffixP]);
+  return { key: compDetailKey(slug, f, 'family'), detail, assets, nameSuffix: nameSuffix ?? null };
 }

@@ -186,7 +186,16 @@ export default function UnlocksClient({ initialFilters, initial }: {
                       <ul className="space-y-0.5">
                         {comps.map(f => (
                           <li key={f.familyKey} className="flex items-baseline md:justify-center gap-2 min-w-0">
-                            <a href={compHref(f)} className="text-fg-secondary hover:text-white truncate text-[12px]">{familyLabel(f, assets, lang)}</a>
+                            {/* Namens-Zusatz gleichnamiger Comps als kleine zweite Zeile wie in der
+                                Liste (User 06.12.2026) — als Klammer wurde der Name abgeschnitten. */}
+                            <a href={compHref(f)} className="text-fg-secondary hover:text-white text-[12px] min-w-0 flex flex-col md:items-center">
+                              <span className="truncate max-w-full">{familyLabel(f, assets, lang)}</span>
+                              {f.nameSuffix && (
+                                <span className="truncate max-w-full text-[10px] text-fg-muted">
+                                  {t('tft.comp.withCarry').replace('{name}', tftLabel(assets?.champions[f.nameSuffix], lang) || prettyChar(f.nameSuffix))}
+                                </span>
+                              )}
+                            </a>
                             {f.weightedAvgPlacement != null && (
                               <span className="text-fg-muted tabular-nums text-[11px] flex-shrink-0">{f.weightedAvgPlacement.toFixed(2)}</span>
                             )}

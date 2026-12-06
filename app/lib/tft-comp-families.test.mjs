@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   attachPatchDeltas, topFamilyKeys, visibleFamilies, currentSetFamilies, TOP_FAMILY_LIMIT, buildCompFamilies, leanCompRow,
   familyShowsUnit, SHOWN_BOARD_UNITS, itemListFamilies, ITEM_COMP_LIMIT, ITEM_COMP_MIN_COPIES, compareFamilies,
-  familyLinkKey, compLinkKey, listFamilyTargets,
+  familyLinkKey, compLinkKey, listFamilyTargets, markNameSuffixes, familyRowsFor,
 } from './tft-comp-families.ts';
 import { compTraitFamilyKey } from './tft-cluster.ts';
 import { buildPatchDeltaIndex } from './tft-patch-delta.ts';
@@ -103,6 +103,69 @@ test('visibleFamilies: ohne Suche Top-Schnitt in Eingangsreihenfolge, Suche hebt
   const fams = [fam('c', 5), fam('a', 50), fam('b', 1, { carries: ['DA_X'] })];
   assert.deepEqual(visibleFamilies(fams, new Set(['a', 'c']), '', assets).map(f => f.familyKey), ['c', 'a']);
   assert.deepEqual(visibleFamilies(fams, new Set(['a']), 'soraka', assets).map(f => f.familyKey), ['b']);
+});
+
+test('visibleFamilies: Suche findet Unit auf dem gezeigten Brett und Helden-Augment, Namens-Treffer zuerst', () => {
+  const assets = {
+    set: 19, items: {},
+    traits: { DA_Trait: { name: 'Stargazer' } },
+    champions: { DA_Carry: { name: 'Lulu' }, DA_Annie19: { name: 'Annie' }, DA_X: { name: 'Soraka' } },
+    augments: { DA_Annie19_HeroAugment: { name: "Tibbers! I Can't See the Stage", icon: 'x', tier: 1, i18n: { de: { name: 'Tibbers! Ich kann die Bühne nicht sehen', desc: '' } } } },
+  };
+  const heroBoard = {
+    clusterKey: 'DA_Trait@2_DA_Annie19', games: 100,
+    typicalUnits: [{ characterId: 'DA_Annie19', count: 100, gamesWithUnit: 100, carryItemGamesAll: 90,
+      topItems: [{ apiName: 'DA_InfinityEdge', count: 90 }, { apiName: 'DA_JeweledGauntlet', count: 80 }, { apiName: 'DA_GuinsoosRageblade', count: 70 }] }],
+  };
+  const fams = [
+    fam('b', 50, { mainComp: { clusterKey: 'k1', typicalUnits: [{ characterId: 'DA_Annie19', count: 5 }] } }),
+    fam('h', 30, { mainComp: { clusterKey: 'k2', typicalUnits: [{ characterId: 'DA_Carry', count: 9 }] }, variants: [{ clusterKey: 'k2' }, heroBoard] }),
+    fam('n', 10, { carries: ['DA_Annie19'], mainComp: { clusterKey: 'k3', typicalUnits: [] } }),
+    fam('z', 1, { trait: 'DA_Other', mainComp: { clusterKey: 'k4', typicalUnits: [{ characterId: 'DA_X', count: 1 }] } }),
+  ];
+  const keys = (q, lang) => visibleFamilies(fams, new Set(['z']), q, assets, lang).map(f => f.familyKey);
+  // Name (Carry Annie) vor Brett (b) und Abzeichen (h, Kennung DA_Annie19_HeroAugment).
+  assert.deepEqual(keys('annie'), ['n', 'b', 'h']);
+  // Augment-Name: nur die Familie, deren Zeile das Abzeichen zeigt — b hat Annie ohne Items.
+  assert.deepEqual(keys('tibbers'), ['h']);
+  assert.deepEqual(keys('bühne', 'de'), ['h']);
+  assert.deepEqual(keys('soraka'), ['z']);
+});
+
+test('markNameSuffixes: gleiche Namen bekommen den Key-Carry, wer ihn schon im Namen hat bleibt', () => {
+  const f = (key, trait, carry, carries) => fam(key, 1, { trait, carry, carries, mainComp: { clusterKey: `${trait}@4_${carry}` } });
+  const fams = [
+    f('a', 'DA_Ionic', 'DA_MF', ['DA_Jinx', 'DA_Gwen']),
+    f('b', 'DA_Ionic', 'DA_Zeri', ['DA_Jinx', 'DA_Gwen']),
+    f('c', 'DA_Choreo', 'DA_Mel', ['DA_Ahri', 'DA_Mel']),
+    f('d', 'DA_Choreo', 'DA_Smeech', ['DA_Ahri', 'DA_Mel']),
+    f('e', 'DA_Choreo', 'DA_Ahri', ['DA_Ahri']),
+    f('g', 'DA_Two', 'DA_A', ['DA_A', 'DA_B']),
+    f('h', 'DA_Two', 'DA_B', ['DA_A', 'DA_B']),
+  ];
+  markNameSuffixes(fams, [], null);
+  assert.deepEqual(fams.map(x => x.nameSuffix ?? null), ['DA_MF', 'DA_Zeri', null, 'DA_Smeech', null, 'DA_A', 'DA_B']);
+  // Zeilen mit Zusatz (Teilliste): der gilt, auch ohne die gleichnamige andere Familie.
+  const solo = [f(compTraitFamilyKey('DA_Ionic@4_DA_MF'), 'DA_Ionic', 'DA_MF', ['DA_Jinx', 'DA_Gwen'])];
+  markNameSuffixes(solo, [{ slug: 'DA_Ionic@4_DA_MF', nameSuffix: 'DA_MF' }], null);
+  assert.equal(solo[0].nameSuffix, 'DA_MF');
+});
+
+test('familyRowsFor: Teilliste traegt den ueber alle Zeilen gerechneten Namens-Zusatz', () => {
+  const row = (trait, carry, games) => ({ slug: `${trait}@4_${carry}`, clusterKey: `${trait}@4_${carry}`, games });
+  const rows = [row('DA_Ionic', 'DA_MF', 900), row('DA_Ionic', 'DA_Zeri', 50), row('DA_Other', 'DA_X', 500)];
+  // Ansicht: Familien je Zeile, gleiche genannte Carries, nur die zwei groessten gezeigt.
+  const view = list => {
+    const fams = list.map(r => fam(compTraitFamilyKey(r.slug), r.games, {
+      trait: r.slug.split('@')[0], carry: r.slug.split('_').slice(-2).join('_'), carries: ['DA_Jinx'],
+      mainComp: { slug: r.slug, clusterKey: r.slug, games: r.games }, variants: [],
+    }));
+    markNameSuffixes(fams, list, null);
+    return fams.sort((x, y) => y.totalGames - x.totalGames).slice(0, 2);
+  };
+  const subset = familyRowsFor(rows, view);
+  assert.deepEqual(subset.map(r => [r.slug, r.nameSuffix]), [['DA_Ionic@4_DA_MF', 'DA_MF'], ['DA_Other@4_DA_X', null]]);
+  assert.equal(view(subset)[0].nameSuffix, 'DA_MF');
 });
 
 test('currentSetFamilies behaelt nur Traits aus dem aktuellen Bundle', () => {

@@ -34,6 +34,7 @@ import { parseClusterKey } from '../tft-cluster';
 import { dataEndOf, leanCompRow, shownFamilyRows, type CompApiRow } from '../tft-comp-families';
 import { listPayloadWithCatalog } from '../tft-comp-catalog-resolver';
 import { tftAssetsForLang, type TftAssetsBundle } from '../tft-cdragon';
+import { heroAugmentIdsFor } from '../tft-hero-augments';
 import { getServerLang } from '../server-lang';
 import { tftAssets } from '../og/data';
 import { withTimeout } from '../og/frame';
@@ -147,10 +148,14 @@ export function subsetBundle(
       if (labels.has(tr.name) && !traits[id]) traits[id] = { name: tr.name, names: tr.names, icon: tr.icon };
     }
   }
+  // Helden-Augment der enthaltenen Units: das Abzeichen auf der Kachel
+  // (UnitHeroBadge) steht sonst erst mit dem vollen Bundle da.
+  const augments: TftAssetsBundle['augments'] = {};
+  for (const id of heroAugmentIdsFor(bundle, Object.keys(champions))) augments[id] = bundle.augments[id];
   return {
     set: bundle.set, setName: bundle.setName, mutator: bundle.mutator, fetchedAt: bundle.fetchedAt,
     iconBase: bundle.iconBase, companionsIconBase: bundle.companionsIconBase,
-    champions, traits, items, augments: {},
+    champions, traits, items, augments,
     ...(pick.activeItems && bundle.active ? { active: { items: (bundle.active.items || []).filter(id => !!items[id]) } } : {}),
   };
 }

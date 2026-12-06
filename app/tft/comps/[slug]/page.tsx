@@ -8,7 +8,7 @@ import { compNameFromSlug, tftAssets } from '../../../lib/og/data';
 import { compCanonicalKey, compPath, compRouteKey } from '../../../lib/tft-comp-path';
 import { compLinkForDefaultView } from '../../../lib/tft-comp-catalog-resolver';
 import { getServerLang } from '../../../lib/server-lang';
-import { compHeadingText, type HeadingComp } from '../../../lib/tft-comp-heading';
+import { compCarryLabel, compHeading, compHeadingText, type HeadingComp } from '../../../lib/tft-comp-heading';
 import { CURRENT_SET } from '../../../lib/current-set';
 import type { Lang } from '../../../lib/lang-path';
 import CompDetailClient from './CompDetailClient';
@@ -51,8 +51,15 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const shown = compCanonicalKey(key, link);
   const heading = headingComp(start?.detail.comp);
   const bundle = tftAssets();
-  const name = (lang: Lang) =>
-    (heading ? compHeadingText(heading, bundle, lang) : null) || compNameFromSlug(shown, lang) || shown;
+  // Namens-Zusatz wie in der Liste (User 06.12.2026): zwei Comps hiessen sonst
+  // gleich, auch fuer Google. Neutral in Klammern; nicht, wenn der Carry schon
+  // im Namen steht.
+  const suffix = start?.nameSuffix && !(heading && compHeading(heading, bundle).named.includes(start.nameSuffix))
+    ? start.nameSuffix : null;
+  const name = (lang: Lang) => {
+    const base = (heading ? compHeadingText(heading, bundle, lang) : null) || compNameFromSlug(shown, lang) || shown;
+    return suffix ? `${base} (${compCarryLabel(bundle, suffix, lang)})` : base;
+  };
   return pageMetadata('tft.comp', compPath(shown), name, {
     noindex: tftKnownInBundle('comp', key) === false || link === null,
   });

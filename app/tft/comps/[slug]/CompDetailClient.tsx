@@ -68,6 +68,7 @@ import { TFT_DEFAULT_BUCKET } from '../../../lib/tft-tier-bucket';
 import { RegionOptions } from '../../../components/tft/StatsFilterBar';
 import { tipAttrs, tipEnabled } from '../../../lib/tft-tip';
 import UnitUnlockLock, { UnitLockFrame } from '../../../components/tft/UnitUnlockLock';
+import UnitHeroBadge from '../../../components/tft/UnitHeroBadge';
 
 // Sample-Validity-Gate: Cards unter dieser Games-Schwelle werden dezent
 // grayed-out + Low-Sample-Badge bekommen (data-skeptic-Befund 2026-06-21:
@@ -669,6 +670,7 @@ export default function TftCompDetailPage({ initial, routeKey, fallbackTitle = n
               assets={assets}
               dna={hasCompDna(comp) ? <CompDna comp={comp} variant="header" /> : undefined}
               stats={perfectOn ? perfectStats(perfect) : null}
+              nameSuffix={variantMode === 'family' ? start?.nameSuffix ?? null : null}
             />
 
             <CompJumpBar rootId="cj-root" />
@@ -873,6 +875,7 @@ export default function TftCompDetailPage({ initial, routeKey, fallbackTitle = n
                                         >
                                           {url && <img src={url} alt={tftLabel(ch, lang) || ''} className="w-full h-full object-cover" />}
                                           <UnitUnlockLock assets={assets} id={u.characterId} />
+                                          <UnitHeroBadge assets={assets} unit={u} items={items.map(it => it.apiName)} />
                                         </a>
                                         {items.length > 0 && (
                                           <div className="flex items-center gap-[2px]">

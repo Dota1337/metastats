@@ -289,7 +289,17 @@ export function tftAssetsForLang(bundle: TftAssetsBundle, lang: Lang): TftAssets
     if (ui.texts.en) texts.en = ui.texts.en;
     champions[id] = { ...c, unlockInfo: { ...ui, texts } };
   }
-  return { ...bundle, items: trim(bundle.items), champions, traits: trim(bundle.traits) };
+  // Augmente (Startdaten: nur Helden-Augmente der Kacheln): Sprache der Seite
+  // + Englisch als Rueckfall, wie tftAugmentLocalised.
+  const augments: Record<string, TftAugment> = {};
+  for (const [id, a] of Object.entries(bundle.augments ?? {})) {
+    if (!a.i18n) { augments[id] = a; continue; }
+    const i18n: NonNullable<TftAugment['i18n']> = {};
+    if (a.i18n[lang]) i18n[lang] = a.i18n[lang];
+    if (a.i18n.en) i18n.en = a.i18n.en;
+    augments[id] = { ...a, i18n };
+  }
+  return { ...bundle, items: trim(bundle.items), champions, traits: trim(bundle.traits), augments };
 }
 
 let cached: Promise<TftAssetsBundle | null> | null = null;

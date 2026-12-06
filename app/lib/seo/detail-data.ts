@@ -39,12 +39,12 @@ const BUDGET_MS = 1500;
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const CACHE_MAX = 8;
 
-type Resolved = Awaited<ReturnType<typeof resolveFilters>>;
+export type Resolved = Awaited<ReturnType<typeof resolveFilters>>;
 type Payload = Record<string, unknown>;
 
 const snapCache = new Map<string, { ts: number; value: Promise<Payload | null> }>();
 
-function snapshotPayload(endpoint: SnapshotEndpoint, r: Resolved): Promise<Payload | null> {
+export function snapshotPayload(endpoint: SnapshotEndpoint, r: Resolved): Promise<Payload | null> {
   const key = `${endpoint}|${r.patch}|${r.setNumber}|${r.regionLabel}|${r.requestedDays}|${r.bucketLabel}|${r.endDay}`;
   const hit = snapCache.get(key);
   if (hit && Date.now() - hit.ts <= CACHE_TTL_MS) return hit.value;

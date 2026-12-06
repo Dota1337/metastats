@@ -27,6 +27,10 @@ export interface LevelOutcomeUnit {
   count: number;
   cooccurrence: number;            // count / level-games
   topItems: Array<{ apiName: string; count: number }>;
+  // Fuer das Helden-Abzeichen (tft-hero-augments): Bretter mit der Unit und
+  // davon mit Carry-Item. carryItemGamesAll nur, wenn jede Zeile es traegt.
+  gamesWithUnit?: number;
+  carryItemGamesAll?: number;
 }
 
 export interface LevelOutcomeRow {
@@ -106,6 +110,8 @@ export function buildLevelOutcome(
           count: Number((u as any).count || 0),
           cooccurrence: v.games > 0 ? Number((u as any).count || 0) / v.games : 0,
           topItems: Array.isArray((u as any).topItems) ? (u as any).topItems : [],
+          ...(Number((u as any).gamesWithUnit) > 0 ? { gamesWithUnit: Number((u as any).gamesWithUnit) } : {}),
+          ...(typeof (u as any).carryItemGamesAll === 'number' ? { carryItemGamesAll: (u as any).carryItemGamesAll as number } : {}),
         }));
       return {
         level,

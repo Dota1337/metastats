@@ -2524,6 +2524,12 @@ const translations = {
     '({name} \uD3EC\uD568)', '(\u542B {name})',
     '(con {name})', '(avec {name})'
   ),
+  // Namens-Zusatz gleichnamiger Comps in der zweiten Zeile der Liste (User 06.12.2026).
+  'tft.comp.withCarry': t6(
+    'mit {name}', 'with {name}',
+    '{name} 포함', '含 {name}',
+    'con {name}', 'avec {name}'
+  ),
   'tft.comp.build.tank': t6(
     'Tank-Variante', 'Tank build',
     '\uD0F1\uCEE4 \uBE4C\uB4DC', '\u5766\u514B\u6D41',

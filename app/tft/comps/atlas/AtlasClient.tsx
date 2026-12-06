@@ -202,11 +202,14 @@ function AtlasTile({
   const ring = costColor(champ?.cost ?? 1);
   const carryName = (cid: string) => tftLabel(assets.champions[cid], lang) || prettyId(cid);
   const name = `${tftTraitDisplayName(assets, f.trait, lang)} · ${named.map(carryName).join(' & ')}`;
+  // Namens-Zusatz gleichnamiger Comps: eigene kleine Zeile wie in der Liste
+  // (User 06.12.2026) — als Klammer fiel er aus den zwei Namenszeilen.
+  const suffix = f.nameSuffix ? t('tft.comp.withCarry').replace('{name}', carryName(f.nameSuffix)) : null;
   const avg = f.weightedAvgPlacement;
   // Pfeil nur mit belastbarem Vergleich (je Patch ≥ PATCH_DELTA_MIN_GAMES Spiele).
   const trend = pair ? f.delta?.deltaAvgPlace ?? null : null;
   const tip = [
-    name,
+    suffix ? `${name} (${carryName(f.nameSuffix!)})` : name,
     `${t('tft.avgPlacement')}: ${avg != null ? avg.toFixed(2) : '—'}`,
     `${t('tft.top4')}: ${f.weightedTop4Rate != null ? (f.weightedTop4Rate * 100).toFixed(1) + '%' : '—'}`,
     // Nach Seitensprache, nicht Browsersprache: der Server rendert den Text
@@ -247,6 +250,9 @@ function AtlasTile({
       <span className="text-[11px] leading-tight text-center text-fg-primary group-hover:text-white line-clamp-2 break-words w-full">
         {name}
       </span>
+      {suffix && (
+        <span className="-mt-1 text-[10px] leading-tight text-center text-fg-secondary truncate w-full">{suffix}</span>
+      )}
     </Link>
   );
 }

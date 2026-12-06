@@ -277,7 +277,10 @@ export function toCompanionComp(
     key: family.familyKey,
     members,
     slug: main.slug || main.clusterKey,
-    name: named.length > 0 ? `${traitName} · ${named.map(nameOf).join(' & ')}` : traitName,
+    // Key-Carry in Klammern wie in der Liste, wenn eine andere Familie gleich heisst.
+    name: named.length > 0
+      ? `${traitName} · ${named.map(nameOf).join(' & ')}${family.nameSuffix ? ` (${nameOf(family.nameSuffix)})` : ''}`
+      : traitName,
     trait: family.trait,
     carries: named,
     itemCarriers: family.itemCarriers ?? [],

@@ -18,6 +18,7 @@ import { shownItems, coreFlexMap, forcedCoreIds, sortUnitsByImportance } from '.
 import CoreFlexGroups from './CoreFlexGroups';
 import { tipAttrs } from '../../lib/tft-tip';
 import UnitUnlockLock from './UnitUnlockLock';
+import UnitHeroBadge from './UnitHeroBadge';
 
 interface CompVelocity {
   deltaAvgPlace: number | null;
@@ -62,7 +63,7 @@ function tierBadge(avgPlacement: number | null, games: number): { label: string;
 }
 
 export default function CompCard({
-  comp, rank, assets, href, showVelocity = false, velocityShift = 0, dna, stats,
+  comp, rank, assets, href, showVelocity = false, velocityShift = 0, dna, stats, nameSuffix = null,
 }: {
   comp: Comp;
   rank?: number;
@@ -79,6 +80,9 @@ export default function CompCard({
   // Detailseite „Perfekt getroffen“: Spiele, Avg, Top 4 und Sieg aus diesen
   // Zahlen. Rollen, Core/Flex, Pick und Tier-Farbe bleiben bei `comp`.
   stats?: { games: number; avgPlacement: number | null; top4Rate: number | null; top1Rate: number | null } | null;
+  // Key-Carry, wenn eine andere Comp der Liste gleich heisst (Startdaten,
+  // comp-detail-data.ts) — wie in der Liste, Form wie der zweite Carry.
+  nameSuffix?: string | null;
 }) {
   const { t, withLang, lang } = useI18n();
   const router = useRouter();
@@ -258,6 +262,11 @@ export default function CompCard({
                   )}
                 </span>
               )}
+              {nameSuffix && nameSuffix !== secondaryCid && !named.includes(nameSuffix) && (
+                <span className="text-fg-secondary text-xs ml-1.5" {...tipAttrs('unit', nameSuffix, { title: tftChampionTooltip(assets, nameSuffix) || null })}>
+                  {(t('tft.comp.withSecondary') as string).replace('{name}', carryNameOf(nameSuffix))}
+                </span>
+              )}
               {guideMatch?.guide?.difficulty && (
                 <span
                   className="ml-1.5 inline-flex items-center px-1.5 py-[1px] rounded text-[10px] font-medium align-middle"
@@ -310,6 +319,7 @@ export default function CompCard({
                     >
                       {url && <img src={url} alt={tftLabel(ch, lang) || u.characterId} className="w-full h-full object-cover rounded-sm" />}
                       <UnitUnlockLock assets={assets} id={u.characterId} />
+                      <UnitHeroBadge assets={assets} unit={u} items={items.map(it => it.apiName)} />
                       {showThreeStar && (
                         <div className="absolute -top-1 -left-1 bg-star3-badge text-black text-[11px] font-bold rounded-full px-[4px] h-[18px] min-w-[18px] flex items-center justify-center shadow leading-none">
                           3★

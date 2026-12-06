@@ -3,9 +3,10 @@
 // Zahlen — 1:1 aus app/tft/comps/page.tsx herausgezogen (2026-09-27).
 import type { CompFamily, FamilyComp } from '../components/tft/CompFamilyRow';
 import { compTraitFamilyKey, parseClusterKey, parseFamilyKey } from './tft-cluster';
-import { tftIsEmblem, tftLabel, type LocalizedNames, type TftAssetsBundle } from './tft-cdragon';
+import { tftAugmentLocalised, tftIsEmblem, tftLabel, type LocalizedNames, type TftAssetsBundle } from './tft-cdragon';
 import type { Lang } from './lang-path';
-import { computeRoles, componentCheckFromItems, coreFlexMap, jaccard, namedCarries, rerollPlan, resolveFamilies, sumUnits, type CoreFlexKind } from './tft-comp-roles';
+import { computeRoles, componentCheckFromItems, coreFlexMap, jaccard, namedCarries, rerollPlan, resolveFamilies, shownItems, sumUnits, type CompRoles, type CoreFlexKind } from './tft-comp-roles';
+import { heroAugmentIdOf, heroBadgeAugment } from './tft-hero-augments';
 import { sumDeltaKeys, type PatchDelta, type PatchDeltaFamilySums, type PatchDeltaIndex } from './tft-patch-delta';
 import type { CompAssign } from './snapshot-matrix';
 import { sumMinorRows, type MinorCompRow } from './tft-comp-minor-rows';
@@ -32,6 +33,11 @@ export interface CompApiRow extends FamilyComp {
   // string = gehoert zu dieser Comp, null = ohne Comp (erscheint nicht),
   // fehlt = klassisch (kein Katalog) → Familie aus dem Cluster-Schluessel.
   compKey?: string | null;
+  // Namens-Zusatz der Familie (markNameSuffixes), ueber ALLE Zeilen gerechnet und
+  // an die Zeilen einer Teilliste geschrieben (familyRowsFor): Startdaten tragen
+  // nur die gezeigten Familien, der Zusatz haengt aber an gleichnamigen anderen.
+  // string = Zusatz, null = keiner, fehlt = aus den Zeilen rechnen.
+  nameSuffix?: string | null;
   // Adress-Kennung der Comp (label, compLinkOf): Links und canonical nennen sie.
   compLink?: string | null;
   // Zusammengelegte Comp (0109): Teil-Comp der Zeile und alle Teil-Comps.
@@ -385,7 +391,46 @@ export function buildCompFamilies(
     });
   }
   out.sort(compareFamilies(sortBy));
+  markNameSuffixes(out, filteredComps, assets);
   return out;
+}
+
+/** Genannte Carries im Namen der Hauptzeile (CompRow: Familien-Rollen, Key-Carry der Hauptvariante). */
+export function familyNamedCarries(f: CompFamily): string[] {
+  const key = parseClusterKey(f.mainComp?.clusterKey || f.mainComp?.slug || '')?.carry ?? f.carry;
+  return namedCarries({ carries: f.carries, tanks: f.tanks, itemCarriers: f.itemCarriers }, key);
+}
+
+// Doppelte Namen (User 06.12.2026, Punkt 3): Familien mit gleichem Trait-Namen
+// und denselben genannten Carries hiessen gleich (gemessen 06.12., alle Raenge:
+// 12 Gruppen, u. a. „Ionic Spark · Jinx & Gwen" mit Miss Fortune bzw. Zeri). Ihr
+// Key-Carry kommt in Klammern dazu (`nameSuffix`). Steht er bei genau einer
+// Familie der Gruppe schon im Namen, behaelt sie den Namen ohne Zusatz. Ueber
+// alle Familien gerechnet, vor „Erweitert" und Suche — der Zusatz springt nicht.
+// Liefert der Key-Carry keine Unterscheidung, kein Zusatz. Tragen die Zeilen den
+// Zusatz schon (Teilliste der Startdaten, familyRowsFor), gilt der.
+export function markNameSuffixes(families: CompFamily[], rows: CompApiRow[], assets: TftAssetsBundle | null): void {
+  const given = new Map<string, string | null>();
+  for (const r of rows) if (r.nameSuffix !== undefined) given.set(rowFamilyKey(r), r.nameSuffix);
+  if (given.size > 0) {
+    for (const f of families) {
+      const s = (f.memberKeys ?? [f.familyKey]).map(k => given.get(k)).find(v => v != null);
+      if (s) f.nameSuffix = s;
+    }
+    return;
+  }
+  const groups = new Map<string, Array<{ f: CompFamily; named: string[] }>>();
+  for (const f of families) {
+    const named = familyNamedCarries(f);
+    const k = `${assets?.traits[f.trait]?.name || f.trait}|${named.join('&')}`;
+    const g = groups.get(k);
+    if (g) g.push({ f, named }); else groups.set(k, [{ f, named }]);
+  }
+  for (const g of groups.values()) {
+    if (g.length < 2 || new Set(g.map(x => x.f.carry)).size !== g.length) continue;
+    const plain = g.filter(x => x.named.includes(x.f.carry));
+    for (const x of g) if (plain.length !== 1 || x !== plain[0]) x.f.nameSuffix = x.f.carry;
+  }
 }
 
 /** Reihenfolge der Familien nach Sort-Metrik (Familien-Aggregat): Ø aufsteigend, sonst
@@ -476,6 +521,20 @@ export function familyLinkSlug(f: { familyKey: string; mainComp: LinkVariant; va
  */
 export function familyLinkKey(f: { familyKey: string; linkKey?: string }): string {
   return f.linkKey ?? f.familyKey;
+}
+
+/**
+ * Namens-Zusatz je Kennung (Link-Ziel, Familie, Teil-Familien) ueber alle
+ * Zeilen eines Listen-Stands — fuer die Detailseite, die ihre Nachbarn nicht
+ * kennt (comp-detail-data.ts). Nur Familien mit Zusatz.
+ */
+export function compNameSuffixes(rows: CompApiRow[], assets: TftAssetsBundle | null): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const f of buildCompFamilies(rows, 'games', assets)) {
+    if (!f.nameSuffix) continue;
+    for (const k of [familyLinkKey(f), f.familyKey, ...(f.memberKeys ?? [])]) if (!out.has(k)) out.set(k, f.nameSuffix);
+  }
+  return out;
 }
 
 /**
@@ -578,7 +637,41 @@ export function itemListFamilies(rows: CompApiRow[], assets: TftAssetsBundle | n
     .map(x => x.f);
 }
 
-// Suche matched gegen Trait-Display-Name + Carry-Display-Name + raw apiNames.
+// Helden-Augmente, deren Abzeichen eine Zeile der Familie zeigt (UnitHeroBadge):
+// Hauptzeile mit den Familien-Rollen wie CompFamilyRow, Unterzeilen mit ihren
+// eigenen wie CompRow, je die 9 meistgespielten Units.
+const heroBadgeCache = new WeakMap<CompFamily, { assets: TftAssetsBundle; ids: string[] }>();
+export function familyHeroBadges(f: CompFamily, assets: TftAssetsBundle | null): string[] {
+  if (!assets) return [];
+  const hit = heroBadgeCache.get(f);
+  if (hit && hit.assets === assets) return hit.ids;
+  const isComponent = componentCheckFromItems(assets.items);
+  const ids = new Set<string>();
+  const check = (c: FamilyComp, roles: CompRoles) => {
+    const shown = [...(c.typicalUnits || [])]
+      .sort((a, b) => (Number(b.count) || 0) - (Number(a.count) || 0))
+      .slice(0, SHOWN_BOARD_UNITS);
+    for (const u of shown) {
+      if (!heroAugmentIdOf(assets, u.characterId)) continue;
+      const id = heroBadgeAugment(assets, u, shownItems(u, roles, isComponent, 3).map(it => it.apiName));
+      if (id) ids.add(id);
+    }
+  };
+  if (f.mainComp) check(f.mainComp, { carries: f.carries, tanks: f.tanks, itemCarriers: f.itemCarriers });
+  for (const v of f.variants || []) {
+    if (v.clusterKey === f.mainComp?.clusterKey) continue;
+    check(v, computeRoles(v.typicalUnits, v.games, { set: assets.set, isComponent, keyCarry: parseClusterKey(v.clusterKey)?.carry }));
+  }
+  const out = [...ids];
+  heroBadgeCache.set(f, { assets, ids: out });
+  return out;
+}
+
+// Suche (User 06.12.2026: „Wenn ich bspw. nach Annie suche, finde ich keine
+// Comp mit dem Annie Hero Augment"): zuerst Treffer im Namen (Trait, Carries),
+// danach Comps mit der Unit auf dem gezeigten Brett oder mit einem passenden
+// Helden-Augment-Abzeichen. Innerhalb jeder Gruppe die gewaehlte Sortierung.
+// Gezeigter und englischer Name zaehlen, dazu die Kennung.
 export function visibleFamilies(
   families: CompFamily[],
   topKeys: Set<string> | null,
@@ -595,12 +688,26 @@ export function visibleFamilies(
     const en = (meta?.name || id.replace(/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?/, '')).toLowerCase();
     return en.includes(q) || !!tftLabel(meta, lang)?.toLowerCase().includes(q) || id.toLowerCase().includes(q);
   };
-  return families.filter(f => {
+  const nameHits: CompFamily[] = [];
+  const boardHits: CompFamily[] = [];
+  for (const f of families) {
     // Alle Carries der Familie durchsuchen — nach dem Zusammenlegen steht
     // z. B. Soraka nicht mehr im Familien-Key, ist aber zweiter Carry.
     const carryIds = [...new Set([f.carry, ...f.carries].filter(Boolean))];
-    return hit(assets.traits[f.trait], f.trait) || carryIds.some(cid => hit(assets.champions[cid], cid));
-  });
+    if (hit(assets.traits[f.trait], f.trait) || carryIds.some(cid => hit(assets.champions[cid], cid))) {
+      nameHits.push(f);
+      continue;
+    }
+    const onBoard = [...(f.mainComp?.typicalUnits || [])]
+      .sort((a, b) => (Number(b.count) || 0) - (Number(a.count) || 0))
+      .slice(0, SHOWN_BOARD_UNITS)
+      .some(u => hit(assets.champions[u.characterId], u.characterId));
+    if (onBoard || familyHeroBadges(f, assets).some(id => {
+      const a = assets.augments[id];
+      return hit(a, id) || tftAugmentLocalised(a, lang).name.toLowerCase().includes(q);
+    })) boardHits.push(f);
+  }
+  return [...nameHits, ...boardHits];
 }
 
 // Die API-Zeilen, aus denen die Standardansicht der Liste und der Uebersicht
@@ -634,8 +741,13 @@ export function familyRowsFor<T extends CompApiRow>(
   const shown = view(rows);
   // Alle Zeilen der gezeigten Gruppen (inkl. Zwei-Carry-Mitglieder) — gleich,
   // ob die Gruppe eine klassische Familie oder eine Katalog-Comp ist.
-  const keys = new Set<string>(shown.flatMap(f => f.memberKeys ?? [f.familyKey]));
-  const subset = rows.filter(r => keys.has(rowFamilyKey(r))).map(transform);
+  // Den Namens-Zusatz (ueber alle Zeilen gerechnet) an die Zeilen schreiben —
+  // in der Teilliste fehlen gleichnamige andere Familien.
+  const suffixOf = new Map<string, string | null>();
+  for (const f of shown) for (const k of f.memberKeys ?? [f.familyKey]) suffixOf.set(k, f.nameSuffix ?? null);
+  const subset = rows
+    .filter(r => suffixOf.has(rowFamilyKey(r)))
+    .map(r => ({ ...transform(r), nameSuffix: suffixOf.get(rowFamilyKey(r)) ?? null }));
   return familiesSignature(view(subset)) === familiesSignature(shown) ? subset : null;
 }
 
@@ -650,7 +762,7 @@ function familiesSignature(families: CompFamily[]): string {
       f.weightedAvgPlacement, f.weightedTop4Rate, f.weightedTop1Rate, f.emblems,
       f.mainComp.slug, f.mainComp.games, f.mainComp.avgPlacement, f.mainComp.coreFlex,
       f.variants.map(v => [v.slug, v.games, v.avgPlacement, v.top4Rate, v.top1Rate, v.pickRate, (v as CompApiRow).coreFlex]),
-      f.memberKeys,
+      f.memberKeys, f.nameSuffix ?? null,
     ]),
     dedupeByCarry(families).map(f => f.familyKey),
   ]);

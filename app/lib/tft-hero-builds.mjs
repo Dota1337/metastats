@@ -14,9 +14,9 @@
 // Diebeshandschuhen zaehlt nie, seine zwei Items sind Zufall.
 //
 // Gemessen 05.12.2026, alle Regionen (101.430 Spiele, Rohspiele der Box): die
-// Regel trifft je Held 4–21 % der Bretter mit dem Helden; Bretter mit Treffer
-// landen im Schnitt 0,26–0,92 Plaetze besser (Olaf gleich, er traegt auch ohne
-// Augment). Eine allgemeine Carry-Item-Regel haette 7–34 % mehr Bretter
+// Regel trifft je Held 2,5–21 % der Bretter mit dem Helden; Bretter mit Treffer
+// landen im Schnitt 0,25–0,92 Plaetze besser (Olaf gleich, er traegt auch ohne
+// Augment). Eine allgemeine Carry-Item-Regel haette 7–48 % mehr Bretter
 // markiert, meist Diebeshandschuhe und Items, die der Held nicht nutzt.
 //
 // Reines Modul ohne IO: Sammler (je Brett) und Katalog (welche Units Helden

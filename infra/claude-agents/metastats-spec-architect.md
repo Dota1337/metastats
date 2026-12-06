@@ -87,7 +87,7 @@ WARTE AUF FREIGABE
 Antwort-Optionen:
   • `passt` / `ok` / `go` / `freigabe`  → Implementation starten
   • Adjustments im Prompt               → Spec wird angepasst, neuer Spec-Run
-  • `autonom`                            → Auto-Approval, nächste Tasks ohne Spec-Pflicht bis explizit `manuelle freigabe`
+  • `autonom`                            → Schreib-Sperre offen bis `manuelle freigabe`; Spec, Review und Plan mit Verdicts bleiben je Thema Pflicht
 ═══════════════════════════════════════════════════════════
 ```
 

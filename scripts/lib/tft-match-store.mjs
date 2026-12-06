@@ -12,6 +12,11 @@
 // Riot-Spieldaten aendern sich nach Spielende nicht — ein Spiel aus der Ablage
 // ist dasselbe wie ein frisch geholtes. Darauf beruht, dass der Nachtlauf mit
 // Ablage dieselben Tageszahlen schreibt wie ohne.
+//
+// Aufbewahrung (User 06.12.2026): STORE_KEEP_DAYS Sammeltage, damit sich nach
+// einer Regelaenderung das ganze Fenster der Seite nachzaehlen laesst
+// (recount-comp-day.mjs). Bis dahin nur D und D-1 — der 04.12.2026 war deshalb
+// verloren. Aufgeraeumt wird in jedem Stueck und am Ende des Nachtlaufs.
 
 import { mkdirSync, readdirSync, readFileSync, writeFileSync, renameSync, rmSync, unlinkSync } from 'node:fs';
 import { gzipSync, gunzipSync } from 'node:zlib';
@@ -19,6 +24,14 @@ import { join } from 'node:path';
 
 export const STORE_FORMAT = 1;
 export const DEFAULT_STORE_ROOT = '/mnt/HC_Volume_105869432/metastats-tft-slices';
+// 9 Sammeltage (D … D-8): das laengste Fenster der Seite sind 7 Tage bis zum
+// letzten vollen Tag (DAYS_MAX in app/lib/tft-filters.ts), der neunte Tag ist
+// Puffer fuer einen ausgefallenen Nachtlauf (wie MATCHUP_KEEP_DAYS im Writer).
+// Ein voller Tag ~0,5 GB (05.12.2026: 494 MB). Test haelt >= DAYS_MAX + 2.
+export const STORE_KEEP_DAYS = 9;
+// Weniger als der laufende Tag und sein Vortag raeumt nie auf: eine leere oder
+// zu kurze Liste wuerde sonst auch das laufende Stueck loeschen.
+export const STORE_MIN_KEEP_DAYS = 2;
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const REGION_RE = /^[a-z0-9]{2,6}$/;
@@ -32,6 +45,16 @@ export function storeRoot(env = process.env) {
 /** Vortag eines YYYY-MM-DD. */
 export function prevDay(day) {
   return new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Die `n` Sammeltage bis `day` einschliesslich, neuester zuerst. Wirft bei n < 2. */
+export function recentDays(day, n) {
+  if (!DAY_RE.test(String(day)) || !Number.isInteger(n) || n < STORE_MIN_KEEP_DAYS) {
+    throw new Error(`recentDays: Tag ${day} / Anzahl ${n} ungueltig (mindestens ${STORE_MIN_KEEP_DAYS})`);
+  }
+  const out = [day];
+  while (out.length < n) out.push(prevDay(out[out.length - 1]));
+  return out;
 }
 
 function atomicWrite(path, data) {
@@ -129,8 +152,12 @@ export function openMatchStore(root, day, region) {
   };
 }
 
-/** Loescht alle Tagesordner ausser `keepDays`. Gibt die geloeschten Tage zurueck. */
+/**
+ * Loescht alle Tagesordner ausser `keepDays`. Gibt die geloeschten Tage zurueck.
+ * Mit weniger als STORE_MIN_KEEP_DAYS Tagen geschieht nichts.
+ */
 export function pruneStore(root, keepDays) {
+  if (!Array.isArray(keepDays) || keepDays.length < STORE_MIN_KEEP_DAYS) return [];
   let names = [];
   try { names = readdirSync(root); } catch { return []; }
   const removed = [];

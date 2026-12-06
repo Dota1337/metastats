@@ -12,7 +12,9 @@
  * Schattenzaehlung und finished_at bleiben, wie der Nachtlauf sie geschrieben hat.
  *
  * Ablage NIE die laufende benutzen, sondern eine Kopie (--store): pruneStore
- * loescht Tage, und store.get loescht unlesbare Dateien.
+ * loescht Tage, und store.get loescht unlesbare Dateien. Die Ablage behaelt seit
+ * 06.12.2026 STORE_KEEP_DAYS (9) Sammeltage — nachzaehlbar ist also das ganze
+ * 7-Tage-Fenster, aeltere Tage nicht.
  *
  * Sperren: die des Tageslaufs (belegt → Ende) und je Region die Schreib-Sperre.
  * Meldet sich der Nachtlauf an (.want), endet der Lauf nach der laufenden Region.

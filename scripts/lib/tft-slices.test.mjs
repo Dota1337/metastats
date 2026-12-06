@@ -2,12 +2,12 @@
 // Aufraeumen der Stueck-Zeilen, Spuren und Schalter.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 import { mapPool, orderedPool } from './ordered-pool.mjs';
-import { openMatchStore, pruneStore, prevDay, MATCH_ID_RE } from './tft-match-store.mjs';
+import { openMatchStore, pruneStore, prevDay, recentDays, STORE_KEEP_DAYS, MATCH_ID_RE } from './tft-match-store.mjs';
 import { queryReason, nextPlayerState, MAX_PENDING_TRIES } from './tft-slice-players.mjs';
 import { buildMatchOrder, uniqueByPuuid, rankedCount, createDiscovery, DEFAULT_SAMPLE_SIZES } from './tft-allranks-discovery.mjs';
 import { sliceCleanupPlan, distinctSliceRuns, RUN_ID_TABLES, DAILY_TABLES } from './tft-supabase-writer.mjs';
@@ -123,6 +123,38 @@ test('Ablage: pruneStore behaelt nur die genannten Tage', () => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('Ablage: 9 Sammeltage, Monats-/Jahreswechsel und Schalttag, nie weniger als 2', () => {
+  const week = recentDays('2027-01-03', STORE_KEEP_DAYS);
+  assert.equal(week.length, 9);
+  assert.equal(week[0], '2027-01-03');
+  assert.equal(week[8], '2026-12-26');
+  assert.ok(recentDays('2028-03-01', 3).includes('2028-02-29'));
+  for (const n of [0, 1, NaN, 2.5]) assert.throws(() => recentDays('2026-12-06', n));
+  assert.throws(() => recentDays('06.12.2026', 9));
+  const root = mkdtempSync(join(tmpdir(), 'tftstore-'));
+  try {
+    const days = ['2026-11-25', '2026-11-26', '2026-11-27', ...recentDays('2026-12-06', 9)];
+    for (const d of days) mkdirSync(join(root, d, 'euw1'), { recursive: true });
+    // Zu kurze Liste: nichts loeschen, auch nicht den laufenden Tag.
+    assert.deepEqual(pruneStore(root, []), []);
+    assert.deepEqual(pruneStore(root, ['2026-12-06']), []);
+    assert.equal(readdirSync(root).length, days.length);
+    // Grenze: D-8 (28.11.) bleibt, D-9 und aelter gehen.
+    assert.deepEqual(pruneStore(root, recentDays('2026-12-06', STORE_KEEP_DAYS)), ['2026-11-25', '2026-11-26', '2026-11-27']);
+    assert.ok(existsSync(join(root, '2026-11-28')) && existsSync(join(root, '2026-12-06')));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('Ablage reicht fuer das laengste Fenster der Seite plus Puffer', () => {
+  const src = readFileSync(new URL('../../app/lib/tft-filters.ts', import.meta.url), 'utf8');
+  const m = /export const DAYS_MAX = (\d+);/.exec(src);
+  assert.ok(m, 'DAYS_MAX nicht gefunden');
+  // Laufender Tag + 7 Fenstertage + 1 Puffer fuer einen ausgefallenen Nachtlauf.
+  assert.ok(STORE_KEEP_DAYS >= Number(m[1]) + 2, `STORE_KEEP_DAYS ${STORE_KEEP_DAYS} < DAYS_MAX ${m[1]} + 2`);
 });
 
 test('Spiel-IDs aller aktiven Regionen passen zum Ablage-Muster', () => {

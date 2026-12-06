@@ -67,7 +67,7 @@ import { crawlPatch } from './lib/tft-patch-day.mjs';
 import { STATUS_FILE, defaultStateDir } from './lib/tft-patch-relabel.mjs';
 import { DAILY_TABLES, matchupKeepFrom, clearSliceDay } from './lib/tft-supabase-writer.mjs';
 import { laneGroups, runLanes, lanesOn, crawlConcurrency, sliceSwitch, sliceTooLate } from './lib/tft-crawl-lanes.mjs';
-import { storeRoot, pruneStore, prevDay } from './lib/tft-match-store.mjs';
+import { storeRoot, pruneStore, recentDays, STORE_KEEP_DAYS } from './lib/tft-match-store.mjs';
 import {
   EXPLORER_UNIT, LOCK_OWNER_ENV, PUBLISHER_UNIT, RELABEL_TIMEOUT_MS,
   dailyCrawlLockPath, maintenanceTables, publisherRerunMarkerPath, readRelabelStatus, relabelChildArgs,
@@ -498,6 +498,17 @@ async function waitWithPriority() {
   return got;
 }
 
+// Rohspiel-Ablage: aelter als STORE_KEEP_DAYS Sammeltage weg (tft-match-store.mjs).
+// Nur unter der Sperre des Tageslaufs aufrufen. Fehler kosten nur Platz.
+function pruneOldStoreDays(now = new Date()) {
+  try {
+    const removed = pruneStore(storeRoot(), recentDays(currentWindowDay(now), STORE_KEEP_DAYS));
+    if (removed.length) console.log(`    [store] alte Tage entfernt: ${removed.join(',')}`);
+  } catch (err) {
+    console.error(`    [store] Aufraeumen fehlgeschlagen: ${err.message}`);
+  }
+}
+
 // ── 3-Stunden-Stueck (Teil 3) ───────────────────────────────────────────────
 async function runSliceMode() {
   const now = new Date();
@@ -516,12 +527,7 @@ async function runSliceMode() {
   const root = resolve(__dirname, '..');
   const ready = bundleReady(root, Number(label.set));
   if (!ready.ok) { console.error(`=== slice: ${ready.why} — kein Stueck ===`); return; }
-  try {
-    const removed = pruneStore(storeRoot(), [day, prevDay(day)]);
-    if (removed.length) console.log(`    [store] alte Tage entfernt: ${removed.join(',')}`);
-  } catch (err) {
-    console.error(`    [store] Aufraeumen fehlgeschlagen: ${err.message}`);
-  }
+  pruneOldStoreDays(now);
 
   const shadow = sw.mode === 'shadow';
   const list = regionFilter ? regions : ACTIVE_REGIONS;
@@ -753,6 +759,9 @@ async function main() {
     await runCatalogAfterLoop(targetDay, label, catalogDay?.decision ?? cursor.catalogDecision ?? null);
     await runMaintenanceVacuum();
     await runMatchupRollup(targetDay);
+    // Rohspiel-Ablage auch hier aufraeumen: mit TFT_DETAIL_STORE=1 schreibt der
+    // Nachtlauf hinein, und ohne Stuecke (TFT_SLICES=off) raeumte sonst niemand.
+    pruneOldStoreDays();
     // Ab hier wird nichts mehr bei Riot oder in die Tagestabellen geschrieben;
     // der Rest (Publisher, Explorer, Vertrag) soll den naechsten Lauf nicht aufhalten.
     releaseLock(LOCK_PATH);

@@ -49,7 +49,7 @@ export function emptyMatchState(): MatchFields {
   return {
     inTft: false, level: null, shop: [], shopVisible: false, opponent: null, stage: null,
     roster: [], lobby: null, startedAt: null, moving: false,
-    roundKind: null, pvp: {}, queueId: null, dismissed: [], myUnits: [], wasTft: false,
+    roundKind: null, pvp: {}, queueId: null, dismissed: [], myUnits: [], wasTft: false, mainOffGame: false,
   };
 }
 

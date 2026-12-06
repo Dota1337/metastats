@@ -101,11 +101,15 @@ export function requestOverlayFocus(): void {
   try { overwolf.windows.requestOverlayFocus(() => {}); } catch { /* ausserhalb von Overwolf */ }
 }
 
-// Ziehen am Kopf des eigenen Fensters.
-export function makeDraggable(handle: HTMLElement): void {
+// Ziehen am Kopf des eigenen Fensters. onMoved (ab 0.11): nach dem Loslassen,
+// das Hauptfenster meldet so dem Hintergrund, dass es den Bildschirm gewechselt
+// haben kann (Werbung waehrend der Partie nur neben dem Spiel).
+export function makeDraggable(handle: HTMLElement, onMoved?: () => void): void {
   handle.addEventListener('mousedown', e => {
     if ((e.target as HTMLElement).closest('button, input, select, a')) return;
-    overwolf.windows.getCurrentWindow(r => { if (r?.window) overwolf.windows.dragMove(r.window.id); });
+    overwolf.windows.getCurrentWindow(r => {
+      if (r?.window) overwolf.windows.dragMove(r.window.id, onMoved ? () => onMoved() : undefined);
+    });
   });
 }
 

@@ -351,6 +351,17 @@ body.win-main.win-main-overlay { background: transparent; }
 .live-match .match-place { font-size: 13px; min-width: 22px; }
 .live-match .units { flex-wrap: nowrap; gap: 3px; overflow: hidden; }
 
+/* Werbung im Desktop-Hauptfenster (ab 0.11, main/ad.ts): Kasten fest unten rechts
+   in der Live-Spalte, ausserhalb von #app. ad-on reserviert den Platz: Spalte so
+   breit wie die Werbung (300 + 12), unten frei fuer Kasten und Link
+   (8 + 16 + 4 + 250 + 12). Unter 900 px keine Werbung (lib/ads.ts AD_MIN_WIDTH). */
+#ad-dock { display: none; position: fixed; right: 12px; bottom: 8px; width: 300px; flex-direction: column; align-items: center; gap: 4px; }
+body.ad-on #ad-dock { display: flex; }
+#ad-slot { width: 300px; height: 250px; overflow: hidden; }
+.ad-remove { font-size: 11px; line-height: 16px; color: var(--muted); }
+.ad-remove:hover { color: var(--text); text-decoration: underline; }
+body.ad-on .live-col { width: 312px; padding-bottom: 290px; }
+
 /* Gegner-Tracker und Platzierungen (Overlay und Reiter „Im Spiel“) */
 .track { white-space: nowrap; font-size: 12px; }
 .track.now { color: var(--c5); font-weight: 600; }

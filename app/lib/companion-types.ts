@@ -159,6 +159,8 @@ export interface CompanionFeatures {
   tables: boolean;
   build: boolean;
   unitBuilds: boolean;
+  /** Ab App 0.11: Werbung im Hauptfenster (COMPANION_ADS=0 → aus; fehlt = an). */
+  ads: boolean;
 }
 
 /** Ab 0.10 (units?list=2 → unlocks): Unlock-Unit wie /tft/unlocks, Werte ueber alle Formen. */

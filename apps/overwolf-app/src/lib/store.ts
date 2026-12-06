@@ -29,6 +29,8 @@
 //                und der Satz der Suchleiste — nur main/main_overlay
 //   ms.buildOptions, ms.buildAnswer, ms.buildData, ms.buildState  ab 0.10:
 //                Antworten zu build?… — nur background (eine Box nach der anderen)
+//   ms.subs      ab 0.11: Abo „Werbefrei“ (Overwolf-Kennung, Bestaetigung,
+//                Preise) — nur background; Hauptfenster und Werbekasten lesen
 // Bestehende Schluessel und Felder nie umbenennen oder umdeuten: 0.7 muss
 // den Speicher von 0.8 noch lesen koennen (Rueckweg).
 import type {
@@ -42,6 +44,7 @@ import type { RoundKind } from './gep.ts';
 import type { OverlayName } from './windows.ts';
 import type { MatchSnapshot } from './match-state.ts';
 import type { Nudge } from './placement.ts';
+import { normalizeSubs, SUBS_DEFAULT, type SubsState } from './subs.ts';
 import { FILTER_DEFAULT, normalizeFilter, type CompFilter, type PinnedComp } from './comp-list.ts';
 
 // Anzeige des Hauptfensters waehrend einer Partie (wie MetaTFT „Main App Display“):
@@ -95,6 +98,9 @@ export interface Live {
   dismissed: OverlayName[];         // in dieser Partie vom Spieler geschlossene Overlays
   myUnits: Array<{ id: string; star: number }>; // eigenes Brett (Comp-Auswahl im Spiel)
   wasTft: boolean;                  // diese Partie war sicher TFT (Popup und Umzug am Ende)
+  // Ab 0.11: Hauptfenster liegt nachweislich auf einem anderen Bildschirm als
+  // das Spiel (Werbung und Kaufknopf waehrend der Partie nur dann).
+  mainOffGame: boolean;
 }
 
 export interface Cached<T> { fetchedAt: number; data: T }
@@ -158,6 +164,8 @@ interface Schema {
   'ms.buildAnswer': ListEntry<CompanionBuildQuestion> | null;        // sig = buildAskSig
   'ms.buildData': Record<string, BuildBoxEntry>;                     // je Unit der Box
   'ms.buildState': Record<string, LoadState>;                        // je Unit der Box
+  // Ab 0.11.
+  'ms.subs': SubsState;
 }
 export type StoreKey = keyof Schema;
 
@@ -175,7 +183,7 @@ const DEFAULTS: { [K in StoreKey]: Schema[K] } = {
   'ms.lookups': null,
   'ms.live': {
     inTft: false, level: null, shop: [], shopVisible: false, opponent: null, stage: null, roster: [], lobby: null, startedAt: null, moving: false, updatedAt: 0,
-    roundKind: null, pvp: {}, queueId: null, dismissed: [], myUnits: [], wasTft: false,
+    roundKind: null, pvp: {}, queueId: null, dismissed: [], myUnits: [], wasTft: false, mainOffGame: false,
   },
   'ms.me': null,
   'ms.pinDetail': null,
@@ -201,6 +209,7 @@ const DEFAULTS: { [K in StoreKey]: Schema[K] } = {
   'ms.buildAnswer': null,
   'ms.buildData': {},
   'ms.buildState': {},
+  'ms.subs': SUBS_DEFAULT,
 };
 
 export function read<K extends StoreKey>(key: K): Schema[K] {
@@ -218,6 +227,7 @@ export function read<K extends StoreKey>(key: K): Schema[K] {
     const parsed = JSON.parse(raw) as Schema[K];
     if (key === 'ms.compFilter') return normalizeFilter(parsed) as Schema[K];
     if (key === 'ms.buildBoxes') return normalizeBoxes(parsed) as Schema[K];
+    if (key === 'ms.subs') return normalizeSubs(parsed) as Schema[K];
     if (key === 'ms.settings') return { ...DEFAULTS['ms.settings'], ...(parsed as Settings) } as Schema[K];
     if (key === 'ms.live') {
       // Bis 0.8.2 stand hier je Gegnername sein Brett (Comp-Erkennung). Das

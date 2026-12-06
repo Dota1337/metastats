@@ -13,7 +13,7 @@ import type { ItemTexts } from '../../../../lib/tft-item-texts';
 import { isLang, type Lang } from '../../../../lib/lang-path';
 import { TFT_WHAT_TO_BUILD_ENABLED } from '../../../../lib/feature-flags';
 
-/** Reiter, die der Server gerade bedient (Abschalter der Huellen). */
+/** Reiter, die der Server gerade bedient (Abschalter der Huellen); ab App 0.11 auch die Werbung. */
 function companionFeatures(): CompanionFeatures {
   const stats = process.env.COMPANION_STATS_V2 !== '0';
   return {
@@ -23,6 +23,9 @@ function companionFeatures(): CompanionFeatures {
     tables: process.env.COMPANION_TABLES !== '0',
     build: TFT_WHAT_TO_BUILD_ENABLED && process.env.COMPANION_BUILD !== '0',
     unitBuilds: process.env.COMPANION_UNIT_BUILDS !== '0',
+    // Notschalter der Werbung im Hauptfenster; wirkt nach Redeploy und bis zu
+    // 6 h Zwischenspeicher (s-maxage unten, LOOKUPS_TTL der App).
+    ads: process.env.COMPANION_ADS !== '0',
   };
 }
 

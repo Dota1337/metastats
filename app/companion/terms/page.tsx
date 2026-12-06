@@ -5,7 +5,8 @@ import { useI18n } from '../../lib/i18n';
 
 // Nutzungsbedingungen der Overwolf-App (Store-Eintrag verlinkt hierher).
 // Funktionsumfang nach App 0.8.3: keine Augment-Daten, keine Gewinnchancen,
-// keine Gegner-Comps im Spiel.
+// keine Gegner-Comps im Spiel. Ab App 0.11: Werbung im Hauptfenster und das
+// optionale Abo „Werbefrei" ueber Tebex (Abschnitt 3).
 
 const LINK = 'text-brand-text hover:underline';
 
@@ -32,12 +33,17 @@ export default function CompanionTermsPage() {
           </div>
 
           <div>
-            <h2 className={h2}>3. {t('legal.companionTerms.riotHeading')}</h2>
+            <h2 className={h2}>3. {t('legal.companionTerms.adsHeading')}</h2>
+            <p>{t('legal.companionTerms.adsText')}</p>
+          </div>
+
+          <div>
+            <h2 className={h2}>4. {t('legal.companionTerms.riotHeading')}</h2>
             <p>{t('legal.companionTerms.riotText')}</p>
           </div>
 
           <div>
-            <h2 className={h2}>4. {t('legal.companionTerms.dutiesHeading')}</h2>
+            <h2 className={h2}>5. {t('legal.companionTerms.dutiesHeading')}</h2>
             <ul className="list-disc ml-5 space-y-1">
               <li>{t('legal.companionTerms.dutyUnmodified')}</li>
               <li>{t('legal.companionTerms.dutyTools')}</li>
@@ -46,17 +52,17 @@ export default function CompanionTermsPage() {
           </div>
 
           <div>
-            <h2 className={h2}>5. {t('legal.companionTerms.availabilityHeading')}</h2>
+            <h2 className={h2}>6. {t('legal.companionTerms.availabilityHeading')}</h2>
             <p>{t('legal.companionTerms.availabilityText')}</p>
           </div>
 
           <div>
-            <h2 className={h2}>6. {t('legal.companionTerms.liabilityHeading')}</h2>
+            <h2 className={h2}>7. {t('legal.companionTerms.liabilityHeading')}</h2>
             <p>{t('legal.companionTerms.liabilityText')}</p>
           </div>
 
           <div>
-            <h2 className={h2}>7. {t('legal.companionTerms.privacyHeading')}</h2>
+            <h2 className={h2}>8. {t('legal.companionTerms.privacyHeading')}</h2>
             <p>
               {t('legal.companionTerms.privacyText')}{' '}
               <a href="/companion/privacy" className={LINK}>{t('legal.companionPrivacy.title')}</a>
@@ -64,7 +70,7 @@ export default function CompanionTermsPage() {
           </div>
 
           <div>
-            <h2 className={h2}>8. {t('legal.companionTerms.finalHeading')}</h2>
+            <h2 className={h2}>9. {t('legal.companionTerms.finalHeading')}</h2>
             <p>{t('legal.companionTerms.finalText')}</p>
             <p className="mt-2">info@metastats.gg · <a href="/impressum" className={LINK}>{t('legal.imprint')}</a></p>
           </div>

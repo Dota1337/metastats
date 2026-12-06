@@ -1,8 +1,12 @@
-// Reiter Einstellungen.
-import { read, patchSettings, type Settings, type DisplayMode } from '../../lib/store.ts';
-import { t, LANGS, type Lang } from '../../lib/i18n.ts';
+// Reiter Einstellungen. Ab 0.11 unten die Karte „Werbefrei" (Abo ueber Tebex).
+import { TEBEX_PAYMENT_HISTORY, TEBEX_STORE_TOKEN, type AdFreePlan } from '../../../../../app/lib/companion-monetization.ts';
+import { read, patchSettings, subscribe, type Settings, type DisplayMode } from '../../lib/store.ts';
+import { t, lang, LANGS, type Lang } from '../../lib/i18n.ts';
 import { h } from '../../lib/dom.ts';
+import { tellBackground, openExternal } from '../../lib/ow.ts';
 import { clampNudge, NUDGE_DEFAULT, NUDGE_RANGE, type Nudge } from '../../lib/placement.ts';
+import { checkoutLocked, formatPrice, isAdFree, subsFailed, CHECKOUT_LOCK_MS, type Price } from '../../lib/subs.ts';
+import { IS_OVERLAY } from './ctx.ts';
 
 // Region der Comp-Liste waehlt ab 0.9 die Filterleiste (ms.compFilter).
 const MODES: DisplayMode[] = ['auto', 'overlay', 'desktop'];
@@ -81,8 +85,109 @@ function nudgeRows(): HTMLElement {
   );
 }
 
+// ---- Karte „Werbefrei" (ab 0.11) -------------------------------------------
+//
+// Nur im Desktop-Hauptfenster und nur mit Store-Token. Die Einstellungen
+// zeichnen nie neu (main.ts), deshalb tauscht die Karte ihren Inhalt selbst
+// (eigenes subscribe, nur bei geaendertem Zustand — ms.live kommt im Spiel
+// mehrmals pro Sekunde). Kauf, Status und Preise laufen ueber das
+// Hintergrundfenster; die Karte schickt nur Nachrichten.
+//
+// Keine Kaufknoepfe ohne geladenen Preis, bei unbekanntem Status, in den
+// 5 min nach einem Kauf-Klick und waehrend einer Partie, solange das
+// Hauptfenster nicht nachweislich neben dem Spiel liegt (Riot: keine
+// Abo-Knoepfe ueber dem Spiel) — dann ist die Karte aus.
+
+// Status beim Oeffnen der Einstellungen neu fragen, hoechstens alle 60 s
+// (die Knoepfe „Status pruefen" und „Erneut laden" duerfen immer).
+const SUBS_ASK_MIN_MS = 60_000;
+let subsAskedAt = 0;
+function askSubs(): void {
+  if (IS_OVERLAY || !TEBEX_STORE_TOKEN || Date.now() - subsAskedAt < SUBS_ASK_MIN_MS) return;
+  subsAskedAt = Date.now();
+  tellBackground('subs-refresh');
+}
+
+type CardState = 'off' | 'active' | 'signin' | 'failed' | 'locked' | 'buy';
+
+function cardState(now: number): CardState {
+  const s = read('ms.subs');
+  const live = read('ms.live');
+  if (isAdFree(s, now)) return 'active';
+  // Noch nie gefragt (erster Start): kein Anmelde-Knopf fuer ein angemeldetes Konto.
+  if (!s.currentUuid && !s.lastCheckedAt && !s.failedAt) return 'off';
+  if (!s.currentUuid) return 'signin';
+  if (subsFailed(s)) return 'failed';
+  if (live.inTft && !live.mainOffGame) return 'off';
+  if (checkoutLocked(s, now)) return 'locked';
+  return s.prices.month || s.prices.year ? 'buy' : 'off';
+}
+
+function buyBtn(plan: AdFreePlan, p: Price | null): HTMLElement | null {
+  if (!p) return null;
+  const label = t(plan === 'month' ? 'ads.perMonth' : 'ads.perYear', { price: formatPrice(p, lang()) });
+  const btn = h('button', { class: 'btn', type: 'button' }, label);
+  btn.addEventListener('click', () => {
+    // Doppelklick = ein Kauf; der Hintergrund sperrt danach selbst (checkoutAt).
+    btn.disabled = true;
+    tellBackground('subs-checkout', plan);
+    setTimeout(() => { btn.disabled = false; }, 10_000);
+  });
+  return btn;
+}
+
+function cardRow(state: CardState): HTMLElement {
+  const s = read('ms.subs');
+  const ask = () => tellBackground('subs-refresh');
+  const actions: Array<HTMLElement | null> = [];
+  if (state === 'active') {
+    actions.push(h('span', { class: 'muted' }, t('ads.active')),
+      h('button', { class: 'btn', type: 'button', onclick: () => openExternal(TEBEX_PAYMENT_HISTORY) }, t('ads.manage')));
+  } else if (state === 'signin') {
+    actions.push(h('button', {
+      class: 'btn', type: 'button',
+      onclick: () => { try { overwolf.profile.openLoginDialog(); } catch { /* ausserhalb von Overwolf */ } },
+    }, t('ads.signIn')));
+  } else if (state === 'failed') {
+    actions.push(h('span', { class: 'muted' }, t('ads.unavailable')),
+      h('button', { class: 'btn', type: 'button', onclick: ask }, t('common.retry')));
+  } else if (state === 'locked') {
+    actions.push(h('button', { class: 'btn', type: 'button', onclick: ask }, t('ads.check')));
+  } else if (state === 'buy') {
+    actions.push(buyBtn('month', s.prices.month), buyBtn('year', s.prices.year));
+  }
+  return h('div', { class: 'setting' }, h('span', {}, t('ads.title')), h('div', { class: 'setting-actions' }, actions));
+}
+
+function adFreeCard(): HTMLElement | null {
+  if (IS_OVERLAY || !TEBEX_STORE_TOKEN) return null;
+  const card = h('div', { class: 'card settings adfree' });
+  let key = '';
+  let lockTimer: ReturnType<typeof setTimeout> | null = null;
+  const paint = () => {
+    const now = Date.now();
+    const state = cardState(now);
+    const s = read('ms.subs');
+    const next = `${state}|${lang()}|${JSON.stringify(s.prices.month)}|${JSON.stringify(s.prices.year)}`;
+    if (next === key) return;
+    key = next;
+    card.hidden = state === 'off';
+    card.replaceChildren(cardRow(state));
+    // Sperre laeuft ab: Kaufknoepfe zurueck, ohne dass sich der Speicher aendert.
+    if (lockTimer) { clearTimeout(lockTimer); lockTimer = null; }
+    if (state === 'locked') lockTimer = setTimeout(paint, Math.max(0, s.checkoutAt + CHECKOUT_LOCK_MS - now) + 50);
+  };
+  paint();
+  const off = subscribe(['ms.subs', 'ms.live'], () => {
+    if (!card.isConnected) { off(); if (lockTimer) clearTimeout(lockTimer); return; }
+    paint();
+  });
+  return card;
+}
+
 export function settingsTab(): HTMLElement {
   const s = read('ms.settings');
+  askSubs();
   const modeLabel = (m: DisplayMode) => m === 'auto' ? t('settings.modeAuto') : m === 'overlay' ? t('settings.modeOverlay') : t('settings.modeDesktop');
   return h('section', { class: 'panel' },
     h('div', { class: 'card settings' },
@@ -107,5 +212,6 @@ export function settingsTab(): HTMLElement {
         s.lang ?? 'en', v => patchSettings({ lang: v as Lang })),
       toggleRow(t('settings.share'), 'share'),
     ),
+    adFreeCard(),
   );
 }

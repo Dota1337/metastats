@@ -5,6 +5,8 @@ import { useI18n } from '../../lib/i18n';
 
 // Datenschutzerklaerung der Overwolf-App (Store-Eintrag verlinkt hierher).
 // Stand App 0.8.3: was die App liest, was lokal bleibt, was gesendet wird.
+// Ab App 0.11: Werbung ueber Overwolf und Abo „Werbefrei" ueber Tebex
+// (Abschnitt nach „Was gesendet wird", Dienstleister, Rechtsgrundlagen).
 // Die Fristen (48 h Pseudonym, 48 h Loeschung ohne Spielkennung, 30 Tage
 // Server-Protokoll) stehen in scripts/aggregate-position-observations.mjs,
 // scripts/backfill-companion-placements.mjs und
@@ -54,6 +56,12 @@ export default function CompanionPrivacyPage() {
           </div>
 
           <div>
+            <h2 className={h2}>{t('legal.companionTerms.adsHeading')}</h2>
+            <p>{t('legal.companionPrivacy.adsText')}</p>
+            <p className="mt-2">{t('legal.companionPrivacy.subsText')}</p>
+          </div>
+
+          <div>
             <h2 className={h2}>{t('legal.privacy.processorsHeading')}</h2>
             <ul className="list-disc ml-5 space-y-1">
               <li>{t('legal.companionPrivacy.svcVercel')}</li>
@@ -66,6 +74,8 @@ export default function CompanionPrivacyPage() {
                 {t('legal.companionPrivacy.svcOverwolf')}{' '}
                 <a href="https://www.overwolf.com/legal/privacy/" className={LINK} target="_blank" rel="noopener noreferrer">overwolf.com/legal/privacy</a>
               </li>
+              <li>{t('legal.companionPrivacy.svcAdPartners')}</li>
+              <li>{t('legal.companionPrivacy.svcTebex')}</li>
             </ul>
           </div>
 

@@ -43,6 +43,19 @@ id = "generic-api-key"
     '''(?:^|/)apps/overwolf-app/src/lib/config\.ts$''',
   ]
 
+  # Oeffentlicher Tebex-Store-Token (Companion 0.11, Abo „Werbefrei"). Tebex
+  # gibt ihn fuer Headless-Abrufe aus dem Browser aus, er steht in jedem
+  # Kauf-Link; der private Schluessel liegt nirgends im Repo.
+  [[rules.allowlists]]
+  description = "Tebex-Store-Token, nur in companion-monetization.ts"
+  condition = "AND"
+  regexes = [
+    '''15hbl-9779a9418ba9431473acbba4f3ae84de637915d3''',
+  ]
+  paths = [
+    '''(?:^|/)app/lib/companion-monetization\.ts$''',
+  ]
+
   # Riots Bezeichner (apiName) in den eingelesenen TFT-Tabellen. Das Praefix
   # wechselt je Set (TFT17_, DA_), deshalb nur die Form: Grossbuchstabe,
   # Buchstaben, optional Set-Nummer, Unterstrich, Rest ohne Sonderzeichen.

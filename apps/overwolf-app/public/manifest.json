@@ -3,7 +3,7 @@
   "type": "WebApp",
   "meta": {
     "name": "metastats.gg Companion",
-    "version": "0.10.0",
+    "version": "0.11.0",
     "minimum-overwolf-version": "0.275.0",
     "author": "metastats.gg",
     "icon": "images/IconMouseOver.png",
@@ -16,7 +16,9 @@
     "GameInfo",
     "Extensions",
     "Hotkeys",
-    "DesktopStreaming"
+    "DesktopStreaming",
+    "Profile",
+    "Streaming"
   ],
   "data": {
     "start_window": "background",
@@ -178,11 +180,19 @@
         "https://metastats.gg/*",
         "https://*.metastats.gg/*",
         "https://ddragon.leagueoflegends.com/*",
-        "https://raw.communitydragon.org/*"
+        "https://raw.communitydragon.org/*",
+        "https://subscriptions-api.overwolf.com/*",
+        "https://headless.tebex.io/*",
+        "https://content.overwolf.com/*"
+      ]
+    },
+    "url_protocol": {
+      "schemes": [
+        "metastats-companion"
       ]
     },
     "extra-objects": {},
-    "user_agent": "metastats-companion/0.10",
+    "user_agent": "metastats-companion/0.11",
     "auto_relaunch_on_crash": true
   }
 }

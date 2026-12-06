@@ -48,7 +48,7 @@ DATA
 
 ## Anleitung je Fenster (Formularfeld „instructions for each window/tab“, hoechstens 2.000 Zeichen)
 
-No ads in the app (no ad container).
+Ads: one 300x250 ad (Overwolf Ads SDK, container "metastats_300x250_dt") in the desktop main window "main" only, bottom right. Never in "main_overlay" or any other in-game window. During a TFT match it only shows while the main window is on a different monitor than the game. Hidden on the Settings tab and below 900 px window width. The optional "Ad-free" subscription (Settings, Tebex via Overwolf subscriptions) removes it; all features work without it.
 
 Start: open the League client; the app starts with it. Start a TFT match (Normal or Ranked).
 
@@ -70,7 +70,7 @@ Right column: your own rank and last games.
 
 6. "background": no UI. Reads game events, starts the windows, sends board data if enabled.
 
-Test account: any League account with TFT access works; no login in the app.
+Test account: any League account with TFT access works; the app itself needs no login. The "Ad-free" card in Settings asks for an Overwolf login.
 
 ## Spieldaten, die die App liest
 
@@ -78,8 +78,11 @@ Test account: any League account with TFT access works; no login in the app.
   — eigener Name, Stufe, Shop, Brett, Mitspieler mit Leben, Gegner-Bretter, Item-Auswahl.
 - League-Client (10902): `game_flow`, `lobby_info`, `summoner_info` — App mit dem Client
   oeffnen, Spielmodus.
-- Rechte: GameInfo, Extensions, Hotkeys, DesktopStreaming.
+- Rechte: GameInfo, Extensions, Hotkeys, DesktopStreaming, Profile (Overwolf-Anmeldung fuer das
+  Abo „Werbefrei"), Streaming (Overwolf Ads SDK).
 - Gesendet wird: Brett-Positionen (abschaltbar in den Einstellungen, Riot-Name nach
   spaetestens 48 h pseudonymisiert), der eigene Riot-Name fuer das Profil, die Riot-Namen
   der Mitspieler fuer Rang und letzte Platzierungen (abschaltbar), Abrufe der oeffentlichen
   metastats.gg-Schnittstellen. Gegner-Bretter werden ohne Namen gesendet und nicht angezeigt.
+  Ab 0.11 ausserdem: an Overwolf ein Sitzungs-Token der anonymen Overwolf-Kennung fuer den
+  Abo-Status, an Tebex der Abruf der Preise; die Werbung laedt das Overwolf Ads SDK.

@@ -6,11 +6,14 @@
 // Hintergrundfenster, „Erneut laden“ fragt es per Nachricht. Ab 0.10 laedt es
 // auch alle anderen Listen (Units, Items, Tables, What to build, Nachschlage-
 // werte); das Fenster meldet nur, was es zeigt (ms.view).
+//
+// Ab 0.11 unten rechts die Werbung (./main/ad.ts, nur Desktop-Hauptfenster,
+// ausserhalb von #app) und in den Einstellungen die Karte „Werbefrei".
 import '../styles/app.css';
 import { read, subscribe, type StoreKey } from '../lib/store.ts';
 import { t } from '../lib/i18n.ts';
 import { boot } from '../lib/boot.ts';
-import { makeDraggable, minimizeSelf, closeSelf, toggleMaximizeSelf } from '../lib/ow.ts';
+import { makeDraggable, minimizeSelf, closeSelf, toggleMaximizeSelf, tellBackground } from '../lib/ow.ts';
 import { h, clear } from '../lib/dom.ts';
 import { nav, TABS, IS_OVERLAY, setRender, go, syncView, tabEnabled, type Tab } from './main/ctx.ts';
 import { compsTab } from './main/comps.ts';
@@ -23,6 +26,7 @@ import { historyTab, openPlayer } from './main/history.ts';
 import { settingsTab } from './main/settings.ts';
 import { ingameTab } from './main/ingame.ts';
 import { liveColumn } from './main/live.ts';
+import { initAd, syncAd } from './main/ad.ts';
 
 const root = document.getElementById('app')!;
 
@@ -36,7 +40,8 @@ function header(): HTMLElement {
       h('button', { class: 'win-btn close', 'aria-label': '×', onclick: closeSelf }, '×'),
     ),
   );
-  makeDraggable(bar);
+  // Gezogen: der Hintergrund prueft, ob das Fenster jetzt neben dem Spiel liegt.
+  makeDraggable(bar, IS_OVERLAY ? undefined : () => tellBackground('main-moved'));
   return bar;
 }
 
@@ -91,6 +96,8 @@ function render(): void {
     el?.focus();
     if (el && sel?.[0] != null) el.setSelectionRange(sel[0], sel[1] ?? sel[0]);
   }
+  // Reiter (Einstellungen ohne Werbung) und Spalte stehen fest: Werbung abgleichen.
+  syncAd();
 }
 
 // Nur die Live-Spalte tauschen (sie allein zeigt das Profil); der Inhalt mit
@@ -135,6 +142,11 @@ if (IS_OVERLAY) {
 
 if (inGame()) nav.tab = 'ingame';
 setRender(render);
+// „Werbung entfernen" unter dem Kasten: zur Karte „Werbefrei" in den Einstellungen.
+initAd({
+  onLayout: swapLive,
+  openSettings: () => { go('settings'); document.querySelector('.adfree')?.scrollIntoView({ block: 'nearest' }); },
+});
 void boot(render).then(() => render());
 // ms.pinDetail: Levelplan der angehefteten Comp (Reiter Items).
 const BASE_KEYS: StoreKey[] = ['ms.compList', 'ms.compFilter', 'ms.lookups', 'ms.pin', 'ms.pinDetail', 'ms.settings', 'ms.me', 'ms.profile', 'ms.lobby', 'ms.live'];

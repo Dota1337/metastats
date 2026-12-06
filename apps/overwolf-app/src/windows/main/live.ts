@@ -1,15 +1,17 @@
 // Live-Spalte rechts im Hauptfenster: eigenes Profil (Rang, letzte
 // Platzierungen, letzte Bretter). Laedt das Hintergrundfenster beim Start und
-// nach jedem Spiel (ms.profile); ohne Profil bleibt die Spalte weg.
+// nach jedem Spiel (ms.profile); ohne Profil bleibt die Spalte weg — ausser
+// mit Werbung (ab 0.11): dann steht sie leer und haelt den Platz fuer den Kasten.
 import { read } from '../../lib/store.ts';
 import { t } from '../../lib/i18n.ts';
 import { rankLong, placeChips } from '../../lib/track-view.ts';
 import { h, unitIcon } from '../../lib/dom.ts';
 import { lookups } from './ctx.ts';
+import { adsShown } from './ad.ts';
 
 export function liveColumn(onOpen: (name: string) => void): HTMLElement | null {
   const p = read('ms.profile');
-  if (!p) return null;
+  if (!p) return adsShown() ? h('aside', { class: 'live-col' }) : null;
   const d = p.data;
   const lk = lookups();
   const places = d.matches.map(m => m.placement);

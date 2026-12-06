@@ -13,7 +13,15 @@
 //   loeschen, Popup. Prozessende ohne beides (Absturz des Spiels): Stand 10 min
 //   halten, damit ein Wiederverbinden die Partie fortsetzt.
 // Alle Fenster-Aktionen laufen in einer Kette (winChain), eine nach der anderen.
+//
+// Ab 0.11: Abo „Werbefrei" (Status bei Overwolf, Preise bei Tebex, Kauf,
+// Rueckkehr aus dem Browser) und ms.live.mainOffGame fuer die Werbung.
 import { APP_SECRET, API_BASE, CLIENT_VERSION } from '../lib/config.ts';
+import { TEBEX_STORE_TOKEN, type AdFreePlan } from '../../../../app/lib/companion-monetization.ts';
+import {
+  appIdFrom, checkoutLocked, checkoutUrl, isAdFree, parseDeeplink, parsePrices, parseSubsResponse, pricesUrl, statusUrl, subsFailed,
+  CHECKOUT_RECHECK_MS, PRICES_TTL_MS, type SubsState,
+} from '../lib/subs.ts';
 import { read, write, subscribe, type Live, type RosterRow, type Settings } from '../lib/store.ts';
 import {
   loadCompList, loadLookups, loadCompDetail, loadItemStats, loadLobby, loadPlayer, loadDelta, loadUnitList, loadUnitDetail, loadUnitBuilds,
@@ -21,7 +29,7 @@ import {
 } from '../lib/api.ts';
 import { retryAfterMs } from '../lib/stats-view.ts';
 import { filterSig, pinFrom, pinVerdict } from '../lib/comp-list.ts';
-import { show, close, front, moveTo, minimize, setTopmost, setPassThrough, obtain, isVisible } from '../lib/ow.ts';
+import { show, close, front, moveTo, minimize, setTopmost, setPassThrough, obtain, isVisible, openExternal } from '../lib/ow.ts';
 import { OVERLAY_NAMES, type OverlayName, type WindowName } from '../lib/windows.ts';
 import { enqueue, flush, clear, idbStore, type OutboxEntry, type SendResult } from '../lib/outbox.ts';
 import { recordBoard, flattenBoards, ownRounds, liveMatchId, type Boards } from '../lib/boards.ts';
@@ -705,6 +713,8 @@ async function watchdog(source: string): Promise<void> {
   }
   updateSession(sessionOf(g));
   if (pending) evaluatePending('watchdog');
+  // Fenster kann ohne Meldung den Bildschirm gewechselt haben (Werbung, ab 0.11).
+  checkMainOffGame(source);
 }
 
 // ---------- League-Client (Launcher 10902) ----------
@@ -882,12 +892,36 @@ async function bringBack(mons: Mon[]): Promise<void> {
 // Immer oben nur, wenn das Hauptfenster auf dem Spiel-Bildschirm liegt (sonst
 // verdeckt es auf dem zweiten Bildschirm andere Fenster ohne Grund).
 async function updateTopmost(g: overwolf.games.GetRunningGameInfoResult | null, mons: Mon[]): Promise<void> {
-  if (!activeGame || !live.inTft) { await setTopmost('main', false); return; }
+  if (!activeGame || !live.inTft) { setMainOffGame(false, 'topmost'); await setTopmost('main', false); return; }
   const w = await obtain('main');
   if (!w) return;
   const gm = mons.length ? gameMonitor(mons, gameHandle(g)) : null;
   const on = mons.length ? monitorOf(mons, rectOf(w), w.monitorId) : null;
+  setMainOffGame(!!gm && !!on && gm.id !== on.id, 'topmost');
   await setTopmost('main', !gm || !on || gm.id === on.id);
+}
+
+// ms.live.mainOffGame (ab 0.11): das Hauptfenster liegt nachweislich auf einem
+// anderen Bildschirm als das Spiel. Nur dann Werbung und Kaufknopf waehrend
+// der Partie (Riot). Ohne Bildschirmliste, Fensterlage oder Spiel-Bildschirm:
+// nein. Jede Partie beginnt mit false (emptyMatchState); gesetzt hier, nach
+// dem Zeigen/Ziehen des Fensters, bei Fensterzustand normal/maximiert und im
+// 60-s-Waechter.
+function setMainOffGame(value: boolean, source: string): void {
+  if (live.mainOffGame === value) return;
+  log('main off game', { value, source });
+  patchLive({ mainOffGame: value });
+}
+
+function checkMainOffGame(source: string): void {
+  if (!activeGame || !live.inTft) { setMainOffGame(false, source); return; }
+  void winChain(async () => {
+    const [g, mons, w] = await Promise.all([runningGame(), monitors(), obtain('main')]);
+    if (!activeGame || !live.inTft) return;
+    const gm = w && mons.length ? gameMonitor(mons, gameHandle(g)) : null;
+    const on = w && mons.length ? monitorOf(mons, rectOf(w), w.monitorId) : null;
+    setMainOffGame(!!gm && !!on && gm.id !== on.id, source);
+  }, 'main-off-game');
 }
 
 // Hat der Nutzer das Hauptfenster waehrend einer Partie auf einen anderen
@@ -1212,6 +1246,239 @@ async function loadProfile(force: boolean): Promise<void> {
   }
 }
 
+// ---------- Abo „Werbefrei" (ab 0.11) ----------
+//
+// Status fragt das Hintergrundfenster direkt bei Overwolf, wie Overwolfs
+// Beispiel-App: Bearer-Token aus generateUserSessionToken (15 min gueltig).
+// Scheitert der Abruf mit TypeError, hat ihn der Browser geblockt (CORS, die
+// Schnittstelle sendet keine CORS-Koepfe) oder das Netz fehlt — dann steht
+// 'subs-cors' im Log, und der Weg ueber eine eigene Route waere noetig (Plan B3).
+//
+// Eine Pruefung zur Zeit; kommt waehrend einer ein neuer Anlass, folgt genau
+// eine weitere (Nachlauf, nicht verwerfen wie beim Profil). Geschrieben wird
+// nur, wenn die Laufnummer noch die neueste ist und am Ende dasselbe Konto
+// angemeldet ist wie am Anfang. Jeder Overwolf-Rueckruf und jeder Abruf hat
+// ein Zeitlimit, sonst haengt eine ausbleibende Antwort alle weiteren Pruefungen.
+// Scheitert eine Pruefung, bleibt der alte Stand stehen (Gnadenfrist, subs.ts).
+const SUBS_EVERY_MS = 6 * 60 * 60_000;
+const SUBS_CALL_MAX_MS = 10_000;
+const SUBS_FETCH_MAX_MS = 15_000;
+const SUBS_MAX_ROUNDS = 5;
+// Overwolf meldet nach einem Anmelde-Wechsel den neuen Nutzer verspaetet
+// (bekannter Fehler, die Beispiel-App wartet ebenfalls 5 s).
+const LOGIN_SETTLE_MS = 5000;
+const LOGIN_LATE_MS = 30_000;
+const appId = appIdFrom(location.hostname);
+let subsRunning = false;
+let subsAgain = false;
+let subsRun = 0;
+
+function patchSubs(p: Partial<SubsState>): void {
+  const cur = read('ms.subs');
+  const next = { ...cur, ...p };
+  if (JSON.stringify(next) !== JSON.stringify(cur)) write('ms.subs', next);
+}
+
+// Overwolf-Rueckruf als Promise mit Zeitlimit. Fehlt overwolf.profile, wirft
+// es hier (abgefangen) und nicht beim Start der App.
+function owCall<T>(label: string, call: (cb: (r: T) => void) => void): Promise<T> {
+  return new Promise((res, rej) => {
+    const timer = setTimeout(() => rej(new Error(`${label} timeout ${SUBS_CALL_MAX_MS} ms`)), SUBS_CALL_MAX_MS);
+    try {
+      call(r => { clearTimeout(timer); res(r); });
+    } catch (e) {
+      clearTimeout(timer);
+      rej(e);
+    }
+  });
+}
+
+// uuid '' = niemand angemeldet. „Abgemeldet" kommt nur von hier, nie aus dem
+// Inhalt eines Anmelde-Ereignisses.
+async function owUser(): Promise<{ uuid: string; username: string }> {
+  const r = await owCall<overwolf.profile.GetCurrentUserResult>('getCurrentUser', cb => overwolf.profile.getCurrentUser(cb));
+  if (!r?.success) throw new Error(`getCurrentUser: ${(r as { error?: string })?.error || 'failed'}`);
+  return { uuid: String(r.uuid ?? ''), username: String(r.username ?? '') };
+}
+
+async function owToken(): Promise<string> {
+  const r = await owCall<overwolf.profile.GenerateUserSessionTokenResult>('generateUserSessionToken', cb => overwolf.profile.generateUserSessionToken(cb));
+  if (!r?.success || !r.token) throw new Error(`token: ${(r as { error?: string })?.error || 'failed'}`);
+  return r.token;
+}
+
+async function fetchJson(url: string, init: RequestInit = {}): Promise<unknown> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), SUBS_FETCH_MAX_MS);
+  try {
+    const res = await fetch(url, { ...init, signal: ctrl.signal });
+    if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Abo-Status pruefen — eine Funktion fuer alle Anlaesse (Start, Anmeldung, Rueckkehr, Einstellungen, Takt, online). */
+async function checkSubs(reason: string): Promise<void> {
+  if (!TEBEX_STORE_TOKEN) return;
+  if (subsRunning) { subsAgain = true; return; }
+  subsRunning = true;
+  try {
+    let rounds = 0;
+    do {
+      subsAgain = false;
+      await checkSubsOnce(rounds ? `${reason}+again` : reason);
+    } while (subsAgain && ++rounds < SUBS_MAX_ROUNDS);
+  } finally {
+    subsRunning = false;
+  }
+}
+
+async function checkSubsOnce(reason: string): Promise<void> {
+  const run = ++subsRun;
+  const fresh = () => run === subsRun;
+  let step = 'user';
+  try {
+    const user = await owUser();
+    if (fresh()) patchSubs({ currentUuid: user.uuid });
+    if (!user.uuid) {
+      // Abgemeldet: Werbung, nichts zu fragen.
+      if (fresh()) patchSubs({ lastCheckedAt: Date.now() });
+      log('subs', { reason, user: false });
+      return;
+    }
+    step = 'token';
+    const token = await owToken();
+    step = 'fetch';
+    let body: unknown;
+    try {
+      body = await fetchJson(statusUrl(TEBEX_STORE_TOKEN, appId), { headers: { Authorization: `Bearer ${token}` } });
+    } catch (e) {
+      if (e instanceof TypeError) log('subs-cors', { reason, online: navigator.onLine, error: errMsg(e) });
+      throw e;
+    }
+    step = 'parse';
+    const v = parseSubsResponse(body);
+    if (!v) throw new Error('unknown format');
+    if (v.unknown.length) log('subs unknown state', v.unknown);
+    step = 'recheck';
+    const after = await owUser();
+    if (!fresh() || after.uuid !== user.uuid) {
+      log('subs stale', { reason, newer: !fresh(), sameUser: after.uuid === user.uuid });
+      if (fresh()) subsAgain = true;
+      return;
+    }
+    const now = Date.now();
+    patchSubs(v.adFree
+      ? { currentUuid: user.uuid, adFreeUuid: user.uuid, adFreeConfirmedAt: now, lastCheckedAt: now }
+      : { currentUuid: user.uuid, adFreeUuid: '', adFreeConfirmedAt: 0, lastCheckedAt: now });
+    log('subs', { reason, adFree: v.adFree });
+    if (v.adFree) stopCheckoutRechecks();
+  } catch (e) {
+    log('subs failed', { reason, step, status: (e as { status?: number }).status ?? null, error: errMsg(e) });
+    if (fresh()) patchSubs({ failedAt: Date.now() });
+  }
+}
+
+// Anmelde-Wechsel: Kennung sofort (ohne Netz), Pruefung nach 5 s; meldet
+// Overwolf dann noch einen anderen Namen als das Ereignis, in 30 s noch einmal.
+let loginTimer: ReturnType<typeof setTimeout> | null = null;
+function onLoginChanged(e: overwolf.profile.LoginStateChangedEvent): void {
+  subsRun++;   // eine laufende Pruefung gehoert zum alten Konto
+  log('login state', { status: e?.status ?? null, connection: e?.connectionState ?? null });
+  void owUser().then(u => patchSubs({ currentUuid: u.uuid })).catch(err => log('subs user failed', errMsg(err)));
+  if (loginTimer) clearTimeout(loginTimer);
+  const named = String(e?.username ?? '');
+  loginTimer = setTimeout(() => {
+    loginTimer = null;
+    void owUser()
+      .then(u => {
+        if (u.username !== named) loginTimer = setTimeout(() => { loginTimer = null; void checkSubs('login-late'); }, LOGIN_LATE_MS);
+      })
+      .catch(() => { /* checkSubs meldet den Fehler selbst */ })
+      .finally(() => void checkSubs('login'));
+  }, LOGIN_SETTLE_MS);
+}
+
+// Nachpruefen nach einem Kauf-Klick oder der Rueckkehr aus dem Browser:
+// 0/15/45/120 s, danach jede Minute bis 5 min, bis „werbefrei" bestaetigt ist.
+// Ein neuer Satz ersetzt den alten.
+let recheckTimers: Array<ReturnType<typeof setTimeout>> = [];
+function stopCheckoutRechecks(): void {
+  for (const timer of recheckTimers) clearTimeout(timer);
+  recheckTimers = [];
+}
+function scheduleCheckoutRechecks(from: number, reason: string): void {
+  stopCheckoutRechecks();
+  recheckTimers = CHECKOUT_RECHECK_MS.map(off => setTimeout(() => void checkSubs(reason), Math.max(0, from + off - Date.now())));
+}
+
+// Rueckkehr aus dem Browser (url_protocol metastats-companion). Fenster oeffnet
+// handleLaunch (launch.ts: urlscheme = Klick), hier nur der Abo-Status.
+// assumeSuccess: Kaltstart, Format der Startadresse ungeprueft — ausser
+// „cancel" wie nach einem Kauf nachpruefen.
+function onDeeplink(param: unknown, how: string, assumeSuccess = false): void {
+  const result = parseDeeplink(param);
+  log('deeplink', { how, result });
+  if (result === 'success' || (assumeSuccess && result !== 'cancel')) scheduleCheckoutRechecks(Date.now(), `deeplink-${how}`);
+  else void checkSubs(`deeplink-${how}`);
+}
+
+// Kauf-Klick in der Karte „Werbefrei": Kennung frisch lesen; weicht sie vom
+// gespeicherten Konto ab, erst neu pruefen statt fuer das falsche Konto zu kaufen.
+let checkoutBusy = false;
+async function startCheckout(plan: string): Promise<void> {
+  if (!TEBEX_STORE_TOKEN || checkoutBusy || (plan !== 'month' && plan !== 'year')) return;
+  const s = read('ms.subs');
+  const now = Date.now();
+  // Die Karte zeigt die Knoepfe dann nicht; hier doppelt (Riot: keine Abo-Knoepfe ueber dem Spiel).
+  if (isAdFree(s, now) || checkoutLocked(s, now) || subsFailed(s) || (live.inTft && !live.mainOffGame)) {
+    log('checkout refused', { adFree: isAdFree(s, now), locked: checkoutLocked(s, now), failed: subsFailed(s), inTft: live.inTft });
+    return;
+  }
+  checkoutBusy = true;
+  try {
+    const u = await owUser();
+    if (!u.uuid || u.uuid !== s.currentUuid) {
+      log('checkout user changed');
+      void checkSubs('checkout');
+      return;
+    }
+    openExternal(checkoutUrl(TEBEX_STORE_TOKEN, plan as AdFreePlan, appId, u.uuid));
+    const at = Date.now();
+    patchSubs({ checkoutAt: at });
+    log('checkout', { plan });
+    scheduleCheckoutRechecks(at, 'checkout');
+  } catch (e) {
+    log('checkout failed', errMsg(e));
+    void checkSubs('checkout');
+  } finally {
+    checkoutBusy = false;
+  }
+}
+
+// Preise mit Landeswaehrung aus Tebex Headless (nach Kunden-IP, inkl. Steuer).
+// Laden, wenn sie fehlen oder aelter als 24 h sind, ausserdem bei online und
+// beim Oeffnen der Einstellungen. Bei Fehler bleiben die alten.
+let pricesBusy = false;
+async function loadPrices(force: boolean): Promise<void> {
+  if (!TEBEX_STORE_TOKEN || pricesBusy) return;
+  const cur = read('ms.subs').prices;
+  const age = Date.now() - cur.fetchedAt;
+  if (!force && cur.month && cur.year && age >= 0 && age < PRICES_TTL_MS) return;
+  pricesBusy = true;
+  try {
+    const p = parsePrices(await fetchJson(pricesUrl(TEBEX_STORE_TOKEN)));
+    if (!p) { log('prices missing'); return; }
+    patchSubs({ prices: { ...p, fetchedAt: Date.now() } });
+  } catch (e) {
+    log('prices failed', errMsg(e));
+  } finally {
+    pricesBusy = false;
+  }
+}
+
 // ---------- Start ----------
 
 overwolf.games.events.onInfoUpdates2.addListener(onInfo);
@@ -1251,6 +1518,7 @@ overwolf.windows.onStateChanged.addListener(e => {
   const name = e?.window_name as WindowName;
   if (!name || name === 'background') return;
   log('window state', { name, state: e.window_state_ex, prev: e.window_previous_state_ex });
+  if (name === 'main' && (e.window_state_ex === 'normal' || e.window_state_ex === 'maximized')) checkMainOffGame('state');
   const closed = e.window_state_ex === 'closed' || e.window_state_ex === 'hidden';
   if (name === 'main_overlay') { shownMainOverlay = !closed; return; }
   if (closed && (OVERLAY_NAMES as readonly string[]).includes(name) && shown.has(name as OverlayName)) {
@@ -1265,17 +1533,37 @@ overwolf.settings.hotkeys.onPressed.addListener(e => {
 });
 
 // Nachrichten der Fenster: × an einem Overlay, Neu laden (die Comp-Liste laedt
-// ab 0.9 nur das Hintergrundfenster).
+// ab 0.9 nur das Hintergrundfenster). Ab 0.11: Hauptfenster gezogen, Abo-Status
+// neu (Einstellungen geoeffnet, Knoepfe der Karte), Kauf-Klick.
 overwolf.windows.onMessageReceived.addListener(m => {
   if (m?.id === 'dismiss') dismiss(String(m.content ?? ''));
   else if (m?.id === 'refresh') void refreshData(true);
   // What to build: gescheiterte Boxen neu (frische bleiben).
   else if (m?.id === 'build-retry') void loadBuildBoxes(retryBoxes, true);
   else if (m?.id === 'main_overlay_shown') shownMainOverlay = true;
+  else if (m?.id === 'main-moved') checkMainOffGame('drag');
+  else if (m?.id === 'subs-refresh') { void checkSubs('refresh'); void loadPrices(true); }
+  else if (m?.id === 'subs-checkout') void startCheckout(String(m.content ?? ''));
 });
 
-// Klick auf die App, waehrend sie schon laeuft.
-overwolf.extensions.onAppLaunchTriggered.addListener(e => handleLaunch(classifyLaunch(e?.origin), e?.origin ?? null, false));
+// Klick auf die App, waehrend sie schon laeuft. Ab 0.11 danach, eigens
+// abgefangen: Rueckkehr aus dem Browser nach dem Kauf (origin urlscheme).
+overwolf.extensions.onAppLaunchTriggered.addListener(e => {
+  handleLaunch(classifyLaunch(e?.origin), e?.origin ?? null, false);
+  try {
+    if (String(e?.origin ?? '').toLowerCase() === 'urlscheme') onDeeplink(e?.parameter, 'warm');
+  } catch (err) {
+    log('deeplink failed', errMsg(err));
+  }
+});
+
+// Anmelden/Abmelden bei Overwolf (Abo je Konto). Fehlt overwolf.profile, laeuft
+// die App ohne Abo weiter (Werbung).
+try {
+  overwolf.profile.onLoginStateChanged.addListener(onLoginChanged);
+} catch (e) {
+  log('profile api missing', errMsg(e));
+}
 
 // Einstellungs-Schalter, die ein Overlay wieder einschalten, heben das × auf.
 const REOPEN: Array<[keyof Settings, OverlayName]> = [['pinned', 'pinned'], ['compPicker', 'pinned'], ['shop', 'shop'], ['opponent', 'matchup'], ['items', 'items']];
@@ -1331,6 +1619,10 @@ async function startup(): Promise<void> {
   // Spieler nach einem Spielabsturz wieder, entscheidet decideResume (Alter).
   if (g && isTftGame(gameClassId(g))) onGameStart(gameClassId(g), sessionOf(g), true);
   handleLaunch(classifyLaunch(source), source, Date.now() - appStartedAt < 60_000);
+  // App aus dem Browser nach dem Kauf gestartet (war geschlossen).
+  if (String(source ?? '').toLowerCase() === 'urlscheme') {
+    try { onDeeplink(location.href, 'cold', true); } catch (e) { log('deeplink failed', errMsg(e)); }
+  }
   syncOverlays();
   setTimeout(() => void loadProfile(false), 5000);
 }
@@ -1350,3 +1642,11 @@ setInterval(() => { void refreshData(true); void flushOutbox(); }, REFRESH_MS);
 setInterval(() => void watchdog('timer'), WATCHDOG_MS);
 window.addEventListener('online', () => void flushOutbox());
 void startup();
+// Abo „Werbefrei" (ab 0.11): eigener Start, ein Fehler hier haelt startup() nie auf.
+void checkSubs('start');
+void loadPrices(false);
+setInterval(() => { void checkSubs('timer'); void loadPrices(false); }, SUBS_EVERY_MS);
+window.addEventListener('online', () => {
+  if (subsFailed(read('ms.subs'))) void checkSubs('online');
+  void loadPrices(true);
+});

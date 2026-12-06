@@ -34,7 +34,9 @@
 
 import { after } from 'next/server';
 import { CURRENT_SET, CURRENT_SET_STARTED_AT_MS } from './current-set';
-import { freezeOverSets, overlaySetRanks, rankBeats } from './tft-set-rank-merge';
+import {
+  freezeOverSets, guardLockedRows, lockedFieldChanges, overlaySetRanks, rankBeats, type LockedRow,
+} from './tft-set-rank-merge';
 import { loadSetRanks, loadSetStates, type SetStateRow } from './tft-set-state-server';
 import { runningSet, setEndedAt, setEndWindow, setIsOver } from './tft-set-state.mjs';
 
@@ -85,6 +87,8 @@ export interface SeasonRank {
   /** Einmalige Pruefung des Hoechststands am dak.gg-Verlauf (ab Set 18). */
   peak_checked_at?: string | null;
   peak_check?: string | null;
+  /** Region der gespeicherten Zeile (select=*); leer = Region des Aufrufs. */
+  region?: string | null;
 }
 
 interface BackfillOpts {
@@ -159,6 +163,9 @@ async function refreshRankHistory(puuid: string, region: string, gameName: strin
     // allSettled statt catch(() => []): ein MetaTFT-Ausfall darf nicht wie
     // "keine Daten" aussehen, sonst ersetzt dakgg gespeicherte Hoechstraenge.
     const states = await loadSetStates();
+    // Ohne Zustand kennt freezeOverSets/guardLockedRows keine beendeten Sets und
+    // schickt alles ungeschuetzt (die Tabelle hat immer Zeilen, leer = Ladefehler).
+    if (states.length === 0) throw new Error('set_region_state unavailable');
     const liveSet = runningSet(states, region, CURRENT_SET);
     const [mt, dk] = await Promise.allSettled([
       fetchMetatft(region, gameName, tagLine, states),
@@ -167,19 +174,24 @@ async function refreshRankHistory(puuid: string, region: string, gameName: strin
     if (mt.status === 'rejected' && dk.status === 'rejected') {
       throw new Error(`metatft: ${errMsg(mt.reason)} · dakgg: ${errMsg(dk.reason)}`);
     }
-    const existing = await loadRankHistoryRaw(puuid);
+    // Ohne gespeicherte Zeilen haelt freezeOverSets alles fuer neu und schickt es
+    // ungeschuetzt. Ladefehler bricht deshalb ab — geschrieben wird nichts.
+    const existing = await loadRankHistoryRaw(puuid, true);
     const merged = mergeRankSources(
       mt.status === 'fulfilled' ? mt.value : [],
       dk.status === 'fulfilled' ? dk.value : [],
       existing,
       liveSet,
     );
-    const writable = freezeOverSets(merged, existing, states, region);
-    if (writable.length > 0) await upsertRankHistoryRows(puuid, region, writable);
+    const { send, blocked } = guardLockedRows(freezeOverSets(merged, existing, states, region), existing, states, region);
+    await reportLocked(puuid, blocked);
+    if (send.length > 0) await upsertRankHistoryRows(puuid, region, send);
     // dakgg-Zeilen fuers laufende Set sind ein Tagesstand, kein Hoechstrang.
-    if (existing.some(r => r.source === 'dakgg' && r.set_number >= liveSet)) {
-      await deleteRows(puuid, `source=eq.dakgg&set_number=gte.${liveSet}`);
-    }
+    // Laufend in der Region der Zeile, nicht des Aufrufs (sonst trifft es beendete Sets).
+    const daily = existing
+      .filter(r => r.set_label && r.source === 'dakgg' && r.set_number >= runningSet(states, r.region || region, CURRENT_SET))
+      .map(r => encodeURIComponent(r.set_label!));
+    if (daily.length > 0) await deleteRows(puuid, `source=eq.dakgg&set_label=in.(${daily.join(',')})`);
     if (mt.status === 'rejected' || dk.status === 'rejected') {
       const failed = mt.status === 'rejected' ? `metatft: ${errMsg(mt.reason)}` : `dakgg: ${errMsg((dk as PromiseRejectedResult).reason)}`;
       await upsertBackfillState(puuid, region, 'error', failed.slice(0, 200));
@@ -194,6 +206,22 @@ async function refreshRankHistory(puuid: string, region: string, gameName: strin
 
 function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
+}
+
+/**
+ * Vorhergesagte Abweisung der Set-Sperre (0128) melden, bevor geschrieben wird —
+ * die Zeile geht dann ohne die gesperrten Felder raus oder gar nicht. Spieler nur
+ * als gekuerzter SHA-256, nie puuid oder Name.
+ */
+async function reportLocked(puuid: string, rows: LockedRow[]) {
+  if (rows.length === 0) return;
+  const p = await shortId(puuid);
+  for (const r of rows) console.warn('[rank-history] set_lock_predicted', { p, set: r.set, region: r.region, fields: r.fields });
+}
+
+async function shortId(puuid: string): Promise<string> {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(puuid));
+  return Array.from(new Uint8Array(d).slice(0, 4), b => b.toString(16).padStart(2, '0')).join('');
 }
 
 export async function loadRankHistory(puuid: string, region: string): Promise<SeasonRank[]> {
@@ -229,13 +257,19 @@ export function applyRankOverrides(puuid: string, rows: SeasonRank[], currentSet
     .sort((a, b) => b.set_number - a.set_number || (b.set_label || '').localeCompare(a.set_label || ''));
 }
 
-async function loadRankHistoryRaw(puuid: string): Promise<(SeasonRank & { fetched_at?: string | null })[]> {
+/** @param strict Fehler werfen statt [] — fuer den Schreibweg (refreshRankHistory). */
+async function loadRankHistoryRaw(puuid: string, strict = false): Promise<(SeasonRank & { fetched_at?: string | null })[]> {
   const r = await fetch(
     `${SUPA_URL}/rest/v1/tft_player_rank_history?puuid=eq.${encodeURIComponent(puuid)}&queue_id=eq.${STANDARD_RANKED_QUEUE}&select=*&order=set_number.desc`,
     { headers: supaHeaders() },
   );
-  if (!r.ok) return [];
-  return r.json();
+  if (!r.ok) {
+    if (strict) throw new Error(`rank_history load failed HTTP ${r.status}`);
+    return [];
+  }
+  const rows = await r.json();
+  if (strict && !Array.isArray(rows)) throw new Error('rank_history load: no list');
+  return rows;
 }
 
 function isRealTier(tier: string | null | undefined): boolean {
@@ -289,8 +323,9 @@ async function upsertBackfillState(
 async function upsertRankHistoryRows(
   puuid: string, region: string, rows: Omit<SeasonRank, 'queue_id'>[] & SeasonRank[],
 ) {
-  // Each row already has set_number, peak fields. Add puuid + region.
-  const payload = rows.map(r => ({ ...r, puuid, region, fetched_at: new Date().toISOString() }));
+  // Each row already has set_number, peak fields. Add puuid + region — bestehende
+  // Zeilen tragen ihre eigene (freezeOverSets), nur neue bekommen die des Aufrufs.
+  const payload = rows.map(r => ({ ...r, puuid, region: r.region || region, fetched_at: new Date().toISOString() }));
   const res = await fetch(
     `${SUPA_URL}/rest/v1/tft_player_rank_history?on_conflict=puuid,set_label,queue_id`,
     {
@@ -685,9 +720,12 @@ export async function fillFromLogs(
   if (!gameName || !tagLine) return res;
   const until = Date.now() + deadlineMs;
   const states = await loadSetStates();
-  const liveSet = runningSet(states, region, CURRENT_SET);
+  // Ohne Zustand (Ladefehler) waeren beendete Sets ungeschuetzt — dann nichts schreiben.
+  if (states.length === 0) return res;
+  // Set-Zustand je Zeile in ihrer eigenen Region (freezeOverSets), nicht der des Aufrufs.
+  const regionOf = (r: SeasonRank) => r.region || region;
   const rows = (await loadRankHistoryRaw(puuid))
-    .filter(r => r.set_label && r.set_number < liveSet)
+    .filter(r => r.set_label && r.set_number < runningSet(states, regionOf(r), CURRENT_SET))
     .sort((a, b) => a.set_number - b.set_number || a.set_label!.localeCompare(b.set_label!));
   const latest = new Map<string, LeagueLog | null>();
   const latestOf = async (label: string) => {
@@ -703,10 +741,10 @@ export async function fillFromLogs(
     needGames: r.total_games == null,
     needEnd: apexEnd(r) && r.end_lp == null,
     // nur Sets mit Zustandszeile — fuer aeltere fehlt das Ende je Region
-    needCheck: !r.peak_checked_at && setIsOver(states, r.set_number, region)
-      && setEndWindow(states, r.set_number, region) !== null
+    needCheck: !r.peak_checked_at && setIsOver(states, r.set_number, regionOf(r))
+      && setEndWindow(states, r.set_number, regionOf(r)) !== null
       // angehalten (hold) = Set-Ende noch nicht freigegeben
-      && !states.some(s => Number(s.set_number) === r.set_number && s.region === region && s.hold),
+      && !states.some(s => Number(s.set_number) === r.set_number && s.region === regionOf(r) && s.hold),
   });
   // Zuerst Sets mit Hoechstwert/Spielzahl (End-LP faellt dort mit ab), dann die nur mit End-LP.
   const order = rows.map((_, i) => i).filter(i => rows[i].source !== 'override' && isRealTier(rows[i].end_tier));
@@ -720,14 +758,14 @@ export async function fillFromLogs(
     const season = toDakSeason(r.set_label!);
     if (!season) continue;
     try {
-      const end = setEndWindow(states, r.set_number, region);
+      const end = setEndWindow(states, r.set_number, regionOf(r));
       let logs = await fetchDakggLeagueLogs(region, gameName, tagLine, season, needPeak || end ? LOG_MAX_PAGES : 1);
       latest.set(r.set_label!, latestLog(logs));
       // Regionen, die spaeter enden als dak.ggs Saisonwechsel: der Rest des Sets
       // steht dort schon unter der naechsten Saison.
       if (end) logs = [...logs, ...await fetchDakggLeagueLogs(region, gameName, tagLine, `set${r.set_number + 1}`)];
       // Was vor dem Ende des Vorsets liegt, gehoert zum Vorset.
-      const from = setEndedAt(states, r.set_number - 1, region);
+      const from = setEndedAt(states, r.set_number - 1, regionOf(r));
       if (from !== null) logs = logs.filter(l => Array.isArray(l) && l[0] > from);
       const prevLast = i > 0 && from === null ? await latestOf(rows[i - 1].set_label!) : null;
       const patch: Partial<SeasonRank> = {};
@@ -755,6 +793,13 @@ export async function fillFromLogs(
       if (needEnd) {
         const lp = endFromLeagueLogs(logs, prevLast, r.end_tier, end);
         if (lp != null) { patch.end_lp = lp; res.end++; }
+      }
+      // Gesperrte Felder nicht schicken — der Trigger setzte sie ohnehin zurueck
+      // und zaehlte eine Abweisung.
+      const locked = lockedFieldChanges(r, patch, states, region);
+      if (locked.length > 0) {
+        await reportLocked(puuid, [{ set: r.set_label, set_number: r.set_number, region: regionOf(r), fields: locked }]);
+        for (const f of locked) delete (patch as Record<string, unknown>)[f];
       }
       if (Object.keys(patch).length) await patchRankRow(puuid, r.set_label!, patch);
     } catch {

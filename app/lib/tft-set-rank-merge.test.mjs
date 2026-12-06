@@ -1,7 +1,7 @@
 /** Riots Raenge ueber MetaTFT/dak.gg + beendete Sets bleiben stehen (02.12.2026). */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { freezeOverSets, overlaySetRanks, rankBeats } from './tft-set-rank-merge.ts';
+import { freezeOverSets, guardLockedRows, lockedFieldChanges, overlaySetRanks, rankBeats, setIsLocked } from './tft-set-rank-merge.ts';
 import { runningSet, setEndWindow, setIsOver } from './tft-set-state.mjs';
 import { anchoredPeakFromLogs, applyRankOverrides, peakFromLeagueLogs, endFromLeagueLogs, gamesFromLeagueLogs } from './tft-rank-history.ts';
 import { setEndRank, setMaxLp } from './tft-rank-kind.ts';
@@ -128,6 +128,70 @@ test('Neuabruf: laufendes Set wird wie bisher geschrieben', () => {
   const m = row({ set_number: 19, set_label: 'TFTSet19', peak_tier: 'PLATINUM', peak_lp: 20 });
   assert.deepEqual(freezeOverSets([m], [e], states, 'kr'), [m]);
   assert.equal(freezeOverSets([row({ end_tier: 'MASTER', end_lp: 5 })], [{ ...e, set_number: 18, set_label: 'TFTSet18', end_tier: 'GOLD' }], states, 'la1').length, 1);
+});
+
+test('Neuabruf unter anderer Region: Zustand und Region der gespeicherten Zeile (Set-Sperre #79)', () => {
+  const e = { ...row({ region: 'kr', peak_tier: 'CHALLENGER', peak_lp: 1000, end_tier: 'MASTER', end_lp: 40, total_games: 200 }), fetched_at: '2026-11-20T00:00:00Z' };
+  const m = row({ peak_tier: 'CHALLENGER', peak_lp: 1300, end_tier: 'GRANDMASTER', end_lp: 700, total_games: 260 });
+  assert.deepEqual(freezeOverSets([m], [e], states, 'la1'), [], 'kr beendet: bleibt stehen, obwohl la1 Set 18 noch spielt');
+  const gap = { ...e, end_lp: null, total_games: null };
+  const [w] = freezeOverSets([{ ...m, end_tier: 'MASTER' }], [gap], states, 'la1');
+  assert.equal(w.region, 'kr', 'Zeile behaelt ihre Region');
+  assert.equal(w.peak_lp, 1000);
+  assert.equal(w.end_lp, 700, 'nur Leeres gefuellt');
+  assert.equal(w.total_games, 260);
+  const [x] = freezeOverSets([m], [{ ...e, region: 'la1' }], states, 'kr');
+  assert.equal(x.region, 'la1', 'Zeile in la1 (laeuft noch), Aufruf aus kr: wie laufendes Set');
+  assert.equal(x.peak_lp, 1300);
+  const [n] = freezeOverSets([row({ set_number: 17, set_label: 'TFTSet17', end_tier: 'GOLD' })], [e], states, 'la1');
+  assert.equal(n.region, undefined, 'neues Set: Region des Aufrufs kommt beim Speichern');
+});
+
+test('Sperre wie die DB: ab closing/closed, ohne Zeile nur vor dem aeltesten Set', () => {
+  const closed = states.map(s => (s.region === 'kr' && s.set_number === 18 ? { ...s, state: 'closed' } : s));
+  assert.equal(setIsLocked(states, 18, 'kr'), false, 'ended ist noch offen');
+  assert.equal(setIsLocked(closed, 18, 'kr'), true);
+  assert.equal(setIsLocked(closed, 18, 'la1'), false);
+  assert.equal(setIsLocked(closed, 17, 'euw1'), true);
+  assert.equal(setIsLocked(closed, 19, 'euw1'), false);
+  assert.equal(setIsLocked([], 17, 'kr'), false);
+});
+
+test('Sperre vorhersagen: Regionswechsel und gesperrte Felder wie tft_rank_history_lock', () => {
+  const closed = states.map(s => (s.region === 'kr' && s.set_number === 18 ? { ...s, state: 'closed' } : s));
+  const e = row({ region: 'kr', peak_tier: 'CHALLENGER', peak_lp: 1000, end_tier: 'MASTER', end_lp: null, total_games: 200, end_src: null });
+  assert.deepEqual(lockedFieldChanges(e, { ...e, region: 'la1' }, closed, 'la1'), ['region']);
+  assert.deepEqual(lockedFieldChanges(e, { ...e, region: 'la1' }, states, 'la1'), [], 'nur beendet: DB sperrt nicht');
+  assert.deepEqual(lockedFieldChanges(e, { end_tier: 'MASTER', end_lp: 30 }, closed, 'kr'), [], 'leere End-LP bei gleicher Stufe');
+  assert.deepEqual(
+    lockedFieldChanges(e, { end_tier: 'GRANDMASTER', end_lp: 700, total_games: 250, peak_lp: 1300 }, closed, 'kr'),
+    ['peak_lp', 'end_lp', 'end_tier', 'total_games'],
+  );
+  assert.deepEqual(lockedFieldChanges(e, { peak_lp: 1300, peak_checked_at: '2026-12-06T00:00:00Z', peak_check: 'ok' }, closed, 'kr'), [],
+    'einmalige Pruefung darf den Hoechststand heben');
+  const checked = { ...e, peak_checked_at: '2026-12-05T00:00:00+00:00', peak_check: 'ok' };
+  assert.deepEqual(lockedFieldChanges(checked, { peak_checked_at: '2026-12-05T00:00:00Z' }, closed, 'kr'), [], 'gleiche Zeit, andere Schreibweise');
+  assert.deepEqual(lockedFieldChanges(checked, { peak_lp: 1300, peak_checked_at: '2026-12-06T00:00:00Z' }, closed, 'kr'), ['peak_checked_at', 'peak_lp']);
+});
+
+test('Sperre vor dem Upsert: gesperrte Felder bekommen den alten Wert, ohne Rest faellt die Zeile weg', () => {
+  const closed = states.map(s => (s.region === 'kr' && s.set_number === 18 ? { ...s, state: 'closed' } : s));
+  const e = row({ region: 'kr', peak_tier: 'CHALLENGER', peak_lp: 1000, end_tier: 'MASTER', end_lp: null, total_games: 200, end_src: null });
+  const m = row({ peak_tier: 'CHALLENGER', peak_lp: 1300, end_tier: 'MASTER', end_lp: 30, total_games: 200 });
+  const a = guardLockedRows([m], [e], closed, 'la1');
+  assert.deepEqual(a.blocked, [{ set: 'TFTSet18', set_number: 18, region: 'kr', fields: ['region', 'peak_lp'] }]);
+  assert.equal(a.send.length, 1);
+  assert.equal(a.send[0].region, 'kr');
+  assert.equal(a.send[0].peak_lp, 1000);
+  assert.equal(a.send[0].end_lp, 30, 'erlaubte Fuellung bleibt');
+  assert.deepEqual(lockedFieldChanges(e, a.send[0], closed, 'la1'), [], 'danach keine Abweisung mehr');
+  const b = guardLockedRows([{ ...m, end_lp: null }], [e], closed, 'la1');
+  assert.equal(b.blocked.length, 1);
+  assert.deepEqual(b.send, [], 'nur Gesperrtes: nicht schicken');
+  const c = guardLockedRows([m], [e], states, 'la1');
+  assert.deepEqual(c, { send: [m], blocked: [] }, 'nicht gesperrt: unveraendert');
+  const fresh = row({ set_number: 17, set_label: 'TFTSet17', end_tier: 'GOLD' });
+  assert.deepEqual(guardLockedRows([fresh], [e], closed, 'la1').send, [fresh], 'neue Zeile: Insert, kein Trigger');
 });
 
 test('dak.gg-Verlauf endet mit dem Set der Region, nicht mit dak.ggs Saisonwechsel', () => {

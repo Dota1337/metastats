@@ -46,6 +46,8 @@ export interface RankRowLike {
   source: string;
   peak_src?: string | null;
   end_src?: string | null;
+  /** Region der gespeicherten Zeile; leer = Region des Aufrufs. */
+  region?: string | null;
 }
 
 type StateRows = Parameters<typeof setIsOver>[0];
@@ -129,6 +131,11 @@ export function overlaySetRanks<T extends RankRowLike>(
  * nichts. Einzige Ausnahme: das Set ist beendet, aber noch nicht abgeschlossen
  * und nicht angehalten (hold), und die Zeile stammt von VOR dem Ende — dann ist
  * sie ein Zwischenstand und darf einmal durch den Endstand ersetzt werden.
+ *
+ * Zustand und Region kommen von der gespeicherten Zeile, nicht vom Aufruf: der
+ * Schluessel (puuid, set_label, queue_id) kennt keine Region, dieselbe puuid kommt
+ * auch unter einer anderen an (06.12.2026, Set-Sperre #79). Bestehende Zeilen
+ * behalten ihre Region, neue bekommen beim Speichern die des Aufrufs.
  */
 export function freezeOverSets<T extends RankRowLike>(
   merged: T[], existing: (T & { fetched_at?: string | null })[], states: StateRows, region: string,
@@ -137,9 +144,12 @@ export function freezeOverSets<T extends RankRowLike>(
   const out: T[] = [];
   for (const m of merged) {
     const e = byLabel.get(m.set_label);
-    if (!e || !setIsOver(states, m.set_number, region)) { out.push(m); continue; }
-    const st = states.find(s => Number(s.set_number) === m.set_number && s.region === region);
-    const next: T = { ...m };
+    if (!e) { out.push(m); continue; }
+    const reg = e.region || region;
+    const own = (r: T): T => (e.region ? { ...r, region: e.region } : r);
+    if (!setIsOver(states, m.set_number, reg)) { out.push(own(m)); continue; }
+    const st = states.find(s => Number(s.set_number) === m.set_number && s.region === reg);
+    const next: T = own({ ...m });
     const oldPeak = { tier: e.peak_tier, div: e.peak_division, lp: e.peak_lp };
     if (st?.state === 'ended' && !st.hold && st.ended_at && e.fetched_at
       && Date.parse(e.fetched_at) < new Date(st.ended_at).getTime()) {
@@ -170,4 +180,95 @@ export function freezeOverSets<T extends RankRowLike>(
     if (changed) out.push(next);
   }
   return out;
+}
+
+/**
+ * Sperrt die Datenbank dieses Set in der Region? Spiegel von tft_set_closed
+ * (0126:92-99), das tft_set_locked (0128) nutzt: ab closing/closed; ohne Zeile nur
+ * Sets vor dem aeltesten gefuehrten. 'ended' ist noch offen (anders als setIsOver).
+ */
+export function setIsLocked(states: StateRows, set: number, region: string): boolean {
+  const row = states.find(s => Number(s.set_number) === Number(set) && s.region === region);
+  if (row) return row.state === 'closing' || row.state === 'closed';
+  return states.length > 0 && Number(set) < Math.min(...states.map(s => Number(s.set_number)));
+}
+
+type Loose = Record<string, unknown>;
+const orNull = (v: unknown) => (v === undefined ? null : v);
+const str = (v: unknown) => (v == null ? null : String(v));
+const num = (v: unknown) => (v == null ? null : Number(v));
+
+function sameValue(key: string, a: unknown, b: unknown): boolean {
+  const x = orNull(a), y = orNull(b);
+  if (x === y) return true;
+  if (x === null || y === null) return false;
+  // Zeitstempel kommen aus der DB als +00:00, von hier als Z.
+  return key.endsWith('_at') && Date.parse(String(x)) === Date.parse(String(y));
+}
+
+/**
+ * Welche Felder setzt tft_rank_history_lock (0128:88-130) bei diesem Schreibversuch
+ * zurueck? Jedes davon zaehlt dort als Abweisung (Waechter set-abschluss/sperre).
+ * old = gespeicherte Zeile, sent = geschickte Spalten (Upsert: ganze Zeile, PATCH:
+ * nur die Aenderung). [] = Set der Zeile nicht gesperrt oder nichts Gesperrtes geaendert.
+ */
+export function lockedFieldChanges(
+  old: { set_number: number; region?: string | null }, sent: object, states: StateRows, region: string,
+): string[] {
+  const o = old as Loose, s = sent as Loose;
+  if (!setIsLocked(states, Number(o.set_number), String(o.region || region))) return [];
+  const nv = (k: string) => orNull(k in s ? s[k] : o[k]);
+  const ov = (k: string) => orNull(o[k]);
+  const fields: string[] = [];
+  const keep = (...keys: string[]) => { for (const k of keys) if (!sameValue(k, nv(k), ov(k))) fields.push(k); };
+  keep('puuid', 'region', 'set_number', 'set_label', 'queue_id', 'source');
+  if (ov('peak_checked_at') !== null) keep('peak_checked_at', 'peak_check');
+  const realPeak = rankScore(str(ov('peak_tier')), str(ov('peak_division')), num(ov('peak_lp'))) !== null;
+  // Einmalig (peak_checked_at wird gesetzt) darf der Hoechststand noch steigen.
+  const peakUp = ov('peak_checked_at') === null && nv('peak_checked_at') !== null
+    && rankBeats(
+      { tier: str(nv('peak_tier')), div: str(nv('peak_division')), lp: num(nv('peak_lp')) },
+      { tier: str(ov('peak_tier')), div: str(ov('peak_division')), lp: num(ov('peak_lp')) },
+    );
+  if (realPeak && !peakUp) keep('peak_tier', 'peak_division', 'peak_lp', 'peak_rating_label', 'peak_src');
+  if (rankScore(str(ov('end_tier')), str(ov('end_division')), num(ov('end_lp'))) !== null) {
+    // Leere End-LP darf gefuellt werden, solange die Stufe bleibt (SQL: neue Stufe
+    // leer = Vergleich NULL = nicht zurueckgesetzt).
+    const newTier = str(nv('end_tier'));
+    const fillLp = ov('end_lp') === null && (newTier === null || newTier.toUpperCase() === str(ov('end_tier'))!.toUpperCase());
+    if (!fillLp) keep('end_lp');
+    keep('end_tier', 'end_division');
+    if (ov('end_src') !== null) keep('end_src');
+  }
+  if (ov('total_games') !== null) keep('total_games');
+  return fields;
+}
+
+export interface LockedRow { set: string | null; set_number: number; region: string; fields: string[] }
+
+/**
+ * Upsert-Zeilen vor dem Schreiben gegen die Sperre pruefen. Felder, die der Trigger
+ * zuruecksetzen wuerde, bekommen den gespeicherten Wert (gleiches Ergebnis in der DB,
+ * aber keine Abweisung); bleibt danach nichts Neues, faellt die Zeile weg. Alle Zeilen
+ * behalten dieselben Spalten (PostgREST-Upsert verlangt das). `blocked` = was der
+ * Aufrufer meldet.
+ */
+export function guardLockedRows<T extends RankRowLike>(
+  rows: T[], existing: RankRowLike[], states: StateRows, region: string,
+): { send: T[]; blocked: LockedRow[] } {
+  const byLabel = new Map(existing.filter(r => r.set_label).map(r => [r.set_label, r]));
+  const send: T[] = [];
+  const blocked: LockedRow[] = [];
+  for (const r of rows) {
+    const e = byLabel.get(r.set_label);
+    const sent = { ...r, region: r.region || region };
+    const fields = e ? lockedFieldChanges(e, sent, states, region) : [];
+    if (!e || fields.length === 0) { send.push(r); continue; }
+    blocked.push({ set: r.set_label, set_number: r.set_number, region: e.region || region, fields });
+    const old = e as unknown as Loose;
+    const fixed = { ...r } as unknown as Loose;
+    for (const f of fields) fixed[f] = orNull(old[f]);
+    if (Object.keys(fixed).some(k => !sameValue(k, fixed[k], old[k]))) send.push(fixed as T);
+  }
+  return { send, blocked };
 }

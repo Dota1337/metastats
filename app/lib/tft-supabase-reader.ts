@@ -646,6 +646,43 @@ export async function getCrawlMetaDays(
   return (await res.json()) as Array<CrawlMetaDayRow & { set_number: number }>;
 }
 
+// Tages-Eingang fuer Rising auf Meta-Pulse (metaPulseRisingWindow): Zeilen
+// eines Sets ab fromDay samt Katalog-Kennung. 17 Tage × 15 Regionen × ~7 Raenge
+// liegen ueber dem 1.000-Zeilen-Deckel von PostgREST → seitenweise, stabil
+// sortiert. Fehler wirft, der Aufrufer faellt auf „kein Vergleich" zurueck.
+export async function getCrawlMetaRisingRows(
+  regions: ReadonlyArray<string>,
+  setNumber: number,
+  fromDay: string,
+  timeoutMs = 3000,
+): Promise<Array<CrawlMetaDayRow & { set_number: number; catalog_id: string | number | null }>> {
+  if (!SUPA_URL || !SUPA_KEY) throw new Error('Supabase env vars missing');
+  const PAGE = 1000;
+  const page = async (i: number) => {
+    const qs = new URLSearchParams({
+      select: 'region,day,finished_at,set_number,catalog_id',
+      day: `gte.${fromDay}`,
+      set_number: `eq.${setNumber}`,
+      region: `in.(${regions.join(',')})`,
+      order: 'day.desc,region.asc,bucket.asc',
+      limit: String(PAGE),
+      offset: String(i * PAGE),
+    });
+    const res = await fetch(`${SUPA_URL}/rest/v1/tft_daily_crawl_meta?${qs}`, {
+      headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
+      signal: AbortSignal.timeout(timeoutMs),
+      cache: 'no-store',
+    });
+    if (!res.ok) throw new Error(`crawl_meta HTTP ${res.status}`);
+    return (await res.json()) as Array<CrawlMetaDayRow & { set_number: number; catalog_id: string | number | null }>;
+  };
+  // Drei Seiten parallel reichen heute (~1.800 Zeilen); laeuft die letzte voll, weiter der Reihe nach.
+  const pages = await Promise.all([0, 1, 2].map(page));
+  for (let i = 3; pages[pages.length - 1].length === PAGE && i < 10; i++) pages.push(await page(i));
+  if (pages[pages.length - 1].length === PAGE) throw new Error('crawl_meta: zu viele Zeilen');
+  return pages.flat();
+}
+
 // Erster Tag je Region in einem Patch (fuer patchFirstFullDay, Rising auf
 // Meta-Pulse). Nur die ersten 4 Tage ab Patch-Start: spaeter startet keine
 // Region (am Set-19-Start lagen alle innerhalb von 2 Tagen), und die Antwort

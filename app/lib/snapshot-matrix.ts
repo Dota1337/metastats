@@ -571,10 +571,6 @@ export const PREVIOUS_PATCH_MIN_DAYS = 2;
 export function patchFamily(patch: string | null | undefined): string {
   return String(patch || '').replace(/[a-z]$/, '');
 }
-// Ab so vielen VOLLEN Tagen vergleicht Rising auf Meta-Pulse im Patch
-// (metaPulseVelocityWindow), darunter gar nicht.
-export const VELOCITY_IN_PATCH_MIN_DAYS = 2;
-
 export function patchDayCount(
   p: { first_day?: string | null; last_day?: string | null } | null | undefined,
 ): number {
@@ -1301,30 +1297,34 @@ export function isValidPatchDiff(snap: unknown, want: {
 // ---------------------------------------------------------------------------
 // Meta-Pulse: vorgerechnete Velocity („Aufsteiger", 2026-10-02)
 // ---------------------------------------------------------------------------
-// get_tft_comp_velocity ueber alle Regionen braucht kalt bis 12 s (Meister+,
-// Abstand 3, gemessen 2026-10-02). Die Box rechnet sie im selben Lauf wie die
-// Patch-Vergleiche vor. Route und Box nutzen dieselbe Fensterrechnung
-// (metaPulseVelocityWindow), damit beide genau dieselben Fenster meinen.
-// Schluessel ist das tatsaechlich genutzte Fenster mit absolutem Ankertag —
-// so verschiebt sich nichts ueber Mitternacht, und alle Kombinationen aus
-// Tagen 1-7 und Abstand 1/2/3/7/14 fallen auf wenige Blobs zusammen.
+// get_tft_comp_velocity ueber alle Regionen braucht kalt mehrere Sekunden. Die
+// Box rechnet sie im selben Lauf wie die Patch-Vergleiche vor. Route und Box
+// nutzen dieselbe Fensterrechnung (metaPulseRisingWindow) mit denselben
+// Eingaben, damit beide genau dieselben Fenster meinen. Schluessel ist das
+// tatsaechlich genutzte Fenster mit absolutem Ankertag — so verschiebt sich
+// nichts ueber Mitternacht.
 
 // Mindestspiele je Fenster und Comp (User 03.12.2026: 100 → 150, wie die
 // Δ-Spalte der Listen; bei 100 lag der Zufallsfehler eines Δ noch bei ~0,3 Plaetzen).
 export const META_PULSE_VELOCITY_MIN_GAMES = 150;
-export const META_PULSE_VELOCITY_SHIFTS: readonly number[] = [1, 2, 3, 7, 14];
-export const META_PULSE_VELOCITY_DEFAULT_SHIFT = 3;
 export const META_PULSE_VELOCITY_MAX_AGE_MS = 36 * 60 * 60 * 1000;
+/** Groesstes Rising-Fenster (Zeitfenster der Filterleiste: 1–7 Tage). */
+export const META_PULSE_RISING_MAX_DAYS = 7;
+/** Tages-Eingang so weit zurueck lesen: 2 × 7 Tage ab Anker + Datenrueckstand. */
+export const META_PULSE_RISING_LOOKBACK_DAYS = 2 * META_PULSE_RISING_MAX_DAYS + 3;
 
 export interface MetaPulseVelocityWindow {
-  /** 'none': noch keine zwei vollen Tage im Patch → kein Vergleich, Liste leer. */
-  mode: 'patch' | 'none';
+  /** 'none': keine zwei vollen, gleich gezaehlten Tage → kein Vergleich, Liste leer. */
+  mode: 'window' | 'none';
   effShift: number;
   effDays: number;
-  velocityPatch: string | null;
+  /** Immer null: das Fenster laeuft ueber Patchgrenzen im Set (p_patch der RPC). */
+  velocityPatch: null;
   anchorOffsetDays: number;
   /** Absoluter Ankertag (YYYY-MM-DD) = heute − anchorOffsetDays. */
   anchorDay: string;
+  /** Volle, gleich gezaehlte Tage bis einschliesslich Anker (hoechstens 2 × 7). */
+  availableDays: number;
 }
 
 /**
@@ -1351,58 +1351,90 @@ export function patchFirstFullDay(
   return Number.isFinite(n) ? isoDay(new Date(n + DAY_MS)) : null;
 }
 
-// Rising-Vergleichsfenster an das Patch-Alter anpassen (User 03.12.2026: nur
-// volle Tage, sonst „—"). Die Velocity-RPC vergleicht zwei Tagesfenster im
-// selben Patch; beide muessen nach dem Starttag jeder Region liegen
-// (firstFullDay, patchFirstFullDay), sonst mischt ein Fenster Regionen, die
-// den Patch schon spielen, mit solchen, die ihn noch nicht spielen — am
-// Set-19-Start verglich Rising 15 gegen 8 Regionen.
-//   • ≥2 volle Tage: im Patch bleiben, Fenster schrumpfen, ohne Ueberlappung.
-//   • sonst: kein Vergleich (mode 'none'). Bis 03.12.2026 verglich ein
-//     1-Tage-Patch seinen Teil-Tag mit dem letzten Tag des Vorpatches.
-// Die RPC ankert an current_date − offset: fuer den neuesten Patch am
-// Datenstand (latestOffsetDays aus listWindowDays), fuer aeltere an deren
-// letztem Tag.
-export function metaPulseVelocityWindow(o: {
-  sel: { patch: string; first_day: string; last_day: string } | undefined;
-  /** Erster voller Tag (patchFirstFullDay); fehlt er: Tag nach first_day. */
-  firstFullDay?: string | null;
-  selIdx: number;
+/** Zaehlart eines Tages ueber die gewaehlten Regionen: 'catalog' = jede Region
+ *  mit Katalog-Zeilen, 'classic' = keine, 'mixed' = teils. Je Region und Tag
+ *  bool_or ueber alle Raenge — dieselbe Regel wie get_tft_comp_velocity (0102). */
+export type RisingDayType = 'catalog' | 'classic' | 'mixed';
+
+export function risingDayTypes(
+  rows: ReadonlyArray<{ region: string; day: string; marked: boolean | null | undefined }>,
+  regions: ReadonlyArray<string>,
+): Map<string, RisingDayType> {
+  const wanted = new Set(regions);
+  const byDay = new Map<string, Map<string, boolean>>();
+  for (const r of rows) {
+    if (!wanted.has(r.region)) continue;
+    const day = String(r.day).slice(0, 10);
+    let m = byDay.get(day);
+    if (!m) byDay.set(day, (m = new Map()));
+    m.set(r.region, (m.get(r.region) ?? false) || !!r.marked);
+  }
+  const out = new Map<string, RisingDayType>();
+  for (const [day, m] of byDay) {
+    const vals = [...m.values()];
+    const k = vals.filter(Boolean).length;
+    out.set(day, k === 0 ? 'classic' : k === vals.length ? 'catalog' : 'mixed');
+  }
+  return out;
+}
+
+// Rising nach Zeitfenster (User 07.12.2026: „Entweder wir haben bei Rising die
+// top units mit tagesauswahl entsprechend aufgelistet … oder es macht wenig
+// Sinn"): die letzten N vollstaendigen Tage gegen die N Tage davor, ueber
+// Patchgrenzen im Set (der Patch-Vergleich steckt in Patch-Gewinner/-Verlierer).
+// Bis 07.12.2026 blieb Rising im neuesten Patch und schrumpfte bei einem
+// jungen Patch auf „1 Tag gegen 1 Tag", egal welches Zeitfenster gewaehlt war.
+//   • Anker: letzter Tag, fuer den alle Regionen da sind (metaPulseCompleteDay);
+//     ohne Angabe der neueste Datentag.
+//   • Nur volle Tage (User 03.12.2026): nicht vor dem ersten vollen Set-Tag
+//     (patchFirstFullDay des aeltesten Patches der Liste) — am Set-19-Start
+//     spielten am 01.12. erst 8 von 15 Regionen.
+//   • Nur gleich gezaehlte Tage: hat das neuere Fenster Katalog-Tage, zaehlt die
+//     RPC in BEIDEN Fenstern nur Katalog-Tage (0102). Ein klassischer Tag im
+//     aelteren Fenster fiele still weg („2T vs 2T", gerechnet 2 gegen 1). Die
+//     Tage werden deshalb vom Anker zurueck nur gezaehlt, solange sie dieselbe
+//     Zaehlart haben; ein fehlender Tag beendet die Reihe ebenfalls.
+//   • N = min(gewaehlt, verfuegbar / 2), beide Fenster gleich lang, ohne
+//     Ueberlappung. Unter 1 → kein Vergleich, Rising „—".
+export function metaPulseRisingWindow(o: {
   requestedDays: number;
-  velocityShift: number;
-  latestOffsetDays: number;
+  /** metaPulseCompleteDay; fehlt er, der neueste Datentag. */
+  anchorDay: string | null | undefined;
+  /** Erster voller Tag des Sets; null = keine Untergrenze. */
+  firstFullDay: string | null | undefined;
+  /** risingDayTypes ueber dieselben Regionen; null = keine Pruefung der Zaehlart. */
+  dayTypes: ReadonlyMap<string, RisingDayType> | null | undefined;
   todayNum: number;
-  /** Letzter Tag, fuer den alle Regionen da sind (metaPulseCompleteDay). */
-  completeDay?: string | null;
 }): MetaPulseVelocityWindow {
-  const dayNum = (d?: string | null) => (d ? Math.floor(Date.parse(d) / DAY_MS) : NaN);
-  const curFirst = dayNum(o.sel?.first_day);
-  let curLast = dayNum(o.sel?.last_day);
-  let anchorOffsetDays = o.selIdx === 0 || !Number.isFinite(curLast)
-    ? o.latestOffsetDays
-    : Math.max(0, o.todayNum - curLast);
-  // Neuester Tag erst teilweise da (Regionen treffen ueber den Tag verteilt
-  // ein): Fenster am letzten vollstaendigen Tag enden lassen. Liegt der vor
-  // dem Patch-Start, bleibt es beim neuesten Tag.
-  const complete = dayNum(o.completeDay);
-  if (o.selIdx === 0 && Number.isFinite(complete) && complete >= curFirst && complete < curLast) {
-    curLast = complete;
-    anchorOffsetDays = Math.max(0, o.todayNum - complete);
+  const dayNum = (d?: string | null) => (d ? Math.floor(Date.parse(String(d).slice(0, 10) + 'T00:00:00Z') / DAY_MS) : NaN);
+  const dayIso = (n: number) => isoDay(new Date(n * DAY_MS));
+  const anchorNum = dayNum(o.anchorDay);
+  const none = (anchor: number, available = 0): MetaPulseVelocityWindow => {
+    const n = Number.isFinite(anchor) ? anchor : o.todayNum;
+    return {
+      mode: 'none', effShift: 0, effDays: 0, velocityPatch: null,
+      anchorOffsetDays: Math.max(0, o.todayNum - n), anchorDay: dayIso(n), availableDays: available,
+    };
+  };
+  if (!Number.isFinite(anchorNum)) return none(NaN);
+  const floorNum = dayNum(o.firstFullDay);
+  const anchorType = o.dayTypes ? o.dayTypes.get(dayIso(anchorNum)) : undefined;
+  if (o.dayTypes && anchorType !== 'catalog' && anchorType !== 'classic') return none(anchorNum);
+  let available = 0;
+  for (let d = anchorNum; available < 2 * META_PULSE_RISING_MAX_DAYS; d--) {
+    if (Number.isFinite(floorNum) && d < floorNum) break;
+    if (o.dayTypes && o.dayTypes.get(dayIso(d)) !== anchorType) break;
+    available++;
   }
-  const fromArg = dayNum(o.firstFullDay);
-  const fullFirst = Number.isFinite(fromArg) ? Math.max(fromArg, curFirst + 1) : curFirst + 1;
-  const fullDays = Number.isFinite(fullFirst) && Number.isFinite(curLast) ? Math.max(0, curLast - fullFirst + 1) : 0;
-  let mode: 'patch' | 'none' = 'none';
-  let effShift = o.velocityShift;
-  let effDays = o.requestedDays;
-  const velocityPatch: string | null = o.sel?.patch ?? null;
-  if (fullDays >= VELOCITY_IN_PATCH_MIN_DAYS) {
-    mode = 'patch';
-    effShift = Math.min(o.velocityShift, fullDays - 1);
-    effDays = Math.max(1, Math.min(o.requestedDays, effShift, fullDays - effShift));
-  }
-  const anchorDay = isoDay(new Date((o.todayNum - anchorOffsetDays) * DAY_MS));
-  return { mode, effShift, effDays, velocityPatch, anchorOffsetDays, anchorDay };
+  const wanted = Math.min(META_PULSE_RISING_MAX_DAYS, Math.max(1, Math.floor(Number(o.requestedDays) || 1)));
+  const n = Math.min(wanted, Math.floor(available / 2));
+  if (n < 1) return none(anchorNum, available);
+  return {
+    mode: 'window', effShift: n, effDays: n, velocityPatch: null,
+    anchorOffsetDays: Math.max(0, o.todayNum - anchorNum),
+    anchorDay: dayIso(anchorNum),
+    availableDays: available,
+  };
 }
 
 // Letzter Tag, fuer den alle Regionen ihre Tageszahlen haben. Quelle:
@@ -1450,8 +1482,9 @@ export function metaPulseCompleteDay(
   return isoDay(new Date(Math.min(...alive) * DAY_MS));
 }
 
-export function metaPulseVelocityPath(patch: string, bucketLabel: string, w: MetaPulseVelocityWindow): string {
-  return `tft/meta-pulse/velocity/${patch}/all__${bucketLabel}__${w.mode}_a${w.anchorDay}_d${w.effDays}_s${w.effShift}.json`;
+/** Je Set, nicht je Patch: das Fenster haengt nicht am gewaehlten Patch. */
+export function metaPulseVelocityPath(setNumber: number, bucketLabel: string, w: MetaPulseVelocityWindow): string {
+  return `tft/meta-pulse/velocity/set${setNumber}/all__${bucketLabel}__${w.mode}_a${w.anchorDay}_d${w.effDays}_s${w.effShift}.json`;
 }
 
 export interface MetaPulseVelocityRow {
@@ -1463,60 +1496,39 @@ export interface MetaPulseVelocityRow {
 }
 
 export interface MetaPulseVelocitySnapshot {
-  v: 1;
+  v: 2;
   generatedAt: string;
   set: number;
-  patch: string;
-  comparePatch: string | null;
-  lastDay: string;
-  totalMatches: number;
-  compareTotalMatches: number | null;
   regions: string[];
   buckets: string[];
   minGames: number;
-  mode: 'patch' | 'none';
+  mode: 'window';
   anchorDay: string;
   effDays: number;
   effShift: number;
-  /** Katalog-Tage beider Patches zum Rechenzeitpunkt (seit 0102; fehlt = 0) —
-   *  die Velocity-Funktion waehlt die Zaehlart selbst, die Zahl haelt nur fest,
-   *  auf welchem Stand. */
-  markedDays?: number;
   rows: MetaPulseVelocityRow[];
 }
 
+// Gueltig je Fenster: Anker, Laenge und Zaehlart stecken im Fenster (ein neuer
+// Tag oder eine nachgezaehlte Zaehlart ergibt einen anderen Pfad). Keine
+// Pruefung auf die Spielzahl des Patches mehr — sie stieg 4–5-mal am Tag und
+// rechnete jedes Mal alle Fenster neu, obwohl der Anker nur einmal am Tag wechselt.
 export function isValidMetaPulseVelocity(snap: unknown, want: {
   set: number;
-  patch: string;
-  comparePatch: string | null;
-  lastDay: string;
-  totalMatches: number;
-  compareTotalMatches: number | null;
   regions: ReadonlyArray<string>;
   buckets: ReadonlyArray<string>;
   window: MetaPulseVelocityWindow;
   now: number;
-  /** Nur Leser: Kulanz fuer den laufenden Patch (RUNNING_PATCH_GRACE_MS). */
-  graceMs?: number;
-  /** Katalog-Tage von Patch + Vergleichspatch (get_tft_comp_marked_days). */
-  markedDays?: number;
 }): snap is MetaPulseVelocitySnapshot {
   if (!snap || typeof snap !== 'object') return false;
   const s = snap as Partial<MetaPulseVelocitySnapshot>;
-  if (s.v !== 1 || !Array.isArray(s.rows) || !Array.isArray(s.regions) || !Array.isArray(s.buckets)) return false;
-  if (Number(s.set) !== want.set || s.patch !== want.patch || (s.comparePatch ?? null) !== want.comparePatch) return false;
+  if (s.v !== 2 || !Array.isArray(s.rows) || !Array.isArray(s.regions) || !Array.isArray(s.buckets)) return false;
+  if (Number(s.set) !== want.set) return false;
   if (listKey(s.regions) !== listKey(want.regions) || listKey(s.buckets) !== listKey(want.buckets)) return false;
   if (Number(s.minGames) !== META_PULSE_VELOCITY_MIN_GAMES) return false;
   const w = want.window;
-  if (s.mode !== w.mode || s.anchorDay !== w.anchorDay
+  if (w.mode !== 'window' || s.mode !== w.mode || s.anchorDay !== w.anchorDay
     || Number(s.effDays) !== w.effDays || Number(s.effShift) !== w.effShift) return false;
-  // Spaet eintreffende Regionen erhoehen die Spielzahl des Patches → live
-  // rechnen (ausser Kulanz, s. RUNNING_PATCH_GRACE_MS).
-  if (String(s.lastDay ?? '').slice(0, 10) < String(want.lastDay).slice(0, 10)
-    || !(Number(s.totalMatches) >= Number(want.totalMatches))
-    || compMarkedBehind(s, want)) {
-    return withinRunningGrace(s, want.lastDay, want.now, want.graceMs);
-  }
   const age = want.now - Date.parse(String(s.generatedAt));
   return Number.isFinite(age) && age >= -5 * 60 * 1000 && age <= META_PULSE_VELOCITY_MAX_AGE_MS;
 }

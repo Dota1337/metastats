@@ -139,28 +139,18 @@ export async function loadPatchDiff(o: {
 }
 
 export async function loadMetaPulseVelocity(o: Scope & {
-  sel: MetaPulsePatchInfo;
-  cmp: MetaPulsePatchInfo | undefined;
-  previousPatch: string | null;
+  /** Set des Fensters: die Datei liegt je Set, nicht je Patch. */
+  set: number;
   window: MetaPulseVelocityWindow;
-  /** Katalog-Tage von Patch + Vergleichspatch; fehlt = keine Pruefung darauf. */
-  markedDays?: number;
 }): Promise<MetaPulseVelocityRow[] | null> {
-  if (!inScope(o)) return null;
-  const snap = await fetchBlob(metaPulseVelocityPath(o.sel.patch, o.bucketLabel, o.window));
+  if (!inScope(o) || o.window.mode !== 'window') return null;
+  const snap = await fetchBlob(metaPulseVelocityPath(o.set, o.bucketLabel, o.window));
   const ok = isValidMetaPulseVelocity(snap, {
-    set: Number(o.sel.set_number),
-    patch: o.sel.patch,
-    comparePatch: o.previousPatch,
-    lastDay: o.sel.last_day,
-    totalMatches: Number(o.sel.total_matches),
-    compareTotalMatches: o.cmp ? Number(o.cmp.total_matches) : null,
+    set: o.set,
     regions: o.regions,
     buckets: o.buckets,
     window: o.window,
     now: Date.now(),
-    graceMs: RUNNING_PATCH_GRACE_MS,
-    markedDays: o.markedDays,
   });
   return ok ? snap.rows : null;
 }

@@ -622,6 +622,7 @@ const translations = {
   'tft.metaPulse.title':       t6('Meta Pulse', 'Meta Pulse', '\uBA54\uD0C0 \uD384\uC2A4', '\u5143\u6570\u636E\u8109\u640F', 'Meta Pulse', 'Pouls de la m\u00E9ta'),
   'tft.metaPulse.subtitle':    t6('Was sich gerade bewegt', 'What\'s moving right now', '\uC9C0\uAE08 \uC6C0\uC9C1\uC774\uB294 \uAC83', '\u73B0\u5728\u7684\u8D8B\u52BF', 'Qu\u00E9 se mueve ahora', 'Ce qui bouge maintenant'),
   'tft.metaPulse.rising':      t6('Rising', 'Rising', '\uC0C1\uC2B9\uC138', '\u4E0A\u5347', 'En subida', 'En hausse'),
+  'tft.metaPulse.risingVs':    t6('Letzte {n}T vs {n}T davor', 'Last {n}d vs {n}d before', '\uCD5C\uADFC {n}\uC77C vs \uC774\uC804 {n}\uC77C', '\u8FD1{n}\u5929 vs \u524D{n}\u5929', '\u00DAltimos {n}d vs {n}d antes', '{n} derniers j vs {n} j avant'),
   'tft.metaPulse.regionCompare': t6('Regionen im Vergleich', 'Region comparison', '\uC9C0\uC5ED \uBE44\uAD50', '\u5730\u533A\u5BF9\u6BD4', 'Comparaci\u00F3n de regiones', 'Comparaison des r\u00E9gions'),
   'tft.metaPulse.regionAdd':   t6('{r} hinzuf\u00FCgen', 'Add {r}', '{r} \uCD94\uAC00', '\u6DFB\u52A0 {r}', 'A\u00F1adir {r}', 'Ajouter {r}'),
   'tft.metaPulse.regionRemove':t6('{r} entfernen', 'Remove {r}', '{r} \uC81C\uAC70', '\u79FB\u9664 {r}', 'Quitar {r}', 'Retirer {r}'),

@@ -27,11 +27,11 @@ import {
   META_PULSE_DIFF_BUCKETS,
   META_PULSE_DIFF_MAX_AGE_MS,
   META_PULSE_DIFF_CLOSED_MAX_AGE_MS,
-  metaPulseVelocityWindow,
+  metaPulseRisingWindow,
+  risingDayTypes,
   patchFirstFullDay,
   metaPulseVelocityPath,
   isValidMetaPulseVelocity,
-  META_PULSE_VELOCITY_SHIFTS,
   META_PULSE_VELOCITY_MAX_AGE_MS,
   metaPulseCompleteDay,
   fullDayComplete,
@@ -287,35 +287,88 @@ test('Meta-Pulse-Blob: Pfad je Patch und Rang-Gruppe', () => {
   assert.equal(metaPulseDiffPath('18.3', 'master_plus'), 'tft/meta-pulse/diff/18.3/all__master_plus.json');
 });
 
-// Stand 2026-10-02: 18.3 seit 25.09., Daten bis 30.09. (2 Tage Rueckstand).
-const V_TODAY = Math.floor(Date.parse('2026-10-02T12:00:00Z') / 86_400_000);
-const V_SEL = { patch: '18.3', first_day: '2026-09-25', last_day: '2026-09-30' };
-const vWin = (over = {}) => metaPulseVelocityWindow({
-  sel: V_SEL, cmpLastDay: '2026-09-24', previousPatch: '18.2', selIdx: 0,
-  requestedDays: 3, velocityShift: 3, latestOffsetDays: 2, todayNum: V_TODAY, ...over,
+// Rising nach Zeitfenster (07.12.2026). Set-19-Lage am 07.12.: 01.12. nur 8
+// Regionen, 02.12. Starttag der uebrigen 7, 03.12. klassisch, ab 04.12. Katalog.
+const R_TODAY = Math.floor(Date.parse('2026-12-07T01:00:00Z') / 86_400_000);
+const S19 = new Map(Object.entries({
+  '2026-12-01': 'classic', '2026-12-02': 'classic', '2026-12-03': 'classic', '2026-12-04': 'catalog', '2026-12-05': 'catalog',
+}));
+const rWin = (over = {}) => metaPulseRisingWindow({
+  requestedDays: 3, anchorDay: '2026-12-05', firstFullDay: '2026-12-03', dayTypes: S19, todayNum: R_TODAY, ...over,
 });
 
-test('Velocity-Fenster: 6-Tage-Patch bleibt im Patch, Starttag zaehlt nicht, Anker am letzten Datentag', () => {
-  // Volle Tage 26.–30.09. (5): Abstand 3, je Fenster 2 Tage ohne Ueberlappung.
-  assert.deepEqual(vWin(), {
-    mode: 'patch', effShift: 3, effDays: 2, velocityPatch: '18.3', anchorOffsetDays: 2, anchorDay: '2026-09-30',
-  });
-  // Abstand 14 schrumpft auf 4, dann bleibt nur 1 Tag ohne Ueberlappung.
-  const w = vWin({ requestedDays: 7, velocityShift: 14 });
-  assert.equal(w.effShift, 4);
-  assert.equal(w.effDays, 1);
-});
-
-test('Velocity-Fenster: unter zwei vollen Tagen kein Vergleich (Rising „—")', () => {
-  for (const last of ['2026-09-30', '2026-10-01']) {
-    const sel = { patch: '18.4', first_day: '2026-09-30', last_day: last };
-    assert.equal(vWin({ sel }).mode, 'none', last);
+test('Rising-Fenster: Set-19-Stand 07.12. — Katalog erst ab 04.12., also 1 Tag gegen 1 Tag fuer jede Wahl', () => {
+  for (let d = 1; d <= 7; d++) {
+    assert.deepEqual(rWin({ requestedDays: d }), {
+      mode: 'window', effShift: 1, effDays: 1, velocityPatch: null, anchorOffsetDays: 2, anchorDay: '2026-12-05', availableDays: 2,
+    });
   }
-  const sel3 = { patch: '18.4', first_day: '2026-09-30', last_day: '2026-10-02' };
-  const w = vWin({ sel: sel3, latestOffsetDays: 0 });
-  assert.equal(w.mode, 'patch');
-  assert.equal(w.effShift, 1);
-  assert.equal(w.effDays, 1);
+});
+
+test('Rising-Fenster: mit mehr gleich gezaehlten Tagen folgt das Fenster der Auswahl, ohne Ueberlappung', () => {
+  const types = new Map(S19);
+  for (let d = 6; d <= 19; d++) types.set(`2026-12-${String(d).padStart(2, '0')}`, 'catalog');
+  const today = Math.floor(Date.parse('2026-12-20T12:00:00Z') / 86_400_000);
+  const w = (n, anchor) => metaPulseRisingWindow({ requestedDays: n, anchorDay: anchor, firstFullDay: '2026-12-03', dayTypes: types, todayNum: today });
+  // Anker 07.12.: 04.–07.12. = 4 Tage → hoechstens 2 gegen 2.
+  assert.equal(w(1, '2026-12-07').effDays, 1);
+  assert.equal(w(3, '2026-12-07').effDays, 2);
+  // Anker 09.12.: 6 Tage → 3 gegen 3, auch bei Wahl 7.
+  assert.equal(w(3, '2026-12-09').effDays, 3);
+  assert.equal(w(7, '2026-12-09').effShift, 3);
+  // Anker 17.12.: 14 Tage → volle 7 gegen 7; mehr als 2 × 7 werden nicht gezaehlt.
+  const full = w(7, '2026-12-17');
+  assert.equal(full.effDays, 7);
+  assert.equal(full.effShift, 7);
+  assert.equal(full.availableDays, 14);
+  assert.equal(full.anchorOffsetDays, 3);
+  assert.equal(w(7, '2026-12-19').availableDays, 14);
+  assert.equal(w(5, '2026-12-19').effDays, 5);
+});
+
+test('Rising-Fenster: klassischer Tag, Luecke, gemischter Tag und Set-Start beenden die Reihe', () => {
+  // Neuer Patch, erster Tag wieder klassisch: nur der Anker selbst → kein Vergleich.
+  const fresh = new Map(S19);
+  fresh.set('2026-12-06', 'classic');
+  assert.equal(rWin({ anchorDay: '2026-12-06', dayTypes: fresh, todayNum: R_TODAY + 1 }).mode, 'none');
+  // Fehlender Tag mitten im Fenster.
+  const gap = new Map(S19);
+  gap.delete('2026-12-04');
+  assert.equal(rWin({ dayTypes: gap }).mode, 'none');
+  // Gemischter Anker-Tag.
+  const mixed = new Map(S19);
+  mixed.set('2026-12-05', 'mixed');
+  assert.equal(rWin({ dayTypes: mixed }).mode, 'none');
+  // Ohne Zaehlart-Pruefung zaehlt nur die Set-Untergrenze: 03.–05.12.
+  assert.equal(rWin({ dayTypes: null }).availableDays, 3);
+  // Untergrenze erster voller Set-Tag: Anker 03.12. → nur dieser Tag; ohne Untergrenze 01.–03.12.
+  assert.equal(rWin({ anchorDay: '2026-12-03' }).mode, 'none');
+  assert.equal(rWin({ anchorDay: '2026-12-03', firstFullDay: null }).availableDays, 3);
+  // Ohne Anker oder ohne Tages-Eingang (leere Map): kein Vergleich.
+  assert.equal(rWin({ anchorDay: null }).mode, 'none');
+  assert.equal(rWin({ dayTypes: new Map() }).mode, 'none');
+  assert.equal(rWin({ dayTypes: new Map() }).effDays, 0);
+});
+
+test('Rising-Fenster: Tage 1–7 fallen auf wenige Dateien je Set, der Pfad haengt nicht am Patch', () => {
+  const keys = new Set();
+  for (let d = 1; d <= 7; d++) keys.add(metaPulseVelocityPath(19, 'master_plus', rWin({ requestedDays: d })));
+  assert.deepEqual([...keys], ['tft/meta-pulse/velocity/set19/all__master_plus__window_a2026-12-05_d1_s1.json']);
+});
+
+test('risingDayTypes: bool_or je Region und Tag, nur gewaehlte Regionen', () => {
+  const rows = [
+    { region: 'kr', day: '2026-12-03', marked: false }, { region: 'euw1', day: '2026-12-03', marked: null },
+    { region: 'kr', day: '2026-12-04', marked: true }, { region: 'kr', day: '2026-12-04', marked: false },
+    { region: 'euw1', day: '2026-12-04', marked: true },
+    { region: 'kr', day: '2026-12-05', marked: true }, { region: 'euw1', day: '2026-12-05', marked: false },
+    { region: 'xx1', day: '2026-12-03', marked: true },
+  ];
+  const t = risingDayTypes(rows, ['kr', 'euw1']);
+  assert.equal(t.get('2026-12-03'), 'classic');
+  assert.equal(t.get('2026-12-04'), 'catalog');
+  assert.equal(t.get('2026-12-05'), 'mixed');
+  assert.equal(risingDayTypes(rows, ['kr']).get('2026-12-05'), 'catalog');
 });
 
 test('Set-19-Start: erster voller Tag nach dem spaetesten Starttag einer Region', () => {
@@ -329,36 +382,6 @@ test('Set-19-Start: erster voller Tag nach dem spaetesten Starttag einer Region'
   assert.equal(patchFirstFullDay(starts, ['kr', 'xx1'], '2026-12-01'), '2026-12-02');
   assert.equal(patchFirstFullDay(null, all, '2026-12-01'), '2026-12-02');
   assert.equal(patchFirstFullDay(null, all, null), null);
-
-  const today = Math.floor(Date.parse('2026-12-03T22:00:00Z') / 86_400_000);
-  const win = (last, firstFullDay, latestOffsetDays) => metaPulseVelocityWindow({
-    sel: { patch: '19.1', first_day: '2026-12-01', last_day: last }, firstFullDay, selIdx: 0,
-    requestedDays: 3, velocityShift: 3, latestOffsetDays, todayNum: today,
-  });
-  // Heute (Daten bis 02.12.): alle Regionen → kein Vergleich; bisher 02.12. gegen 01.12. (15 gegen 8 Regionen).
-  assert.equal(win('2026-12-02', '2026-12-03', 1).mode, 'none');
-  // Mit dem 03.12. und 04.12. im Bestand: 04.12. gegen 03.12.
-  const later = win('2026-12-04', '2026-12-03', 0);
-  assert.equal(later.mode, 'patch');
-  assert.equal(later.effShift, 1);
-  assert.equal(later.effDays, 1);
-  // Nur kr: schon ab 02.12. voll → 03.12. gegen 02.12.
-  assert.equal(win('2026-12-03', '2026-12-02', 0).mode, 'patch');
-});
-
-test('Velocity-Fenster: aelterer Patch ankert an seinem letzten Tag', () => {
-  const w = vWin({ sel: { patch: '18.2', first_day: '2026-09-10', last_day: '2026-09-24' }, selIdx: 1, cmpLastDay: '2026-09-09' });
-  assert.equal(w.anchorOffsetDays, 8);
-  assert.equal(w.anchorDay, '2026-09-24');
-});
-
-test('Velocity-Fenster: Tage 1-7 x Abstand fallen beim 6-Tage-Patch auf 7 Fenster', () => {
-  const keys = new Set();
-  for (let d = 1; d <= 7; d++) for (const v of META_PULSE_VELOCITY_SHIFTS) {
-    keys.add(metaPulseVelocityPath('18.3', 'master_plus', vWin({ requestedDays: d, velocityShift: v })));
-  }
-  assert.equal(keys.size, 6);
-  assert.ok(keys.has('tft/meta-pulse/velocity/18.3/all__master_plus__patch_a2026-09-30_d2_s3.json'));
 });
 
 // Vollstaendiger Tag: echte Eingangszeiten vom 01.10. (Tag 30.09.: euw1 10:10,
@@ -396,32 +419,14 @@ test('Vollstaendiger Tag: Luecke am Vortag und ausgefallene Region halten den An
   assert.equal(metaPulseCompleteDay([metaRow('kr', '2026-09-30', null)], REG3, at('2026-10-01T15:00:00Z')), null);
 });
 
-test('Velocity-Fenster: endet am vollstaendigen Tag, nur fuer den neuesten Patch und nur innerhalb des Patches', () => {
-  assert.deepEqual(vWin({ completeDay: '2026-09-29' }), {
-    mode: 'patch', effShift: 3, effDays: 1, velocityPatch: '18.3', anchorOffsetDays: 3, anchorDay: '2026-09-29',
-  });
-  // Vollstaendig = neuester Tag → unveraendert.
-  assert.deepEqual(vWin({ completeDay: '2026-09-30' }), vWin());
-  // Aelterer Patch: keine Wirkung.
-  const old = { sel: { patch: '18.2', first_day: '2026-09-10', last_day: '2026-09-24' }, selIdx: 1, cmpLastDay: '2026-09-09' };
-  assert.deepEqual(vWin({ ...old, completeDay: '2026-09-23' }), vWin(old));
-  // Neuer Patch, erster Tag erst teilweise da: kein Vergleich.
-  const fresh = { sel: { patch: '18.4', first_day: '2026-09-30', last_day: '2026-09-30' } };
-  assert.deepEqual(vWin({ ...fresh, completeDay: '2026-09-29' }), vWin(fresh));
-  assert.equal(vWin(fresh).mode, 'none');
-});
-
-const V_NOW = Date.parse('2026-10-02T12:00:00Z');
+const V_NOW = Date.parse('2026-12-07T12:00:00Z');
 const V_WANT = {
-  set: 18, patch: '18.3', comparePatch: '18.2', lastDay: '2026-09-30', totalMatches: 3_254_536,
-  compareTotalMatches: 5_000_000, regions: ['euw1', 'kr'], buckets: [...META_PULSE_DIFF_BUCKETS.master_plus],
-  window: vWin(), now: V_NOW,
+  set: 19, regions: ['euw1', 'kr'], buckets: [...META_PULSE_DIFF_BUCKETS.master_plus], window: rWin(), now: V_NOW,
 };
 const V_SNAP = {
-  v: 1, generatedAt: new Date(V_NOW - 30 * 60 * 1000).toISOString(), set: 18, patch: '18.3', comparePatch: '18.2',
-  lastDay: '2026-09-30', totalMatches: 3_254_536, compareTotalMatches: 5_000_000, regions: ['kr', 'euw1'],
-  buckets: [...META_PULSE_DIFF_BUCKETS.master_plus], minGames: 150, mode: 'patch', anchorDay: '2026-09-30',
-  effDays: 2, effShift: 3,
+  v: 2, generatedAt: new Date(V_NOW - 30 * 60 * 1000).toISOString(), set: 19, regions: ['kr', 'euw1'],
+  buckets: [...META_PULSE_DIFF_BUCKETS.master_plus], minGames: 150, mode: 'window', anchorDay: '2026-12-05',
+  effDays: 1, effShift: 1,
   rows: [{ cluster_key: 'x', games_now: 200, games_prev: 150, sum_placement_now: 800, sum_placement_prev: 700 }],
 };
 
@@ -429,21 +434,22 @@ test('Velocity-Blob: passender Stand ist gueltig', () => {
   assert.equal(isValidMetaPulseVelocity(V_SNAP, V_WANT), true);
 });
 
-test('Velocity-Blob: anderes Fenster, Anker, Vorpatch oder weniger Spiele fallen durch', () => {
-  assert.equal(isValidMetaPulseVelocity({ ...V_SNAP, effDays: 1 }, V_WANT), false);
+test('Velocity-Blob: anderes Fenster, Anker, Set, Regionen oder Mindestzahl fallen durch', () => {
+  assert.equal(isValidMetaPulseVelocity({ ...V_SNAP, effDays: 2 }, V_WANT), false);
   assert.equal(isValidMetaPulseVelocity({ ...V_SNAP, effShift: 2 }, V_WANT), false);
-  assert.equal(isValidMetaPulseVelocity({ ...V_SNAP, anchorDay: '2026-09-29' }, V_WANT), false);
+  assert.equal(isValidMetaPulseVelocity({ ...V_SNAP, anchorDay: '2026-12-04' }, V_WANT), false);
   assert.equal(isValidMetaPulseVelocity({ ...V_SNAP, mode: 'none' }, V_WANT), false);
+  assert.equal(isValidMetaPulseVelocity({ ...V_SNAP, set: 18 }, V_WANT), false);
+  assert.equal(isValidMetaPulseVelocity({ ...V_SNAP, regions: ['kr'] }, V_WANT), false);
   // Datei mit der alten Mindestzahl 100 gilt nicht mehr.
   assert.equal(isValidMetaPulseVelocity({ ...V_SNAP, minGames: 100 }, V_WANT), false);
-  assert.equal(isValidMetaPulseVelocity({ ...V_SNAP, comparePatch: null }, V_WANT), false);
-  assert.equal(isValidMetaPulseVelocity({ ...V_SNAP, totalMatches: 3_254_535 }, V_WANT), false);
-  assert.equal(isValidMetaPulseVelocity({ ...V_SNAP, minGames: 30 }, V_WANT), false);
   assert.equal(isValidMetaPulseVelocity({ ...V_SNAP, generatedAt: new Date(V_NOW - META_PULSE_VELOCITY_MAX_AGE_MS - 1).toISOString() }, V_WANT), false);
+  // Kein Fenster gewuenscht → nie eine Datei.
+  assert.equal(isValidMetaPulseVelocity(V_SNAP, { ...V_WANT, window: rWin({ dayTypes: new Map() }) }), false);
 });
 
-test('Velocity-Blob: Muell wird abgelehnt statt zu werfen', () => {
-  for (const bad of [null, undefined, 'x', 42, [], {}, { ...V_SNAP, v: 2 }, { ...V_SNAP, rows: null }, { ...V_SNAP, generatedAt: 'kaputt' }]) {
+test('Velocity-Blob: Muell und alte Patch-Dateien (v1) werden abgelehnt statt zu werfen', () => {
+  for (const bad of [null, undefined, 'x', 42, [], {}, { ...V_SNAP, v: 1 }, { ...V_SNAP, rows: null }, { ...V_SNAP, generatedAt: 'kaputt' }]) {
     assert.equal(isValidMetaPulseVelocity(bad, V_WANT), false);
   }
 });
@@ -627,11 +633,6 @@ test('Kulanz: junge Datei des laufenden Patches gilt beim Lesen trotz neuer Spie
   assert.equal(isValidMetaPulseDiff(mpBehind, MP_WANT), false);
   assert.equal(isValidMetaPulseDiff(mpBehind, { ...MP_WANT, graceMs: G }), true);
   assert.equal(isValidMetaPulseDiff(mpBehind, { ...MP_WANT, closed: true, graceMs: G }), false);
-
-  const vBehind = { ...V_SNAP, totalMatches: 3_200_000 };
-  assert.equal(isValidMetaPulseVelocity(vBehind, V_WANT), false);
-  assert.equal(isValidMetaPulseVelocity(vBehind, { ...V_WANT, graceMs: G }), true);
-  assert.equal(isValidMetaPulseVelocity({ ...vBehind, effDays: 1 }, { ...V_WANT, graceMs: G }), false);
 });
 
 test('Patch-Diff-Blob: Patch-Fenster neu, altes 30-Tage-Fenster nur noch fuer Leser (18.10.2026)', () => {
@@ -892,9 +893,6 @@ test('Zaehlart: weniger Katalog-Tage als bekannt = veraltet (Kulanz wie bei Spie
   assert.equal(isValidMetaPulseDiff(cat, want), false);
   assert.equal(isValidMetaPulseDiff(cat, { ...want, graceMs: G }), true);
   assert.equal(isValidMetaPulseDiff(cat, { ...want, markedDays: 9 }), true);
-  assert.equal(isValidMetaPulseVelocity({ ...V_SNAP, markedDays: 9 }, { ...V_WANT, markedDays: 18 }), false);
-  assert.equal(isValidMetaPulseVelocity({ ...V_SNAP, markedDays: 18 }, { ...V_WANT, markedDays: 18 }), true);
-  assert.equal(isValidMetaPulseVelocity(V_SNAP, V_WANT), true); // alte Datei ohne Feld, kein Katalog
 });
 
 // Uebergangszeit nach einem Patchwechsel (User 23./24.10.2026). Datenlage vom

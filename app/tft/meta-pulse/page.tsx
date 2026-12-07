@@ -34,7 +34,8 @@ interface MetaPulse {
   bucket: string;
   requestedDays: number;
   velocityShift: number;
-  velocityMode?: 'patch' | 'none';
+  velocityDays?: number;
+  velocityMode?: 'window' | 'none';
   patches: PatchInfo[];
   rising: { clusterKey: string; deltaAvgPlace: number; avgPlaceNow: number; gamesNow: number }[];
   patchWinners: { key: string; currentAvgPlacement: number; deltaAvgPlacement: number; currentGames: number }[];
@@ -42,17 +43,14 @@ interface MetaPulse {
   counts: { rising: number; patchSampled: number };
 }
 
-// Vergleichs-Zeitraum der Aufsteiger in Tagen (frueher der Δ-Filter, Standard 3).
-const RISING_SHIFT = 3;
-
 export default function TftMetaPulsePage() {
   const { t } = useI18n();
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
 
-  // Aufsteiger vergleicht fest 3 Tage (RISING_SHIFT) — das Δ-Feld der Listen
-  // („vs Vorpatch") gibt es hier nicht, die Seite IST der Vergleich.
+  // Aufsteiger vergleicht die letzten N Tage (Zeitfenster) mit den N Tagen
+  // davor — das Δ-Feld der Listen („vs Vorpatch") gibt es hier nicht.
   const [filters, setFilters] = useState<Filters>(() => filtersFromSearchParams(new URLSearchParams(searchParams.toString())));
   const [compareRegions, setCompareRegions] = useState<string[]>(() => parseCompareRegions(searchParams.get('cmp')));
   const [data, setData] = useState<MetaPulse | null>(null);
@@ -65,9 +63,8 @@ export default function TftMetaPulsePage() {
     let cancelled = false;
     setLoading(true);
     const qs = filtersToApiQueryString(filters);
-    // velocity zuletzt: gleiche Adresse wie bisher (Edge-Cache, scripts/warm-tft-stats-cache.mjs).
-    // Ohne den Wert naehme die Route 1 Tag (meta-pulse/route.ts).
-    fetch(`/api/tft/meta-pulse?${qs}&velocity=${RISING_SHIFT}`)
+    // Gleiche Adresse wie scripts/warm-tft-stats-cache.mjs (Edge-Cache).
+    fetch(`/api/tft/meta-pulse?${qs}`)
       .then(r => r.json())
       .then(d => { if (!cancelled) { setData(d); setLoading(false); } })
       .catch(() => { if (!cancelled) { setData(null); setLoading(false); } });
@@ -125,7 +122,9 @@ export default function TftMetaPulsePage() {
               title={t('tft.metaPulse.rising')}
               accent="#3ecf8e"
               empty={data.rising.length === 0}
-              footer={t('tft.velocity.deltaVs').replace('{n}', String(data.velocityShift))}
+              footer={data.velocityMode === 'window' && (data.velocityDays ?? 0) > 0
+                ? t('tft.metaPulse.risingVs').replaceAll('{n}', String(data.velocityDays))
+                : undefined}
             >
               {risingDedup.map(r => (
                 <PulseRow

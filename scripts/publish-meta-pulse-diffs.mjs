@@ -8,8 +8,9 @@
 // Gueltigkeitsregeln: app/lib/snapshot-matrix.ts (META_PULSE_DIFF_*), Leser:
 // app/lib/meta-pulse-diff-snapshot.ts.
 //
-// Seit 2026-10-02 zusaetzlich die Velocity („Aufsteiger", kalt bis 12 s):
-// je Patch alle Fenster, die die Seite anfragen kann (META_PULSE_VELOCITY_*).
+// Seit 2026-10-02 zusaetzlich die Velocity („Aufsteiger", kalt bis 12 s); seit
+// 07.12.2026 je Set die Fenster „letzte N Tage gegen die N davor", N = 1–7
+// (metaPulseRisingWindow), neu nur bei neuem Ankertag oder nach 12 h.
 //
 // Seit 2026-10-08 zusaetzlich die Rohzeilen der Patch-Gewinner
 // (/api/tft/patch-diff, RSS-Feed; live 11-21 s, Items und Comps liefen in den
@@ -36,18 +37,18 @@ import { ACTIVE_REGIONS } from './lib/active-regions.mjs';
 import { CURRENT_SET } from './lib/current-set.mjs';
 import {
   establishedPatches,
-  listWindowDays,
   metaPulseDiffPath,
   isValidMetaPulseDiff,
-  metaPulseVelocityWindow,
+  metaPulseRisingWindow,
+  risingDayTypes,
   patchFirstFullDay,
   metaPulseVelocityPath,
   isValidMetaPulseVelocity,
   META_PULSE_DIFF_BUCKETS,
   META_PULSE_DIFF_MIN_GAMES,
   META_PULSE_VELOCITY_MIN_GAMES,
-  META_PULSE_VELOCITY_SHIFTS,
-  META_PULSE_COMPLETE_LOOKBACK_DAYS,
+  META_PULSE_RISING_LOOKBACK_DAYS,
+  META_PULSE_RISING_MAX_DAYS,
   metaPulseCompleteDay,
   previousPatchOf,
   PATCH_DIFF_ENTITIES,
@@ -216,13 +217,15 @@ async function main() {
   // Notbremse davor haelt alles andere nicht auf.
   const deferred = [];
 
-  // Laufender Patch zuerst (Diffs, dann Velocity), alte Patch-Diffs danach,
-  // Patch-Gewinner ganz am Ende (neuer Teil, darf die alten nicht aufhalten),
-  // danach die zurueckgestellten klassischen Fassungen.
+  // Laufender Patch zuerst, alte Patch-Diffs danach, dann Patch-Gewinner und
+  // erst danach Velocity (seit 07.12.2026: ihr Fenster reicht bis 2 × 7 Tage
+  // ueber Patchgrenzen; loest eine kalte Abfrage die Notbremse aus, sind die
+  // Patch-Dateien schon geschrieben), zuletzt die zurueckgestellten
+  // klassischen Fassungen.
   if (runs('diff')) await runDiffs(patches[0], REFRESH_AFTER_MS, false);
-  if (runs('velocity')) await runVelocity();
   for (const p of runs('diff') ? patches.slice(1) : []) await runDiffs(p, CLOSED_REFRESH_AFTER_MS, true);
   if (runs('patchdiff')) await runPatchDiffs();
+  if (runs('velocity')) await runVelocity();
   if (deferred.length > 0) log(`klassische Fassungen gemischter Patches: ${deferred.length} zu rechnen`);
   for (const job of deferred) await job();
 
@@ -451,85 +454,70 @@ async function main() {
     }
   }
 
-  // Velocity („Aufsteiger"): alle Fenster, die die Seite fuer Tage 1-7 und
-  // Abstand 1/2/3/7/14 anfragen kann — ueber dieselbe Rechnung wie die Route.
-  // Nur der laufende Patch (selIdx 0), siehe Schonung oben.
+  // Velocity („Aufsteiger", seit 07.12.2026 nach Zeitfenster): die letzten N
+  // vollstaendigen Tage gegen die N davor, ueber Patchgrenzen im Set, N = 1–7
+  // (gleiche Fenster einmal) — ueber dieselbe Rechnung und dieselben Eingaben
+  // wie die Route (metaPulseRisingWindow). Nur region=all × META_PULSE_DIFF_BUCKETS;
+  // je Fenster hoechstens 35 Abfragen, neu erst bei neuem Ankertag oder nach 12 h.
   async function runVelocity() {
-  const todayNum = Math.floor(Date.now() / DAY_MS);
-  const { anchorOffsetDays: latestOffsetDays } = listWindowDays({
-    requestedDays: 1, patchFilter: null, patchStartDay: null,
-    latestDay: isoDay(allPatches[0].last_day), today: new Date(),
-  });
-  for (let selIdx = 0; selIdx < 1; selIdx++) {
-    const raw = patches[selIdx];
-    const rawCmp = previousPatchOf(allPatches, raw.patch);
-    const sel = { patch: raw.patch, first_day: isoDay(raw.first_day), last_day: isoDay(raw.last_day) };
-    const setNumber = Number(raw.set_number);
-    // Letzter vollstaendiger Tag, dieselbe Regel wie die Route. Kleine Abfrage
-    // ausserhalb der Notbremse: ein Fehler heisst nur Fenster wie bisher.
+    const todayNum = Math.floor(Date.now() / DAY_MS);
+    const setNumber = Number(CURRENT_SET);
+    // Tages-Eingang wie die Route (getCrawlMetaRisingRows): Anker und Zaehlart
+    // je Tag. Kleine Abfrage ausserhalb der Notbremse; Fehler → nichts zu rechnen.
     let completeDay = null;
+    let dayTypes;
     try {
+      const from = isoDay(new Date(Date.now() - META_PULSE_RISING_LOOKBACK_DAYS * DAY_MS));
       const { rows: metaRows } = await pool.query(
-        `select region, day::text as day, finished_at from tft_daily_crawl_meta
-          where set_number = $1 and region = any($2::text[]) and day >= $3::date - $4::int`,
-        [setNumber, regions, sel.last_day, META_PULSE_COMPLETE_LOOKBACK_DAYS],
+        `select region, day::text as day, min(finished_at) as finished_at, bool_or(catalog_id is not null) as marked
+           from tft_daily_crawl_meta
+          where set_number = $1 and region = any($2::text[]) and day >= $3::date
+          group by region, day`,
+        [setNumber, regions, from],
       );
       completeDay = metaPulseCompleteDay(
         metaRows.map(r => ({ region: r.region, day: r.day, finished_at: r.finished_at ? new Date(r.finished_at).toISOString() : null })),
         regions, Date.now(),
       );
-      log(`vollstaendig bis ${completeDay ?? '–'} (neuester Tag ${sel.last_day})`);
+      dayTypes = risingDayTypes(metaRows.map(r => ({ region: r.region, day: r.day, marked: r.marked })), regions);
     } catch (e) {
-      log(`Tages-Eingang nicht lesbar, Fenster wie bisher: ${e.message}`);
+      failed++;
+      log(`FEHLER Velocity: Tages-Eingang nicht lesbar: ${e.message}`);
+      return;
     }
-    // Erster voller Tag: Tag nach dem spaetesten Starttag einer Region im Patch
-    // (patchFirstFullDay, dieselbe Regel wie die Route).
+    // Erster voller Set-Tag: Tag nach dem spaetesten Starttag einer Region im
+    // aeltesten Patch der Liste (dieselbe Abfrage wie getPatchRegionStarts).
+    const oldest = allPatches[allPatches.length - 1];
     let firstFullDay = null;
     try {
       const { rows: startRows } = await pool.query(
         `select region, min(day)::text as day from tft_daily_crawl_meta
-          where set_number = $1 and patch = $2 and region = any($3::text[]) and bucket <> 'pro_pool'
+          where set_number = $1 and patch = $2 and bucket <> 'pro_pool' and day <= $3::date + 3
           group by region`,
-        [setNumber, sel.patch, regions],
+        [Number(oldest.set_number), oldest.patch, isoDay(oldest.first_day)],
       );
-      firstFullDay = patchFirstFullDay(new Map(startRows.map(r => [r.region, r.day])), regions, sel.first_day);
-      log(`erster voller Tag ${firstFullDay ?? '–'} (Patch ${sel.patch})`);
+      firstFullDay = patchFirstFullDay(new Map(startRows.map(r => [r.region, r.day])), regions, isoDay(oldest.first_day));
     } catch (e) {
       log(`Starttage nicht lesbar, Tag nach Patch-Start: ${e.message}`);
+      firstFullDay = patchFirstFullDay(null, regions, isoDay(oldest.first_day));
     }
-    const previousPatch = rawCmp && Number(rawCmp.set_number) === setNumber ? rawCmp.patch : null;
-    // Katalog-Tage beider Patches als Stand der Datei (die Velocity-Funktion
-    // waehlt die Zaehlart selbst); ein neuer Katalog-Tag rechnet neu.
-    const daysSel = await daysOf(setNumber, sel.patch);
-    const daysCmp = previousPatch ? await daysOf(setNumber, previousPatch) : { marked: 0, classic: 0 };
-    if (daysSel === null || daysCmp === null) { failed++; log(`FEHLER Velocity ${sel.patch}: Katalog-Tage nicht lesbar`); continue; }
-    const markedDays = daysSel.marked + daysCmp.marked;
+    const anchorDay = completeDay ?? isoDay(allPatches[0].last_day);
     const windows = new Map();
-    for (let requestedDays = 1; requestedDays <= 7; requestedDays++) {
-      for (const velocityShift of META_PULSE_VELOCITY_SHIFTS) {
-        const w = metaPulseVelocityWindow({
-          sel, firstFullDay, selIdx, requestedDays, velocityShift, latestOffsetDays, todayNum, completeDay,
-        });
-        // Noch keine zwei vollen Tage: nichts vorzurechnen, die Route zeigt „—".
-        if (w.mode === 'none') continue;
-        windows.set(`${w.mode}|${w.anchorDay}|${w.effDays}|${w.effShift}`, w);
-      }
+    for (let requestedDays = 1; requestedDays <= META_PULSE_RISING_MAX_DAYS; requestedDays++) {
+      const w = metaPulseRisingWindow({ requestedDays, anchorDay, firstFullDay, dayTypes, todayNum });
+      // Keine zwei vollen, gleich gezaehlten Tage: nichts zu rechnen, die Route zeigt „—".
+      if (w.mode === 'window') windows.set(`${w.anchorDay}|${w.effDays}`, w);
     }
+    const sample = metaPulseRisingWindow({ requestedDays: META_PULSE_RISING_MAX_DAYS, anchorDay, firstFullDay, dayTypes, todayNum });
+    log(`Rising: Anker ${anchorDay} (vollstaendig bis ${completeDay ?? '–'}), erster voller Set-Tag ${firstFullDay ?? '–'}, `
+      + `${sample.availableDays} gleich gezaehlte Tage → Fenster ${[...windows.values()].map(w => w.effDays).join('/') || '–'}`);
     for (const [bucketLabel, buckets] of Object.entries(META_PULSE_DIFF_BUCKETS)) {
       for (const w of windows.values()) {
-        const path = metaPulseVelocityPath(sel.patch, bucketLabel, w);
-        const want = {
-          set: setNumber, patch: sel.patch, comparePatch: previousPatch,
-          lastDay: sel.last_day, totalMatches: Number(raw.total_matches),
-          compareTotalMatches: rawCmp ? Number(rawCmp.total_matches) : null,
-          regions, buckets, window: w, now: Date.now(), markedDays,
-        };
+        const path = metaPulseVelocityPath(setNumber, bucketLabel, w);
+        const want = { set: setNumber, regions, buckets: [...buckets], window: w, now: Date.now() };
         if (!FORCE) {
           const old = await existing(path);
-          if (isValidMetaPulseVelocity(old, want)
-            && Number(old.totalMatches) === want.totalMatches
-            && Number(old.markedDays ?? 0) === markedDays
-            && Date.now() - Date.parse(old.generatedAt) < REFRESH_AFTER_MS) {
+          if (isValidMetaPulseVelocity(old, want) && Date.now() - Date.parse(old.generatedAt) < REFRESH_AFTER_MS) {
             skipped++;
             continue;
           }
@@ -540,20 +528,14 @@ async function main() {
             `select cluster_key, games_now, games_prev, sum_placement_now, sum_placement_prev
                from get_tft_comp_velocity(
                  p_regions => $1::text[], p_buckets => $2::text[], p_set => $3::int,
-                 p_patch => $4::text, p_days => $5::int, p_shift_days => $6::int,
-                 p_min_games => $7::int, p_anchor_offset_days => (current_date - $8::date)::int)`,
-            [regions, [...buckets], setNumber, w.velocityPatch, w.effDays, w.effShift,
-              META_PULSE_VELOCITY_MIN_GAMES, w.anchorDay],
+                 p_patch => null::text, p_days => $4::int, p_shift_days => $5::int,
+                 p_min_games => $6::int, p_anchor_offset_days => (current_date - $7::date)::int)`,
+            [regions, [...buckets], setNumber, w.effDays, w.effShift, META_PULSE_VELOCITY_MIN_GAMES, w.anchorDay],
           );
           const snap = {
-            v: 1,
+            v: 2,
             generatedAt: new Date().toISOString(),
             set: setNumber,
-            patch: sel.patch,
-            comparePatch: previousPatch,
-            lastDay: sel.last_day,
-            totalMatches: want.totalMatches,
-            compareTotalMatches: want.compareTotalMatches,
             regions,
             buckets: [...buckets],
             minGames: META_PULSE_VELOCITY_MIN_GAMES,
@@ -561,7 +543,6 @@ async function main() {
             anchorDay: w.anchorDay,
             effDays: w.effDays,
             effShift: w.effShift,
-            markedDays,
             rows: rows.map(r => ({
               cluster_key: r.cluster_key,
               games_now: Number(r.games_now),
@@ -591,7 +572,6 @@ async function main() {
         }
       }
     }
-  }
   }
 }
 

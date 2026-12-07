@@ -3,7 +3,7 @@ import {
   resolveFilters,
   callRpc,
   getAvailablePatches,
-  getCrawlMetaDays,
+  getCrawlMetaRisingRows,
   getPatchRegionStarts,
 } from '../../../lib/tft-supabase-reader';
 import { cachedJson, maybeRedirectByPatchAlias } from '../../../lib/api-cache';
@@ -15,14 +15,13 @@ import {
   compDeltaSides,
   compMinRowGames,
   joinPatchDiffRows,
-  META_PULSE_COMPLETE_LOOKBACK_DAYS,
   META_PULSE_DIFF_MIN_GAMES,
-  META_PULSE_VELOCITY_DEFAULT_SHIFT,
+  META_PULSE_RISING_LOOKBACK_DAYS,
   metaPulseCompleteDay,
   META_PULSE_VELOCITY_MIN_GAMES,
-  META_PULSE_VELOCITY_SHIFTS,
-  metaPulseVelocityWindow,
+  metaPulseRisingWindow,
   patchFirstFullDay,
+  risingDayTypes,
   patchDiffWindowArgs,
   previousPatchOf,
   type MetaPulseVelocityRow,
@@ -66,32 +65,22 @@ interface PatchDiffRow {
   deltaTop4Rate: number;
 }
 
-// Allowed velocity shifts mirror StatsFilterBar; anything else collapses to
-// the default so a stale URL can't produce a shape the SQL never tested.
-const VELOCITY_SHIFTS = new Set(META_PULSE_VELOCITY_SHIFTS);
-const DEFAULT_VELOCITY_SHIFT = META_PULSE_VELOCITY_DEFAULT_SHIFT;
-
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const filters = await resolveFilters(searchParams);
   const buckets = filters.buckets;
 
-  // Δ-window: how far back the comparison reaches. User-controlled via the
-  // same `velocity` param the Comps page uses, so a deep-link from one to
-  // the other carries the selection over. 0 (=off) still produces the
-  // "rising" list using the default shift, since the page IS the velocity
-  // view — there's no "off" state here.
-  const velocityRaw = parseInt(searchParams.get('velocity') || '0', 10);
-  const velocityShift = VELOCITY_SHIFTS.has(velocityRaw) ? velocityRaw : DEFAULT_VELOCITY_SHIFT;
+  // Rising vergleicht die letzten N Tage (Zeitfenster der Filterleiste) mit den
+  // N Tagen davor; ein `velocity`-Parameter alter Tabs wird ignoriert (07.12.2026).
 
   try {
-    // Tages-Eingang je Region parallel zur Patch-Liste (nur fuer den neuesten
-    // Patch gebraucht). Fehler → null → Fenster wie bisher, Antwort degraded.
-    const crawlMetaFrom = new Date(Date.now() - (META_PULSE_COMPLETE_LOOKBACK_DAYS + 2) * 86_400_000)
+    // Tages-Eingang je Region parallel zur Patch-Liste (Rising-Fenster: Anker
+    // und Zaehlart je Tag). Fehler → null → kein Rising-Vergleich, Antwort degraded.
+    const crawlMetaFrom = new Date(Date.now() - META_PULSE_RISING_LOOKBACK_DAYS * 86_400_000)
       .toISOString().slice(0, 10);
     const [patches, crawlMeta] = await Promise.all([
       getAvailablePatches(),
-      getCrawlMetaDays(filters.regions, crawlMetaFrom).catch(() => null),
+      getCrawlMetaRisingRows(filters.regions, Number(CURRENT_SET), crawlMetaFrom).catch(() => null),
     ]);
     // Plan E: redirect ?patch=current|previous auf konkreten Patch.
     // Bei meta-pulse ignoriert der Backend-Code den patch-Param eh (rendert
@@ -117,28 +106,27 @@ export async function GET(request: NextRequest) {
     // Vorpatch aus einem anderen Set: kein sinnvoller Vergleich → Patch-Kaesten leer.
     const previousPatch = cmp && cmp.set_number === setNumber ? cmp.patch : null;
 
-    // Rising-Vergleichsfenster: gemeinsame Rechnung mit der Box (snapshot-matrix.ts).
+    // Rising-Vergleichsfenster: gemeinsame Rechnung mit der Box
+    // (metaPulseRisingWindow) — unabhaengig vom gewaehlten Patch, immer das
+    // laufende Set bis zum letzten vollstaendigen Tag.
     const DAY_MS = 86_400_000;
     const dayNum = (d?: string | null) => (d ? Math.floor(Date.parse(d) / DAY_MS) : NaN);
     const todayNum = Math.floor(Date.now() / DAY_MS);
-    const completeDay = selIdx === 0 && crawlMeta
-      ? metaPulseCompleteDay(crawlMeta.filter(r => Number(r.set_number) === Number(setNumber)), filters.regions, Date.now())
-      : null;
-    // Erster voller Tag: Tag nach dem spaetesten Starttag einer Region im
-    // Patch (am Set-19-Start 8 Regionen am 01.12., 7 am 02.12.).
-    const regionStarts = sel ? await getPatchRegionStarts(Number(setNumber), sel.patch, String(sel.first_day)) : null;
-    const firstFullDay = sel ? patchFirstFullDay(regionStarts, filters.regions, sel.first_day) : null;
-    const win = metaPulseVelocityWindow({
-      completeDay,
-      sel,
-      firstFullDay,
-      selIdx,
-      requestedDays: filters.requestedDays,
-      velocityShift,
-      latestOffsetDays: filters.anchorOffsetDays,
-      todayNum,
-    });
-    const { mode: velocityMode, effShift, effDays } = win;
+    const risingSet = Number(CURRENT_SET);
+    const setRows = crawlMeta ? crawlMeta.filter(r => Number(r.set_number) === risingSet) : null;
+    const completeDay = setRows ? metaPulseCompleteDay(setRows, filters.regions, Date.now()) : null;
+    // Ohne Tages-Eingang keine Aussage zur Zaehlart → leere Map = kein Vergleich.
+    const dayTypes = setRows
+      ? risingDayTypes(setRows.map(r => ({ region: r.region, day: r.day, marked: r.catalog_id != null })), filters.regions)
+      : new Map();
+    // Erster voller Set-Tag: Tag nach dem spaetesten Starttag einer Region im
+    // aeltesten Patch der Liste (am Set-19-Start 8 Regionen am 01.12., 7 am 02.12.).
+    const oldest = patches[patches.length - 1];
+    const regionStarts = oldest ? await getPatchRegionStarts(Number(oldest.set_number), oldest.patch, String(oldest.first_day)) : null;
+    const firstFullDay = oldest ? patchFirstFullDay(regionStarts, filters.regions, oldest.first_day) : null;
+    const risingArgs = { requestedDays: filters.requestedDays, firstFullDay, dayTypes, todayNum };
+    const win = metaPulseRisingWindow({ ...risingArgs, anchorDay: completeDay ?? patches[0]?.last_day ?? null });
+    let usedWin = win;
     // Diff-Fenster (RPC zaehlt ab current_date) je Patch ab dessen erstem Tag;
     // der Patch-Filter schneidet den Rest ab. Ein gemeinsames Fenster bis zum
     // Vorpatch-Start lieferte fuer den laufenden Patch dasselbe Ergebnis in
@@ -148,18 +136,16 @@ export async function GET(request: NextRequest) {
     // Patch-Vergleich: vorgerechnet von der Box (nur region=all), sonst live.
     // Ein fehlgeschlagener Aufruf setzt `degraded` — die leere Liste darf dann
     // nicht eine Stunde in der Edge stehen bleiben.
-    let degraded = selIdx === 0 && !crawlMeta;
+    let degraded = !crawlMeta;
     let snapshotHits = 0;
     let velocityHit = false;
     // Zaehlart der Comp-Zeilen (Comp-Katalog Phase 3): Patch-Beweger nur
     // zwischen gleich gezaehlten Patches (compDeltaSides, eine Seite kann mehrere
-    // Patches lesen), sonst leer. Die Velocity-Funktion waehlt selbst; die
-    // Katalog-Tage halten nur fest, auf welchem Stand eine vorgerechnete
-    // Velocity-Datei steht.
+    // Patches lesen), sonst leer. Rising prueft die Zaehlart je Tag selbst
+    // (risingDayTypes).
     const marked = sel ? await compMarkedDays(Number(setNumber), filters.regions) : null;
     if (sel && !marked) degraded = true;
     const daysOf = (patch: string | null | undefined) => (patch ? marked?.get(patch) ?? NO_COMP_DAYS : NO_COMP_DAYS);
-    const markedOf = (patch: string | null | undefined) => daysOf(patch).marked;
     const compSides = marked && sel && previousPatch ? compDeltaSides(marked, sel.patch, previousPatch) : null;
     const compAssign = compSides?.assign ?? null;
     const diffRows = async (p: typeof sel | undefined): Promise<CompStatsRow[]> => {
@@ -212,23 +198,29 @@ export async function GET(request: NextRequest) {
     // raus — der Regionsvergleich auf der Seite laeuft ueber /api/tft/units.
     const [velocityRows, currentTopComps, prevTopComps] = await Promise.all([
       (async (): Promise<VelocityRow[]> => {
-        // Noch keine zwei vollen Tage im Patch: kein Vergleich, Rising „—".
+        // Keine zwei vollen, gleich gezaehlten Tage: kein Vergleich, Rising „—".
         if (win.mode === 'none') return [];
         // Velocity: vorgerechnet von der Box (nur region=all), sonst live.
-        const pre = sel && marked ? await loadMetaPulseVelocity({
-          sel, cmp, previousPatch, window: win,
+        const scope = {
           regionLabel: filters.regionLabel, regions: filters.regions,
-          bucketLabel: filters.bucketLabel, buckets,
-          markedDays: markedOf(sel.patch) + markedOf(previousPatch),
-        }) : null;
+          bucketLabel: filters.bucketLabel, buckets, set: risingSet,
+        };
+        const pre = await loadMetaPulseVelocity({ ...scope, window: win });
         if (pre) { velocityHit = true; return pre; }
+        // Neuer Tag gerade vollstaendig, die Box (stuendlich um :25) hat ihn noch
+        // nicht gerechnet: das Fenster vom Vortag zeigen statt live ueber alle
+        // Regionen zu rechnen (bei 2 × 7 Tagen kalt bis ~30 s).
+        const prevAnchor = new Date(Date.parse(win.anchorDay + 'T00:00:00Z') - DAY_MS).toISOString().slice(0, 10);
+        const prevWin = metaPulseRisingWindow({ ...risingArgs, anchorDay: prevAnchor });
+        const prevPre = prevWin.mode === 'window' ? await loadMetaPulseVelocity({ ...scope, window: prevWin }) : null;
+        if (prevPre) { velocityHit = true; usedWin = prevWin; return prevPre; }
         return callRpc<VelocityRow[]>('get_tft_comp_velocity', {
           p_regions: filters.regions,
           p_buckets: buckets,
-          p_set: setNumber,
-          p_patch: win.velocityPatch,
-          p_days: effDays,
-          p_shift_days: effShift,
+          p_set: risingSet,
+          p_patch: null,
+          p_days: win.effDays,
+          p_shift_days: win.effShift,
           p_anchor_offset_days: win.anchorOffsetDays,
           p_min_games: META_PULSE_VELOCITY_MIN_GAMES,
         }, 20000).catch(() => { degraded = true; return [] as VelocityRow[]; });
@@ -295,10 +287,12 @@ export async function GET(request: NextRequest) {
       bucket: filters.bucketLabel,
       region: filters.regionLabel,
       requestedDays: filters.requestedDays,
-      // Tatsaechlich genutzter Abstand (kann kleiner sein als gewaehlt).
-      velocityShift: effShift,
-      velocityDays: effDays,
-      velocityMode,
+      // Tatsaechlich genutztes Fenster: N Tage gegen die N Tage davor (kann
+      // kleiner sein als gewaehlt, solange das Set noch jung ist).
+      velocityShift: usedWin.effShift,
+      velocityDays: usedWin.effDays,
+      velocityMode: usedWin.mode,
+      velocityAnchor: usedWin.mode === 'window' ? usedWin.anchorDay : null,
       patches,
       rising,
       // Uebergang: noch offene alte Tabs lesen krAhead.length.

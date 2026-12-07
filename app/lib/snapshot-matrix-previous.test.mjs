@@ -16,9 +16,7 @@ import {
   previousPatchOf,
   patchDayCount,
   PREVIOUS_PATCH_MIN_DAYS,
-  VELOCITY_IN_PATCH_MIN_DAYS,
   compPrecomputeJobs,
-  metaPulseVelocityWindow,
   patchFamily,
 } from './snapshot-matrix.ts';
 import { patchFamily as catalogPatchFamily } from '../../scripts/lib/comp-catalog-store.mjs';
@@ -35,9 +33,8 @@ const AFTER_FIX = [
   { patch: '18.2', set_number: 18, first_day: '2026-09-10', last_day: '2026-09-13', total_matches: 1_500_000 },
 ];
 
-test('Konstanten: Vorpatch ab 2 Tagen, Velocity im Patch ab 2 Tagen', () => {
+test('Konstanten: Vorpatch ab 2 Tagen', () => {
   assert.equal(PREVIOUS_PATCH_MIN_DAYS, 2);
-  assert.equal(VELOCITY_IN_PATCH_MIN_DAYS, 2);
 });
 
 test('patchFamily: gleiche Regel wie der Comp-Katalog der Box', () => {
@@ -131,23 +128,3 @@ test('compPrecomputeJobs: ohne Vorpatch nur aktuell + neuester Patch', () => {
   assert.deepEqual([...new Set(jobs.map(j => j.patchKey))].sort(), ['', '18.3b']);
 });
 
-test('Meta-Pulse: gewaehlter Eintags-Patch hat keinen Rising-Vergleich (nur Teil-Tag)', () => {
-  const sel = AFTER_FIX[1];
-  const w = metaPulseVelocityWindow({
-    sel, selIdx: 1, requestedDays: 3, velocityShift: 3, latestOffsetDays: 1, todayNum: TODAY_NUM,
-  });
-  assert.equal(w.mode, 'none');
-});
-
-test('Meta-Pulse: Patch mit 2 Tagen hat nur einen vollen Tag, mit 3 Tagen bleibt er im Patch', () => {
-  const two = { patch: 'x', first_day: '2026-10-03', last_day: '2026-10-04' };
-  assert.equal(metaPulseVelocityWindow({
-    sel: two, selIdx: 0, requestedDays: 3, velocityShift: 3, latestOffsetDays: 1, todayNum: TODAY_NUM,
-  }).mode, 'none');
-  const three = { patch: 'x', first_day: '2026-10-03', last_day: '2026-10-05' };
-  const w = metaPulseVelocityWindow({
-    sel: three, selIdx: 0, requestedDays: 3, velocityShift: 3, latestOffsetDays: 1, todayNum: TODAY_NUM,
-  });
-  assert.equal(w.mode, 'patch');
-  assert.equal(w.effShift, 1);
-});

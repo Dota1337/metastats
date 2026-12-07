@@ -108,14 +108,14 @@ function buildUrls() {
   // Meta-Pulse + Patch-Diff — landing-tier pages, both cold ~10s. Patch-diff
   // matrix covers the 4 entity types × 2 default buckets users actually open.
   // Meta-pulse is single-bucket per call.
-  // Meta-Puls baut seine Adresse ebenfalls mit filtersToQueryString und haengt
-  // den Vergleichs-Zeitraum (3 Tage) an.
+  // Meta-Puls baut seine Adresse ebenfalls mit filtersToQueryString; seit
+  // 07.12.2026 ohne velocity (Rising folgt dem Zeitfenster).
   for (const bucket of ['all', 'master_plus', 'diamond_plus']) {
-    urls.add(`/api/tft/meta-pulse?${qs(bucket, 3, 'all', { velocity: 3 })}`);
+    urls.add(`/api/tft/meta-pulse?${qs(bucket, 3, 'all')}`);
   }
   // Dropdown „Vorheriger Patch" (2026-09-13): die Route leitet auf den
   // konkreten Patch um, fetch folgt der Umleitung und waermt diese Adresse.
-  urls.add(`/api/tft/meta-pulse?${qs('all', 3, 'all', { velocity: 3, patch: 'previous' })}`);
+  urls.add(`/api/tft/meta-pulse?${qs('all', 3, 'all', { patch: 'previous' })}`);
   for (const entity of ['unit', 'item', 'trait', 'comp']) {
     for (const bucket of ['all', 'master_plus', 'diamond']) {
       urls.add(`/api/tft/patch-diff?entity=${entity}&bucket=${bucket}`);

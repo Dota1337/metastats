@@ -35,8 +35,8 @@ const AFTER_FIX = [
   { patch: '18.2', set_number: 18, first_day: '2026-09-10', last_day: '2026-09-13', total_matches: 1_500_000 },
 ];
 
-test('Konstanten: Vorpatch ab 3 Tagen, Velocity im Patch ab 2 Tagen', () => {
-  assert.equal(PREVIOUS_PATCH_MIN_DAYS, 3);
+test('Konstanten: Vorpatch ab 2 Tagen, Velocity im Patch ab 2 Tagen', () => {
+  assert.equal(PREVIOUS_PATCH_MIN_DAYS, 2);
   assert.equal(VELOCITY_IN_PATCH_MIN_DAYS, 2);
 });
 
@@ -73,15 +73,23 @@ test('previousPatchOf: Vorpatch zu kurz → der naechste mit genug Tagen', () =>
   assert.equal(previousPatchOf(AFTER_FIX, '18.2b')?.patch, '18.2');
 });
 
-test('previousPatchOf: Grenze genau bei 3 Tagen', () => {
+test('previousPatchOf: Grenze genau bei 2 Tagen', () => {
   const list = [
     { patch: 'b', first_day: '2026-09-10', last_day: '2026-09-20' },
-    { patch: 'drei', first_day: '2026-09-07', last_day: '2026-09-09' },
-    { patch: 'zwei', first_day: '2026-09-05', last_day: '2026-09-06' },
+    { patch: 'zwei', first_day: '2026-09-08', last_day: '2026-09-09' },
+    { patch: 'eins', first_day: '2026-09-07', last_day: '2026-09-07' },
   ];
-  assert.equal(previousPatchOf(list, 'b')?.patch, 'drei');
-  assert.equal(previousPatchOf(list, 'drei'), null, 'nur ein 2-Tage-Patch danach → keiner');
-  assert.equal(previousPatchOf(list, 'b', 4), null, 'eigene Schwelle greift');
+  assert.equal(previousPatchOf(list, 'b')?.patch, 'zwei');
+  assert.equal(previousPatchOf(list, 'zwei'), null, 'nur ein 1-Tag-Patch danach → keiner');
+  assert.equal(previousPatchOf(list, 'b', 3), null, 'eigene Schwelle greift');
+});
+
+test('previousPatchOf: Set-19-Start — 19.1b vergleicht mit dem 2-Tage-Patch 19.1', () => {
+  const list = [
+    { patch: '19.1b', set_number: 19, first_day: '2026-12-03', last_day: '2026-12-05' },
+    { patch: '19.1', set_number: 19, first_day: '2026-12-01', last_day: '2026-12-02' },
+  ];
+  assert.equal(previousPatchOf(list, '19.1b')?.patch, '19.1');
 });
 
 test('previousPatchOf: kein Vorpatch → null, kein Rueckfall auf den Nachbarn', () => {

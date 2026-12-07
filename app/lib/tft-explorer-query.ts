@@ -107,7 +107,7 @@ export const LATEST_PATCH = 'latest';
  * Patches der Explorer-Leiste (User 24.10.2026): die Familie des neuesten
  * Patches komplett plus die ganze vorige Familie — heute 18.5b, 18.5 | 18.4,
  * mit 18.6 dann 18.6 | 18.5b, 18.5. Bewusst anders als die Patch-Auswahl der
- * Listen (StatsFilterBar: Vorpatch nach previousPatchOf, ≥3 Datentage) und der
+ * Listen (StatsFilterBar: Vorpatch nach previousPatchOf, ≥PREVIOUS_PATCH_MIN_DAYS Datentage) und der
  * Δ-Vorpatch: der User wollte die vorige Familie ganz. Aeltere Patches erreicht
  * nur ein Link; die Leiste zeigt sie dann als eigenen Knopf.
  * patches: neueste zuerst (meta.patches).

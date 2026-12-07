@@ -189,7 +189,10 @@ export default function TftMetaPulsePage() {
             onRegionsChange={setCompareRegions}
             bucket={data.bucket}
             days={filters.days}
-            patch={data.selectedPatch || data.currentPatch}
+            // Gewaehlter Patch-Filter wie die Listen: „current" zaehlt die
+            // letzten N Tage ueber Patchgrenzen, sonst lief jedes Fenster nur
+            // ueber den neuesten Patch und 3/4/5/7 Tage waren gleich (07.12.2026).
+            patch={filters.patch}
             assets={assets}
           />
         )}

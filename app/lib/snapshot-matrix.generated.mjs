@@ -471,7 +471,15 @@ export function establishedPatches(rows, min = PATCH_MIN_GAMES, set = null) {
 // (Migration 0045, liest tft_daily_crawl_meta). Eine Zahl einzelner Tage
 // liefert die RPC nicht; ein Ausfalltag mitten im Patch zaehlt also mit.
 // Das Set prueft der Aufrufer — der Helfer kennt kein Set.
-export const PREVIOUS_PATCH_MIN_DAYS = 3;
+//
+// 2 statt 3 Tage seit 07.12.2026 (User: „Es gab bereits einen b-Patch und wir
+// zeigen nichts an“): Der Set-Start-Patch 19.1 lief nur 01.–02.12. (597.272
+// Spiele) und fiel heraus — Patch-Gewinner, Patch Diff und das Δ der Listen
+// blieben bis 19.2 leer. Eintags-Patches (18.3, 18.5) bleiben ausgeschlossen
+// (F7(c), User-Entscheid „b“ 24.10.). Eine Spielzahl-Grenze wurde verworfen:
+// die Patch-Liste ist schon auf PATCH_MIN_GAMES gefiltert, und 18.3 (511.616,
+// ein Tag) laege zu nah an 19.1.
+export const PREVIOUS_PATCH_MIN_DAYS = 2;
 // Ausnahme Δ-Vergleich der Listen (tft-patch-delta.ts, User 24.10.2026): sein
 // „vs Vorpatch" ueberspringt zusaetzlich die eigene Patch-Familie (18.2b
 // vergleicht mit 18.1b, 18.2 ist dort die zweite Wahl „vs Haupt-Patch").

@@ -180,3 +180,11 @@ export function persistFilters(f: Filters): void {
     // Storage voll oder Privacy-Mode — Filter bleiben URL-only.
   }
 }
+
+/** Nur den Zeitraum in den gemeinsamen Speicher schreiben (Comp-Detailseite,
+ *  beim Klick auf die Tage-Auswahl): die Listen nehmen ihn beim Zurueckkehren,
+ *  die anderen gespeicherten Werte bleiben. Den Rang schreibt persistFilters nie. */
+export function persistDays(days: number): void {
+  if (typeof window === 'undefined') return;
+  persistFilters({ ...loadInitialFilters(new URLSearchParams()), days });
+}

@@ -127,12 +127,13 @@ export function RankOptions() {
 }
 
 // note: Zusatz am gewaehlten Eintrag (Items-Leiste ohne sichtbare Beschriftung:
-// Uhrzeit des Teiltags).
-export function DayOptions({ selected, note }: { selected?: number; note?: string | null } = {}) {
+// Uhrzeit des Teiltags). values: eigene Auswahl (Comp-Detail: nur die
+// vorgerechneten Zeitraeume), sonst 1–7.
+export function DayOptions({ selected, note, values = DAYS_OPTIONS }: { selected?: number; note?: string | null; values?: readonly number[] } = {}) {
   const { t } = useI18n();
   return (
     <>
-      {DAYS_OPTIONS.map(n => (
+      {values.map(n => (
         <option key={n} value={String(n)}>
           {n === 1 ? t('tft.filter.dayOne') : t('tft.filter.dayN').replace('{n}', String(n))}
           {note && n === selected ? ` · ${note}` : ''}

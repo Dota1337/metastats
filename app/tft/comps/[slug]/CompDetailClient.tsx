@@ -5,12 +5,13 @@ import { CURRENT_SET } from '../../../lib/current-set';
 import { useSearchParams, usePathname } from 'next/navigation';
 import { compDetailTarget } from '../../../lib/tft-comp-path';
 import { compDetailKey, detailFiltersFrom, listQuery } from '../../../lib/tft-detail-filters';
-import { DETAIL_MIN_GAMES } from '../../../lib/snapshot-matrix';
+import { DETAIL_DAYS, DETAIL_MIN_GAMES } from '../../../lib/snapshot-matrix';
+import { FILTER_DEFAULTS, persistDays } from '../../../lib/tft-filters';
 import type { CompDetailInitial } from '../../../lib/seo/comp-detail-data';
 import dynamic from 'next/dynamic';
 import Nav from '../../../components/Nav';
 import Footer from '../../../components/Footer';
-import TierFilter, { type TierBucket } from '../../../components/tft/TierFilter';
+import { tierBucketFromParam, type TierBucket } from '../../../components/tft/TierFilter';
 import EmptyData from '../../../components/tft/EmptyData';
 import ApiUnavailable from '../../../components/ApiUnavailable';
 import CompCard from '../../../components/tft/CompCard';
@@ -65,7 +66,7 @@ import { computeRoles, namedCarries, shownItems, componentCheckFromItems, sortUn
 import { compPath } from '../../../lib/tft-comp-path';
 import { TFT_HOME } from '../../../lib/games';
 import { TFT_DEFAULT_BUCKET } from '../../../lib/tft-tier-bucket';
-import { RegionOptions } from '../../../components/tft/StatsFilterBar';
+import { DayOptions, RankOptions, RegionOptions } from '../../../components/tft/StatsFilterBar';
 import { tipAttrs, tipEnabled } from '../../../lib/tft-tip';
 import UnitUnlockLock, { UnitLockFrame } from '../../../components/tft/UnitUnlockLock';
 import UnitHeroBadge from '../../../components/tft/UnitHeroBadge';
@@ -97,10 +98,11 @@ export default function TftCompDetailPage({ initial, routeKey, fallbackTitle = n
   const pathname = usePathname();
   // Region, Rang und Zeitraum aus der Adresse — dieselbe Funktion wie die
   // Startdaten (tft-detail-filters.ts), sonst passt deren Schluessel nie.
-  // Zeitraum wie in der Liste (1/3/7 Tage, Standard 3), damit Liste und Detail
-  // dieselben Zahlen zeigen.
+  // Zeitraum 1–7 wie in der Liste (Standard 3), damit Liste und Detail
+  // dieselben Zahlen zeigen; die Auswahl auf der Seite bietet die
+  // vorgerechneten Zeitraeume (DETAIL_DAYS, User 07.12.2026).
   const urlFilters = detailFiltersFrom(search);
-  const days = urlFilters.days;
+  const [days, setDays] = useState<number>(urlFilters.days);
   const [region, setRegion] = useState<string>(urlFilters.region);
   const [bucket, setBucket] = useState<TierBucket>(urlFilters.bucket);
   // Variant-Mode: family (default — alle Sub-Cluster der Family aggregiert) oder
@@ -120,13 +122,14 @@ export default function TftCompDetailPage({ initial, routeKey, fallbackTitle = n
     const next = new URLSearchParams(search.toString());
     if (region === 'all') next.delete('region'); else next.set('region', region);
     if (bucket === TFT_DEFAULT_BUCKET) next.delete('bucket'); else next.set('bucket', bucket);
+    if (days === FILTER_DEFAULTS.days) next.delete('days'); else next.set('days', String(days));
     const q = next.toString();
     const url = q ? `${pathname}?${q}` : pathname;
     if (window.location.pathname + window.location.search === url) return;
     // Sprungmarke (#abschnitt) behalten — sonst verliert ein geteilter Link sie
     // beim ersten Abgleich der Filter mit der URL.
     window.history.replaceState(null, '', url + window.location.hash);
-  }, [region, bucket, pathname, search]);
+  }, [region, bucket, days, pathname, search]);
 
   // Startdaten nur, wenn sie zu dieser Adresse gehoeren (Zurueck-Knopf nach
   // einem Rangwechsel: die Huelle kann aeltere Startdaten mitbringen).
@@ -185,6 +188,18 @@ export default function TftCompDetailPage({ initial, routeKey, fallbackTitle = n
     showLoaded(compDetailKey(slug, { region: next, bucket, days }, variantMode));
     setRegion(next);
   };
+  // Zeitraum: wie Rang und Region, dazu in den gemeinsamen Filter-Speicher —
+  // „← Comps“ fuehrt bei „Alle Raenge“ ohne Parameter zur Liste, die dann den
+  // gespeicherten Zeitraum nimmt. Nur beim Klick, nie beim Oeffnen eines Links.
+  const selectDays = (next: number) => {
+    showLoaded(compDetailKey(slug, { region, bucket, days: next }, variantMode));
+    setDays(next);
+    persistDays(next);
+  };
+  // Vorgerechnete Zeitraeume; kommt die Seite mit einem anderen (Listen-Link
+  // mit days=5), steht er zusaetzlich drin, sonst zeigte die Auswahl falsch an.
+  const dayChoices: number[] = (DETAIL_DAYS as readonly number[]).includes(days)
+    ? [...DETAIL_DAYS] : [...DETAIL_DAYS, days].sort((a, b) => a - b);
   const [compGuidesBundle, setCompGuidesBundle] = useState<Awaited<ReturnType<typeof loadCompGuidesBundle>> | null>(null);
   const [trendDays, setTrendDays] = useState<14 | 30>(14);
   const [trendPoints, setTrendPoints] = useState<Array<{
@@ -587,8 +602,12 @@ export default function TftCompDetailPage({ initial, routeKey, fallbackTitle = n
           Spalten bleiben (Unit-Wirkung ≥ 460, Items ≥ 580). Prozent statt vw,
           damit die Scrollleiste nicht mitzaehlt. */}
       <div className={`max-w-[1400px] ${wide ? 'min-[100rem]:max-w-[1920px] min-[100rem]:px-[clamp(1.5rem,calc((100%_-_1552px)_/_2),108px)]' : ''} mx-auto px-4 sm:px-6 py-6`}>
-        <div className="flex flex-wrap items-center justify-end gap-2 mb-4">
-          <a href={withLang(`${TFT_HOME}${listQuery({ region, bucket, days })}`)} className="mr-auto inline-flex items-center py-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.comps')}</a>
+        {/* Eine Kopfzeile (User 07.12.2026): links Rueckweg, Vergleich und die
+            Filter (Rang als Auswahlfeld wie in der Liste, sonst passt die Zeile
+            bei 1440 px nicht), rechts Anteil + „Alle Spiele | Perfekt getroffen“.
+            Anteil und Umschalter brechen nur gemeinsam um. */}
+        <div className="flex flex-wrap items-center gap-2 mb-4">
+          <a href={withLang(`${TFT_HOME}${listQuery({ region, bucket, days })}`)} className="mr-2 inline-flex items-center py-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.comps')}</a>
           <a
             href={withLang(`/tft/comps?compareA=${encodeURIComponent(trendSlug ?? slug)}`)}
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-surface-raised border border-border-subtle text-fg-secondary hover:text-white hover:border-accent-a50 text-xs transition-colors"
@@ -602,7 +621,14 @@ export default function TftCompDetailPage({ initial, routeKey, fallbackTitle = n
             </svg>
             <span className="hidden sm:inline">{t('tft.compare.fromDetail')}</span>
           </a>
-          <TierFilter value={bucket} onChange={selectBucket} />
+          <select
+            value={bucket}
+            onChange={e => selectBucket(tierBucketFromParam(e.target.value))}
+            className="bg-surface-raised border border-border-subtle rounded text-white text-xs px-2 py-1.5"
+            aria-label={t('tft.filter.bucket')}
+          >
+            <RankOptions />
+          </select>
           <select
             value={region}
             onChange={e => selectRegion(e.target.value)}
@@ -611,6 +637,40 @@ export default function TftCompDetailPage({ initial, routeKey, fallbackTitle = n
           >
             <RegionOptions />
           </select>
+          <select
+            value={String(days)}
+            onChange={e => selectDays(Number(e.target.value))}
+            className="bg-surface-raised border border-border-subtle rounded text-white text-xs px-2 py-1.5"
+            aria-label={t('tft.filter.days')}
+          >
+            <DayOptions values={dayChoices} />
+          </select>
+          {comp && hasPerfect && (
+            <div className="ml-auto flex items-center gap-2">
+              {share != null && (
+                <span className="text-xs text-fg-muted tabular-nums">
+                  {t('tft.comp.perfect.share').replace('{n}', String(Math.round(share * 100)))}
+                </span>
+              )}
+              <div className="flex gap-1 bg-surface-raised border border-border-subtle rounded p-0.5" role="group" aria-label={t('tft.comp.perfect.aria')}>
+                {[false, true].map(on => (
+                  <button
+                    key={on ? 'perfect' : 'all'}
+                    type="button"
+                    aria-pressed={perfectOn === on}
+                    onClick={() => choosePerfect(on)}
+                    className={`px-2.5 py-0.5 text-xs rounded ${
+                      perfectOn === on
+                        ? 'bg-accent-fill text-white'
+                        : 'text-fg-secondary hover:text-white'
+                    }`}
+                  >
+                    {t(on ? 'tft.comp.perfect.on' : 'tft.comp.perfect.all')}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {!comp && fallbackTitle && <h1 className="sr-only">{fallbackTitle}</h1>}
@@ -639,32 +699,6 @@ export default function TftCompDetailPage({ initial, routeKey, fallbackTitle = n
                 Am Handy erst links, dann rechts — das 3★-Ergebnis steht dort
                 deshalb zusaetzlich vor dem Raster.
                 ═══════════════════════════════════════════════════════════ */}
-            {hasPerfect && (
-              <div className="flex items-center justify-end gap-2 mb-2 flex-wrap">
-                {share != null && (
-                  <span className="text-xs text-fg-muted tabular-nums">
-                    {t('tft.comp.perfect.share').replace('{n}', String(Math.round(share * 100)))}
-                  </span>
-                )}
-                <div className="flex gap-1 bg-surface-raised border border-border-subtle rounded p-0.5" role="group" aria-label={t('tft.comp.perfect.aria')}>
-                  {[false, true].map(on => (
-                    <button
-                      key={on ? 'perfect' : 'all'}
-                      type="button"
-                      aria-pressed={perfectOn === on}
-                      onClick={() => choosePerfect(on)}
-                      className={`px-2.5 py-0.5 text-xs rounded ${
-                        perfectOn === on
-                          ? 'bg-accent-fill text-white'
-                          : 'text-fg-secondary hover:text-white'
-                      }`}
-                    >
-                      {t(on ? 'tft.comp.perfect.on' : 'tft.comp.perfect.all')}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
             <CompCard
               comp={comp}
               assets={assets}
@@ -1084,8 +1118,8 @@ export default function TftCompDetailPage({ initial, routeKey, fallbackTitle = n
                   <section className="mt-5 bg-surface-base border border-border-subtle rounded p-4">
                     <h2 className="text-fg-secondary text-xs uppercase tracking-widest mb-3">{t('tft.comp.matchups')}</h2>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <MatchupColumn title={t('tft.comp.beats')}   color="#3ecf8e" edges={comp.counters.beats}   assets={assets} bucket={bucket} t={t} />
-                      <MatchupColumn title={t('tft.comp.losesTo')} color="var(--pos-loss-text)" edges={comp.counters.losesTo} assets={assets} bucket={bucket} t={t} />
+                      <MatchupColumn title={t('tft.comp.beats')}   color="#3ecf8e" edges={comp.counters.beats}   assets={assets} bucket={bucket} days={days} t={t} />
+                      <MatchupColumn title={t('tft.comp.losesTo')} color="var(--pos-loss-text)" edges={comp.counters.losesTo} assets={assets} bucket={bucket} days={days} t={t} />
                     </div>
                   </section>
                 )}
@@ -1167,14 +1201,17 @@ function dedupeMatchupEdges(edges: CounterEdge[] | undefined): CounterEdge[] {
   );
 }
 
-function MatchupColumn({ title, color, edges, assets, bucket, t }: {
+function MatchupColumn({ title, color, edges, assets, bucket, days, t }: {
   title: string;
   color: string;
   edges?: CounterEdge[];
   assets: TftAssetsBundle | null;
   bucket: string;
+  days: number;
   t: (k: any) => string;
 }) {
+  // Gegner-Seite mit demselben Zeitraum (Standard 3 bleibt aus der Adresse).
+  const daysQ = days === FILTER_DEFAULTS.days ? '' : `&days=${days}`;
   const { withLang, lang } = useI18n();
   const merged = dedupeMatchupEdges(edges);
   return (
@@ -1200,7 +1237,7 @@ function MatchupColumn({ title, color, edges, assets, bucket, t }: {
             return (
               <a
                 key={e.opponent}
-                href={withLang(`${compPath(e.opponent)}?bucket=${bucket}`)}
+                href={withLang(`${compPath(e.opponent)}?bucket=${bucket}${daysQ}`)}
                 title={tipEnabled() ? undefined : `${traitName} · ${carryName}`}
                 className="flex items-start gap-2 hover:opacity-80 transition"
               >

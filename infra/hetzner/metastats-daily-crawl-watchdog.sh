@@ -26,8 +26,8 @@ LOG_PREFIX="[daily-crawl-watchdog]"
 # is live. Der Publisher steht seit 09.12.2026 NICHT mehr in der Liste: er teilt
 # den Riot-Schluessel nicht, und als er 07.–09.12. hing, wurden alle 8 Laeufe
 # des Waechters uebersprungen (Tage blieben liegen). Nachhol-Laeufe neben dem
-# Publisher gab es schon vorher (catchup nach dem Nachtlauf). `systemctl is-active` returns exit 3
-# for activating/inactive/failed; `|| true` keeps the real status string in
+# Publisher gab es schon vorher (catchup nach dem Nachtlauf).
+# `systemctl is-active` returns exit 3 for activating/inactive/failed; `|| true` keeps the real status string in
 # $state instead of letting the non-zero exit clobber it (the `|| echo inactive`
 # bug from 2026-06-20).
 for svc in metastats-daily-crawl \

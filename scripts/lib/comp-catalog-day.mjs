@@ -340,7 +340,7 @@ export async function resolveCatalogDay({
   retryBudgetMs = DECIDE_RETRY_BUDGET_MS, retryWaitMs = DECIDE_RETRY_WAIT_MS,
 }) {
   const classic = (reason, save) => ({ kind: 'use', decision: { mode: 'classic', reason, set, patch }, catalog: null, save });
-  const useCatalog = (d, catalog, save) => ({
+  const catalogUse = (d, catalog, save) => ({
     kind: 'use',
     decision: { mode: 'catalog', reason: d.reason, catalogId: d.catalogId, hash: d.hash, set, patch },
     catalog,
@@ -392,7 +392,7 @@ export async function resolveCatalogDay({
     })();
     if (chk?.ok && chk.catalogId === cd.catalogId && chk.hash === cd.hash) {
       log(`[comp-catalog] ${day}: Katalog ${cd.catalogId} aus der lokalen Datei, ohne Datenbank`);
-      return useCatalog(cd, chk.catalog, !sameLabel);
+      return catalogUse(cd, chk.catalog, !sameLabel);
     }
     const got = await withRetry(`Katalog ${cd.catalogId} lesen`, async () => ({ ok: true, value: await loadById(cd.catalogId) }));
     if (!got.ok) return deferOrFallback(`Katalog ${cd.catalogId} nicht lesbar: ${got.why}`);
@@ -405,7 +405,7 @@ export async function resolveCatalogDay({
       warn(`[comp-catalog] ${day}: Katalog ${cd.catalogId} hat Regeln ${v.catalog.version}, der Code ${CATALOG_RULES.version} — zaehle klassisch`);
       return classic('rules-changed', false);
     }
-    return useCatalog(cd, v.catalog, !sameLabel);
+    return catalogUse(cd, v.catalog, !sameLabel);
   }
 
   const got = await withRetry('Tagesentscheid', async () => {
@@ -415,6 +415,6 @@ export async function resolveCatalogDay({
   });
   if (!got.ok) return deferOrFallback(got.why);
   const d = got.value;
-  if (d.mode === 'catalog') return useCatalog(d, d.catalog ?? null, true);
+  if (d.mode === 'catalog') return catalogUse(d, d.catalog ?? null, true);
   return classic(d.reason, true);
 }

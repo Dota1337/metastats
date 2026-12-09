@@ -389,7 +389,7 @@ async function prepareCatalogDay(targetDay, label, cursor) {
       warn: msg => console.error(`    ${msg}`),
     });
     if (res.kind === 'defer') return { defer: res };
-    return useCatalogDecision(targetDay, cursor, res);
+    return applyCatalogDecision(targetDay, cursor, res);
   } catch (err) {
     // Nur Programmfehler landen hier (Datenbank-Fehler faengt resolveCatalogDay).
     console.error(`    [comp-catalog] Tagesentscheid fehlgeschlagen: ${err.message} — klassisch`);
@@ -405,7 +405,7 @@ function readCatalogFileOf(day) {
 }
 
 // Entscheid uebernehmen: ggf. im Cursor speichern, Katalog-Datei fuer die Kinder schreiben.
-function useCatalogDecision(targetDay, cursor, res) {
+function applyCatalogDecision(targetDay, cursor, res) {
   const decision = res.save ? setCatalogDecision(cursor, res.decision) : res.decision;
   console.log(`    [comp-catalog] ${targetDay}: ${decision.mode}${decision.catalogId ? ` (Katalog ${decision.catalogId})` : ''}, Grund ${decision.reason}`);
   if (decision.mode !== 'catalog') return { decision, args: [], file: null };
@@ -682,7 +682,7 @@ async function main() {
         + ' — kein Fehlversuch, catchup/Waechter holen den Tag nach');
       process.exit(DEFER_EXIT_CODE);
     }
-    catalogDay = useCatalogDecision(targetDay, cursor, catalogDayFallback({
+    catalogDay = applyCatalogDecision(targetDay, cursor, catalogDayFallback({
       day: targetDay, set: label.set, patch: label.patch, readFile: readCatalogFileOf,
       why: `Zurueckstellung nicht speicherbar (${reason})`, warn: msg => console.error(`    ${msg}`),
     }));

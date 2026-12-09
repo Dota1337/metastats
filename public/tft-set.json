@@ -4,10 +4,10 @@
   "mutator": "TFTSet19",
   "latestPatch": "19.1",
   "lolPatch": null,
-  "ddragonVersion": "16.23.1",
+  "ddragonVersion": "16.24.1",
   "patchOverride": null,
   "detectedAt": "2026-12-02T02:20:20.242Z",
-  "lastCheckedAt": "2026-12-08T02:20:20.131Z",
+  "lastCheckedAt": "2026-12-09T02:20:21.130Z",
   "history": [
     {
       "setNumber": 18,

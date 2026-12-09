@@ -43,13 +43,19 @@ EnvironmentFile=/etc/metastats-crawler/env
 # Notbremse 22 h (09.12.2026), kein Arbeitslimit: laengster Lauf 11,1 h
 # (Journal 18.11.–09.12., inkl. Warten auf den Marktwert unten). 22 h endet vor
 # dem naechsten Nachtlauf. Reisst sie, ist die Unit 'failed' (kein OnSuccess)
-# und der Vertrag box/fehlgeschlagene-dienste meldet sich. Frist zaehlt ab Start
-# inkl. ExecStartPre; nach daemon-reload auch fuer einen laufenden Lauf —
-# Aenderungen nur ausrollen, wenn er nicht laeuft.
+# und der Vertrag box/fehlgeschlagene-dienste meldet sich. systemd misst ab dem
+# letzten Zustandswechsel (beobachtet am Publisher 09.12.), das Warten auf den
+# Marktwert unten ist also ein eigener Schritt mit eigener 4-h-Grenze.
+# Ausrollen am besten, wenn der Lauf nicht laeuft.
 TimeoutStartSec=22h
 # Graceful-stop headroom: the child catches SIGTERM to write partial aggregates;
 # give it 10 min before SIGKILL (default 90s could cut the write short).
 TimeoutStopSec=600
+# Exit 75 = Tag zurueckgestellt, weil die Datenbank fuer den Katalog-Entscheid
+# nicht erreichbar war (comp-catalog-day.mjs resolveCatalogDay, 09.12.2026).
+# Kein Fehler: catchup (OnSuccess) und der Waechter holen den Tag nach.
+# Nebenwirkung: der Marktwert (OnSuccess) startet dann schon jetzt.
+SuccessExitStatus=75
 # Warten auf den Marktwert-Snapshot statt ihn abzuwuergen (2026-09-13). Er
 # haengt per OnSuccess an diesem Lauf und teilt den Riot-Schluessel; seit dem
 # 05:45-Start laeuft er bis in die Nacht und kann um 05:45 noch aktiv sein.

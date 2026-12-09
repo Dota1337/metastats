@@ -1281,11 +1281,12 @@ async function checkTraitStyleAxis(c, r) {
 }
 
 /**
- * Vertrag comp-catalog-days (Comp-Katalog Phase 3, Migration 0102): ist der
- * neueste Crawl-Tag ein Katalog-Tag, muessen alle Regionen des Tages markiert
+ * Vertrag comp-catalog-days (Comp-Katalog Phase 3, Migration 0102): ist ein
+ * Crawl-Tag ein Katalog-Tag, muessen alle Regionen des Tages markiert
  * sein (crawl_meta.catalog_id) und ihre Comp-Zeilen Perfekt-Zaehler tragen.
  * Eine unmarkierte Region (klassischer Wiederholungslauf) faellt aus jedem
- * Katalog-Vergleich zum Vorpatch heraus (p_assign) → gelb. Eine markierte
+ * Katalog-Vergleich zum Vorpatch heraus (p_assign) → rot seit 09.12.2026
+ * (vorher gelb; der Tag verschwand so still aus Rising). Eine markierte
  * Region ohne einen einzigen Perfekt-Zaehler heisst: der Sammler bewertet
  * nichts, der Schalter „Perfekt getroffen“ verschwindet → rot. Ohne
  * Katalog-Tag (Schalter aus, Anlauf des ersten Patches eines Sets) gruen — ausser
@@ -1313,31 +1314,68 @@ export function evaluateCompCatalogDays({ day, metaRows, perfectByRegion, expect
   if (noPerfect.length > 0) {
     return { status: 'broken', detail: `${day} Katalog-Tag, aber ohne Perfekt-Zaehler: ${noPerfect.join(', ')}` };
   }
+  // Gemischter Tag (User 09.12.2026: rot statt gelb): die klassisch gezaehlten
+  // Regionen verlieren ~10 % ihrer Bretter, und Rising/Vorpatch-Vergleich
+  // nehmen den Tag gar nicht (mode 'none'). Nachzaehlen: recount-comp-day.mjs.
   if (unmarked.length > 0) {
-    return { status: 'warn', detail: `${day} Katalog-Tag, klassisch gezaehlt: ${unmarked.join(', ')} — fehlt im Vergleich zum Vorpatch` };
+    return { status: 'broken', detail: `${day} gemischt gezaehlt, klassisch: ${unmarked.join(', ')} — mit scripts/recount-comp-day.mjs nachzaehlen` };
   }
   return { status: 'ok', detail: `${day} Katalog-Tag: ${marked.length} Regionen markiert, Perfekt-Zaehler in allen` };
+}
+
+/**
+ * Mehrere Tage (die letzten `lookbackDays`, Vorfall 09.12.2026: geprueft wurde
+ * nur der neueste Tag, ein gemischter Vortag blieb unbemerkt). Schlechtester
+ * Stand gewinnt; im Text nur die Tage, die nicht gruen sind (sonst der neueste).
+ * @param {{ day: string, metaRows: object[], perfectByRegion: Map<string, number>, expected?: object|null }[]} days
+ */
+export function evaluateCompCatalogWindow(days) {
+  if (!days.length) return { status: 'skipped', detail: 'kein Crawl-Tag im laufenden Set' };
+  const rank = { ok: 0, skipped: 0, warn: 1, broken: 2 };
+  const res = days.map(d => evaluateCompCatalogDays(d));
+  const worst = res.reduce((a, b) => (rank[b.status] > rank[a.status] ? b : a));
+  if (worst.status === 'ok' || worst.status === 'skipped') return res[0];
+  return { status: worst.status, detail: res.filter(x => x.status === 'warn' || x.status === 'broken').map(x => x.detail).join(' | ') };
 }
 
 async function checkCompCatalogDays(c, r) {
   const set = readCurrentSet();
   if (set == null) return r('error', 'public/tft-set.json fehlt oder hat keine Set-Nummer');
   if (c.backend !== 'supabase') return r('error', 'comp-catalog-days prueft nur Supabase');
-  const day = await supaMaxDate('tft_daily_crawl_meta', 'day', `&set_number=eq.${set}`);
-  let metaRows = [];
-  const perfectByRegion = new Map();
-  let expected = null;
-  if (day) {
-    metaRows = await (await supaGet(`tft_daily_crawl_meta?select=region,catalog_id,patch&set_number=eq.${set}&day=eq.${day}`)).json();
-    const marked = [...new Set(metaRows.filter(m => m.catalog_id != null).map(m => m.region))];
-    for (const rg of marked) {
-      if (!/^[a-z0-9]+$/.test(rg)) throw new Error(`Region ungueltig: ${JSON.stringify(rg)}`);
-      perfectByRegion.set(rg, await supaCount('tft_daily_comp_stats',
-        `&set_number=eq.${set}&day=eq.${day}&region=eq.${rg}&perfect_games=not.is.null`));
-    }
-    expected = marked.length === 0 ? await catalogDayExpected(set, day, metaRows) : null;
+  const newest = await supaMaxDate('tft_daily_crawl_meta', 'day', `&set_number=eq.${set}`);
+  if (!newest) return r('skipped', 'kein Crawl-Tag im laufenden Set');
+  // Die letzten N Tage aus einer Abfrage (Tag × Region × Rang ≈ 150 Zeilen je Tag).
+  const lookback = Math.max(1, Number(c.lookbackDays ?? 3));
+  const from = new Date(Date.parse(`${newest}T00:00:00Z`) - (lookback - 1) * 86_400_000).toISOString().slice(0, 10);
+  const rows = await (await supaGet(
+    `tft_daily_crawl_meta?select=day,region,catalog_id,patch&set_number=eq.${set}&day=gte.${from}&day=lte.${newest}&limit=5000`,
+  )).json();
+  const byDay = new Map();
+  for (const m of rows) {
+    const d = String(m.day).slice(0, 10);
+    if (!byDay.has(d)) byDay.set(d, []);
+    byDay.get(d).push(m);
   }
-  const res = evaluateCompCatalogDays({ day, metaRows, perfectByRegion, expected });
+  const days = [];
+  for (const day of [...byDay.keys()].sort().reverse()) {
+    const metaRows = byDay.get(day);
+    const marked = [...new Set(metaRows.filter(m => m.catalog_id != null).map(m => m.region))];
+    const perfectByRegion = new Map();
+    // Perfekt-Zaehler nur fuer den neuesten Tag (15 Abfragen statt 45); die
+    // Zaehlart prueft jeder Tag.
+    if (day === newest) {
+      for (const rg of marked) {
+        if (!/^[a-z0-9]+$/.test(rg)) throw new Error(`Region ungueltig: ${JSON.stringify(rg)}`);
+        perfectByRegion.set(rg, await supaCount('tft_daily_comp_stats',
+          `&set_number=eq.${set}&day=eq.${day}&region=eq.${rg}&perfect_games=not.is.null`));
+      }
+    } else {
+      for (const rg of marked) perfectByRegion.set(rg, 1);
+    }
+    const expected = marked.length === 0 ? await catalogDayExpected(set, day, metaRows) : null;
+    days.push({ day, metaRows, perfectByRegion, expected });
+  }
+  const res = evaluateCompCatalogWindow(days);
   return r(res.status, res.detail);
 }
 

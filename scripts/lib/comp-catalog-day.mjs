@@ -167,7 +167,7 @@ export async function decideDay({ day, set, patch, switchOn, store, isUnit, hero
       log(`[comp-catalog] WARNUNG Tagesentscheid fuer ${day} fehlgeschlagen, weiter mit Katalog ${fb.catalogId} vom ${fb.day}: ${err.message}`);
       return { mode: 'catalog', reason: 'error-prev', catalogId: fb.catalogId, hash: fb.hash, catalog: fb.catalog, ...base };
     }
-    log(`[comp-catalog] Tagesentscheid fuer ${day} fehlgeschlagen, sammle klassisch: ${err.message}`);
+    log(`[comp-catalog] Tagesentscheid fuer ${day} fehlgeschlagen, keine Ersatz-Version: ${err.message}`);
     return { mode: 'classic', reason: 'error', ...base };
   }
 }
@@ -242,4 +242,179 @@ export function checkCatalogFile(body, { set, patch, day }) {
   const catalog = { version: body.rulesVersion, comps: body.comps };
   if (catalogHash(catalog) !== body.hash) return { ok: false, error: 'Pruefsumme passt nicht' };
   return { ok: true, catalog, catalogId: body.catalogId, hash: body.hash, heroes: body.heroes };
+}
+
+// --- Tagesentscheid im Treiber: Datei, Wiederholung, Zurueckstellen ---------
+// Vorfall 09.12.2026: der Nachhol-Lauf um 12:33 MEZ erreichte die Datenbank
+// kurz nicht und zaehlte vn2 klassisch, obwohl der Cursor Katalog 71 festhielt
+// und die passende Datei comp-catalog-2026-12-08.json daneben lag — ein
+// gemischter Tag, Rising war leer. Seither (User 09.12.2026, hoechstens 3
+// Zurueckstellungen, danach die Datei vom Vortag):
+//  1. Cursor-Entscheid Katalog + gueltige lokale Datei → ohne Datenbank.
+//  2. Sonst Datenbank mit Wiederholung; neue Versuche nur innerhalb von
+//     DECIDE_RETRY_BUDGET_MS. 'error' aus decideDay gilt als voruebergehend
+//     und wird nie gespeichert.
+//  3. Weiter voruebergehend → Lauf zurueckstellen (Exit DEFER_EXIT_CODE, ohne
+//     Fehlversuch). Der Zaehler im Cursor steigt nur bei mindestens
+//     DEFER_COUNT_GAP_MS Abstand: catchup startet sofort einen Nachhol-Lauf,
+//     der soll nicht mitzaehlen.
+//  4. Nach DEFER_MAX Zurueckstellungen: neueste gueltige lokale Katalog-Datei
+//     der letzten PREV_FILE_MAX_AGE_DAYS Tage (gleiches Set, Regeln, Zuordnung,
+//     Pruefsumme), sonst klassisch — gespeichert und laut.
+//  5. Dauerhafte Fehler (Katalog weg, Pruefsumme, Regeln geaendert, Datei von
+//     den Sammlern DEFER_MAX-mal abgelehnt) → klassisch, laut. Waren schon
+//     Regionen mit Katalog fertig, ist der Tag gemischt; der Vertrag
+//     daily-crawl/comp-catalog-days meldet das rot.
+//  6. Patch-Name innerhalb derselben Familie umbenannt (18.5 → 18.5b): der
+//     Entscheid bleibt, nur mit dem neuen Namen.
+// Abhaengigkeiten werden hereingereicht (testbar ohne Datenbank und Dateien).
+
+export const DECIDE_RETRY_BUDGET_MS = 15 * 60_000;
+export const DECIDE_RETRY_WAIT_MS = 60_000;
+export const DEFER_MAX = 3;
+export const DEFER_COUNT_GAP_MS = 60 * 60_000;
+export const DEFER_EXIT_CODE = 75;
+export const PREV_FILE_MAX_AGE_DAYS = 3;
+
+/**
+ * Zurueckstell-Zaehler fortschreiben. Er steigt nur, wenn die letzte gezaehlte
+ * Zurueckstellung mindestens `gapMs` her ist (oder es noch keine gab).
+ * @returns {{ count: number, lastAt: string, reason: string }}
+ */
+export function nextDeferral(prev, { now, reason, gapMs = DEFER_COUNT_GAP_MS }) {
+  const count = Number.isInteger(prev?.count) && prev.count > 0 ? prev.count : 0;
+  const lastMs = Date.parse(prev?.lastAt ?? '');
+  if (count === 0 || !Number.isFinite(lastMs) || now - lastMs >= gapMs) {
+    return { count: count + 1, lastAt: new Date(now).toISOString(), reason };
+  }
+  return { count, lastAt: prev.lastAt, reason };
+}
+
+const tryRead = (readFile, d) => { try { return readFile(d) ?? null; } catch { return null; } };
+
+/**
+ * Neueste gueltige lokale Katalog-Datei vor `day` (hoechstens `maxAgeDays`
+ * Tage zurueck, gleiches Set), geprueft gegen ihren eigenen Tag und Patch.
+ */
+export function prevDayCatalogFile({ day, set, readFile, maxAgeDays = PREV_FILE_MAX_AGE_DAYS }) {
+  for (let i = 1; i <= maxAgeDays; i++) {
+    const d = addDays(day, -i);
+    const body = tryRead(readFile, d);
+    if (!body || body.set !== set) continue;
+    const chk = checkCatalogFile(body, { set, patch: body.patch, day: d });
+    if (chk.ok) return { day: d, ...chk };
+  }
+  return null;
+}
+
+/** Letzter Rueckfall nach DEFER_MAX Zurueckstellungen (oder wenn der Zaehler nicht speicherbar ist). */
+export function catalogDayFallback({ day, set, patch, readFile, why, warn = () => {} }) {
+  const prev = prevDayCatalogFile({ day, set, readFile });
+  if (prev) {
+    warn(`[comp-catalog] ${day}: ${why} — zaehle mit Katalog ${prev.catalogId} aus der Datei vom ${prev.day}`);
+    return {
+      kind: 'use',
+      decision: { mode: 'catalog', reason: 'deferred-prev-file', catalogId: prev.catalogId, hash: prev.hash, set, patch },
+      catalog: prev.catalog,
+      save: true,
+    };
+  }
+  warn(`[comp-catalog] ${day}: ${why} — keine gueltige Katalog-Datei der letzten ${PREV_FILE_MAX_AGE_DAYS} Tage, zaehle klassisch`);
+  return { kind: 'use', decision: { mode: 'classic', reason: 'deferred-max', set, patch }, catalog: null, save: true };
+}
+
+/**
+ * Tagesentscheid fuer den Treiber (Regeln oben).
+ * @param {{ day: string, set: number, patch: string,
+ *   cursorDecision?: object|null, deferral?: { count: number, lastAt: string, reason: string }|null,
+ *   readFile: (day: string) => object|null, loadById: (id: number) => Promise<{ hash: string, catalog: object }|null>,
+ *   decide: () => Promise<object>, now?: () => number, sleep?: (ms: number) => Promise<void>,
+ *   log?: (m: string) => void, warn?: (m: string) => void, retryBudgetMs?: number, retryWaitMs?: number }} o
+ * @returns {Promise<{ kind: 'use', decision: object, catalog: object|null, save: boolean }
+ *   | { kind: 'defer', reason: string, deferral: { count: number, lastAt: string, reason: string } }>}
+ */
+export async function resolveCatalogDay({
+  day, set, patch, cursorDecision = null, deferral = null, readFile, loadById, decide,
+  now = () => Date.now(), sleep = ms => new Promise(res => setTimeout(res, ms)),
+  log = () => {}, warn = () => {},
+  retryBudgetMs = DECIDE_RETRY_BUDGET_MS, retryWaitMs = DECIDE_RETRY_WAIT_MS,
+}) {
+  const classic = (reason, save) => ({ kind: 'use', decision: { mode: 'classic', reason, set, patch }, catalog: null, save });
+  const useCatalog = (d, catalog, save) => ({
+    kind: 'use',
+    decision: { mode: 'catalog', reason: d.reason, catalogId: d.catalogId, hash: d.hash, set, patch },
+    catalog,
+    save,
+  });
+
+  // fn liefert { ok: true, value } oder { ok: false, why }; Werfen gilt als voruebergehend.
+  const withRetry = async (what, fn) => {
+    const deadline = now() + retryBudgetMs;
+    let why = 'unbekannt';
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const res = await fn();
+        if (res.ok) return res;
+        why = res.why;
+      } catch (err) {
+        why = err?.message ?? String(err);
+      }
+      if (now() + retryWaitMs > deadline) return { ok: false, why };
+      warn(`[comp-catalog] ${day}: ${what} fehlgeschlagen (Versuch ${attempt}): ${why} — neuer Versuch in ${Math.round(retryWaitMs / 1000)} s`);
+      await sleep(retryWaitMs);
+    }
+  };
+
+  const deferOrFallback = why => {
+    if ((deferral?.count ?? 0) >= DEFER_MAX) {
+      return catalogDayFallback({ day, set, patch, readFile, why: `nach ${DEFER_MAX} Zurueckstellungen weiter ${why}`, warn });
+    }
+    return { kind: 'defer', reason: why, deferral: nextDeferral(deferral, { now: now(), reason: why }) };
+  };
+
+  const cd = cursorDecision;
+  if (cd) {
+    const sameLabel = cd.set === set && cd.patch === patch;
+    const sameFamily = cd.set === set && patchFamily(cd.patch) === patchFamily(patch);
+    if (!sameLabel && !sameFamily) {
+      warn(`[comp-catalog] Entscheid aus der Cursor-Datei gilt fuer ${cd.set}/${cd.patch}, Lauf ${set}/${patch} — klassisch`);
+      return classic('label-changed', false);
+    }
+    if (!sameLabel) log(`[comp-catalog] ${day}: Patch-Name ${cd.patch} → ${patch} in derselben Familie, Entscheid bleibt`);
+    if (cd.mode !== 'catalog') return classic(cd.reason, !sameLabel);
+    if (deferral?.reason === 'catalog-rejected' && (deferral.count ?? 0) >= DEFER_MAX) {
+      warn(`[comp-catalog] ${day}: Katalog-Datei ${deferral.count}-mal von den Sammlern abgelehnt — zaehle klassisch`);
+      return classic('catalog-rejected', true);
+    }
+    const chk = (() => {
+      const body = tryRead(readFile, day);
+      return body ? checkCatalogFile(body, { set, patch: cd.patch, day }) : null;
+    })();
+    if (chk?.ok && chk.catalogId === cd.catalogId && chk.hash === cd.hash) {
+      log(`[comp-catalog] ${day}: Katalog ${cd.catalogId} aus der lokalen Datei, ohne Datenbank`);
+      return useCatalog(cd, chk.catalog, !sameLabel);
+    }
+    const got = await withRetry(`Katalog ${cd.catalogId} lesen`, async () => ({ ok: true, value: await loadById(cd.catalogId) }));
+    if (!got.ok) return deferOrFallback(`Katalog ${cd.catalogId} nicht lesbar: ${got.why}`);
+    const v = got.value;
+    if (!v || v.hash !== cd.hash || !v.catalog?.comps?.length) {
+      warn(`[comp-catalog] ${day}: Katalog ${cd.catalogId} aus der Cursor-Datei fehlt in der Datenbank oder passt nicht — zaehle klassisch`);
+      return classic('cursor-catalog-missing', false);
+    }
+    if (v.catalog.version !== CATALOG_RULES.version) {
+      warn(`[comp-catalog] ${day}: Katalog ${cd.catalogId} hat Regeln ${v.catalog.version}, der Code ${CATALOG_RULES.version} — zaehle klassisch`);
+      return classic('rules-changed', false);
+    }
+    return useCatalog(cd, v.catalog, !sameLabel);
+  }
+
+  const got = await withRetry('Tagesentscheid', async () => {
+    const d = await decide();
+    if (!d || (d.mode === 'classic' && d.reason === 'error')) return { ok: false, why: 'Datenbank-Fehler im Tagesentscheid' };
+    return { ok: true, value: d };
+  });
+  if (!got.ok) return deferOrFallback(got.why);
+  const d = got.value;
+  if (d.mode === 'catalog') return useCatalog(d, d.catalog ?? null, true);
+  return classic(d.reason, true);
 }

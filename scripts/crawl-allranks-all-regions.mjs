@@ -76,9 +76,12 @@ import {
 import {
   DEFAULT_K, DEFAULT_MAX_ATTEMPTS, cursorPath, startSeed, readCursor,
   markCompleted, recordAttempt, isSettled, selectTodo, selectGapDay,
-  migrateLegacyCursor, pruneOldCursors, setCatalogDecision, CURSOR_DIR,
+  migrateLegacyCursor, pruneOldCursors, setCatalogDecision, writeCursor, CURSOR_DIR,
 } from './lib/daily-crawl-cursor.mjs';
-import { decideDay, buildAfterLoop, catalogFileBody, catalogCollectOn } from './lib/comp-catalog-day.mjs';
+import {
+  decideDay, buildAfterLoop, catalogFileBody, catalogCollectOn,
+  resolveCatalogDay, catalogDayFallback, nextDeferral, DEFER_MAX, DEFER_EXIT_CODE,
+} from './lib/comp-catalog-day.mjs';
 import { createCatalogStore, unitCheckForSet } from './lib/comp-catalog-store.mjs';
 import { heroIdsFor } from '../app/lib/tft-hero-builds.mjs';
 import { loadCurrentSet } from './lib/current-set.mjs';
@@ -371,37 +374,45 @@ async function prepareCatalogDay(targetDay, label, cursor) {
   }
   if (label.error) return classic('no-label');
   try {
-    let decision = cursor.catalogDecision;
-    if (decision && (decision.set !== label.set || decision.patch !== label.patch)) {
-      console.log(`    [comp-catalog] Entscheid aus der Cursor-Datei gilt fuer ${decision.set}/${decision.patch}, Lauf ${label.set}/${label.patch} — klassisch`);
-      return classic('label-changed');
-    }
-    let catalog = null;
-    if (decision?.mode === 'catalog') {
-      const v = await withCatalogStore(store => store.versionById(decision.catalogId));
-      if (!v || v.hash !== decision.hash) {
-        console.error(`    [comp-catalog] Katalog ${decision.catalogId} aus der Cursor-Datei nicht lesbar — Regionen dieses Laufs klassisch`);
-        return classic('cursor-catalog-missing');
-      }
-      catalog = v.catalog;
-    } else if (!decision) {
-      const d = await withCatalogStore(store => decideDay({
+    // Regeln (lokale Datei, Wiederholung, Zurueckstellen, Vortages-Datei):
+    // resolveCatalogDay in scripts/lib/comp-catalog-day.mjs (Vorfall 09.12.2026).
+    const res = await resolveCatalogDay({
+      day: targetDay, set: label.set, patch: label.patch,
+      cursorDecision: cursor.catalogDecision, deferral: cursor.catalogDeferral,
+      readFile: readCatalogFileOf,
+      loadById: id => withCatalogStore(store => store.versionById(id)),
+      decide: () => withCatalogStore(store => decideDay({
         day: targetDay, set: label.set, patch: label.patch, switchOn: collect.on, store,
         isUnit: unitCheckForSet(label.set), heroes: heroesFor(label.set), log: msg => console.log(`    ${msg}`),
-      }));
-      catalog = d.catalog ?? null;
-      decision = setCatalogDecision(cursor, d);
-    }
-    console.log(`    [comp-catalog] ${targetDay}: ${decision.mode}${decision.catalogId ? ` (Katalog ${decision.catalogId})` : ''}, Grund ${decision.reason}`);
-    if (decision.mode !== 'catalog') return { decision, args: [], file: null };
-    const file = `${CURSOR_DIR}/comp-catalog-${targetDay}.json`;
-    const body = catalogFileBody({ day: targetDay, decision: { ...decision, catalog }, heroes: HERO_COLLECT });
-    writeCatalogFile(file, body);
-    return { decision, args: ['--catalog', file], file, body };
+      })),
+      log: msg => console.log(`    ${msg}`),
+      warn: msg => console.error(`    ${msg}`),
+    });
+    if (res.kind === 'defer') return { defer: res };
+    return useCatalogDecision(targetDay, cursor, res);
   } catch (err) {
+    // Nur Programmfehler landen hier (Datenbank-Fehler faengt resolveCatalogDay).
     console.error(`    [comp-catalog] Tagesentscheid fehlgeschlagen: ${err.message} — klassisch`);
     return classic('error');
   }
+}
+
+const catalogFileOf = day => `${CURSOR_DIR}/comp-catalog-${day}.json`;
+
+// Lokale Katalog-Datei eines Tages; null, wenn sie fehlt oder kaputt ist.
+function readCatalogFileOf(day) {
+  try { return JSON.parse(readFileSync(catalogFileOf(day), 'utf8')); } catch { return null; }
+}
+
+// Entscheid uebernehmen: ggf. im Cursor speichern, Katalog-Datei fuer die Kinder schreiben.
+function useCatalogDecision(targetDay, cursor, res) {
+  const decision = res.save ? setCatalogDecision(cursor, res.decision) : res.decision;
+  console.log(`    [comp-catalog] ${targetDay}: ${decision.mode}${decision.catalogId ? ` (Katalog ${decision.catalogId})` : ''}, Grund ${decision.reason}`);
+  if (decision.mode !== 'catalog') return { decision, args: [], file: null };
+  const file = catalogFileOf(targetDay);
+  const body = catalogFileBody({ day: targetDay, decision: { ...decision, catalog: res.catalog }, heroes: HERO_COLLECT });
+  writeCatalogFile(file, body);
+  return { decision, args: ['--catalog', file], file, body };
 }
 
 // Nach der Schleife (nach der Umbenennung, vor Sperre/Publisher): Version D an
@@ -658,7 +669,30 @@ async function main() {
     }
   }
 
-  const catalogDay = todo.length > 0 ? await prepareCatalogDay(targetDay, label, cursor) : null;
+  let catalogDay = todo.length > 0 ? await prepareCatalogDay(targetDay, label, cursor) : null;
+  if (catalogDay?.defer) {
+    // Datenbank fuer den Tagesentscheid nicht erreichbar: Lauf zurueckstellen
+    // statt klassisch zu zaehlen (ein Tag, eine Zaehlart). Exit 75 gilt in den
+    // Units als Erfolg (SuccessExitStatus), kein Fehlversuch; catchup und der
+    // Waechter holen den Tag nach. Ohne speicherbaren Zaehler nie zurueckstellen.
+    const { deferral, reason } = catalogDay.defer;
+    cursor.catalogDeferral = deferral;
+    if (writeCursor(cursor)) {
+      console.error(`[comp-catalog] ${targetDay} zurueckgestellt (${deferral.count}/${DEFER_MAX}): ${reason}`
+        + ' — kein Fehlversuch, catchup/Waechter holen den Tag nach');
+      process.exit(DEFER_EXIT_CODE);
+    }
+    catalogDay = useCatalogDecision(targetDay, cursor, catalogDayFallback({
+      day: targetDay, set: label.set, patch: label.patch, readFile: readCatalogFileOf,
+      why: `Zurueckstellung nicht speicherbar (${reason})`, warn: msg => console.error(`    ${msg}`),
+    }));
+  }
+  // Datei von den Sammlern abgelehnt (Exit 3): zaehlt auf denselben Zaehler.
+  // Nach DEFER_MAX zaehlt resolveCatalogDay klassisch, statt endlos zu wiederholen.
+  const noteCatalogRejected = () => {
+    cursor.catalogDeferral = nextDeferral(cursor.catalogDeferral, { now: Date.now(), reason: 'catalog-rejected' });
+    writeCursor(cursor);
+  };
   const concurrency = crawlConcurrency(process.env);
   const childArgs = region => ['scripts/collect-tft-allranks.mjs', '--region', region, '--no-json', '--day', targetDay,
     ...labelArgs, ...(catalogDay?.args ?? []),
@@ -683,6 +717,7 @@ async function main() {
         if (err.exitCode !== 3 || !catalogDay?.file) throw err;
         if (catalogRetries++ > 0) {
           console.error(`[${region}] Katalog-Datei erneut abgelehnt — Schleife endet ohne Fehlversuch`);
+          if (!stopLoop) noteCatalogRejected();
           stopLoop = true;
           return;
         }
@@ -693,6 +728,7 @@ async function main() {
         } catch (err2) {
           if (err2.exitCode === 3) {
             console.error(`[${region}] Katalog-Datei erneut abgelehnt — Schleife endet ohne Fehlversuch`);
+            if (!stopLoop) noteCatalogRejected();
             stopLoop = true;
             return;
           }
@@ -748,7 +784,10 @@ async function main() {
   // instead of the cold-map heap-fetch degradation. Best-effort, never blocks.
   if (shouldPostCrawl({ done, relabelChanged })) {
     // Nach der Umbenennung (Patch aus der DB), vor VACUUM, Sperre und Publisher.
-    await runCatalogAfterLoop(targetDay, label, catalogDay?.decision ?? cursor.catalogDecision ?? null);
+    // Gespeicherter Entscheid zuerst: ein ungespeicherter klassischer Rueckfall
+    // dieses Laufs (Katalog fehlt, Programmfehler) darf an einem Katalog-Tag keine
+    // neue Version bauen (09.12.2026: Version 72 aus einem Fehler-Lauf).
+    await runCatalogAfterLoop(targetDay, label, cursor.catalogDecision ?? catalogDay?.decision ?? null);
     await runMaintenanceVacuum();
     await runMatchupRollup(targetDay);
     // Rohspiel-Ablage auch hier aufraeumen: mit TFT_DETAIL_STORE=1 schreibt der
@@ -779,6 +818,8 @@ async function main() {
       'daily-crawl/comp-classic',
       'daily-crawl/comp-classic-bucket',
       'daily-crawl/patch-axis',
+      // Zaehlart der letzten Tage einheitlich (gemischter Tag = rot), 09.12.2026.
+      'daily-crawl/comp-catalog-days',
     ]).catch(err => console.error('[contract] Prüfung fehlgeschlagen:', err.message));
   }
 

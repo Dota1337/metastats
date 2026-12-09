@@ -37,6 +37,7 @@ export function readCursor(day) {
       attempts: (raw.attempts && typeof raw.attempts === 'object') ? raw.attempts : {},
       startedAt: raw.startedAt,
       catalogDecision: (raw.catalogDecision && typeof raw.catalogDecision === 'object') ? raw.catalogDecision : null,
+      catalogDeferral: (raw.catalogDeferral && typeof raw.catalogDeferral === 'object') ? raw.catalogDeferral : null,
       present: true,
     };
   } catch {
@@ -44,6 +45,8 @@ export function readCursor(day) {
   }
 }
 
+// Gibt zurueck, ob die Datei geschrieben wurde: der Zurueckstell-Zaehler
+// (catalogDeferral) darf nur zurueckstellen, wenn er sich merken laesst.
 export function writeCursor(cursor) {
   const path = cursorPath(cursor.day);
   try {
@@ -56,11 +59,16 @@ export function writeCursor(cursor) {
       completed: cursor.completed,
       attempts: cursor.attempts,
       ...(cursor.catalogDecision ? { catalogDecision: cursor.catalogDecision } : {}),
+      // Zurueckstellungen des Tagesentscheids (comp-catalog-day.mjs resolveCatalogDay).
+      // Ohne neue CURSOR_VERSION: aeltere Leser ignorieren das Feld.
+      ...(cursor.catalogDeferral ? { catalogDeferral: cursor.catalogDeferral } : {}),
       updatedAt: new Date().toISOString(),
     }, null, 2));
     renameSync(tmp, path); // atomic
+    return true;
   } catch (err) {
     console.error(`[cursor] persist failed (${path}): ${err.message}`);
+    return false;
   }
 }
 
@@ -174,12 +182,15 @@ export function migrateLegacyCursor() {
 // Delete cursor files older than today-(K+1), EXCEPT exceptDay (the running
 // target). Call only in --mode auto and under the lock so a concurrent manual
 // deep backfill (its own old-dated file) isn't pruned out from under it. MED-4.
+// Die Katalog-Dateien je Tag (comp-catalog-<Tag>.json) nach derselben Regel —
+// vorher blieben sie liegen. Der Rueckfall auf die Vortages-Datei braucht nur
+// 3 Tage (PREV_FILE_MAX_AGE_DAYS in comp-catalog-day.mjs), die Frist hier ist K+1.
 export function pruneOldCursors(now = new Date(), K = DEFAULT_K, exceptDay = null) {
   const cutoff = new Date(now.getTime() - (K + 1) * DAY_MS).toISOString().slice(0, 10);
   let dir;
   try { dir = readdirSync(CURSOR_DIR); } catch { return; }
   for (const f of dir) {
-    const m = /^daily-crawl-cursor-(\d{4}-\d{2}-\d{2})\.json$/.exec(f);
+    const m = /^(?:daily-crawl-cursor|comp-catalog)-(\d{4}-\d{2}-\d{2})\.json$/.exec(f);
     if (!m) continue;
     const day = m[1];
     if (day === exceptDay) continue;

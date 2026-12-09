@@ -7,7 +7,11 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decideDay, buildAfterLoop, catalogDayRule, catalogFileBody, checkCatalogFile, catalogCollectOn, WARMUP_DAYS } from './comp-catalog-day.mjs';
+import {
+  decideDay, buildAfterLoop, catalogDayRule, catalogFileBody, checkCatalogFile, catalogCollectOn, WARMUP_DAYS,
+  resolveCatalogDay, nextDeferral, prevDayCatalogFile, catalogDayFallback,
+  DECIDE_RETRY_BUDGET_MS, DEFER_COUNT_GAP_MS, DEFER_MAX, DEFER_EXIT_CODE, PREV_FILE_MAX_AGE_DAYS,
+} from './comp-catalog-day.mjs';
 import { aliasMap, catalogHash, CATALOG_RULES } from '../../app/lib/tft-comp-catalog.mjs';
 import { familiesFromInputRows, patchFamily } from './comp-catalog-store.mjs';
 
@@ -267,4 +271,165 @@ test('Eingabe-Zeilen: Schatten und klassische Cluster zur selben Familie zusamme
     { key: 'T@3_a~aug', games: 5, sum_placement: 20, units: { a: [5, 1], b: [3, 0] }, top4_by_level: {} },
   ]);
   assert.deepEqual(fams, [{ fam: 'T__a', games: 15, sumPlacement: 60, units: { a: { g: 15, s3: 3 }, b: { g: 3, s3: 0 } }, top4ByLevel: { 8: 4 } }]);
+});
+
+// ── Tagesentscheid im Treiber (resolveCatalogDay, Vorfall 09.12.2026) ────────
+const RC_CAT = { version: CATALOG_RULES.version, comps: [{ key: 'T__a', core: ['a', 'b', 'c', 'd'], reroll: [], carries: ['a'], targetLevel: 8, members: ['T__a'], adopted: [], games: 5 }] };
+const RC_HASH = catalogHash(RC_CAT);
+const rcBody = (day, { set = 19, patch = '19.1', catalogId = 71, catalog = RC_CAT } = {}) => JSON.parse(JSON.stringify(
+  catalogFileBody({ day, decision: { mode: 'catalog', set, patch, catalogId, hash: catalogHash(catalog), catalog } })));
+const T0 = Date.parse('2026-12-09T06:00:00Z');
+
+// Uhr, Schlaf und Datenbank zum Mitschreiben. dbFails: so viele Aufrufe werfen.
+function rcEnv({ files = {}, dbFails = Infinity, decision = null, byId = null, decideSeq = null } = {}) {
+  const calls = { decide: 0, loadById: 0, sleep: 0 };
+  let clock = T0;
+  const env = {
+    calls,
+    now: () => clock,
+    sleep: async ms => { calls.sleep++; clock += ms; },
+    readFile: d => files[d] ?? null,
+    loadById: async () => {
+      calls.loadById++;
+      if (calls.loadById <= dbFails) throw new Error('Connection terminated unexpectedly');
+      return byId;
+    },
+    decide: async () => {
+      calls.decide++;
+      if (decideSeq) return decideSeq[Math.min(calls.decide, decideSeq.length) - 1];
+      if (calls.decide <= dbFails) throw new Error('connect ETIMEDOUT');
+      return decision;
+    },
+    warnings: [],
+  };
+  env.warn = m => env.warnings.push(m);
+  return env;
+}
+const run = (env, o) => resolveCatalogDay({ day: '2026-12-08', set: 19, patch: '19.1', ...env, ...o });
+const cursorCat = { mode: 'catalog', reason: 'catalog-day', catalogId: 71, hash: RC_HASH, set: 19, patch: '19.1' };
+
+test('resolveCatalogDay: Cursor-Katalog + gueltige Datei → ohne Datenbank (der Fall vom 09.12.)', async () => {
+  const env = rcEnv({ files: { '2026-12-08': rcBody('2026-12-08') } });
+  const r = await run(env, { cursorDecision: cursorCat });
+  assert.equal(r.kind, 'use');
+  assert.deepEqual([r.decision.mode, r.decision.catalogId, r.save], ['catalog', 71, false]);
+  assert.equal(r.catalog.comps.length, 1);
+  assert.deepEqual([env.calls.loadById, env.calls.decide, env.calls.sleep], [0, 0, 0]);
+});
+
+test('resolveCatalogDay: Datei fehlt, Datenbank kurz weg → Wiederholung, dann Katalog aus der Datenbank', async () => {
+  const env = rcEnv({ dbFails: 2, byId: { hash: RC_HASH, catalog: RC_CAT } });
+  const r = await run(env, { cursorDecision: cursorCat });
+  assert.deepEqual([r.kind, r.decision.mode, r.decision.catalogId], ['use', 'catalog', 71]);
+  assert.deepEqual([env.calls.loadById, env.calls.sleep], [3, 2]);
+  assert.equal(env.warnings.length, 2);
+});
+
+test('resolveCatalogDay: Datenbank bleibt weg → nach 15 min zurueckstellen, nie klassisch, nichts gespeichert', async () => {
+  const env = rcEnv();
+  const r = await run(env, { cursorDecision: cursorCat });
+  assert.equal(r.kind, 'defer');
+  assert.deepEqual([r.deferral.count, r.deferral.lastAt], [1, new Date(T0 + 15 * 60_000).toISOString()]);
+  assert.ok(env.now() - T0 <= DECIDE_RETRY_BUDGET_MS, 'kein neuer Versuch nach der Frist');
+  assert.equal(env.calls.loadById, 16);
+  // Ohne Cursor-Entscheid genauso: decideDay meldet 'error' oder wirft.
+  const env2 = rcEnv({ decideSeq: [{ mode: 'classic', reason: 'error', set: 19, patch: '19.1' }] });
+  const r2 = await run(env2, {});
+  assert.equal(r2.kind, 'defer');
+  assert.ok(env2.calls.decide > 1);
+});
+
+test('resolveCatalogDay: ohne Cursor-Entscheid erst Fehler, dann Katalog → gespeichert; error-prev zaehlt als Entscheid', async () => {
+  const cat = { mode: 'catalog', reason: 'catalog-day', catalogId: 72, hash: RC_HASH, catalog: RC_CAT, set: 19, patch: '19.1' };
+  const env = rcEnv({ decideSeq: [{ mode: 'classic', reason: 'error' }, cat] });
+  const r = await run(env, {});
+  assert.deepEqual([r.kind, r.decision.mode, r.decision.catalogId, r.save], ['use', 'catalog', 72, true]);
+  assert.equal(env.calls.sleep, 1);
+  const prev = { ...cat, reason: 'error-prev', catalogId: 70 };
+  const r2 = await run(rcEnv({ decideSeq: [prev] }), {});
+  assert.deepEqual([r2.decision.reason, r2.decision.catalogId, r2.save], ['error-prev', 70, true]);
+  const warm = await run(rcEnv({ decideSeq: [{ mode: 'classic', reason: 'warmup', set: 19, patch: '19.1' }] }), {});
+  assert.deepEqual([warm.decision.mode, warm.decision.reason, warm.save], ['classic', 'warmup', true]);
+});
+
+test('nextDeferral: zaehlt nur mit mindestens 60 min Abstand (catchup startet sofort nach)', () => {
+  const a = nextDeferral(null, { now: T0, reason: 'x' });
+  assert.equal(a.count, 1);
+  const b = nextDeferral(a, { now: T0 + 20 * 60_000, reason: 'x' });
+  assert.deepEqual([b.count, b.lastAt], [1, a.lastAt]);
+  const c = nextDeferral(b, { now: T0 + DEFER_COUNT_GAP_MS, reason: 'y' });
+  assert.deepEqual([c.count, c.reason], [2, 'y']);
+  assert.equal(nextDeferral({ count: 2, lastAt: 'kaputt' }, { now: T0, reason: 'x' }).count, 3);
+});
+
+test('resolveCatalogDay: nach 3 Zurueckstellungen die neueste gueltige Vortages-Datei, gespeichert', async () => {
+  const files = {
+    '2026-12-07': rcBody('2026-12-07', { catalogId: 71 }),
+    '2026-12-06': rcBody('2026-12-06', { catalogId: 70 }),
+  };
+  const env = rcEnv({ files });
+  const r = await run(env, { deferral: { count: DEFER_MAX, lastAt: new Date(T0).toISOString(), reason: 'x' } });
+  assert.deepEqual([r.kind, r.decision.mode, r.decision.reason, r.decision.catalogId, r.decision.patch, r.save],
+    ['use', 'catalog', 'deferred-prev-file', 71, '19.1', true]);
+  assert.equal(r.catalog.comps.length, 1);
+  assert.ok(env.warnings.some(m => /Datei vom 2026-12-07/.test(m)));
+});
+
+test('Vortages-Datei: anderes Set, kaputte Pruefsumme, zu alt oder fremde Regeln zaehlen nicht → klassisch', async () => {
+  const bad = { ...rcBody('2026-12-07'), hash: 'x' };
+  const files = {
+    '2026-12-07': bad,
+    '2026-12-06': rcBody('2026-12-06', { set: 18, patch: '18.5' }),
+    '2026-12-05': { ...rcBody('2026-12-05'), rulesVersion: 99 },
+    '2026-12-04': rcBody('2026-12-04'), // 4 Tage alt
+  };
+  assert.equal(prevDayCatalogFile({ day: '2026-12-08', set: 19, readFile: d => files[d] }), null);
+  const r = await run(rcEnv({ files }), { deferral: { count: 3, lastAt: new Date(T0).toISOString(), reason: 'x' } });
+  assert.deepEqual([r.decision.mode, r.decision.reason, r.save], ['classic', 'deferred-max', true]);
+  // Lesefehler einer Datei = keine Datei
+  assert.equal(prevDayCatalogFile({ day: '2026-12-08', set: 19, readFile: () => { throw new Error('EACCES'); } }), null);
+  assert.equal(PREV_FILE_MAX_AGE_DAYS, 3);
+});
+
+test('resolveCatalogDay: dauerhafte Fehler sofort klassisch und nicht gespeichert', async () => {
+  const gone = await run(rcEnv({ dbFails: 0, byId: null }), { cursorDecision: cursorCat });
+  assert.deepEqual([gone.decision.mode, gone.decision.reason, gone.save], ['classic', 'cursor-catalog-missing', false]);
+  const other = await run(rcEnv({ dbFails: 0, byId: { hash: 'anders', catalog: RC_CAT } }), { cursorDecision: cursorCat });
+  assert.equal(other.decision.reason, 'cursor-catalog-missing');
+  const oldRules = { ...RC_CAT, version: 'alt' };
+  const rules = await run(rcEnv({ dbFails: 0, byId: { hash: RC_HASH, catalog: oldRules } }), { cursorDecision: cursorCat });
+  assert.deepEqual([rules.decision.reason, rules.save], ['rules-changed', false]);
+});
+
+test('resolveCatalogDay: Patch-Name in derselben Familie umbenannt → Katalog bleibt, mit neuem Namen gespeichert', async () => {
+  const env = rcEnv({ files: { '2026-12-08': rcBody('2026-12-08') } });
+  const r = await run(env, { patch: '19.1b', cursorDecision: cursorCat });
+  assert.deepEqual([r.decision.mode, r.decision.catalogId, r.decision.patch, r.save], ['catalog', 71, '19.1b', true]);
+  assert.equal(env.calls.loadById, 0, 'alte Datei (19.1) reicht als Quelle');
+  const fam = await run(rcEnv(), { patch: '19.2', cursorDecision: cursorCat });
+  assert.deepEqual([fam.decision.mode, fam.decision.reason, fam.save], ['classic', 'label-changed', false]);
+  const cls = await run(rcEnv(), { cursorDecision: { mode: 'classic', reason: 'warmup', set: 19, patch: '19.1' } });
+  assert.deepEqual([cls.decision.mode, cls.decision.reason, cls.save], ['classic', 'warmup', false]);
+});
+
+test('resolveCatalogDay: Datei 3-mal von den Sammlern abgelehnt → klassisch, gespeichert', async () => {
+  const env = rcEnv({ files: { '2026-12-08': rcBody('2026-12-08') } });
+  const r = await run(env, { cursorDecision: cursorCat, deferral: { count: 3, lastAt: new Date(T0).toISOString(), reason: 'catalog-rejected' } });
+  assert.deepEqual([r.decision.mode, r.decision.reason, r.save], ['classic', 'catalog-rejected', true]);
+  const two = await run(rcEnv({ files: { '2026-12-08': rcBody('2026-12-08') } }),
+    { cursorDecision: cursorCat, deferral: { count: 2, lastAt: new Date(T0).toISOString(), reason: 'catalog-rejected' } });
+  assert.equal(two.decision.mode, 'catalog');
+});
+
+test('catalogDayFallback: auch direkt aufrufbar (Zaehler nicht speicherbar)', () => {
+  const r = catalogDayFallback({ day: '2026-12-08', set: 19, patch: '19.1', readFile: d => (d === '2026-12-06' ? rcBody(d, { catalogId: 70 }) : null), why: 'x' });
+  assert.deepEqual([r.decision.reason, r.decision.catalogId], ['deferred-prev-file', 70]);
+  assert.equal(DEFER_EXIT_CODE, 75);
+});
+
+test('resolveCatalogDay: lokale Datei mit anderer Katalog-Nummer zaehlt nicht → Datenbank', async () => {
+  const env = rcEnv({ files: { '2026-12-08': rcBody('2026-12-08', { catalogId: 70 }) }, dbFails: 0, byId: { hash: RC_HASH, catalog: RC_CAT } });
+  const r = await run(env, { cursorDecision: cursorCat });
+  assert.deepEqual([r.decision.mode, r.decision.catalogId], ['catalog', 71]);
+  assert.equal(env.calls.loadById, 1);
 });

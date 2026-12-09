@@ -22,8 +22,11 @@ set -euo pipefail
 
 LOG_PREFIX="[daily-crawl-watchdog]"
 
-# Skip if anything sharing the Riot bucket — or a still-running prior resume, or
-# the post-crawl snapshot publish — is live. `systemctl is-active` returns exit 3
+# Skip if anything sharing the Riot bucket — or a still-running prior resume —
+# is live. Der Publisher steht seit 09.12.2026 NICHT mehr in der Liste: er teilt
+# den Riot-Schluessel nicht, und als er 07.–09.12. hing, wurden alle 8 Laeufe
+# des Waechters uebersprungen (Tage blieben liegen). Nachhol-Laeufe neben dem
+# Publisher gab es schon vorher (catchup nach dem Nachtlauf). `systemctl is-active` returns exit 3
 # for activating/inactive/failed; `|| true` keeps the real status string in
 # $state instead of letting the non-zero exit clobber it (the `|| echo inactive`
 # bug from 2026-06-20).
@@ -31,7 +34,6 @@ for svc in metastats-daily-crawl \
            metastats-daily-crawl-resume \
            metastats-crawler \
            metastats-marketvalue-snapshot \
-           metastats-snapshot-publisher \
            metastats-daily-crawl-catchup \
            metastats-tft-pro-fullsync; do
   state=$(systemctl is-active "${svc}.service" 2>/dev/null) || true

@@ -11,11 +11,13 @@ EnvironmentFile=/etc/metastats-crawler/env
 # Snapshots nach Vercel-Blob.
 # Notbremse 8 h (09.12.2026): der Lauf vom 07.12. hing 45,7 h, weil die
 # Vorab-Rechnung auf einer stummen Datenbank-Verbindung wartete; sonst laengster
-# Lauf 2,4 h (Journal 18.11.–09.12.). Die Frist zaehlt ab dem Start inklusive
-# aller ExecStartPre. Reisst sie, ist die Unit 'failed' und der Vertrag
-# box/fehlgeschlagene-dienste meldet sich. ACHTUNG beim Ausrollen: nach
-# daemon-reload rechnet systemd die Frist eines LAUFENDEN Publishers ab seinem
-# Start neu — Aenderungen nur ausrollen, wenn er nicht laeuft.
+# Lauf 2,4 h (Journal 18.11.–09.12.). systemd misst die Frist ab dem letzten
+# Zustandswechsel, nicht ab dem Start (beobachtet 09.12.: Lauf seit 14:24 MEZ
+# aktiv, Hauptschritt seit 21:40 MEZ, nach dem Ausrollen um 22:56 MEZ nicht
+# abgebrochen) — sie ist also eine Obergrenze je Schritt; die schweren Schritte
+# davor haben eigene timeout-Grenzen. Reisst sie, ist die Unit 'failed' und der
+# Vertrag box/fehlgeschlagene-dienste meldet sich. Ausrollen am besten, wenn der
+# Publisher nicht laeuft.
 TimeoutStartSec=8h
 TimeoutStopSec=120
 # Nachlauf-Marker (06.12.2026): der Tagestreiber legt ihn an, bevor er den

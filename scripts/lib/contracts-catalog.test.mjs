@@ -2,7 +2,7 @@
 // reine Auswertung — Supabase fasst der Pruefer selbst an.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateCompCatalogDays, evaluateCompCoverage } from './contracts.mjs';
+import { evaluateCompCatalogDays, evaluateCompCatalogWindow, evaluateCompCoverage } from './contracts.mjs';
 
 const DAY = '2026-10-24';
 const cov = (region, boards, games, avg = 4.5, rest = null) => ({ region, day: DAY, boards, games, sumPlacement: Math.round(games * avg), rest });
@@ -58,11 +58,11 @@ test('comp-catalog-days: alle markiert mit Perfekt-Zaehlern = gruen', () => {
   assert.match(r.detail, /2 Regionen markiert/);
 });
 
-test('comp-catalog-days: eine Region klassisch = gelb, ein Rang markiert reicht (bool_or)', () => {
+test('comp-catalog-days: eine Region klassisch = rot (gemischt, seit 09.12.2026), ein Rang markiert reicht (bool_or)', () => {
   const rows = [...meta(['euw1'], 7), ...meta(['kr'], null)];
   const r = evaluateCompCatalogDays({ day: DAY, metaRows: rows, perfectByRegion: new Map([['euw1', 900]]) });
-  assert.equal(r.status, 'warn');
-  assert.match(r.detail, /klassisch gezaehlt: kr/);
+  assert.equal(r.status, 'broken');
+  assert.equal(r.detail, `${DAY} gemischt gezaehlt, klassisch: kr — mit scripts/recount-comp-day.mjs nachzaehlen`);
   const partly = [{ region: 'euw1', catalog_id: 7 }, { region: 'euw1', catalog_id: null }];
   assert.equal(evaluateCompCatalogDays({ day: DAY, metaRows: partly, perfectByRegion: new Map([['euw1', 5]]) }).status, 'ok');
 });
@@ -72,4 +72,29 @@ test('comp-catalog-days: markierte Region ohne Perfekt-Zaehler = rot, schlaegt g
   const r = evaluateCompCatalogDays({ day: DAY, metaRows: rows, perfectByRegion: new Map([['euw1', 900], ['na1', 0]]) });
   assert.equal(r.status, 'broken');
   assert.match(r.detail, /ohne Perfekt-Zaehler: na1$/);
+});
+
+test('comp-catalog-days ueber 3 Tage: gemischter Vortag = rot, auch wenn der neueste Tag gruen ist (vn2 08.12.)', () => {
+  const ok = { day: '2026-12-09', metaRows: meta(['euw1', 'vn2'], 72), perfectByRegion: new Map([['euw1', 9], ['vn2', 9]]) };
+  const mixed = { day: '2026-12-08', metaRows: [...meta(['euw1'], 71), ...meta(['vn2'], null)], perfectByRegion: new Map([['euw1', 1]]) };
+  const classicDay = { day: '2026-12-07', metaRows: meta(['euw1', 'vn2'], null), perfectByRegion: new Map() };
+  const r = evaluateCompCatalogWindow([ok, mixed, classicDay]);
+  assert.equal(r.status, 'broken');
+  assert.equal(r.detail, '2026-12-08 gemischt gezaehlt, klassisch: vn2 — mit scripts/recount-comp-day.mjs nachzaehlen');
+  const green = evaluateCompCatalogWindow([ok, classicDay]);
+  assert.equal(green.status, 'ok');
+  assert.match(green.detail, /^2026-12-09 Katalog-Tag/);
+  assert.equal(evaluateCompCatalogWindow([]).status, 'skipped');
+  // Zwei kaputte Tage: beide im Text
+  const two = evaluateCompCatalogWindow([mixed, { ...mixed, day: '2026-12-06' }]);
+  assert.match(two.detail, /^2026-12-08 .* \| 2026-12-06 /);
+});
+
+test('Register: comp-catalog-days schaut 3 Tage zurueck und laeuft am Ende des Nachtlaufs', async () => {
+  const { readFileSync } = await import('node:fs');
+  const reg = JSON.parse(readFileSync(new URL('../../infra/contracts.json', import.meta.url), 'utf8'));
+  const c = (reg.contracts || reg).find(x => x.id === 'daily-crawl/comp-catalog-days');
+  assert.equal(c.lookbackDays, 3);
+  const driver = readFileSync(new URL('../crawl-allranks-all-regions.mjs', import.meta.url), 'utf8');
+  assert.match(driver, /'daily-crawl\/comp-catalog-days',\s*\]\)\.catch/);
 });

@@ -22,6 +22,9 @@ EnvironmentFile=/etc/metastats-crawler/env
 # box/fehlgeschlagene-dienste.
 TimeoutStartSec=16h
 TimeoutStopSec=600
+# Exit 75 = Tag zurueckgestellt (Datenbank fuer den Katalog-Entscheid nicht
+# erreichbar), kein Fehler — der Waechter versucht es spaeter wieder.
+SuccessExitStatus=75
 # --resume-gaps -> the driver re-selects the OLDEST still-incomplete day in the
 # last K days (per-day cursors in /etc/metastats-crawler/daily-crawl-cursor-*.json)
 # under the shared lock, crawls only its un-settled regions, and No-Ops if there

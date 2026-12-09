@@ -200,14 +200,15 @@ async function supaPgDayAggregates(table, dateCol, day, parts, and = '') {
     parts.sum ? `coalesce(sum(${parts.sum.column}), 0)::bigint::text as n_sum` : 'null as n_sum',
     parts.distinct ? `count(distinct ${parts.distinct.column})::int as n_distinct` : 'null as n_distinct',
   ];
-  const [{ default: pg }, { supabasePgUrl }] = await Promise.all([import('pg'), import('./pg-url.mjs')]);
-  const client = new pg.Client({
+  const [{ default: pg }, { supabasePgUrl, supabaseClientOptions, guardPgClient }] = await Promise.all([import('pg'), import('./pg-url.mjs')]);
+  // Grenzen auf unserer Seite (pg-url.mjs): die Pruefung laeuft am Ende des
+  // Nachtlaufs, ein stummer Socket hielte ihn sonst fest. 30 s = set local unten.
+  const client = guardPgClient(new pg.Client(supabaseClientOptions({
     connectionString: supabasePgUrl(process.env),
-    ssl: { rejectUnauthorized: false },
-    connectionTimeoutMillis: 15_000,
+    statementMs: 30_000,
+    queryMs: 45_000,
     application_name: 'contract-day-aggregates',
-  });
-  client.on('error', (e) => console.error(`day-aggregates: Verbindung verworfen: ${e.message}`));
+  })), { label: 'day-aggregates' });
   await client.connect();
   try {
     await client.query('begin transaction read only');
@@ -446,6 +447,7 @@ async function hetznerPool() {
       const { default: pg } = await import('pg');
       const url = process.env.DATABASE_URL;
       if (!url) throw new Error('DATABASE_URL fehlt');
+      // pg-timeout: lokale Box-Datenbank (DATABASE_URL), kein Pooler dazwischen
       const pool = new pg.Pool({ connectionString: url, max: 2, statement_timeout: 30_000 });
       pool.on('error', (e) => console.error(`DB-Verbindung verworfen: ${e.message}`));
       return pool;
@@ -478,12 +480,12 @@ async function checkSetAbschluss(c, r) {
   const row = c.check === 'unveraendert' ? k.rowOfDay(rows, Date.now()) : null;
   if (c.check === 'unveraendert' && !row) return r('ok', 'noch keine Region abgeschlossen');
 
-  const [{ default: pg }, { supabasePgUrl, applyStatementTimeout }] = await Promise.all([import('pg'), import('./pg-url.mjs')]);
-  const supa = new pg.Client({
-    connectionString: supabasePgUrl(process.env), ssl: { rejectUnauthorized: false },
-    connectionTimeoutMillis: 15_000, application_name: 'contract-set-abschluss',
-  });
-  supa.on('error', (e) => console.error(`set-abschluss: Verbindung verworfen: ${e.message}`));
+  const [{ default: pg }, { supabasePgUrl, applyStatementTimeout, supabaseClientOptions, guardPgClient }] = await Promise.all([import('pg'), import('./pg-url.mjs')]);
+  // Grenzen auf unserer Seite (pg-url.mjs); 180 s = applyStatementTimeout unten.
+  const supa = guardPgClient(new pg.Client(supabaseClientOptions({
+    connectionString: supabasePgUrl(process.env), statementMs: 180_000, queryMs: 210_000,
+    application_name: 'contract-set-abschluss',
+  })), { label: 'set-abschluss' });
   await supa.connect();
   const box = await pool.connect();
   try {
@@ -979,6 +981,7 @@ async function runCheck(c, ctx = {}) {
     if (c.type === 'tls-cert') return await checkTlsCert(c, r);
     if (c.type === 'backup-file') return checkBackupFile(c, r);
     if (c.type === 'disk-free') return checkDiskFree(c, r);
+    if (c.type === 'failed-units') return checkFailedUnits(c, r);
     if (c.type === 'set-abschluss') return await checkSetAbschluss(c, r);
 
     if (c.backend === 'hetzner' && !isOnBox()) {
@@ -1408,15 +1411,15 @@ export function evaluateCompCoverage({ regions, tolPct = 0.5, avgTol = 0.02, res
 async function checkCompCoverage(c, r) {
   const set = readCurrentSet();
   if (set == null) return r('error', 'public/tft-set.json fehlt oder hat keine Set-Nummer');
-  const { supabasePgUrl } = await import('./pg-url.mjs');
+  const { supabasePgUrl, supabaseClientOptions, guardPgClient } = await import('./pg-url.mjs');
   const { default: pg } = await import('pg');
-  const client = new pg.Client({
+  // Grenzen auf unserer Seite (pg-url.mjs); 60 s = set local unten.
+  const client = guardPgClient(new pg.Client(supabaseClientOptions({
     connectionString: supabasePgUrl(process.env),
-    ssl: { rejectUnauthorized: false },
-    connectionTimeoutMillis: 15_000,
+    statementMs: 60_000,
+    queryMs: 75_000,
     application_name: 'contract-comp-coverage',
-  });
-  client.on('error', (e) => console.error(`comp-coverage: Verbindung verworfen: ${e.message}`));
+  })), { label: 'comp-coverage' });
   await client.connect();
   try {
     await client.query('begin transaction read only');
@@ -1593,9 +1596,10 @@ async function checkPatchAxis(c, r) {
 
   // Dynamisch: ein kaputter Helfer kippt nur diesen Vertrag, nicht die Treiber,
   // die contracts.mjs fuer ihre eigenen Vertraege laden.
-  const [{ patchForDay, addDays }, { currentWindowDay }, { supabasePgUrl }] = await Promise.all([
+  const [{ patchForDay, addDays }, { currentWindowDay }, pgLimits] = await Promise.all([
     import('./tft-patch-day.mjs'), import('./tft-crawl-window.mjs'), import('./pg-url.mjs'),
   ]);
+  const { supabasePgUrl } = pgLimits;
   const relabel = await import('./tft-patch-relabel.mjs').catch(() => null);
   if (!relabel?.LOCK_KEY) return r('error', 'scripts/lib/tft-patch-relabel.mjs nicht ladbar — Umbenennungs-Sperre nicht pruefbar');
 
@@ -1610,13 +1614,13 @@ async function checkPatchAxis(c, r) {
   for (const t of tables) if (!/^[a-z_][a-z0-9_]*$/.test(t)) return r('error', `ungueltiger Tabellenname ${t}`);
 
   const { default: pg } = await import('pg');
-  const client = new pg.Client({
+  // Grenzen auf unserer Seite (pg-url.mjs); 30 s = set local unten.
+  const client = pgLimits.guardPgClient(new pg.Client(pgLimits.supabaseClientOptions({
     connectionString: supabasePgUrl(process.env),
-    ssl: { rejectUnauthorized: false },
-    connectionTimeoutMillis: 15_000,
+    statementMs: 30_000,
+    queryMs: 45_000,
     application_name: 'contract-patch-axis',
-  });
-  client.on('error', (e) => console.error(`patch-axis: Verbindung verworfen: ${e.message}`));
+  })), { label: 'patch-axis' });
   await client.connect();
   const held = async () => (await client.query(RELABEL_LOCK_SQL, [relabel.LOCK_KEY])).rows[0].n > 0;
   const lockMsg = 'Umbenennung haelt gerade die DB-Sperre — Namen sind mitten im Wechsel';
@@ -2017,6 +2021,60 @@ function checkDiskFree(c, r) {
     mounted,
   });
   return r(res.status, res.detail);
+}
+
+/**
+ * Fehlgeschlagene Dienste auf der Box (Art failed-units). Anlass 07.–09.12.2026:
+ * Haenger und Notbremsen (TimeoutStartSec) beenden einen Lauf als 'failed',
+ * und das sah niemand. Reine Bewertung, getrennt vom Lesen testbar.
+ *
+ * Rot erst, wenn ein Dienst seit `minFailedMinutes` (Standard 120) im Zustand
+ * failed steht: Dienste mit Timer im 10–30-min-Takt scheitern oft kurz (LoL-
+ * Dev-Key, gemessen 380 Fehlschlaege in 14 Tagen bei mirror-lol-leaderboard)
+ * und setzen den Zeitpunkt bei jedem neuen Lauf zurueck — fuer sie gibt es
+ * eigene Frische-Vertraege. Liegen bleiben die taeglichen Laeufe (Nachtlauf,
+ * Publisher, Marktwert); genau die meldet dieser Vertrag.
+ * `ignore`: metastats-contracts.service selbst (scheitert absichtlich bei jedem
+ * Rot, sonst haelt sich der Vertrag selbst rot).
+ * units: [{ id, result, failedAt (ms, NaN = unbekannt → zaehlt als alt) }].
+ * Der Text steht im oeffentlichen Issue: nur Dienstname und Ergebnis.
+ */
+export function evaluateFailedUnits({ units, now, minFailedMinutes = 120, ignore = [] }) {
+  if (!Array.isArray(units)) return { status: 'error', detail: 'keine Dienstliste gelesen' };
+  const skip = new Set(ignore);
+  const relevant = units.filter((u) => u && u.id && !skip.has(u.id));
+  const limit = minFailedMinutes * 60_000;
+  const isOld = (u) => !Number.isFinite(u.failedAt) || now - u.failedAt >= limit;
+  const name = (u) => `${u.id.replace(/^metastats-/, '').replace(/\.service$/, '')} (${u.result || 'unbekannt'})`;
+  const old = relevant.filter(isOld).map(name).sort();
+  const fresh = relevant.filter((u) => !isOld(u)).map(name).sort();
+  const hours = `${minFailedMinutes / 60} h`.replace('.', ',');
+  if (old.length) {
+    return { status: 'broken', detail: `seit ueber ${hours} fehlgeschlagen: ${old.join(', ')}` };
+  }
+  if (fresh.length) {
+    return { status: 'ok', detail: `kein Dienst laenger als ${hours} fehlgeschlagen (gerade: ${fresh.join(', ')})` };
+  }
+  return { status: 'ok', detail: 'kein Dienst fehlgeschlagen' };
+}
+
+function checkFailedUnits(c, r) {
+  if (!isOnBox()) return r('skipped', 'nur auf der Hetzner-Box prüfbar');
+  const pattern = c.pattern || 'metastats-*';
+  const sc = (...a) => execFileSync('systemctl', a, { encoding: 'utf8', timeout: 15_000, stdio: ['ignore', 'pipe', 'pipe'] });
+  const ids = sc('list-units', '--failed', '--plain', '--no-legend', '--no-pager', pattern)
+    .split('\n').map((l) => l.trim().split(/\s+/)[0]).filter((id) => id && id.endsWith('.service'));
+  const units = ids.map((id) => {
+    const props = {};
+    for (const line of sc('show', id, '--timestamp=unix', '-p', 'Result', '-p', 'StateChangeTimestamp').split('\n')) {
+      const eq = line.indexOf('=');
+      if (eq > 0) props[line.slice(0, eq)] = line.slice(eq + 1);
+    }
+    const sec = Number(String(props.StateChangeTimestamp || '').replace(/^@/, ''));
+    return { id, result: props.Result, failedAt: sec > 0 ? sec * 1000 : NaN };
+  });
+  const v = evaluateFailedUnits({ units, now: Date.now(), minFailedMinutes: c.minFailedMinutes, ignore: c.ignore });
+  return r(v.status, v.detail);
 }
 
 async function checkBoxMain(c, r) {

@@ -105,6 +105,7 @@ async function main() {
     process.exit(2);
   }
   loadEnv();
+  // pg-timeout: Handwerkzeug (kein Dienst ruft es auf), laeuft nur von Hand
   const client = new pg.Client({ connectionString: supabasePgUrl(process.env), ssl: { rejectUnauthorized: false } });
   await client.connect();
   // 4 min per SET — die pg-Option verwirft der Supabase-Pooler (2 min), siehe pg-url.mjs.

@@ -134,6 +134,7 @@ export const OPS_SERVICES: Record<string, OpsService> = {
 
 // Snapshot-Manifest: der Publisher laeuft taeglich, ab 26 h ist ein Lauf
 // ausgefallen (gelb). Rot erst ab dem Wert, den der Vertrag
-// snapshot/manifest-frische erlaubt (maxAgeDays 3) — der Test haelt beide gleich.
+// snapshot/manifest-frische erlaubt (maxAgeDays 1,25 seit 09.12.2026, vorher 3)
+// — der Test haelt beide gleich.
 export const MANIFEST_STALE_MS = 26 * H;
-export const MANIFEST_FAILED_MS = 72 * H;
+export const MANIFEST_FAILED_MS = 30 * H;

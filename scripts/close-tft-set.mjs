@@ -64,6 +64,7 @@ if (!CLOSE && (!Number.isInteger(SET) || (!BUILD && !COPY))) { console.error('Au
 for (const r of REGIONS) if (!ACTIVE_REGIONS.includes(r)) { console.error(`Unbekannte Region: ${r}`); process.exit(1); }
 
 const SUPA = { url: process.env.NEXT_PUBLIC_SUPABASE_URL, key: process.env.SUPABASE_SERVICE_ROLE_KEY };
+// pg-timeout: lokale Box-Datenbank (127.0.0.1, oben geprueft), kein Pooler dazwischen
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 2, ...pgStatementTimeout(900_000) });
 pool.on('error', (e) => console.error(`DB-Verbindung verworfen: ${e.message}`));
 const sec = (t) => `${((Date.now() - t) / 1000).toFixed(1)} s`;

@@ -17,8 +17,10 @@ After=network-online.target
 Type=oneshot
 WorkingDirectory=/opt/metastats-crawler
 EnvironmentFile=/etc/metastats-crawler/env
-# No artificial cap — a resume may still have to crawl several full regions.
-TimeoutStartSec=infinity
+# Notbremse 16 h (09.12.2026): ein Resume kann mehrere ganze Regionen holen;
+# laengster Lauf 0,6 h (Journal 18.11.–09.12.). Reisst sie: 'failed', Vertrag
+# box/fehlgeschlagene-dienste.
+TimeoutStartSec=16h
 TimeoutStopSec=600
 # --resume-gaps -> the driver re-selects the OLDEST still-incomplete day in the
 # last K days (per-day cursors in /etc/metastats-crawler/daily-crawl-cursor-*.json)

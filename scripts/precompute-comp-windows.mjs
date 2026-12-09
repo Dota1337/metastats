@@ -55,7 +55,9 @@ import {
 } from '../app/lib/snapshot-matrix.generated.mjs';
 import { ACTIVE_REGIONS, ACTIVE_REGIONS_WEST, ACTIVE_REGIONS_ASIA } from './lib/active-regions.mjs';
 import { CURRENT_SET } from './lib/current-set.mjs';
-import { supabasePgUrl } from './lib/pg-url.mjs';
+import {
+  supabasePgUrl, supabaseClientOptions, guardPgClient, applySessionLimits, isQueryReadTimeout,
+} from './lib/pg-url.mjs';
 import { isIsoDay, writeDataEndHandoff } from './lib/data-end-handoff.mjs';
 
 const args = process.argv.slice(2);
@@ -163,12 +165,18 @@ function statsWriterActive() {
   return false;
 }
 
-const client = new pg.Client({
+// Grenzen je Abfrage (pg-url.mjs, Vorfall 07.–09.12.2026: der Lauf hing 2741 min
+// und 7 h still auf einer offenen Verbindung). 180 s statt bisher 120 s: die
+// Pooler-Option wurde verworfen, es galt der Server-Standard 2 min, und der
+// schnitt seit 06.12. die schweren Fenster ueber alle Regionen ab (Jobs bis
+// 134 s, zwei „statement timeout“ am 06.12.). query_timeout 210 s darueber.
+const STATEMENT_MS = 180_000;
+const client = guardPgClient(new pg.Client(supabaseClientOptions({
   connectionString: DB_URL,
-  ssl: { rejectUnauthorized: false },
-  statement_timeout: 120_000,
+  statementMs: STATEMENT_MS,
+  queryMs: 210_000,
   connectionTimeoutMillis: 20_000,
-});
+})), { label: 'precompute' });
 
 // Endtag E wie die Seite (resolveDataEnd fuer den Publisher): letzter Tag,
 // den alle lebenden Regionen geliefert haben, ohne Wartezeit — der Lauf
@@ -231,6 +239,7 @@ async function readPartialDay(dataEnd) {
 async function main() {
   const runStart = new Date();
   await client.connect();
+  await applySessionLimits(client, { statementMs: STATEMENT_MS });
   const { rows: rawPatches } = await client.query(
     'select patch, set_number, first_day::text as first_day, last_day::text as last_day, total_matches from get_tft_available_patches(30)',
   );
@@ -416,7 +425,10 @@ async function main() {
       st.failed++;
       await client.query('rollback').catch(() => {});
       console.error(`  ✗ ${tag} ${j.days}d ab ${j.dataStart}: ${e.message}`);
-      if (!isStatementTimeout(e)) timeoutsInRow = 0;
+      // Keine Antwort der Datenbank: guardPgClient hat die Verbindung schon
+      // geschlossen, jeder weitere Job scheiterte sofort — sauber anhalten.
+      if (isQueryReadTimeout(e)) stopReason = 'keine Antwort der Datenbank, Verbindung geschlossen';
+      else if (!isStatementTimeout(e)) timeoutsInRow = 0;
       else if (++timeoutsInRow >= MAX_TIMEOUTS_IN_ROW) stopReason = `${MAX_TIMEOUTS_IN_ROW} Zeitueberschreitungen in Folge`;
     }
   }

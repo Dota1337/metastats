@@ -91,6 +91,7 @@ async function main() {
     console.error('DATABASE_URL (.env.local) oder SUPABASE_DB_URL fehlt.');
     process.exit(1);
   }
+  // pg-timeout: Handwerkzeug, laeuft nur von Hand und mit Blick auf die Ausgabe
   const client = new pg.Client({ connectionString: encodePasswordInPgUrl(dbUrl), ssl: { rejectUnauthorized: false } });
   await client.connect();
   let committed = false;

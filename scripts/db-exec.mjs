@@ -156,6 +156,7 @@ async function main() {
   const sql = readFileSync(resolve(file), 'utf8');
   const statements = splitStatements(sql);
 
+  // pg-timeout: Handwerkzeug fuer Migrationen/Abfragen von Hand, Frist je Aufruf per SQL
   const client = new pg.Client({ connectionString: encodePasswordInPgUrl(dbUrl), ssl: { rejectUnauthorized: false } });
   await client.connect();
   let failures = 0;

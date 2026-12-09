@@ -62,7 +62,7 @@ import { ACTIVE_REGIONS } from './lib/active-regions.mjs';
 import { resolveDailyTargetDay, currentWindowDay } from './lib/tft-crawl-window.mjs';
 import { tryAcquire, blockAcquire, releaseLock, announceWant, clearWant, wantPending } from './lib/advisory-lock.mjs';
 import { assertContracts } from './lib/contracts.mjs';
-import { supabasePgUrl } from './lib/pg-url.mjs';
+import { supabasePgUrl, connectSupabaseClient } from './lib/pg-url.mjs';
 import { crawlPatch } from './lib/tft-patch-day.mjs';
 import { STATUS_FILE, defaultStateDir } from './lib/tft-patch-relabel.mjs';
 import { DAILY_TABLES, matchupKeepFrom, clearSliceDay } from './lib/tft-supabase-writer.mjs';
@@ -196,13 +196,12 @@ async function runMaintenanceVacuum(tables = MAINTENANCE_TABLES) {
   }
   let client;
   try {
-    client = new pg.Client({
-      connectionString: dbUrl,
-      ssl: { rejectUnauthorized: false },
-      connectionTimeoutMillis: 15_000,
+    // Grenzen auf unserer Seite (pg-url.mjs, Vorfall 07.–09.12.2026): ein
+    // stummer Socket hielt sonst den ganzen Nachtlauf fest.
+    client = await connectSupabaseClient({
+      Client: pg.Client, connectionString: dbUrl, statementMs: 240_000, queryMs: 270_000, label: 'vacuum',
+      log: m => console.log(`    ${m}`),
     });
-    await client.connect();
-    await client.query('SET statement_timeout = 240000');
     await client.query('SET lock_timeout = 10000');
     const started = Date.now();
     for (const table of tables) {
@@ -247,13 +246,10 @@ async function runMatchupRollup(targetDay) {
   }
   let client;
   try {
-    client = new pg.Client({
-      connectionString: dbUrl,
-      ssl: { rejectUnauthorized: false },
-      connectionTimeoutMillis: 15_000,
+    client = await connectSupabaseClient({
+      Client: pg.Client, connectionString: dbUrl, statementMs: 240_000, queryMs: 270_000, label: 'rollup',
+      log: m => console.log(`    ${m}`),
     });
-    await client.connect();
-    await client.query('SET statement_timeout = 240000');
     await client.query('SET lock_timeout = 10000');
     const keepFrom = matchupKeepFrom(targetDay);
     let built = 0;
@@ -346,17 +342,13 @@ const HERO_COLLECT = process.env.COMP_HERO_COLLECT === '1';
 const heroesFor = set => (HERO_COLLECT ? heroIdsFor(set) : null);
 
 async function withCatalogStore(fn) {
-  const client = new pg.Client({
-    connectionString: supabasePgUrl(process.env),
-    ssl: { rejectUnauthorized: false },
-    connectionTimeoutMillis: 15_000,
+  // Grenzen auf unserer Seite (pg-url.mjs): error-Listener (ein abgerissener
+  // Socket beendete sonst den ganzen Treiber), query_timeout, keepAlive.
+  const client = await connectSupabaseClient({
+    Client: pg.Client, connectionString: supabasePgUrl(process.env), statementMs: 240_000, queryMs: 270_000,
+    label: 'comp-catalog', log: m => console.error(`    ${m}`),
   });
-  // Ohne Listener beendet ein abgerissener Socket den ganzen Treiber; so
-  // scheitert nur die Abfrage und decideDay faellt auf Ersatz/klassisch zurueck.
-  client.on('error', err => console.error(`    [comp-catalog] Verbindung: ${err.message}`));
-  await client.connect();
   try {
-    await client.query('SET statement_timeout = 240000');
     return await fn(createCatalogStore(client));
   } finally {
     await client.end().catch(() => {});

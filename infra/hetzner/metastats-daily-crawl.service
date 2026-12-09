@@ -40,9 +40,13 @@ OnSuccess=metastats-marketvalue-snapshot.service
 Type=oneshot
 WorkingDirectory=/opt/metastats-crawler
 EnvironmentFile=/etc/metastats-crawler/env
-# No artificial cap — let every region finish; the only time limits are
-# riot-client's per-request timeout + rate limits.
-TimeoutStartSec=infinity
+# Notbremse 22 h (09.12.2026), kein Arbeitslimit: laengster Lauf 11,1 h
+# (Journal 18.11.–09.12., inkl. Warten auf den Marktwert unten). 22 h endet vor
+# dem naechsten Nachtlauf. Reisst sie, ist die Unit 'failed' (kein OnSuccess)
+# und der Vertrag box/fehlgeschlagene-dienste meldet sich. Frist zaehlt ab Start
+# inkl. ExecStartPre; nach daemon-reload auch fuer einen laufenden Lauf —
+# Aenderungen nur ausrollen, wenn er nicht laeuft.
+TimeoutStartSec=22h
 # Graceful-stop headroom: the child catches SIGTERM to write partial aggregates;
 # give it 10 min before SIGKILL (default 90s could cut the write short).
 TimeoutStopSec=600

@@ -15,8 +15,10 @@ Type=oneshot
 WorkingDirectory=/opt/metastats-crawler
 EnvironmentFile=/etc/metastats-crawler/env
 # Das erste Stueck des Tages holt alle Spieler und kann lange dauern; die Sperre
-# und .want regeln den Vorrang, nicht ein Zeitlimit.
-TimeoutStartSec=infinity
+# und .want regeln den Vorrang. Notbremse 4 h (09.12.2026): laengster Lauf
+# 3,1 h am Stoerungstag 09.12., sonst bis 2,2 h (Journal 18.11.–09.12.). Reisst
+# sie, faellt nur dieses Stueck aus; Vertrag box/fehlgeschlagene-dienste.
+TimeoutStartSec=4h
 # SIGTERM: das Kind schreibt nichts mehr, die Ablage bleibt.
 TimeoutStopSec=120
 ExecStart=/usr/bin/node scripts/crawl-allranks-all-regions.mjs --mode slice

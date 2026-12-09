@@ -2,6 +2,9 @@
 Description=metastats Phase-1 Aggregator-Readiness Probe (daily monitoring)
 # Spec: infra/specs/2026-06-25-stats-aggregator-v2.md
 After=network.target metastats-snapshot-publisher.service
+# Wartet per After= auf einen laufenden Publisher. Am 09.12.2026 wartete der
+# Start so 15 h in der Schlange. Nach 6 h wird der Start verworfen (09.12.2026).
+JobTimeoutSec=6h
 
 [Service]
 Type=oneshot

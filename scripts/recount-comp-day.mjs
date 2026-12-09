@@ -76,6 +76,7 @@ const WRITE_LOCK = process.env.TFT_WRITE_LOCK
 let dbUrl;
 try { dbUrl = supabasePgUrl(process.env); } catch (err) { fail(err.message); }
 async function withDb(fn) {
+  // pg-timeout: Handwerkzeug zum Nachzaehlen eines Tages, laeuft nur von Hand
   const client = new pg.Client({ connectionString: dbUrl, ssl: { rejectUnauthorized: false }, connectionTimeoutMillis: 15_000 });
   client.on('error', err => console.error(`[recount] Verbindung: ${err.message}`));
   await client.connect();

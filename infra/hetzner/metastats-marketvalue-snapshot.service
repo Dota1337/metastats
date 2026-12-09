@@ -35,8 +35,10 @@ EnvironmentFile=/etc/metastats-crawler/env
 Environment=MV_USE_INFLIGHT_RESUME=true
 # Per-Region-Iteration läuft sequenziell durch 15 Regionen. Realistische
 # Laufzeit (Multi-Review-Verdict 2026-06-19): 1-3h Steady-State, bis zu 4-6h
-# am Patch-Day. Kein artificial cap — riot-client gated den Rate sauber.
-TimeoutStartSec=infinity
+# am Patch-Day. Arbeitsende regelt --stop-at unten; Notbremse 24 h (09.12.2026),
+# laengster Lauf 13,1 h (Journal 18.11.–09.12.). Reisst sie: 'failed', Vertrag
+# box/fehlgeschlagene-dienste.
+TimeoutStartSec=24h
 # Graceful-stop headroom: der Child fängt SIGTERM und schließt die aktuelle
 # Region sauber ab (= Backup-Table erhalten, kein partial-Snapshot-Salat).
 TimeoutStopSec=600

@@ -53,7 +53,7 @@
 
 import { put } from '@vercel/blob';
 import pg from 'pg';
-import { encodePasswordInPgUrl } from './lib/pg-url.mjs';
+import { encodePasswordInPgUrl, supabaseClientOptions, guardPgClient, applySessionLimits } from './lib/pg-url.mjs';
 import { defaultStateDir, readChangedMarker } from './lib/tft-patch-relabel.mjs';
 import {
   assembleDetailEntries, carryAllDetailEntries, carryKeysFor, detailTargetKeys, isPartialDetail,
@@ -461,14 +461,17 @@ async function loadDbFingerprints() {
     console.log(`[${ts()}] keine DB-URL — keine Wiederverwendung beendeter Patches`);
     return {};
   }
-  const client = new pg.Client({
+  // Grenzen auf unserer Seite (pg-url.mjs, Vorfall 07.–09.12.2026). 120 s wie
+  // bisher faktisch: die Option 60 s verwarf der Pooler, es galt der Standard 2 min.
+  const client = guardPgClient(new pg.Client(supabaseClientOptions({
     connectionString: encodePasswordInPgUrl(url),
-    ssl: { rejectUnauthorized: false },
-    statement_timeout: 60_000,
+    statementMs: 120_000,
+    queryMs: 150_000,
     connectionTimeoutMillis: 20_000,
-  });
+  })), { label: 'publish/fingerprints' });
   try {
     await client.connect();
+    await applySessionLimits(client, { statementMs: 120_000 });
     const { rows } = await client.query(
       'select patch, first_day::text as first_day, last_day::text as last_day, total_matches from get_tft_available_patches(30)',
     );
@@ -541,14 +544,16 @@ const _patchRows = {};
 async function loadPartialDayFromDb(dataEnd) {
   const url = process.env.SUPABASE_DB_URL || process.env.DATABASE_URL;
   if (!url || !isIsoDay(dataEnd)) return null;
-  const client = new pg.Client({
+  // Grenzen auf unserer Seite (pg-url.mjs); 120 s wie bisher faktisch (Option 30 s verworfen).
+  const client = guardPgClient(new pg.Client(supabaseClientOptions({
     connectionString: encodePasswordInPgUrl(url),
-    ssl: { rejectUnauthorized: false },
-    statement_timeout: 30_000,
+    statementMs: 120_000,
+    queryMs: 150_000,
     connectionTimeoutMillis: 20_000,
-  });
+  })), { label: 'publish/partial-day' });
   try {
     await client.connect();
+    await applySessionLimits(client, { statementMs: 120_000 });
     const { rows } = await client.query(
       `select region, set_number, day::text as day, slice_at
          from tft_daily_slice_meta

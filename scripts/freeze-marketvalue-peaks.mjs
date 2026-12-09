@@ -287,6 +287,7 @@ function encodePasswordInPgUrl(url) {
   return `${url.slice(0, schemeEnd + 3)}${userinfo.slice(0, colonIdx)}:${encodeURIComponent(userinfo.slice(colonIdx + 1))}${rest}`;
 }
 
+// pg-timeout: Abfragen bis 40 min gewollt; Obergrenze ist TimeoutStartSec=7200 der Unit metastats-marketvalue-peaks
 const pool = new pg.Pool({
   connectionString: encodePasswordInPgUrl(DB_URL),
   ssl: { rejectUnauthorized: false },

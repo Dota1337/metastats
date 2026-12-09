@@ -67,6 +67,91 @@ export function pgStatementTimeout(ms) {
 }
 
 /**
+ * Grenzen auf UNSERER Seite fuer einen Supabase-Client. Anlass: die
+ * Vorab-Rechnung im Publisher hing vom 07.12.2026 09:08 bis 09.12. 06:49 UTC
+ * und am 09.12. erneut 7 h auf einer offenen Verbindung, ohne eine Zeile im
+ * Protokoll. statement_timeout hilft dort nicht: bei einer halboffenen
+ * Verbindung sieht der Server die Abfrage nie.
+ *   - query_timeout: pg gibt nach queryMs auf. Immer groesser als statementMs,
+ *     damit der Server zuerst sauber abbricht (57014) und die Verbindung
+ *     nutzbar bleibt.
+ *   - keepAlive mit 30 s Anfangsverzoegerung: ohne Angabe setzt pg 0
+ *     (node_modules/pg/lib/client.js:82), dann gilt der Box-Wert 7200 s und
+ *     ein toter Partner faellt erst nach gut 2 h auf.
+ *   - Nach „Query read timeout“ bleibt die aktive Abfrage auf der Verbindung
+ *     (client.js:640-660), jede Folgeabfrage wartete wieder die volle Frist.
+ *     guardPgClient beendet den Client deshalb sofort; end() zerstoert bei
+ *     aktiver Abfrage den Socket, danach scheitert jede Folgeabfrage sofort.
+ *   - error-Listener: ein toter Socket kommt als 'error'-Ereignis an und
+ *     beendet ohne Listener den ganzen Prozess.
+ * Notschalter PG_CLIENT_TIMEOUTS=0: Optionen wie vor dem 09.12. (ohne
+ * query_timeout und keepAlive), statement_timeout per SET bleibt.
+ */
+export const PG_KEEPALIVE_DELAY_MS = 30_000;
+export const PG_IDLE_TX_MS = 300_000;
+
+const clientLimitsOn = () => process.env.PG_CLIENT_TIMEOUTS !== '0';
+
+export function isQueryReadTimeout(err) {
+  return /Query read timeout/i.test(String(err?.message ?? ''));
+}
+
+/** Optionen fuer new pg.Client: Standardwerte, dann die des Aufrufers, dann die Grenzen. */
+export function supabaseClientOptions({ statementMs, queryMs, ...rest }) {
+  statementTimeoutValue(statementMs);
+  if (!Number.isInteger(queryMs) || queryMs <= statementMs) {
+    throw new Error(`query_timeout ${queryMs} muss groesser sein als statement_timeout ${statementMs}`);
+  }
+  const base = { ssl: { rejectUnauthorized: false }, connectionTimeoutMillis: 15_000, ...rest };
+  if (!clientLimitsOn()) return base;
+  return { ...base, keepAlive: true, keepAliveInitialDelayMillis: PG_KEEPALIVE_DELAY_MS, query_timeout: queryMs };
+}
+
+/** error-Listener + Client beenden nach „Query read timeout“. Gibt den Client zurueck. */
+export function guardPgClient(client, { label = 'pg', log = (m) => console.error(m) } = {}) {
+  client.on('error', (err) => log(`[${label}] Verbindung verworfen: ${err.message}`));
+  if (!clientLimitsOn()) return client;
+  const query = client.query.bind(client);
+  client.query = (...args) => {
+    const res = query(...args);
+    if (!res || typeof res.then !== 'function') return res;
+    return res.catch((err) => {
+      if (isQueryReadTimeout(err)) {
+        log(`[${label}] keine Antwort der Datenbank — Verbindung wird geschlossen`);
+        client.end().catch(() => {});
+      }
+      throw err;
+    });
+  };
+  return client;
+}
+
+/** statement_timeout und idle_in_transaction_session_timeout per SET (wirkt auch ueber den Pooler). */
+export async function applySessionLimits(client, { statementMs, idleTxMs = PG_IDLE_TX_MS }) {
+  await client.query(
+    "select set_config('statement_timeout', $1, false), set_config('idle_in_transaction_session_timeout', $2, false)",
+    [statementTimeoutValue(statementMs), statementTimeoutValue(idleTxMs)],
+  );
+}
+
+/**
+ * Verbundener Supabase-Client mit allen Grenzen. Client = pg.Client (als
+ * Parameter, damit diese Datei ohne pg testbar bleibt). Scheitert das
+ * Verbinden oder das SET, wird der Client beendet und der Fehler geworfen.
+ */
+export async function connectSupabaseClient({ Client, statementMs, queryMs, idleTxMs, label, log, ...rest }) {
+  const client = guardPgClient(new Client(supabaseClientOptions({ statementMs, queryMs, ...rest })), { label, log });
+  try {
+    await client.connect();
+    await applySessionLimits(client, { statementMs, idleTxMs });
+  } catch (err) {
+    await client.end().catch(() => {});
+    throw err;
+  }
+  return client;
+}
+
+/**
  * Verbindung zur Supabase-Datenbank, in der die Tagesstatistik (tft_daily_*)
  * liegt. Auf der Box zeigt DATABASE_URL auf die Hetzner-PG (127.0.0.1), nur
  * SUPABASE_DB_URL auf Supabase — ein blindes `SUPABASE_DB_URL || DATABASE_URL`

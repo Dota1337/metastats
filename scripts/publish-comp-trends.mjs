@@ -7,7 +7,7 @@
 // nach precompute-comp-windows.mjs und nimmt dessen Endtag (data-end-handoff,
 // gleiches privates /tmp). Ohne Endtag kein Lauf — die Route rechnet dann live.
 // Ein Fehler hier blockiert den Publisher nicht; ein Haenger auch nicht, weil
-// der ganze Lauf eine feste Frist hat (die Unit hat TimeoutStartSec=infinity).
+// der ganze Lauf eine feste Frist hat (die Unit hat nur die 8-h-Notbremse fuer alles).
 //
 // Last auf Supabase klein halten (Micro-Stufe, die Besucher haengen an
 // derselben Datenbank): Tageszeilen werden auf der Box aufgehoben

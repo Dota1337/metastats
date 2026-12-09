@@ -19,7 +19,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import pg from 'pg';
 import { CURRENT_SET } from './lib/current-set.mjs';
-import { supabasePgUrl } from './lib/pg-url.mjs';
+import { supabasePgUrl, connectSupabaseClient } from './lib/pg-url.mjs';
 import { aliasMap, familyOfCluster, isHeroComp } from '../app/lib/tft-comp-catalog.mjs';
 import { createCatalogStore, patchFamily } from './lib/comp-catalog-store.mjs';
 import { addMergeRow, mergePairs, newMergeInput, resolveMerges, MERGE_RULES } from '../app/lib/tft-comp-merge.mjs';
@@ -58,14 +58,15 @@ async function main() {
   loadEnvFile('.env.local');
   const set = CURRENT_SET;
   const { costOf, isComponent } = assetsFor(set);
-  const client = new pg.Client({
+  // Grenzen auf unserer Seite (pg-url.mjs, Vorfall 07.–09.12.2026).
+  const client = await connectSupabaseClient({
+    Client: pg.Client,
     connectionString: supabasePgUrl(process.env),
-    ssl: { rejectUnauthorized: false },
-    connectionTimeoutMillis: 15_000,
+    statementMs: 120_000,
+    queryMs: 150_000,
+    label: 'comp-merge',
   });
-  await client.connect();
   try {
-    await client.query('SET statement_timeout = 120000');
     const store = createCatalogStore(client);
     const latest = await client.query(
       `select patch from public.tft_daily_crawl_meta where set_number = $1 order by day desc, patch desc limit 1`, [set]);

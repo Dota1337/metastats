@@ -8,9 +8,15 @@ Type=oneshot
 WorkingDirectory=/opt/metastats-crawler
 EnvironmentFile=/etc/metastats-crawler/env
 # Publisher fetched die Live-API einmal pro Permutation (cold path) und schreibt
-# Snapshots nach Vercel-Blob. ~150 Permutationen × ~5-30s = bis zu ~15 min
-# parallel, ohne Cap (TimeoutStartSec=infinity).
-TimeoutStartSec=infinity
+# Snapshots nach Vercel-Blob.
+# Notbremse 8 h (09.12.2026): der Lauf vom 07.12. hing 45,7 h, weil die
+# Vorab-Rechnung auf einer stummen Datenbank-Verbindung wartete; sonst laengster
+# Lauf 2,4 h (Journal 18.11.–09.12.). Die Frist zaehlt ab dem Start inklusive
+# aller ExecStartPre. Reisst sie, ist die Unit 'failed' und der Vertrag
+# box/fehlgeschlagene-dienste meldet sich. ACHTUNG beim Ausrollen: nach
+# daemon-reload rechnet systemd die Frist eines LAUFENDEN Publishers ab seinem
+# Start neu — Aenderungen nur ausrollen, wenn er nicht laeuft.
+TimeoutStartSec=8h
 TimeoutStopSec=120
 # Nachlauf-Marker (06.12.2026): der Tagestreiber legt ihn an, bevor er den
 # Publisher startet (scripts/lib/daily-crawl-post.mjs PUBLISHER_RERUN_MARKER).
@@ -24,8 +30,11 @@ ExecStartPre=-/bin/rm -f /run/lock/metastats-snapshot-publisher.rerun
 # (Migration 0070), damit die Route sie nicht live rechnen muss. "-": ein
 # Fehler hier darf den Publisher nicht blockieren — die Route rechnet dann live.
 # Zuordnung Comp -> Grund-Comp (0109) vor den Listen, damit alles denselben Stand sieht.
-ExecStartPre=-/usr/bin/node scripts/build-comp-merges.mjs
-ExecStartPre=-/usr/bin/node scripts/precompute-comp-windows.mjs
+# timeout: eigene Notbremse je Schritt (gemessen: Zuordnung unter 1 min,
+# Vorab-Rechnung mit Gesamtfrist PRECOMPUTE_BUDGET_MIN 75 min); ein Haenger
+# kostet so hoechstens diese Zeit, der Publisher laeuft danach weiter.
+ExecStartPre=-/usr/bin/timeout --kill-after=60 10m /usr/bin/node scripts/build-comp-merges.mjs
+ExecStartPre=-/usr/bin/timeout --kill-after=60 90m /usr/bin/node scripts/precompute-comp-windows.mjs
 # Comp-Verlauf als Dateien je Region x Rang (22.11.2026), Endtag von der
 # Vorab-Rechnung. Eigene Frist von 10 min im Skript; "-": ein Fehler blockiert
 # den Publisher nicht, die Route rechnet dann live. Tageszeilen im StateDirectory.

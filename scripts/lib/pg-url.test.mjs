@@ -12,12 +12,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import net from 'node:net';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import {
   applyStatementTimeout, encodePasswordInPgUrl, pgStatementTimeout, pgUrlHost, supabasePgUrl,
+  supabaseClientOptions, guardPgClient, connectSupabaseClient, applySessionLimits, PG_KEEPALIVE_DELAY_MS, PG_IDLE_TX_MS,
 } from './pg-url.mjs';
 
 const POOLER = 'postgresql://postgres.abc:geheim@aws-1-eu-west-1.pooler.supabase.com:5432/postgres';
@@ -154,4 +156,165 @@ test('Waechter: keine pg-Option statement_timeout > 120 s (oder 0) in Supabase-S
   }
   assert.ok(seen > 0, 'Waechter findet gar keine Option mehr — Muster pruefen');
   assert.deepEqual(bad, [], 'statt der Option pgStatementTimeout/applyStatementTimeout aus pg-url.mjs nutzen');
+});
+
+// ── Grenzen auf unserer Seite (Vorfall 07.–09.12.2026) ─────────────────────
+// Ein Schein-Server spricht gerade genug Postgres, damit pg verbindet: er
+// beantwortet die ersten `answer` Abfragen (leer) und schweigt danach — genau
+// das Bild einer halboffenen Verbindung, auf der die Vorab-Rechnung 7 h hing.
+async function silentPg({ answer = 0 } = {}) {
+  const msg = (type, body = Buffer.alloc(0)) => {
+    const head = Buffer.alloc(5);
+    head.write(type, 0, 'latin1');
+    head.writeInt32BE(body.length + 4, 1);
+    return Buffer.concat([head, body]);
+  };
+  const int32 = (n) => { const b = Buffer.alloc(4); b.writeInt32BE(n); return b; };
+  const ready = msg('Z', Buffer.from('I'));
+  const done = msg('C', Buffer.from('SELECT 0\0'));
+  const state = { closed: 0, queries: 0, sockets: new Set() };
+  const server = net.createServer((sock) => {
+    state.sockets.add(sock);
+    let buf = Buffer.alloc(0);
+    let started = false;
+    let answered = 0;
+    sock.on('close', () => { state.closed++; state.sockets.delete(sock); });
+    sock.on('error', () => {});
+    sock.on('data', (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      for (;;) {
+        if (!started) {
+          if (buf.length < 4 || buf.length < buf.readInt32BE(0)) return;
+          buf = buf.subarray(buf.readInt32BE(0));
+          started = true;
+          sock.write(Buffer.concat([msg('R', int32(0)), ready]));
+          continue;
+        }
+        if (buf.length < 5 || buf.length < 1 + buf.readInt32BE(1)) return;
+        const type = String.fromCharCode(buf[0]);
+        buf = buf.subarray(1 + buf.readInt32BE(1));
+        if (type === 'X') { sock.end(); return; }
+        if (type !== 'Q' && type !== 'S') continue;
+        state.queries++;
+        if (answered >= answer) continue; // schweigen
+        answered++;
+        sock.write(type === 'Q'
+          ? Buffer.concat([done, ready])
+          : Buffer.concat([msg('1'), msg('2'), msg('n'), done, ready]));
+      }
+    });
+  });
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  const url = `postgresql://u:p@127.0.0.1:${server.address().port}/db`;
+  const close = () => { for (const s of state.sockets) s.destroy(); return new Promise((ok) => server.close(ok)); };
+  return { url, state, close };
+}
+
+test('supabaseClientOptions: keepAlive 30 s, query_timeout ueber statement_timeout, Aufrufer-Werte bleiben', () => {
+  const o = supabaseClientOptions({ connectionString: POOLER, statementMs: 120_000, queryMs: 150_000, application_name: 'x' });
+  assert.equal(o.query_timeout, 150_000);
+  assert.equal(o.keepAlive, true);
+  assert.equal(o.keepAliveInitialDelayMillis, PG_KEEPALIVE_DELAY_MS);
+  assert.equal(o.application_name, 'x');
+  assert.deepEqual(o.ssl, { rejectUnauthorized: false });
+  assert.equal(o.statement_timeout, undefined, 'die Option verwirft der Pooler — nur per SET');
+  for (const queryMs of [120_000, 100_000, undefined, 150_000.5]) {
+    assert.throws(() => supabaseClientOptions({ statementMs: 120_000, queryMs }), /groesser/, String(queryMs));
+  }
+  assert.throws(() => supabaseClientOptions({ statementMs: 0, queryMs: 10 }), /positive ganze Zahl/);
+});
+
+test('Notschalter PG_CLIENT_TIMEOUTS=0: keine query_timeout/keepAlive, Client unveraendert', () => {
+  const before = process.env.PG_CLIENT_TIMEOUTS;
+  process.env.PG_CLIENT_TIMEOUTS = '0';
+  try {
+    const o = supabaseClientOptions({ statementMs: 120_000, queryMs: 150_000 });
+    assert.equal(o.query_timeout, undefined);
+    assert.equal(o.keepAlive, undefined);
+    const fake = new EventEmitter();
+    const q = async () => {};
+    fake.query = q;
+    guardPgClient(fake, { log: () => {} });
+    assert.equal(fake.query, q, 'query nicht umwickelt');
+    assert.equal(fake.listenerCount('error'), 1, 'error-Listener bleibt auch mit Schalter');
+  } finally {
+    if (before === undefined) delete process.env.PG_CLIENT_TIMEOUTS; else process.env.PG_CLIENT_TIMEOUTS = before;
+  }
+});
+
+test('stumme Datenbank: Abbruch nach query_timeout, Folgeabfrage scheitert sofort, Verbindung zu', async () => {
+  const srv = await silentPg({ answer: 1 });
+  const logs = [];
+  try {
+    const client = await connectSupabaseClient({
+      Client: pg.Client, connectionString: srv.url, ssl: false,
+      statementMs: 200, queryMs: 300, idleTxMs: 1_000, label: 't', log: (m) => logs.push(m),
+    });
+    assert.equal(srv.state.queries, 1, 'SET der Grenzen beantwortet');
+    const t0 = Date.now();
+    await assert.rejects(client.query('select 1'), /Query read timeout/);
+    const waited = Date.now() - t0;
+    assert.ok(waited >= 280 && waited < 2_000, `wartete ${waited} ms`);
+    const t1 = Date.now();
+    await assert.rejects(client.query('select 2'));
+    assert.ok(Date.now() - t1 < 200, `Folgeabfrage wartete ${Date.now() - t1} ms statt sofort zu scheitern`);
+    for (let i = 0; i < 50 && srv.state.closed === 0; i++) await new Promise((ok) => setTimeout(ok, 20));
+    assert.equal(srv.state.closed, 1, 'Verbindung geschlossen');
+    assert.ok(logs.some((m) => /keine Antwort der Datenbank/.test(m)), logs.join(' | '));
+  } finally {
+    await srv.close();
+  }
+});
+
+test('connectSupabaseClient: haengt schon das SET, wird der Client beendet und der Fehler geworfen', async () => {
+  const srv = await silentPg({ answer: 0 });
+  try {
+    await assert.rejects(connectSupabaseClient({
+      Client: pg.Client, connectionString: srv.url, ssl: false,
+      statementMs: 100, queryMs: 200, label: 't', log: () => {},
+    }), /Query read timeout/);
+    for (let i = 0; i < 50 && srv.state.closed === 0; i++) await new Promise((ok) => setTimeout(ok, 20));
+    assert.equal(srv.state.closed, 1, 'Verbindung geschlossen');
+  } finally {
+    await srv.close();
+  }
+});
+
+test('applySessionLimits: statement_timeout und idle_in_transaction per set_config', async () => {
+  const calls = [];
+  await applySessionLimits({ query: async (sql, params) => { calls.push([sql, params]); } }, { statementMs: 180_000 });
+  assert.equal(calls.length, 1);
+  assert.match(calls[0][0], /set_config\('statement_timeout', \$1, false\).*set_config\('idle_in_transaction_session_timeout', \$2, false\)/);
+  assert.deepEqual(calls[0][1], ['180000', String(PG_IDLE_TX_MS)]);
+});
+
+// Waechter: jeder pg-Client in einem Skript, das Supabase anspricht, laeuft
+// ueber die Grenzen aus pg-url.mjs — oder traegt direkt darueber einen
+// Kommentar `// pg-timeout: <Grund>`, warum nicht.
+test('Waechter: Supabase-Clients mit Grenzen oder begruendeter Ausnahme', () => {
+  const scriptsDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? (e.name === 'node_modules' ? [] : walk(join(d, e.name))) : [join(d, e.name)]);
+  const bad = [];
+  let guarded = 0;
+  for (const f of walk(scriptsDir).filter((f) => /\.(mjs|js|cjs)$/.test(f) && !/\.test\.mjs$/.test(f))) {
+    const src = readFileSync(f, 'utf8');
+    if (!/supabasePgUrl|SUPABASE_DB_URL/.test(src)) continue;
+    const lines = src.split(/\r?\n/);
+    lines.forEach((line, i) => {
+      if (!/new pg\.(Client|Pool)\(/.test(line)) return;
+      // Optionsblock bis zur schliessenden Klammer (hoechstens 25 Zeilen).
+      let end = i;
+      while (end < Math.min(lines.length - 1, i + 25) && !/\}\)/.test(lines[end])) end++;
+      const block = lines.slice(i, end + 1).join('\n');
+      const above = lines.slice(Math.max(0, i - 4), i).join('\n');
+      if (/supabaseClientOptions\(/.test(block)) { guarded++; return; }
+      // Eigene Frist auf unserer Seite (collect-lol-matches, relabel, ...) zaehlt auch.
+      if (/query_timeout\s*:/.test(block)) { guarded++; return; }
+      if (/\/\/ pg-timeout: \S.{5,}/.test(above)) return;
+      bad.push(`${f.slice(scriptsDir.length + 1)}:${i + 1}`);
+    });
+  }
+  assert.ok(guarded >= 7, `nur ${guarded} Clients mit Grenzen gefunden — Muster pruefen`);
+  assert.deepEqual(bad, [], 'connectSupabaseClient/supabaseClientOptions aus pg-url.mjs nutzen oder `// pg-timeout: <Grund>` darueber');
 });

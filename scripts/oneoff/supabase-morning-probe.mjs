@@ -152,6 +152,7 @@ async function activity() {
   routes.push({ via: 'pooler', ...pooled });
   const errors = [];
   for (const r of routes) {
+    // pg-timeout: Einmal-Probe von Hand, misst gerade die Erreichbarkeit
     const client = new pg.Client({
       user: r.user, password: r.password, host: r.host, port: r.port, database: r.database,
       ssl: { rejectUnauthorized: false },

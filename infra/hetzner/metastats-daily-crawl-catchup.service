@@ -4,6 +4,9 @@ After=metastats-daily-crawl.service
 
 [Service]
 Type=oneshot
+# Startet nur per --no-block und endet sofort (gemessen unter 1 s); 10 min
+# Notbremse statt des Standards (09.12.2026).
+TimeoutStartSec=10min
 ExecStart=/usr/local/bin/metastats-daily-crawl-catchup.sh
 StandardOutput=journal
 StandardError=journal

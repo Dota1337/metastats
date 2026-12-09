@@ -5,7 +5,7 @@
 # UTC daily-crawl already isolates per-region failures (one region's 522 doesn't
 # stop the others) and L1 retries transient blips, but a sustained Supabase
 # outage can still leave some regions without data for the day. This watchdog
-# fires at 16:00 + 20:00 UTC and triggers a cursor-aware resume for whatever
+# fires at 16:00 + 20:00 + 23:00 UTC and triggers a cursor-aware resume for whatever
 # regions are still missing.
 #
 # No DB check here: the resume driver is cursor-aware (a region is "done" <=>

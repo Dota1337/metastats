@@ -2,8 +2,8 @@
 # Catch-up hook for metastats-daily-crawl.service.
 #
 # Background: the daily-crawl timer fires at 00:00 UTC every day. The service
-# is Type=oneshot with TimeoutStartSec=infinity, so a long run is allowed to
-# finish at its own pace. But if a run ever crosses UTC midnight, systemd
+# is Type=oneshot with TimeoutStartSec=22h (seit 09.12.2026, vorher infinity),
+# so a long run may still cross UTC midnight. If it does, systemd
 # silently ignores the next 00:00 trigger (it does not start a second instance
 # of a still-active oneshot). That would cost us one day of aggregation.
 #

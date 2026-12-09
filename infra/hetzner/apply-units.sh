@@ -113,6 +113,16 @@ apply_sysfile() {
 # startet sonst nicht (Exit 217/USER). systemd-sysusers ist idempotent.
 apply_sysfile sysusers-metastats.conf /etc/sysusers.d/metastats.conf - "systemd-sysusers /etc/sysusers.d/metastats.conf"
 
+# needrestart-Ausnahmen (System-Updates starten weder Postgres noch unsere
+# Einmal-Laeufe neu). Pruefung: die Datei so laden, wie needrestart es tut
+# (eval, needrestart.conf:229-233). Ein Ladefehler laesst needrestart komplett
+# abbrechen, und der apt-Hook schluckt das still (`|| true`) — dann starteten
+# auch ssh und refresh-api nicht mehr neu. Erlaubt ist nur override_rc.
+# Kein Nachlauf: needrestart liest conf.d bei jedem Aufruf neu.
+NR_CHECK='perl -e '\''our %nrconf; my $fn = shift; eval do { local(@ARGV, $/) = $fn; <> }; die "needrestart-Datei nicht ladbar: $@" if $@; for my $k (keys %nrconf) { die "fremder Schluessel $k\n" unless $k eq "override_rc" } print "   Ladeprobe ok\n";'\'' {}'
+apply_sysfile needrestart-metastats-no-pg.conf /etc/needrestart/conf.d/metastats-no-pg.conf "$NR_CHECK" -
+apply_sysfile needrestart-metastats-units.conf /etc/needrestart/conf.d/metastats-units.conf "$NR_CHECK" -
+
 changed=0
 for u in "${units[@]}"; do
   local_file="$DIR/$u"

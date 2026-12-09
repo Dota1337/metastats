@@ -1822,6 +1822,9 @@
     "infra/hetzner/metastats-pg-prune.sh": [
       "box/platz-systemplatte"
     ],
+    "infra/hetzner/apply-units.sh": [
+      "box/fehlgeschlagene-dienste"
+    ],
     "supabase/migrations/0128_tft_set_lock.sql": [
       "set-abschluss/sperre"
     ],

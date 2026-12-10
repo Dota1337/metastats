@@ -25,6 +25,7 @@
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { reach } from './lib/import-graph.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -127,7 +128,26 @@ for (const e of map.scriptEdges) if (e.via === 'spawn') called.add(e.to);
 const allScripts = readdirSync(resolve(ROOT, 'scripts'))
   .filter(f => f.endsWith('.mjs'))
   .map(f => `scripts/${f}`);
-const orphans = allScripts.filter(s => !called.has(s) && !MANUAL_ONLY.has(s) && !TEAM_DATA_MAINTAINERS.has(s));
+// Drei Aufrufer, die die Karte nicht kennt (seit 10.12.2026; vorher bestand der
+// Hinweis zu ~2/3 aus solchen Dateien): npm test sammelt *.test.mjs per Muster
+// (package.json), die Git-Hooks starten Waechter direkt, und was ein Test oder
+// ein aufgerufenes Skript importiert, laeuft mit. Nur fuer diesen Hinweis —
+// `called` bleibt fuer die Anreicherungs-Pruefung unten unveraendert.
+const reached = new Set(called);
+for (const s of allScripts) if (s.endsWith('.test.mjs')) reached.add(s);
+const hookFiles = [
+  ...readdirSync(resolve(ROOT, 'infra/git-hooks')).map(f => `infra/git-hooks/${f}`),
+  ...readdirSync(resolve(ROOT, 'scripts/hooks')).filter(f => f.endsWith('.mjs')).map(f => `scripts/hooks/${f}`),
+];
+for (const h of hookFiles) {
+  for (const m of readFileSync(resolve(ROOT, h), 'utf8').matchAll(/scripts\/[A-Za-z0-9_.-]+\.mjs/g)) reached.add(m[0]);
+}
+const imported = reach([...reached].filter(s => existsSync(resolve(ROOT, s))).map(s => resolve(ROOT, s)));
+for (const abs of imported.keys()) {
+  const rel = abs.slice(ROOT.length + 1).split('\\').join('/');
+  if (/^scripts\/[^/]+\.mjs$/.test(rel)) reached.add(rel);
+}
+const orphans = allScripts.filter(s => !reached.has(s) && !MANUAL_ONLY.has(s) && !TEAM_DATA_MAINTAINERS.has(s));
 
 // Eingefrorene Live-Daten sind ein echter Befund, kein Aufraeum-Hinweis.
 // Den Grundbestand hält pro-teams-weekly.yml aktuell; die hier gelisteten

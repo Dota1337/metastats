@@ -34,6 +34,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import pg from 'pg';
+import { loadProPuuids, proListLogLine } from './lib/tft-pro-puuids.mjs';
 
 for (const path of ['/etc/metastats-crawler/env', resolve(process.cwd(), '.env.local')]) {
   if (!existsSync(path)) continue;
@@ -89,15 +90,19 @@ async function withDb(fn) {
   }
 }
 
-async function loadProPuuids(client) {
-  const { rows } = await client.query('select puuid from tft_pro_players where puuid is not null');
-  return new Set(rows.map(x => x.puuid));
+// Pro-Liste ueber denselben Lader wie der Nachtlauf (tft-pro-puuids.mjs);
+// ohne Liste bricht das Nachzaehlen ab, statt pro_pool leer zu schreiben.
+async function loadPros() {
+  const res = await loadProPuuids();
+  console.log(proListLogLine(res));
+  if (res.status !== 'db' && res.status !== 'file') throw new Error(`Pro-Liste nicht geladen (${res.status}: ${res.reason ?? ''})`);
+  return res.puuids;
 }
 
 async function main() {
-  const { version, proPuuids, metaRows } = await withDb(async client => ({
+  const proPuuids = await loadPros();
+  const { version, metaRows } = await withDb(async client => ({
     version: await createCatalogStore(client).versionById(CATALOG_ID),
-    proPuuids: await loadProPuuids(client),
     metaRows: (await client.query(
       `select region, bucket, patch, set_number, matches_analyzed, matches_skipped, participants, catalog_id
          from tft_daily_crawl_meta where day = $1::date`, [DAY])).rows,

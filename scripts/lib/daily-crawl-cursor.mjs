@@ -38,6 +38,7 @@ export function readCursor(day) {
       startedAt: raw.startedAt,
       catalogDecision: (raw.catalogDecision && typeof raw.catalogDecision === 'object') ? raw.catalogDecision : null,
       catalogDeferral: (raw.catalogDeferral && typeof raw.catalogDeferral === 'object') ? raw.catalogDeferral : null,
+      proListDeferral: (raw.proListDeferral && typeof raw.proListDeferral === 'object') ? raw.proListDeferral : null,
       present: true,
     };
   } catch {
@@ -62,6 +63,8 @@ export function writeCursor(cursor) {
       // Zurueckstellungen des Tagesentscheids (comp-catalog-day.mjs resolveCatalogDay).
       // Ohne neue CURSOR_VERSION: aeltere Leser ignorieren das Feld.
       ...(cursor.catalogDeferral ? { catalogDeferral: cursor.catalogDeferral } : {}),
+      // Zurueckstellungen wegen fehlender Pro-Liste (tft-pro-puuids.mjs), 10.12.2026.
+      ...(cursor.proListDeferral ? { proListDeferral: cursor.proListDeferral } : {}),
       updatedAt: new Date().toISOString(),
     }, null, 2));
     renameSync(tmp, path); // atomic

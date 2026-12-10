@@ -58,6 +58,7 @@ import { blockAcquire, releaseLock } from './lib/advisory-lock.mjs';
 import { clearSliceDay } from './lib/tft-supabase-writer.mjs';
 import { feedAllowed, openFeedWriter } from './lib/explorer-feed.mjs';
 import { writeNamesChunked, rotateRows, describeResult, recordNamesRun, namesStatusDirOnBox } from './lib/tft-player-names-writer.mjs';
+import { loadProPuuids, readProListFile, proListLogLine, PRO_LIST_EXIT_CODE } from './lib/tft-pro-puuids.mjs';
 
 const args = process.argv.slice(2);
 const arg = (k, def) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : def; };
@@ -199,24 +200,35 @@ if (CATALOG_FILE !== undefined) {
 const API_KEY = process.env.RIOT_API_KEY_TFT;
 if (!API_KEY) { console.error('RIOT_API_KEY_TFT env var required'); process.exit(1); }
 
-// Pre-fetch the set of TFT pro PUUIDs so the aggregator can flag matches
-// containing pros and write a parallel `pro_pool` bucket. Falls through to
-// an empty set if Supabase isn't reachable — pipeline keeps working, just
-// without pro-only stats.
-async function loadProPuuids() {
-  if (!SUPA_KEY) return new Set();
-  try {
-    const url = `${SUPA_URL}/rest/v1/tft_pro_players?select=puuid`;
-    const r = await fetch(url, {
-      headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!r.ok) return new Set();
-    const rows = await r.json();
-    const set = new Set();
-    for (const row of rows || []) if (row.puuid) set.add(row.puuid);
-    return set;
-  } catch { return new Set(); }
+// Pro-Spieler fuer den Eimer pro_pool (tft-pro-puuids.mjs), geladen VOR dem
+// ersten Riot-Aufruf (10.12.2026; vorher erst nach der Arbeit und bei jedem
+// Fehler still leer). Der Treiber gibt seine Liste als Datei (--pro-list);
+// sonst laedt das Kind selbst. Keine Liste → Exit 4, der Treiber wertet das
+// nicht als Fehlversuch. --no-pro-list: bewusst ohne (Treiber nach dem letzten
+// Zurueckstellen) — dann fehlt pro_pool, laut im Protokoll.
+const PRO_LIST_FILE = flagValue('--pro-list');
+async function loadProList() {
+  if (process.argv.includes('--no-pro-list')) {
+    console.error('[pro-liste] OHNE Pro-Liste (--no-pro-list) — pro_pool fehlt in diesem Lauf');
+    return new Set();
+  }
+  if (PRO_LIST_FILE !== undefined) {
+    const f = readProListFile(PRO_LIST_FILE);
+    if (!f) {
+      console.error(`[pro-liste] Datei ${PRO_LIST_FILE} fehlt oder ungueltig — Region endet ohne Fehlversuch (Exit ${PRO_LIST_EXIT_CODE})`);
+      process.exit(PRO_LIST_EXIT_CODE);
+    }
+    console.log(`[pro-liste] datei ${f.puuids.length} (vom Treiber)`);
+    return new Set(f.puuids);
+  }
+  const res = await loadProPuuids({ supaUrl: SUPA_URL, supaKey: SUPA_KEY, shouldStop: () => aborting });
+  console.log(proListLogLine(res));
+  if (res.status === 'stopped') process.exit(143);
+  if (res.status === 'none') {
+    console.error(`[pro-liste] keine Pro-Liste — Region endet vor dem ersten Riot-Aufruf (Exit ${PRO_LIST_EXIT_CODE})`);
+    process.exit(PRO_LIST_EXIT_CODE);
+  }
+  return res.puuids;
 }
 
 // Production TFT limits (verified from X-App-Rate-Limit: 500:10,30000:600 +
@@ -328,6 +340,7 @@ async function withWriteLock(fn) {
 async function main() {
   console.log(`=== TFT Crawler ${REGION} (regional ${REGIONAL}) — set ${CURRENT_SET}, patch ${PATCH} ===`);
   console.log(`[window] ${WINDOW.startTime.toISOString()} → ${WINDOW.endTime.toISOString()}  (day=${DAY})`);
+  const proPuuids = await loadProList();
 
   // Step 1: discover sample players per tier
   const seedsAt = new Date();
@@ -370,7 +383,6 @@ async function main() {
   // Step 3: fetch match details + aggregate. Every match of the window goes
   // into one aggregate under the window day's label (PATCH, see header).
   console.log(`\n[3/3] Aggregating ${allMatchIds.size} matches`);
-  const proPuuids = await loadProPuuids();
   console.log(`  [pro] loaded ${proPuuids.size} pro PUUIDs for pro_pool tagging`);
   let agg = null; // created with the first fetched match — stays null if none could be fetched
   const namesByPuuid = new Map(); // puuid -> { game_name, tag_line, t } — neuester Name je Spieler

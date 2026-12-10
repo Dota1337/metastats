@@ -60,3 +60,12 @@ test('pruneOldCursors raeumt alte Cursor UND alte Katalog-Dateien, laesst neue u
   assert.equal(left('comp-catalog-2026-12-08.json.tmp'), true, 'fremde Muster bleiben');
   assert.equal(left('anders.json'), true);
 });
+
+test('proListDeferral (Pro-Liste, 10.12.2026) wird gespeichert und gelesen, fehlt → null', () => {
+  const c = { day: '2026-12-10', completed: [], attempts: {}, startedAt: 'x',
+    proListDeferral: { count: 1, lastAt: '2026-12-10T05:50:00.000Z', reason: 'pro-liste none' } };
+  assert.equal(m.writeCursor(c), true);
+  assert.deepEqual(m.readCursor('2026-12-10').proListDeferral, c.proListDeferral);
+  m.writeCursor({ day: '2026-12-11', completed: [], attempts: {} });
+  assert.equal(m.readCursor('2026-12-11').proListDeferral, null);
+});

@@ -21,6 +21,7 @@ import { readdirSync } from 'node:fs';
 import { aggregateMatch, compMinGames, finalize, emptyAggregate, SAVE_MIN_GAMES } from './lib/tft-build-aggregator.mjs';
 import { openMatchStore, storeRoot, prevDay } from './lib/tft-match-store.mjs';
 import { currentWindowDay } from './lib/tft-crawl-window.mjs';
+import { loadProPuuids, proListLogLine } from './lib/tft-pro-puuids.mjs';
 
 const args = process.argv.slice(2);
 const arg = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : undefined; };
@@ -51,12 +52,13 @@ async function unitRows(region, setNumber) {
   return rows;
 }
 
-async function loadProPuuids() {
-  try {
-    return new Set((await supaGet('tft_pro_players?select=puuid')).map((r) => r.puuid).filter(Boolean));
-  } catch {
-    return new Set();
-  }
+// Ohne Pro-Liste waere jeder pro_pool-Vergleich eine falsche „Abweichung":
+// laut scheitern (Exit 1) statt still leer (10.12.2026).
+async function loadPros() {
+  const res = await loadProPuuids({ supaUrl: SUPA_URL, supaKey: SUPA_KEY });
+  console.log(proListLogLine(res));
+  if (res.status !== 'db' && res.status !== 'file') throw new Error(`Pro-Liste nicht geladen (${res.status}: ${res.reason ?? ''})`);
+  return res.puuids;
 }
 
 const key = (b, cid) => `${b}|${cid}`;
@@ -136,7 +138,7 @@ async function main() {
   const meta = await supaGet(`tft_daily_crawl_meta?select=region,set_number&day=eq.${DAY}`);
   const metaOf = new Map();
   for (const m of meta) if (!metaOf.has(m.region)) metaOf.set(m.region, m);
-  const proPuuids = await loadProPuuids();
+  const proPuuids = await loadPros();
   const out = [];
   let failed = 0;
   for (const region of regions) {

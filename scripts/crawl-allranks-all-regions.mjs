@@ -83,6 +83,7 @@ import {
   resolveCatalogDay, catalogDayFallback, nextDeferral, DEFER_MAX, DEFER_EXIT_CODE,
 } from './lib/comp-catalog-day.mjs';
 import { createCatalogStore, unitCheckForSet } from './lib/comp-catalog-store.mjs';
+import { loadProPuuids, defaultProListFile, proListLogLine, PRO_LIST_EXIT_CODE } from './lib/tft-pro-puuids.mjs';
 import { heroIdsFor } from '../app/lib/tft-hero-builds.mjs';
 import { loadCurrentSet } from './lib/current-set.mjs';
 import { waitForBundle, bundleReady, BUNDLE_WAIT_MS } from './lib/tft-bundle-ready.mjs';
@@ -687,6 +688,37 @@ async function main() {
       why: `Zurueckstellung nicht speicherbar (${reason})`, warn: msg => console.error(`    ${msg}`),
     }));
   }
+  // Pro-Liste einmal fuer alle Regionen (10.12.2026, tft-pro-puuids.mjs): ein
+  // Abruf statt 15, dieselbe Menge fuer den ganzen Tag, als Datei an die Kinder
+  // (--pro-list). Gar keine Liste (Supabase weg, keine Datei ≤ 14 Tage): Lauf
+  // zurueckstellen wie beim Katalog (Exit 75 = Erfolg, kein Fehlversuch); nach
+  // DEFER_MAX laut ohne Pro-Liste weiter, damit eine stillgelegte Tabelle nie
+  // die ganze Tagesstatistik anhaelt.
+  let proListArgs = [];
+  if (todo.length > 0) {
+    const proFile = defaultProListFile();
+    const pro = await loadProPuuids({ file: proFile, persist: true });
+    console.log(`    ${proListLogLine(pro)}`);
+    if (pro.status === 'db' || pro.status === 'file') {
+      if (proFile) proListArgs = ['--pro-list', proFile];
+      if (cursor.proListDeferral) { cursor.proListDeferral = null; writeCursor(cursor); }
+    } else {
+      const prev = cursor.proListDeferral;
+      if (!prev || !(prev.count >= DEFER_MAX)) {
+        cursor.proListDeferral = nextDeferral(prev, { now: Date.now(), reason: `pro-liste ${pro.status}` });
+        if (writeCursor(cursor)) {
+          console.error(`[pro-liste] ${targetDay} zurueckgestellt (${cursor.proListDeferral.count}/${DEFER_MAX}): ${pro.reason ?? pro.status}`
+            + ' — kein Fehlversuch, catchup/Waechter holen den Tag nach');
+          process.exit(DEFER_EXIT_CODE);
+        }
+      }
+      console.error(`[pro-liste] OHNE Pro-Liste weiter (${pro.status}) — pro_pool fehlt fuer ${targetDay}`);
+      proListArgs = ['--no-pro-list'];
+    }
+  }
+  // Kind ohne gueltige Pro-Liste (Exit 4): kein Fehlversuch, Schleife endet,
+  // Lauf endet mit 75 (catchup/Waechter holen nach).
+  let proListStop = false;
   // Datei von den Sammlern abgelehnt (Exit 3): zaehlt auf denselben Zaehler.
   // Nach DEFER_MAX zaehlt resolveCatalogDay klassisch, statt endlos zu wiederholen.
   const noteCatalogRejected = () => {
@@ -695,7 +727,7 @@ async function main() {
   };
   const concurrency = crawlConcurrency(process.env);
   const childArgs = region => ['scripts/collect-tft-allranks.mjs', '--region', region, '--no-json', '--day', targetDay,
-    ...labelArgs, ...(catalogDay?.args ?? []),
+    ...labelArgs, ...(catalogDay?.args ?? []), ...proListArgs,
     ...(concurrency ? ['--concurrency', String(concurrency)] : []),
     ...(process.env.TFT_DETAIL_STORE === '1' ? ['--detail-store'] : [])];
   if (concurrency || process.env.TFT_DETAIL_STORE === '1') {
@@ -740,6 +772,12 @@ async function main() {
       markCompleted(cursor, region); // exit-0 = done, persisted before revalidate
       await revalidateEdge(STATS_EDGE_PATHS, [], { label: `${region}/revalidate` });
     } catch (err) {
+      if (err.exitCode === PRO_LIST_EXIT_CODE) {
+        console.error(`[${region}] ohne Pro-Liste beendet — kein Fehlversuch, Schleife endet`);
+        proListStop = true;
+        stopLoop = true;
+        return;
+      }
       console.error(`[${region}] FAILED: ${err.message}`);
       failed++;
       recordAttempt(cursor, region); // ++ attempts; settled after MAX_ATTEMPTS
@@ -821,6 +859,11 @@ async function main() {
       // Zaehlart der letzten Tage einheitlich (gemischter Tag = rot), 09.12.2026.
       'daily-crawl/comp-catalog-days',
     ]).catch(err => console.error('[contract] Prüfung fehlgeschlagen:', err.message));
+  }
+
+  if (proListStop) {
+    console.error(`[pro-liste] Schleife ohne Pro-Liste beendet — ${todo.length - done} Region(en) offen, Exit ${DEFER_EXIT_CODE}`);
+    process.exit(DEFER_EXIT_CODE);
   }
 
   // Substantial failure -> exit 1 so even a manual chain wouldn't treat it as a

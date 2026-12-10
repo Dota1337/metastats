@@ -36,6 +36,7 @@ import { openMatchStore, storeRoot } from './lib/tft-match-store.mjs';
 import { queryReason, nextPlayerState } from './lib/tft-slice-players.mjs';
 import { blockAcquire, releaseLock, wantPending } from './lib/advisory-lock.mjs';
 import { dailyCrawlLockPath } from './lib/daily-crawl-post.mjs';
+import { loadProPuuids, proListLogLine, PRO_LIST_EXIT_CODE } from './lib/tft-pro-puuids.mjs';
 
 const args = process.argv.slice(2);
 function flagValue(k) {
@@ -123,19 +124,6 @@ const { discoverPlayers } = createDiscovery({ rl: counted, region: REGION });
 
 const isRanked = (raw) => ((raw?.info?.queue_id ?? raw?.info?.queueId) === 1100);
 
-async function loadProPuuids() {
-  if (!SUPA_KEY) return new Set();
-  try {
-    const r = await fetch(`${SUPA_URL}/rest/v1/tft_pro_players?select=puuid`, {
-      headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` },
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!r.ok) return new Set();
-    return new Set((await r.json() || []).map((row) => row.puuid).filter(Boolean));
-  } catch {
-    return new Set();
-  }
-}
 
 // ID-Liste eines Spielers fuer den bisherigen Tag. ok=false, wenn eine Seite
 // scheiterte — dann merkt sich das Stueck die Spielzahl NICHT (Sicherung 1).
@@ -230,7 +218,14 @@ async function main() {
   console.log(`[3/4] ${missing.length - detailFailed} Spiele abgelegt, ${detailFailed} fehlgeschlagen (${sec()} s)`);
 
   // 4) Ganzen Tag aus der Ablage rechnen — Reihenfolge wie der Nachtlauf
-  const proPuuids = await loadProPuuids();
+  // Pro-Liste (tft-pro-puuids.mjs, 10.12.2026): ohne sie fehlte pro_pool still.
+  // Das Stueck liest die Datei des Nachtlaufs nur (darf /etc nicht schreiben).
+  // Keine Liste → nichts schreiben, Exit 4; die Ablage bleibt fuer das naechste.
+  const pro = await loadProPuuids({ supaUrl: SUPA_URL, supaKey: SUPA_KEY, persist: false, shouldStop: () => aborting });
+  if (aborting) return { aborted: true };
+  console.log(proListLogLine(pro));
+  if (pro.status !== 'db' && pro.status !== 'file') return { aborted: true, noProList: true };
+  const proPuuids = pro.puuids;
   const rankedMap = new Map();
   let agg = null;
   let notStored = 0;
@@ -292,5 +287,8 @@ async function main() {
 }
 
 main()
-  .then((r) => { if (r?.aborted) console.log('[slice] abgebrochen — nichts geschrieben'); })
+  .then((r) => {
+    if (r?.aborted) console.log('[slice] abgebrochen — nichts geschrieben');
+    if (r?.noProList) process.exit(PRO_LIST_EXIT_CODE);
+  })
   .catch((err) => { console.error('FAIL:', err.message); console.error(err.stack); process.exit(1); });

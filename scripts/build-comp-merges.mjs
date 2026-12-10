@@ -23,6 +23,7 @@ import { supabasePgUrl, connectSupabaseClient } from './lib/pg-url.mjs';
 import { aliasMap, familyOfCluster, isHeroComp } from '../app/lib/tft-comp-catalog.mjs';
 import { createCatalogStore, patchFamily } from './lib/comp-catalog-store.mjs';
 import { addMergeRow, mergePairs, newMergeInput, resolveMerges, MERGE_RULES } from '../app/lib/tft-comp-merge.mjs';
+import { fillProcessEnv } from './lib/env-file.mjs';
 
 const MAX_DAYS = 7;
 // Unter so vielen Spielen im Fenster ist nichts gesichert: die Zuordnung waere fuer
@@ -33,14 +34,6 @@ const BUCKETS = ['diamond', 'master', 'grandmaster', 'challenger'];
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
 const familyArg = args.includes('--family') ? args[args.indexOf('--family') + 1] : null;
-
-function loadEnvFile(path) {
-  if (!existsSync(path)) return;
-  for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
-    const m = /^([A-Z0-9_]+)=(.*)$/.exec(line);
-    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^"|"$/g, '');
-  }
-}
 
 function assetsFor(set) {
   const path = resolve(process.cwd(), `public/tft-assets-${set}.json`);
@@ -55,7 +48,7 @@ function assetsFor(set) {
 }
 
 async function main() {
-  loadEnvFile('.env.local');
+  fillProcessEnv(['.env.local'], { dialect: 'strict-dq' });
   const set = CURRENT_SET;
   const { costOf, isComponent } = assetsFor(set);
   // Grenzen auf unserer Seite (pg-url.mjs, Vorfall 07.–09.12.2026).

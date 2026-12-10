@@ -31,21 +31,13 @@
  *   Nachtlauf mit COMP_HERO_COLLECT=1; der Katalog muss Helden-Comps haben).
  */
 
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import pg from 'pg';
 import { loadProPuuids, proListLogLine } from './lib/tft-pro-puuids.mjs';
+import { BOX_ENV_FILE, fillProcessEnv } from './lib/env-file.mjs';
 
-for (const path of ['/etc/metastats-crawler/env', resolve(process.cwd(), '.env.local')]) {
-  if (!existsSync(path)) continue;
-  for (const line of readFileSync(path, 'utf8').split('\n')) {
-    if (!line.includes('=') || line.startsWith('#')) continue;
-    const i = line.indexOf('=');
-    const k = line.slice(0, i).trim();
-    if (!process.env[k]) process.env[k] = line.slice(i + 1).trim();
-  }
-  break;
-}
+fillProcessEnv([BOX_ENV_FILE, resolve(process.cwd(), '.env.local')]);
 
 // Erst nach der Env laden: der Writer liest sie beim Laden.
 const [{ aggregateMatch, compMinGames, emptyAggregate, finalize, SAVE_MIN_GAMES }, { openMatchStore },

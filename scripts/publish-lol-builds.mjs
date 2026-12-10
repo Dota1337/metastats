@@ -25,19 +25,14 @@
 // das Snapshot-Manifest), SNAPSHOT_PUBLISHER_TOKEN (Publisher-Vorrecht). Optional LOL_BUILDS_SITE (Standard www.metastats.gg).
 // Flags: --dry-run (abrufen + pruefen, nichts schreiben oder loeschen),
 //        --only=103,157 (nur diese Keys; schreibt keinen index).
-import { readFileSync, existsSync } from 'node:fs';
 import { put, del } from '@vercel/blob';
 import {
   LOL_BUILDS_DEFAULT, LOL_BUILDS_INDEX_PATH, isChampionKey, isValidLolBuildsSnapshot, lolBuildsPath,
 } from '../app/lib/lol-builds-blob.mjs';
 import { assertPublisherAccepted, publisherHeaders, PUBLISHER_TOKEN_ENV } from '../app/lib/snapshot-publisher.mjs';
+import { fillProcessEnv } from './lib/env-file.mjs';
 
-if (existsSync('.env.local')) {
-  for (const line of readFileSync('.env.local', 'utf8').split(/\r?\n/)) {
-    const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
-    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^"|"$/g, '');
-  }
-}
+fillProcessEnv(['.env.local'], { dialect: 'strict-dq' });
 
 const args = process.argv.slice(2);
 const DRY_RUN = args.includes('--dry-run');

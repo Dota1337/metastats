@@ -25,32 +25,17 @@
 //   GH_TOKEN (fine-grained PAT mit Repo-Secrets-Write)
 //   HETZNER_REFRESH_URL (zur Host-Lokalisierung)
 
-import { readFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createVercelDeploy, acquireLock } from './lib/vercel-deploy.mjs';
 import { boxHost } from './lib/box-host.mjs';
+import { readEnvObject } from './lib/env-file.mjs';
 
 const require_ = createRequire(import.meta.url);
 const DEPLOY = process.argv.includes('--deploy');
 const dep = createVercelDeploy();
 
-function parseDotenv(path) {
-  if (!existsSync(path)) return {};
-  const out = {};
-  for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
-    const m = /^([A-Z_][A-Z0-9_]*)=(.*)$/i.exec(line.trim());
-    if (!m) continue;
-    let v = m[2].trim();
-    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
-      v = v.slice(1, -1);
-    }
-    out[m[1]] = v;
-  }
-  return out;
-}
-
-const env = parseDotenv('.env.local');
+const env = readEnvObject('.env.local', { dialect: 'dotenv-pair' });
 const REQUIRED = ['BLOB_READ_WRITE_TOKEN', 'SNAPSHOT_MANIFEST_URL', 'GH_TOKEN'];
 const missing = REQUIRED.filter(k => !env[k]);
 if (missing.length) {

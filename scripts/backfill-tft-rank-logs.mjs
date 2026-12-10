@@ -14,17 +14,11 @@
  * hatten teils schon End-LP; dakgg-Zeilen hatten nie welche).
  */
 
-import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { fillProcessEnv } from './lib/env-file.mjs';
 
-const envPath = resolve(process.cwd(), '.env.local');
-if (existsSync(envPath)) {
-  for (const l of readFileSync(envPath, 'utf8').split(/\r?\n/)) {
-    const m = /^([A-Z0-9_]+)=(.*)$/.exec(l);
-    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
-  }
-}
+fillProcessEnv([resolve(process.cwd(), '.env.local')], { dialect: 'strict-quote' });
 
 const { fillFromLogs } = await import(pathToFileURL(resolve(process.cwd(), 'app/lib/tft-rank-history.ts')).href);
 const U = process.env.NEXT_PUBLIC_SUPABASE_URL, K = process.env.SUPABASE_SERVICE_ROLE_KEY;

@@ -30,7 +30,6 @@
 // Env: SUPABASE_DB_URL, BLOB_READ_WRITE_TOKEN, SNAPSHOT_MANIFEST_URL.
 // Flags: --dry-run (rechnen, nicht hochladen), --force (alles neu rechnen),
 // --only=diff,velocity,patchdiff (nur diese Teile; Unbekanntes → Abbruch).
-import { readFileSync, existsSync } from 'node:fs';
 import pg from 'pg';
 import { put } from '@vercel/blob';
 import { ACTIVE_REGIONS } from './lib/active-regions.mjs';
@@ -66,13 +65,9 @@ import {
   compFileAssigns,
   compFileWant,
 } from '../app/lib/snapshot-matrix.generated.mjs';
+import { fillProcessEnv } from './lib/env-file.mjs';
 
-if (existsSync('.env.local')) {
-  for (const line of readFileSync('.env.local', 'utf8').split(/\r?\n/)) {
-    const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
-    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^"|"$/g, '');
-  }
-}
+fillProcessEnv(['.env.local'], { dialect: 'strict-dq' });
 
 const args = process.argv.slice(2);
 const DRY_RUN = args.includes('--dry-run');

@@ -37,11 +37,29 @@ const LINE_READERS = {
     const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
     return m ? [m[1], m[2].trim().replace(/^"|"$/g, '')] : null;
   },
+  // wie strict, Wert ungetrimmt, je ein " am Rand entfernt.
+  'strict-dq'(line) {
+    const m = /^([A-Z0-9_]+)=(.*)$/.exec(line);
+    return m ? [m[1], m[2].replace(/^"|"$/g, '')] : null;
+  },
+  // wie strict, Wert ungetrimmt, je ein ' oder " am Rand entfernt.
+  'strict-quote'(line) {
+    const m = /^([A-Z0-9_]+)=(.*)$/.exec(line);
+    return m ? [m[1], m[2].replace(/^["']|["']$/g, '')] : null;
+  },
   // getrimmte Zeile, Schluessel auch klein geschrieben, je ein ' oder " am
   // Rand des Werts entfernt.
   dotenv(line) {
     const m = /^([A-Z_][A-Z0-9_]*)=(.*)$/i.exec(line.trim());
     return m ? [m[1], m[2].replace(/^['"]|['"]$/g, '')] : null;
+  },
+  // wie dotenv, Wert getrimmt; Anfuehrungszeichen nur als Paar ("…" oder '…').
+  'dotenv-pair'(line) {
+    const m = /^([A-Z_][A-Z0-9_]*)=(.*)$/i.exec(line.trim());
+    if (!m) return null;
+    let v = m[2].trim();
+    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
+    return [m[1], v];
   },
 };
 

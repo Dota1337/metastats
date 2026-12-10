@@ -19,13 +19,30 @@
 //   * Werkzeug-Baum (alles inkl. dev): nur die unten gelisteten Kennungen sind
 //     erlaubt, alles Unbekannte ab "hoch" ist rot.
 //
+// Drei Projekte mit eigenem Lockfile, seit 10.12.2026 alle geprueft: bis dahin
+// nur der Root, und 22 hohe Warnungen (tar) in scripts/agentdb blieben
+// unbemerkt. Die Unterprojekte laufen mit --package-lock-only (braucht keine
+// Installation) und harter Null ab "hoch" — keine Ausnahmen.
+//   * scripts/agentdb      — lokale Gedaechtnis-Suche (nur Workstations)
+//   * apps/overwolf-app    — Companion-Paket
+// Dazu: jeder Override in den drei package.json muss noch gebraucht werden
+// (scripts/lib/npm-overrides.mjs) — sonst zwingt er nach dem naechsten
+// Update still auf einen alten Stand zurueck.
+//
 // npm wird ueber process.execPath + npm-cli.js gestartet, nicht ueber `npx`
 // oder `npm.cmd`: spawn ohne Shell kann .cmd auf Windows nicht starten (EINVAL),
 // mit Shell frisst ein Zeitlimit nur die cmd.exe. Siehe der gleiche Trick in
 // check-eslint-budget.mjs (Absatz „Nicht ueber npx“).
 
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { findNpmCli, npmCliCandidates } from './lib/npm-cli.mjs';
+import { staleOverrides } from './lib/npm-overrides.mjs';
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const UNTERPROJEKTE = ['scripts/agentdb', 'apps/overwolf-app'];
 
 // Bekannte, bewusst offene Warnungen. Neue Ausnahmen nur mit Begruendung im
 // Klartext eintragen.
@@ -50,9 +67,9 @@ const CLI = npmCli();
 // IMMER mit Code 1, sobald irgendetwas offen ist — der Exit-Code taugt also
 // nicht als Signal, nur der geparste Inhalt zaehlt. Eine kaputte Ausgabe darf
 // nicht als "nichts gefunden" durchgehen.
-function audit(extraArgs, label) {
+function audit(extraArgs, label, cwd = REPO) {
   const r = spawnSync(process.execPath, [CLI, 'audit', '--json', ...extraArgs], {
-    cwd: process.cwd(),
+    cwd,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
     timeout: 180_000,
@@ -105,6 +122,18 @@ const prodRot = [...prod].filter(([, v]) => ROT_AB.has(v.schwere));
 const neu = [...alle].filter(([id, v]) => ROT_AB.has(v.schwere) && !BEKANNT[id]);
 const verschwunden = Object.keys(BEKANNT).filter((id) => !alle.has(id));
 
+const unterRot = [];
+for (const dir of UNTERPROJEKTE) {
+  const befunde = audit(['--package-lock-only'], dir, join(REPO, dir));
+  for (const [id, v] of befunde) if (ROT_AB.has(v.schwere)) unterRot.push([dir, id, v]);
+}
+
+const overrideAlt = [];
+for (const dir of ['.', ...UNTERPROJEKTE]) {
+  const lies = (f) => JSON.parse(readFileSync(join(REPO, dir, f), 'utf8'));
+  for (const o of staleOverrides(lies('package.json'), lies('package-lock.json'))) overrideAlt.push([dir, o]);
+}
+
 let fehler = false;
 
 if (prodRot.length) {
@@ -135,9 +164,30 @@ if (verschwunden.length) {
   console.error('  Deckel nicht heimlich wieder Luft bekommt.');
 }
 
+if (unterRot.length) {
+  fehler = true;
+  console.error(`
+FEHLER: ${unterRot.length} Warnung(en) ab "hoch" in den Unterprojekten — hier gilt harte Null.`);
+  for (const [dir, id, v] of unterRot) {
+    console.error(`  ${dir}: ${v.schwere.padEnd(8)} ${v.paket} — ${id}${v.titel ? ' — ' + v.titel : ''}`);
+  }
+  console.error('  Behebung im Unterordner: Elternpaket anheben, sonst ein schmaler Override');
+  console.error('  { Elternpaket: { Paket: Version } } und npm install --package-lock-only.');
+  console.error('  scripts/agentdb danach: Daemon stoppen, install-deps.mjs --force.');
+}
+
+if (overrideAlt.length) {
+  fehler = true;
+  console.error(`
+FEHLER: ${overrideAlt.length} Override(s) nicht mehr noetig oder nicht pruefbar.`);
+  for (const [dir, o] of overrideAlt) console.error(`  ${dir}/package.json: ${o.eltern} > ${o.paket} — ${o.grund}`);
+  console.error('  Override aus package.json streichen und npm install --package-lock-only.');
+}
+
 if (fehler) process.exit(1);
 
 console.log(
   `✓ Abhaengigkeiten: Auslieferung sauber (${prod.size} Befund(e), davon 0 ab "hoch"), ` +
-    `${Object.keys(BEKANNT).length} bekannte Ausnahme(n) im Werkzeug-Baum.`
+    `${Object.keys(BEKANNT).length} bekannte Ausnahme(n) im Werkzeug-Baum, ` +
+    `${UNTERPROJEKTE.length} Unterprojekte ohne Warnung ab "hoch", Overrides alle noch noetig.`
 );

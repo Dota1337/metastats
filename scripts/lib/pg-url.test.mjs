@@ -242,6 +242,38 @@ test('Notschalter PG_CLIENT_TIMEOUTS=0: keine query_timeout/keepAlive, Client un
   }
 });
 
+test('guardPgClient onLost: meldet Lese-Abbruch, Socket-Fehler und Verbindungsende; ohne onLost kein end-Listener', async () => {
+  const before = process.env.PG_CLIENT_TIMEOUTS;
+  delete process.env.PG_CLIENT_TIMEOUTS;
+  try {
+    const lost = [];
+    const fake = new EventEmitter();
+    let ended = 0;
+    fake.end = async () => { ended++; };
+    fake.query = async (sql) => {
+      if (sql === 'stumm') throw new Error('Query read timeout');
+      if (sql === 'zeit') throw Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' });
+      return { rows: [] };
+    };
+    guardPgClient(fake, { log: () => {}, onLost: (e) => lost.push(e ? e.message : 'end') });
+    await assert.rejects(fake.query('zeit'), /statement timeout/);
+    assert.deepEqual(lost, [], 'Zeitgrenze der Anweisung ist kein Verbindungsverlust');
+    await assert.rejects(fake.query('stumm'), /Query read timeout/);
+    assert.deepEqual(lost, ['Query read timeout']);
+    assert.equal(ended, 1, 'Client beendet');
+    fake.emit('error', new Error('Connection terminated unexpectedly'));
+    fake.emit('end');
+    assert.deepEqual(lost, ['Query read timeout', 'Connection terminated unexpectedly', 'end']);
+    const plain = new EventEmitter();
+    plain.query = async () => {};
+    guardPgClient(plain, { log: () => {} });
+    assert.equal(plain.listenerCount('end'), 0);
+    assert.equal(plain.listenerCount('error'), 1);
+  } finally {
+    if (before === undefined) delete process.env.PG_CLIENT_TIMEOUTS; else process.env.PG_CLIENT_TIMEOUTS = before;
+  }
+});
+
 test('stumme Datenbank: Abbruch nach query_timeout, Folgeabfrage scheitert sofort, Verbindung zu', async () => {
   const srv = await silentPg({ answer: 1 });
   const logs = [];
@@ -286,6 +318,13 @@ test('applySessionLimits: statement_timeout und idle_in_transaction per set_conf
   assert.equal(calls.length, 1);
   assert.match(calls[0][0], /set_config\('statement_timeout', \$1, false\).*set_config\('idle_in_transaction_session_timeout', \$2, false\)/);
   assert.deepEqual(calls[0][1], ['180000', String(PG_IDLE_TX_MS)]);
+  // Mit queryMs: dasselbe SET als Abfrage-Objekt mit eigener Client-Frist.
+  const objs = [];
+  await applySessionLimits({ query: async (q) => { objs.push(q); } }, { statementMs: 180_000, queryMs: 20_000 });
+  assert.equal(objs.length, 1);
+  assert.match(objs[0].text, /set_config\('statement_timeout', \$1, false\)/);
+  assert.deepEqual(objs[0].values, ['180000', String(PG_IDLE_TX_MS)]);
+  assert.equal(objs[0].query_timeout, 20_000);
 });
 
 // Waechter: jeder pg-Client in einem Skript, das Supabase anspricht, laeuft

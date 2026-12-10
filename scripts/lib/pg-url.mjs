@@ -107,9 +107,19 @@ export function supabaseClientOptions({ statementMs, queryMs, ...rest }) {
   return { ...base, keepAlive: true, keepAliveInitialDelayMillis: PG_KEEPALIVE_DELAY_MS, query_timeout: queryMs };
 }
 
-/** error-Listener + Client beenden nach „Query read timeout“. Gibt den Client zurueck. */
-export function guardPgClient(client, { label = 'pg', log = (m) => console.error(m) } = {}) {
-  client.on('error', (err) => log(`[${label}] Verbindung verworfen: ${err.message}`));
+/**
+ * error-Listener + Client beenden nach „Query read timeout“. Gibt den Client zurueck.
+ * onLost (optional): wird gerufen, sobald die Verbindung nicht mehr nutzbar ist
+ * (stumme DB, Socket-Fehler, Verbindungsende) — der Aufrufer erkennt den Verlust
+ * so auch dann, wenn ein spaeterer Fehler („Client was closed …“) den ersten
+ * verdeckt (Vorab-Rechnung 10.12.2026).
+ */
+export function guardPgClient(client, { label = 'pg', log = (m) => console.error(m), onLost = null } = {}) {
+  client.on('error', (err) => {
+    onLost?.(err);
+    log(`[${label}] Verbindung verworfen: ${err.message}`);
+  });
+  if (onLost) client.on('end', () => onLost(null));
   if (!clientLimitsOn()) return client;
   const query = client.query.bind(client);
   client.query = (...args) => {
@@ -117,6 +127,7 @@ export function guardPgClient(client, { label = 'pg', log = (m) => console.error
     if (!res || typeof res.then !== 'function') return res;
     return res.catch((err) => {
       if (isQueryReadTimeout(err)) {
+        onLost?.(err);
         log(`[${label}] keine Antwort der Datenbank — Verbindung wird geschlossen`);
         client.end().catch(() => {});
       }
@@ -127,11 +138,12 @@ export function guardPgClient(client, { label = 'pg', log = (m) => console.error
 }
 
 /** statement_timeout und idle_in_transaction_session_timeout per SET (wirkt auch ueber den Pooler). */
-export async function applySessionLimits(client, { statementMs, idleTxMs = PG_IDLE_TX_MS }) {
-  await client.query(
-    "select set_config('statement_timeout', $1, false), set_config('idle_in_transaction_session_timeout', $2, false)",
-    [statementTimeoutValue(statementMs), statementTimeoutValue(idleTxMs)],
-  );
+export async function applySessionLimits(client, { statementMs, idleTxMs = PG_IDLE_TX_MS, queryMs = null }) {
+  const text = "select set_config('statement_timeout', $1, false), set_config('idle_in_transaction_session_timeout', $2, false)";
+  const values = [statementTimeoutValue(statementMs), statementTimeoutValue(idleTxMs)];
+  // queryMs (optional): eigene kurze Client-Frist nur fuer dieses SET.
+  if (queryMs != null) await client.query({ text, values, query_timeout: queryMs });
+  else await client.query(text, values);
 }
 
 /**

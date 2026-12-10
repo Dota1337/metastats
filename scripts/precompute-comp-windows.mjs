@@ -30,15 +30,21 @@
  * (precomputeCovers in snapshot-matrix.ts). Reihenfolge: Comps alle → Items
  * alle → Gruppen, jede Tabelle als zusammenhaengender Block (warmer Cache).
  * Fehler zaehlt jede Tabelle selbst, aufgeraeumt wird je Tabelle. Bremse:
- * Gesamtfrist PRECOMPUTE_BUDGET_MIN (Standard 75) und Abbruch nach 3
+ * Gesamtfrist PRECOMPUTE_BUDGET_MIN (Standard 70, bis 10.12. 75) und Abbruch nach 3
  * Zeitueberschreitungen in Folge — der Rest faellt dann auf die Live-Abfrage.
- * Notschalter: PRECOMPUTE_ITEMS=0, PRECOMPUTE_REGION_GROUPS=0.
+ * Seit 10.12.2026 (lib/precompute-plan.mjs): Items zuerst, schwere Comps
+ * zuletzt; ein ausgefallenes Fenster ueberspringt nur die Fenster, die es
+ * enthalten; nach verlorener Verbindung einmal neu verbinden und die alte
+ * Abfrage auf dem Server abbrechen, nach einem DB-Neustart anhalten.
+ * Notschalter: PRECOMPUTE_ITEMS=0, PRECOMPUTE_REGION_GROUPS=0, PRECOMPUTE_RECONNECT=0.
  *
  * Aufruf: node scripts/precompute-comp-windows.mjs [--only <patchKey|current>] [--kinds comps,items,groups] [--end <YYYY-MM-DD>] [--dry-run] [--force]
  */
 
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import pg from 'pg';
 import {
   compPrecomputeJobs,
@@ -56,8 +62,9 @@ import {
 import { ACTIVE_REGIONS, ACTIVE_REGIONS_WEST, ACTIVE_REGIONS_ASIA } from './lib/active-regions.mjs';
 import { CURRENT_SET } from './lib/current-set.mjs';
 import {
-  supabasePgUrl, supabaseClientOptions, guardPgClient, applySessionLimits, isQueryReadTimeout,
+  supabasePgUrl, supabaseClientOptions, guardPgClient, applySessionLimits,
 } from './lib/pg-url.mjs';
+import { orderWork, runWork, tagged, isConnectionLost } from './lib/precompute-plan.mjs';
 import { isIsoDay, writeDataEndHandoff } from './lib/data-end-handoff.mjs';
 
 const args = process.argv.slice(2);
@@ -84,8 +91,13 @@ if (KINDS_ARG && [...KINDS_ARG].some(k => !['comps', 'items', 'groups'].includes
 // Erzwungener Neubau beendeter Patches, auch wenn die Spielzahl gleich blieb.
 const REBUILD_AFTER_MS = 6 * 24 * 3600 * 1000;
 // Bremse (Lehre 01.10.: wiederholte kalte Abfragen legten die DB lahm).
-const BUDGET_MS = (Number(process.env.PRECOMPUTE_BUDGET_MIN) || 75) * 60_000;
-const MAX_TIMEOUTS_IN_ROW = 3;
+// 70 min (bis 10.12. 75): Frist + schwerster Job + eine Wiederherstellung bleiben
+// mit Abstand unter den 90 min der Unit (Waechter in lib/precompute-plan.test.mjs).
+const BUDGET_MS = (Number(process.env.PRECOMPUTE_BUDGET_MIN) || 70) * 60_000;
+// Neu verbinden nach verlorener Verbindung (lib/precompute-plan.mjs). Ohne die
+// Client-Grenzen (PG_CLIENT_TIMEOUTS=0) gibt es keinen Lese-Abbruch — dann wie bisher.
+const RECONNECT_ON = process.env.PRECOMPUTE_RECONNECT !== '0' && process.env.PG_CLIENT_TIMEOUTS !== '0';
+const RUN_ID = randomUUID().slice(0, 8);
 
 // Je Sorte: Zieltabelle, jsonb-Spalte, Schwelle und die Abfrage, deren Zeilen
 // unveraendert abgelegt werden. Parameter wie im INSERT unten ($8 = Schwelle,
@@ -119,10 +131,6 @@ const KINDS = {
                                  p_end_day => $15::date) v), '[]'::jsonb)`,
   },
 };
-
-function isStatementTimeout(e) {
-  return e?.code === '57014' || /statement timeout/i.test(String(e?.message ?? ''));
-}
 
 function loadEnv() {
   for (const path of ['/etc/metastats-crawler/env', resolve(process.cwd(), '.env.local')]) {
@@ -169,14 +177,62 @@ function statsWriterActive() {
 // und 7 h still auf einer offenen Verbindung). 180 s statt bisher 120 s: die
 // Pooler-Option wurde verworfen, es galt der Server-Standard 2 min, und der
 // schnitt seit 06.12. die schweren Fenster ueber alle Regionen ab (Jobs bis
-// 134 s, zwei „statement timeout“ am 06.12.). query_timeout 210 s darueber.
+// 134 s, zwei „statement timeout“ am 06.12.). query_timeout darueber, seit
+// 10.12. 240 s statt 210 s: 60 s Abstand, damit ein spaeter Abbruch des
+// Servers noch ankommt und die Verbindung nutzbar bleibt.
 const STATEMENT_MS = 180_000;
-const client = guardPgClient(new pg.Client(supabaseClientOptions({
-  connectionString: DB_URL,
-  statementMs: STATEMENT_MS,
-  queryMs: 210_000,
-  connectionTimeoutMillis: 20_000,
-})), { label: 'precompute' });
+const QUERY_MS = 240_000;
+// Frist je Abfrage beim Verbinden (SET der Grenzen, Kennung der Verbindung).
+const CONNECT_QUERY_MS = 20_000;
+// Nach einem erkannten DB-Neustart: Marker (tmpfs, ReadWritePaths der Unit);
+// solange er juenger als 24 h ist, rechnet die Vorab-Rechnung die schweren
+// Comp-Fenster nicht — 3 von 5 Abstuerzen 05.–10.12. fielen mitten in eine
+// ihrer schweren Listen (07.12. 10:12, 10.12. 10:32 und 12:39 MEZ).
+// Der Herausgeber uebernimmt fuer diese Listen dann den Stand des Vortags.
+const CRASH_MARKER = process.env.PRECOMPUTE_CRASH_MARKER || '/run/lock/metastats-precompute-db-restart';
+const CRASH_PAUSE_MS = 24 * 3600 * 1000;
+
+// Eine Verbindung samt Merkern: lost (guardPgClient meldet Verlust), pid und
+// Startzeit des Servers (Neustart-Erkennung, gezielter Abbruch der alten Abfrage).
+async function connectDb() {
+  const conn = { client: null, lost: false, pid: null, serverStart: null, role: null, statementTimeout: null };
+  conn.client = guardPgClient(new pg.Client(supabaseClientOptions({
+    connectionString: DB_URL,
+    statementMs: STATEMENT_MS,
+    queryMs: QUERY_MS,
+    connectionTimeoutMillis: 20_000,
+  })), { label: 'precompute', onLost: () => { conn.lost = true; } });
+  try {
+    await conn.client.connect();
+    await applySessionLimits(conn.client, { statementMs: STATEMENT_MS, queryMs: CONNECT_QUERY_MS });
+    // Neustart-Erkennung: Start des Hauptprozesses UND des Checkpointers — nach
+    // einem Absturz nur eines Prozesses (restart_after_crash = on) bleibt der
+    // erste gleich, der zweite nicht (logic-flow-critic N1, 10.12.2026).
+    const { rows: [s] } = await conn.client.query({
+      text: `select pg_backend_pid() as pid, pg_postmaster_start_time()::text as server_start,
+                    (select backend_start::text from pg_stat_activity
+                      where backend_type = 'checkpointer' limit 1) as checkpointer_start,
+                    current_user as role, current_setting('statement_timeout') as statement_timeout`,
+      query_timeout: CONNECT_QUERY_MS,
+    });
+    conn.pid = s.pid;
+    conn.serverStart = `${s.server_start} / ${s.checkpointer_start ?? '-'}`;
+    conn.role = s.role;
+    conn.statementTimeout = s.statement_timeout;
+  } catch (e) {
+    await conn.client.end().catch(() => {});
+    throw e;
+  }
+  return conn;
+}
+let conn = null;
+
+// Beenden ohne Haengen: end() auf einer schon schliessenden Verbindung wartet
+// sonst evtl. auf ein Ereignis, das nie mehr kommt.
+function closeConn(c) {
+  if (!c) return Promise.resolve();
+  return Promise.race([c.client.end().catch(() => {}), sleep(5_000)]);
+}
 
 // Endtag E wie die Seite (resolveDataEnd fuer den Publisher): letzter Tag,
 // den alle lebenden Regionen geliefert haben, ohne Wartezeit — der Lauf
@@ -187,7 +243,7 @@ async function pinDataEnd(runStart) {
   if (END_ARG) return END_ARG;
   const today = runStart.toISOString().slice(0, 10);
   try {
-    const { rows } = await client.query(
+    const { rows } = await conn.client.query(
       `select region, day::text as day, finished_at, set_number
          from tft_daily_crawl_meta
         where day >= $1::date and region = any($2::text[])`,
@@ -217,7 +273,7 @@ async function pinDataEnd(runStart) {
 async function readPartialDay(dataEnd) {
   if (process.env.TFT_PARTIAL_DAY !== '1' || !dataEnd) return null;
   try {
-    const { rows } = await client.query(
+    const { rows } = await conn.client.query(
       `select region, set_number, day::text as day, slice_at
          from tft_daily_slice_meta
         where day = $1::date`,
@@ -238,8 +294,11 @@ async function readPartialDay(dataEnd) {
 
 async function main() {
   const runStart = new Date();
-  await client.connect();
-  await applySessionLimits(client, { statementMs: STATEMENT_MS });
+  conn = await connectDb();
+  console.log(`[precompute] Lauf ${RUN_ID}: Rolle ${conn.role}, statement_timeout ${conn.statementTimeout}, `
+    + `Client-Frist ${QUERY_MS / 1000} s, DB laeuft seit ${conn.serverStart}`
+    + `${RECONNECT_ON ? '' : ', ohne Neuverbinden'}`);
+  const client = conn.client;
   const { rows: rawPatches } = await client.query(
     'select patch, set_number, first_day::text as first_day, last_day::text as last_day, total_matches from get_tft_available_patches(30)',
   );
@@ -266,8 +325,8 @@ async function main() {
   const want = k => !KINDS_ARG || KINDS_ARG.has(k);
   const itemsOn = process.env.PRECOMPUTE_ITEMS !== '0';
   const groupsOn = process.env.PRECOMPUTE_REGION_GROUPS !== '0';
-  // Eine Zeile je Abfrage, in Rechen-Reihenfolge: Comps alle, Items alle,
-  // dann die Gruppen — je Tabelle zusammenhaengend, damit ihr Cache warm bleibt.
+  // Eine Zeile je Abfrage. Gerechnet wird in der Reihenfolge von orderWork:
+  // Items, leichte Comps, schwere Comps zuletzt — je Tabelle zusammenhaengend.
   const work = [];
   if (want('comps')) for (const job of allJobs) work.push({ kind: 'comps', region: 'all', regions: ACTIVE_REGIONS, job });
   if (want('items') && itemsOn) for (const job of allJobs) work.push({ kind: 'items', region: 'all', regions: ACTIVE_REGIONS, job });
@@ -283,17 +342,25 @@ async function main() {
       }
     }
   }
+  for (const w of work) {
+    const j = w.job;
+    w.regionsKey = listKey(w.regions);
+    // Comps fuer alle behalten das bisherige Log-Format, alles andere traegt Sorte/Region.
+    w.name = `${w.kind === 'comps' && w.region === 'all' ? '' : `${w.kind}/${w.region} `}${j.patchKey || 'aktuell'} ${j.bucketLabel}`;
+    w.label = `${w.name} ${j.days}d ab ${j.dataStart}`;
+  }
+  const ordered = orderWork(work);
   // Vorpatch nach derselben Regel wie die Seite (previousPatchOf); ein dabei
   // uebersprungener Kurz-Patch wird nicht vorgerechnet und hier genannt.
   const prevPatch = previousPatchOf(patches, patches[0].patch);
   const prevIdx = prevPatch ? patches.indexOf(prevPatch) : patches.length;
   const skippedPatches = patches.slice(1, prevIdx).map(p => p.patch);
   console.log(`[precompute] set ${CURRENT_SET}, letzter Tag ${latestDay}, Endtag ${dataEnd ?? '— (altes Fenster)'}`
-    + `${partial ? `, Teiltag ${partial.partialThrough} (Stand ${partial.partialAt})` : ''}, ${work.length} Abfragen`
+    + `${partial ? `, Teiltag ${partial.partialThrough} (Stand ${partial.partialAt})` : ''}, ${ordered.length} Abfragen`
     + ` (Patches: ${[patches[0].patch, prevPatch?.patch].filter(Boolean).join(', ')}`
     + `${skippedPatches.length ? `; uebersprungen, zu kurz: ${skippedPatches.join(', ')}` : ''})`);
   if (DRY) {
-    for (const { kind, region, job: j } of work) {
+    for (const { kind, region, job: j } of ordered) {
       console.log(`  ${kind} ${region} ${j.patchKey || 'aktuell'} ${j.bucketLabel} ${j.requestedDays}d p_days=${j.days} ${j.dataStart}..${j.windowEnd}${j.fullDay ? '' : ' (altes Fenster)'}`);
     }
     return 0;
@@ -309,152 +376,190 @@ async function main() {
   // der 100k-Schwelle von establishedPatches — deren Spiele stecken mit drin.
   const allMatches = rawPatches.reduce((n, p) => n + Number(p.total_matches), 0);
 
-  // Zaehler je Tabelle: ein Item-Fehler darf das Aufraeumen der Comps nicht blockieren.
-  const stats = Object.fromEntries(Object.keys(KINDS).map(k => [k, { computed: 0, confirmed: 0, failed: 0, skipped: 0 }]));
-  let timeoutsInRow = 0;
-  let stopReason = null;
-  for (const { kind, region, regions, job: j } of work) {
+  // Ein Job: bestaetigen oder rechnen. Jede schwere Anweisung beginnt mit der
+  // Kennung des Jobs (tagged), damit eine neue Verbindung genau sie auf dem
+  // Server findet und abbrechen kann. Rueckgabe 'confirmed' | 'computed'.
+  async function runJob(c, w, jobTag) {
+    const { kind, regions, regionsKey, job: j, name } = w;
+    const db = c.client;
     const K = KINDS[kind];
-    const st = stats[kind];
     const withTotals = totalsOn && K.totalsSql != null;
     // Eintraege ohne Summen nie bestaetigen: sie stammen von vor 0130.
     const totalsCond = withTotals ? 'and totals is not null' : '';
-    if (!stopReason && Date.now() - runStart.getTime() > BUDGET_MS) stopReason = `Gesamtfrist ${BUDGET_MS / 60_000} min erreicht`;
-    if (stopReason) {
-      st.skipped++;
-      continue;
-    }
-    const regionsKey = listKey(regions);
-    // Comps fuer alle behalten das bisherige Log-Format, alles andere traegt Sorte/Region.
-    const tag = `${kind === 'comps' && region === 'all' ? '' : `${kind}/${region} `}${j.patchKey || 'aktuell'} ${j.bucketLabel}`;
     const t0 = Date.now();
     const patchMatches = j.patchFilter ? (matchesByPatch.get(j.patchFilter) ?? null) : null;
-    try {
-      if (j.patchFilter && endedPatches.has(j.patchFilter) && patchMatches != null) {
-        const u = await client.query(
-          `update ${K.table}
-              set last_day = $6::date, computed_at = now()
-            where patch_key = $1 and set_number = $2 and regions_key = $3 and buckets_key = $4 and data_start = $5
-              and window_end = $10::date
-              and patch_matches = $7 and min_games = $8 and built_at > now() - make_interval(secs => $9) ${totalsCond}`,
-          [j.patchKey, CURRENT_SET, regionsKey, listKey(j.tiers), j.dataStart, latestDay,
-            patchMatches, K.minGames, REBUILD_AFTER_MS / 1000, j.windowEnd],
-        );
-        if (u.rowCount === 1) {
-          st.confirmed++;
-          timeoutsInRow = 0;
-          console.log(`  = ${tag} ${j.days}d ab ${j.dataStart}: unveraendert (${patchMatches} Spiele), bestaetigt`);
-          continue;
-        }
-      }
-      // Laufender Patch: Wiederholungslaeufe am selben Tag (Resume, Catchup,
-      // manueller Start) bestaetigen nur, wenn seit dem Rechnen nachweislich
-      // nichts geschrieben wurde. Jede Bedingung, die nicht sicher erfuellt
-      // ist, fuehrt zum Neurechnen wie bisher.
-      const ended = Boolean(j.patchFilter && endedPatches.has(j.patchFilter));
-      const fingerprint = ended ? patchMatches : (j.patchFilter ? patchMatches : allMatches);
-      const writerActive = ended ? false : statsWriterActive();
-      // Fenster mit Teiltag: jedes Stueck aendert D, ohne crawl_meta oder die
-      // Spielzahl der Patch-Liste zu beruehren — der Fingerabdruck merkte es
-      // nicht. Deshalb nie bestaetigen, immer neu rechnen.
-      const partialWindow = partialEnd != null && j.windowEnd === partialEnd;
-      if (!ended && !FORCE && !writerActive && !partialWindow && fingerprint != null) {
-        const u = await client.query(
-          `update ${K.table}
-              set computed_at = now()
-            where patch_key = $1 and set_number = $2 and regions_key = $3 and buckets_key = $4 and data_start = $5
-              and window_end = $9::date
-              and last_day = $6::date and patch_matches = $7 and min_games = $8 ${totalsCond}
-              and built_at > now() - interval '20 hours'
-              and built_at > (select max(finished_at) from tft_daily_crawl_meta where set_number = $2) + interval '2 minutes'`,
-          [j.patchKey, CURRENT_SET, regionsKey, listKey(j.tiers), j.dataStart, latestDay,
-            fingerprint, K.minGames, j.windowEnd],
-        );
-        if (u.rowCount === 1) {
-          st.confirmed++;
-          timeoutsInRow = 0;
-          console.log(`  = ${tag} ${j.days}d ab ${j.dataStart}: seit dem Rechnen nichts Neues, bestaetigt`);
-          continue;
-        }
-      }
-      // Waehrend ein Writer laeuft, gerechnete Zeilen nie bestaetigbar machen.
-      const storedMatches = ended ? patchMatches : (writerActive || partialWindow ? null : fingerprint);
-      await client.query('begin');
-      // Nur genau dieses Fenster ersetzen: die Vortags-Generation (anderes
-      // window_end, bei Patch-Fenstern evtl. gleiches data_start) bleibt stehen.
-      await client.query(
-        `delete from ${K.table}
+    if (j.patchFilter && endedPatches.has(j.patchFilter) && patchMatches != null) {
+      const u = await db.query(
+        tagged(jobTag, 'confirm-ended', `update ${K.table}
+            set last_day = $6::date, computed_at = now()
           where patch_key = $1 and set_number = $2 and regions_key = $3 and buckets_key = $4 and data_start = $5
-            and window_end = $6::date`,
-        [j.patchKey, CURRENT_SET, regionsKey, listKey(j.tiers), j.dataStart, j.windowEnd],
+            and window_end = $10::date
+            and patch_matches = $7 and min_games = $8 and built_at > now() - make_interval(secs => $9) ${totalsCond}`),
+        [j.patchKey, CURRENT_SET, regionsKey, listKey(j.tiers), j.dataStart, latestDay,
+          patchMatches, K.minGames, REBUILD_AFTER_MS / 1000, j.windowEnd],
       );
-      const r = await client.query(
-        `insert into ${K.table}
-           (patch_key, set_number, regions_key, buckets_key, data_start, window_end, patch_first_day, last_day, min_games, ${K.rowsCol}, computed_at, patch_matches, built_at)
-         select $1, $2, $3, $4, $5::date, $14::date, $6::date, $7::date, $8,
-                ${K.rowsSql},
-                now(), $13::bigint, now()
-         returning jsonb_array_length(${K.rowsCol}) as n, pg_column_size(${K.rowsCol}) as bytes`,
-        [j.patchKey, CURRENT_SET, regionsKey, listKey(j.tiers), j.dataStart, j.patchFirstDay, latestDay,
-          K.minGames, regions, [...j.tiers], j.days, j.patchFilter, storedMatches,
-          j.windowEnd, j.fullDay ? j.windowEnd : null],
-      );
-      // Eigene Abfrage mit eigener Zeitgrenze; scheitert sie, bleibt totals leer:
-      // die Seite rechnet die Summen live, der naechste Lauf rechnet neu.
-      if (withTotals) {
-        await client.query('savepoint totals');
-        try {
-          await client.query(
-            `update ${K.table} set totals = ${K.totalsSql}
-              where patch_key = $1 and set_number = $2 and regions_key = $3 and buckets_key = $4 and data_start = $5::date
-                and window_end = $6::date`,
-            [j.patchKey, CURRENT_SET, regionsKey, listKey(j.tiers), j.dataStart, j.windowEnd,
-              regions, [...j.tiers], j.days, j.patchFilter, j.fullDay ? j.windowEnd : null],
-          );
-        } catch (e) {
-          await client.query('rollback to savepoint totals');
-          console.error(`  ! ${tag} ${j.days}d ab ${j.dataStart}: Summen fehlen: ${e.message}`);
-        }
+      if (u.rowCount === 1) {
+        console.log(`  = ${name} ${j.days}d ab ${j.dataStart}: unveraendert (${patchMatches} Spiele), bestaetigt`);
+        return 'confirmed';
       }
-      await client.query('commit');
-      st.computed++;
-      timeoutsInRow = 0;
-      console.log(`  ✓ ${tag} ${j.days}d ${j.dataStart}..${j.windowEnd}: `
-        + `${r.rows[0].n} ${kind === 'items' ? 'Items' : 'Comps'}, ${Math.round(r.rows[0].bytes / 1024)} KB, ${Date.now() - t0} ms`);
+    }
+    // Laufender Patch: Wiederholungslaeufe am selben Tag (Resume, Catchup,
+    // manueller Start) bestaetigen nur, wenn seit dem Rechnen nachweislich
+    // nichts geschrieben wurde. Jede Bedingung, die nicht sicher erfuellt
+    // ist, fuehrt zum Neurechnen wie bisher.
+    const ended = Boolean(j.patchFilter && endedPatches.has(j.patchFilter));
+    const fingerprint = ended ? patchMatches : (j.patchFilter ? patchMatches : allMatches);
+    const writerActive = ended ? false : statsWriterActive();
+    // Fenster mit Teiltag: jedes Stueck aendert D, ohne crawl_meta oder die
+    // Spielzahl der Patch-Liste zu beruehren — der Fingerabdruck merkte es
+    // nicht. Deshalb nie bestaetigen, immer neu rechnen.
+    const partialWindow = partialEnd != null && j.windowEnd === partialEnd;
+    if (!ended && !FORCE && !writerActive && !partialWindow && fingerprint != null) {
+      const u = await db.query(
+        tagged(jobTag, 'confirm', `update ${K.table}
+            set computed_at = now()
+          where patch_key = $1 and set_number = $2 and regions_key = $3 and buckets_key = $4 and data_start = $5
+            and window_end = $9::date
+            and last_day = $6::date and patch_matches = $7 and min_games = $8 ${totalsCond}
+            and built_at > now() - interval '20 hours'
+            and built_at > (select max(finished_at) from tft_daily_crawl_meta where set_number = $2) + interval '2 minutes'`),
+        [j.patchKey, CURRENT_SET, regionsKey, listKey(j.tiers), j.dataStart, latestDay,
+          fingerprint, K.minGames, j.windowEnd],
+      );
+      if (u.rowCount === 1) {
+        console.log(`  = ${name} ${j.days}d ab ${j.dataStart}: seit dem Rechnen nichts Neues, bestaetigt`);
+        return 'confirmed';
+      }
+    }
+    // Waehrend ein Writer laeuft, gerechnete Zeilen nie bestaetigbar machen.
+    const storedMatches = ended ? patchMatches : (writerActive || partialWindow ? null : fingerprint);
+    await db.query('begin');
+    // Nur genau dieses Fenster ersetzen: die Vortags-Generation (anderes
+    // window_end, bei Patch-Fenstern evtl. gleiches data_start) bleibt stehen.
+    await db.query(
+      tagged(jobTag, 'delete', `delete from ${K.table}
+        where patch_key = $1 and set_number = $2 and regions_key = $3 and buckets_key = $4 and data_start = $5
+          and window_end = $6::date`),
+      [j.patchKey, CURRENT_SET, regionsKey, listKey(j.tiers), j.dataStart, j.windowEnd],
+    );
+    const r = await db.query(
+      tagged(jobTag, 'rows', `insert into ${K.table}
+         (patch_key, set_number, regions_key, buckets_key, data_start, window_end, patch_first_day, last_day, min_games, ${K.rowsCol}, computed_at, patch_matches, built_at)
+       select $1, $2, $3, $4, $5::date, $14::date, $6::date, $7::date, $8,
+              ${K.rowsSql},
+              now(), $13::bigint, now()
+       returning jsonb_array_length(${K.rowsCol}) as n, pg_column_size(${K.rowsCol}) as bytes`),
+      [j.patchKey, CURRENT_SET, regionsKey, listKey(j.tiers), j.dataStart, j.patchFirstDay, latestDay,
+        K.minGames, regions, [...j.tiers], j.days, j.patchFilter, storedMatches,
+        j.windowEnd, j.fullDay ? j.windowEnd : null],
+    );
+    const tRows = Date.now() - t0;
+    // Eigene Abfrage mit eigener Zeitgrenze; scheitert sie, bleibt totals leer:
+    // die Seite rechnet die Summen live, der naechste Lauf rechnet neu.
+    if (withTotals) {
+      await db.query('savepoint totals');
+      try {
+        await db.query(
+          tagged(jobTag, 'totals', `update ${K.table} set totals = ${K.totalsSql}
+            where patch_key = $1 and set_number = $2 and regions_key = $3 and buckets_key = $4 and data_start = $5::date
+              and window_end = $6::date`),
+          [j.patchKey, CURRENT_SET, regionsKey, listKey(j.tiers), j.dataStart, j.windowEnd,
+            regions, [...j.tiers], j.days, j.patchFilter, j.fullDay ? j.windowEnd : null],
+        );
+      } catch (e) {
+        // Verbindung weg: nicht verdecken (das „rollback to savepoint" auf dem
+        // geschlossenen Client hiesse sonst „Client was closed …").
+        if (c.lost || isConnectionLost(e)) throw e;
+        await db.query('rollback to savepoint totals');
+        console.error(`  ! ${name} ${j.days}d ab ${j.dataStart}: Summen fehlen: ${e.message}`);
+      }
+    }
+    await db.query('commit');
+    console.log(`  ✓ ${name} ${j.days}d ${j.dataStart}..${j.windowEnd}: `
+      + `${r.rows[0].n} ${kind === 'items' ? 'Items' : 'Comps'}, ${Math.round(r.rows[0].bytes / 1024)} KB, ${Date.now() - t0} ms`
+      + `${withTotals ? ` (Liste ${tRows} ms, Summen ${Date.now() - t0 - tRows} ms)` : ''}`);
+    return 'computed';
+  }
+
+  // DB-Neustart in den letzten 24 h (Marker eines frueheren Laufs): schwere
+  // Comp-Fenster auslassen. Teil-Laeufe von Hand (--only/--kinds) rechnen alles.
+  let crashAt = null;
+  if (RECONNECT_ON && !ONLY && !KINDS_ARG) {
+    try {
+      const t = statSync(CRASH_MARKER).mtimeMs;
+      if (Date.now() - t < CRASH_PAUSE_MS) crashAt = new Date(t).toISOString();
+    } catch { /* kein Marker */ }
+  }
+  if (crashAt) console.error(`[precompute] DB-Neustart erkannt um ${crashAt} — schwere Comp-Fenster bleiben 24 h aus`);
+  const res = await runWork({
+    work: ordered, conn, runJob, connect: connectDb, sleep, runId: RUN_ID,
+    budgetMs: BUDGET_MS, startedAt: runStart.getTime(), reconnectOn: RECONNECT_ON,
+    skipHeavy: crashAt != null, log: m => console.error(m),
+  });
+  conn = res.conn;
+  const { stopReason, connBroken, budgetHit } = res;
+  if (res.restarted) {
+    try {
+      writeFileSync(CRASH_MARKER, `${new Date().toISOString()} ${stopReason ?? ''}\n`);
     } catch (e) {
-      st.failed++;
-      await client.query('rollback').catch(() => {});
-      console.error(`  ✗ ${tag} ${j.days}d ab ${j.dataStart}: ${e.message}`);
-      // Keine Antwort der Datenbank: guardPgClient hat die Verbindung schon
-      // geschlossen, jeder weitere Job scheiterte sofort — sauber anhalten.
-      if (isQueryReadTimeout(e)) stopReason = 'keine Antwort der Datenbank, Verbindung geschlossen';
-      else if (!isStatementTimeout(e)) timeoutsInRow = 0;
-      else if (++timeoutsInRow >= MAX_TIMEOUTS_IN_ROW) stopReason = `${MAX_TIMEOUTS_IN_ROW} Zeitueberschreitungen in Folge`;
+      console.error(`[precompute] Marker ${CRASH_MARKER} nicht geschrieben: ${e.message}`);
     }
   }
+  // Zaehler je Tabelle: ein Item-Fehler darf das Aufraeumen der Comps nicht blockieren.
+  const stats = Object.fromEntries(Object.keys(KINDS).map(k =>
+    [k, res.stats[k] ?? { computed: 0, confirmed: 0, failed: 0, skipped: 0 }]));
   const total = key => Object.values(stats).reduce((n, s) => n + s[key], 0);
   if (stopReason) {
     console.error(`[precompute] Bremse: ${stopReason} — ${total('skipped')} Abfragen uebersprungen, die Route rechnet sie live`);
   }
 
   // Aufraeumen je Tabelle: Eintraege aus frueheren Laeufen, die heute nicht neu
-  // gerechnet wurden (anderer Tag, alter Patch, altes Set). Nur wenn diese
-  // Tabelle heute vollstaendig ist — bei Fehlern oder Bremse bleiben die alten
-  // stehen, die Route prueft ohnehin das Fenster-Ende. Mit Endtag bleibt die
+  // gerechnet wurden (anderer Tag, alter Patch, altes Set). Ist diese Tabelle
+  // heute vollstaendig, wie bisher alles Alte. Mit Endtag bleibt die
   // Generation E-1 stehen (window_end >= E-1): Besucher lesen bis zum neuen
   // Manifest des Publishers noch mit dem alten Endtag. Teil-Laeufe und
   // abgeschaltete Sorten raeumen nicht auf.
+  // Seit 10.12.2026 auch bei Fehlern, aber nur Zeilen ohne Patchfilter mit
+  // window_end < E-1: die Seite liest sie nie mehr (Abfrage verlangt window_end
+  // = Endtag, 0130), Patch-Fenster beendeter Patches bleiben lesbar und stehen.
+  // Vorher blieb seit 06.12. alles liegen (646 MB). Nach verlorener Verbindung
+  // oder DB-Neustart wird nichts mehr angefasst.
   for (const [kind, K] of Object.entries(KINDS)) {
     const st = stats[kind];
-    if (ONLY || KINDS_ARG || st.failed > 0 || st.skipped > 0) continue;
+    if (ONLY || KINDS_ARG) continue;
     if (kind === 'items' && !itemsOn) continue;
-    const del = dataEnd
-      ? await client.query(
-        `delete from ${K.table} where computed_at < $1 and window_end < $2::date`,
-        [runStart, addDays(dataEnd, -1)],
-      )
-      : await client.query(`delete from ${K.table} where computed_at < $1`, [runStart]);
-    console.log(`[precompute] ${kind}: ${del.rowCount} alte Eintraege entfernt`);
+    if (connBroken) {
+      console.log(`[precompute] ${kind}: nicht aufgeraeumt, Verbindung verloren`);
+      continue;
+    }
+    // Nach der Gesamtfrist nicht mehr aufraeumen: die 90-min-Grenze der Unit
+    // soll nie mitten im Loeschen zuschlagen; der naechste Lauf raeumt auf.
+    if (budgetHit) {
+      console.log(`[precompute] ${kind}: nicht aufgeraeumt, Gesamtfrist erreicht`);
+      continue;
+    }
+    const complete = st.failed === 0 && st.skipped === 0;
+    if (!complete && !dataEnd) continue;
+    try {
+      if (!complete) {
+        const del = await conn.client.query(
+          `delete from ${K.table} where computed_at < $1 and window_end < $2::date and patch_key = ''`,
+          [runStart, addDays(dataEnd, -1)],
+        );
+        console.log(`[precompute] ${kind}: ${del.rowCount} abgelaufene Eintraege ohne Patchfilter entfernt (Lauf unvollstaendig)`);
+        continue;
+      }
+      const del = dataEnd
+        ? await conn.client.query(
+          `delete from ${K.table} where computed_at < $1 and window_end < $2::date`,
+          [runStart, addDays(dataEnd, -1)],
+        )
+        : await conn.client.query(`delete from ${K.table} where computed_at < $1`, [runStart]);
+      console.log(`[precompute] ${kind}: ${del.rowCount} alte Eintraege entfernt`);
+    } catch (e) {
+      // Die Zusammenfassung unten soll trotzdem im Journal stehen.
+      console.error(`[precompute] ${kind}: Aufraeumen gescheitert: ${e.message}`);
+    }
   }
   for (const [kind, st] of Object.entries(stats)) {
     console.log(`[precompute] ${kind}: ${st.computed} gerechnet, ${st.confirmed} bestaetigt, ${st.failed} Fehler, ${st.skipped} uebersprungen`);
@@ -464,8 +569,8 @@ async function main() {
 }
 
 main()
-  .then(code => client.end().finally(() => process.exit(code)))
+  .then(code => closeConn(conn).finally(() => process.exit(code)))
   .catch(e => {
     console.error('[precompute] abgebrochen:', e.message);
-    client.end().finally(() => process.exit(1));
+    closeConn(conn).finally(() => process.exit(1));
   });

@@ -900,6 +900,17 @@
       ]
     },
     {
+      "name": "PRECOMPUTE_RECONNECT",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die Vorab-Rechnung haelt nach verlorener Verbindung an wie vor dem 10.12.2026, statt einmal neu zu verbinden und die alte Abfrage auf dem Server abzubrechen.",
+      "eingefuehrt": "2026-12-10",
+      "pruefen_ab": "2027-02-10",
+      "memory": [
+        "reference_snapshot_first_pattern"
+      ]
+    },
+    {
       "name": "PRECOMPUTE_REGION_GROUPS",
       "art": "notschalter",
       "dauer": "laeuft-ab",

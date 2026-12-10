@@ -33,7 +33,7 @@ ExecStartPre=-/bin/rm -f /run/lock/metastats-snapshot-publisher.rerun
 # Fehler hier darf den Publisher nicht blockieren — die Route rechnet dann live.
 # Zuordnung Comp -> Grund-Comp (0109) vor den Listen, damit alles denselben Stand sieht.
 # timeout: eigene Notbremse je Schritt (gemessen: Zuordnung unter 1 min,
-# Vorab-Rechnung mit Gesamtfrist PRECOMPUTE_BUDGET_MIN 75 min); ein Haenger
+# Vorab-Rechnung mit Gesamtfrist PRECOMPUTE_BUDGET_MIN 70 min); ein Haenger
 # kostet so hoechstens diese Zeit, der Publisher laeuft danach weiter.
 ExecStartPre=-/usr/bin/timeout --kill-after=60 10m /usr/bin/node scripts/build-comp-merges.mjs
 ExecStartPre=-/usr/bin/timeout --kill-after=60 90m /usr/bin/node scripts/precompute-comp-windows.mjs

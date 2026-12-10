@@ -1388,6 +1388,7 @@
         "scripts/check-drift.mjs",
         "scripts/verify-classifications.mjs",
         "scripts/check-tft-notes-values.mjs",
+        "scripts/check-tft-hero-pool.mjs",
         "scripts/tft-data-refresh-report.mjs"
       ],
       "manualDispatch": true,

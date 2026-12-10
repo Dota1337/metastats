@@ -61,7 +61,9 @@ export default function TftHero({
           Verlauf plus Text — sichtbar leer waere schlimmer als schlicht.
           Der Pool haengt seit diesem Umbau am laufenden Set; damit ein
           leergelaufener Pool nicht erst dem Nutzer auffaellt, prueft
-          scripts/check-tft-hero-pool.mjs ihn im verify-Lauf mit. */}
+          scripts/check-tft-hero-pool.mjs ihn im verify-Lauf und als Befund
+          im Datenlauf (tft-data-refresh.yml). Sets ohne Skin-Nummer im
+          Icon bekommen ihre Bilder aus app/lib/tft-hero-splash.json. */}
       {pair && (
         <>
           <TftHeroSideArt unit={pair[0]} side="left" />

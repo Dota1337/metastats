@@ -52,3 +52,11 @@ test('Melder-Befund ist kein Fehlschlag, Melder-Fehler schon', () => {
   assert.deepEqual(failedSteps({}, 'FAIL: Netz'), ['Melder fehlgeschlagen']);
   assert.deepEqual(findingsOf('Patch 18.5: 1\nBEFUND 18.5 · Unit X\n'), ['18.5 · Unit X']);
 });
+
+test('Kopfzonen-Befund (check-tft-hero-pool --befund haengt an melder.log): wird Befund, kein Fehlschlag', () => {
+  const log = 'Patch 19.2: 0\n[tft-hero-pool] 0 Einheiten im Kopfzonen-Pool (Set 20)\nBEFUND Kopfzone Set 20: nur 0 Bild(er), mindestens 2 noetig\n';
+  assert.deepEqual(findingsOf(log), ['Kopfzone Set 20: nur 0 Bild(er), mindestens 2 noetig']);
+  assert.deepEqual(failedSteps({ heropool: { outcome: 'success' } }, log), []);
+  assert.deepEqual(failedSteps({ heropool: { outcome: 'failure' } }, log), ['Schritt heropool fehlgeschlagen'], 'Absturz zaehlt');
+  assert.equal(decideIssue({ ran: 'true', failures: [], findings: findingsOf(log), alarm: null, openIssue: null, lastMark: null }).action, 'create');
+});

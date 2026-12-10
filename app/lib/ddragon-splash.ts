@@ -30,6 +30,15 @@
 // still aus dem Pool statt die Kopfzone zu leeren.
 
 import type { TftAssetsBundle, TftChampion } from './tft-cdragon';
+// Feste Zuordnung fuer Sets, deren Bundle keine Skin-Nummer im Icon traegt
+// (Set 19 aus der Ersatzquelle ohne CommunityDragon: eigene 128-px-Icons, die
+// Ableitung unten ergab 0 Bilder). Eine Datei fuer Seite UND Spiegelskript
+// scripts/check-tft-hero-pool.mjs; Herkunft und Pruefregel stehen darin.
+import heroSplash from './tft-hero-splash.json' with { type: 'json' };
+
+const HERO_SPLASH_BY_SET: Record<string, Record<string, string>> = heroSplash.sets;
+// ddragon-Splash-Schluessel `<ChampionId>_<Skin>`, Skin nie 0 (Grundskin).
+const SPLASH_KEY_RE = /^([A-Z][A-Za-z]*)_([1-9]\d*)$/;
 
 // Die ddragon-ID kommt aus dem **apiName**, nicht aus dem Icon-Pfad. Der
 // apiName traegt die Original-Schreibweise (`TFT17_MissFortune`), die exakt der
@@ -99,7 +108,20 @@ export interface TftSplash {
  * Leitet die ddragon-Splash-URL fuer eine TFT-Einheit ab.
  * `null`, wenn kein ddragon-Champion dahintersteht (z.B. Meepsie).
  */
-export function tftSplashUrl(apiName: string, champ: TftChampion): TftSplash | null {
+export function tftSplashUrl(apiName: string, champ: TftChampion, set?: number): TftSplash | null {
+  // Zuordnung zuerst, aber nur im eigenen Set und nur fuer die exakte
+  // Kennung — Kopien (aliasOf) und andere Sets fallen auf die Ableitung.
+  const mapped = set == null ? undefined : HERO_SPLASH_BY_SET[String(set)]?.[apiName];
+  const m = mapped ? SPLASH_KEY_RE.exec(mapped) : null;
+  if (m) {
+    return {
+      url: `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${m[1]}_${m[2]}.jpg`,
+      championId: m[1],
+      skinNum: m[2],
+      isBaseSkin: false,
+    };
+  }
+
   const championId = ddragonChampionId(apiName);
   if (!championId) return null;
 
@@ -154,11 +176,17 @@ export function tftHeroUnitPool(bundle: TftAssetsBundle | null): TftHeroUnit[] {
   for (const [apiName, champ] of Object.entries(bundle.champions)) {
     if (!Array.isArray(champ.traits) || champ.traits.length === 0) continue;
     if (NON_PLAYABLE_RE.test(apiName)) continue;
-    const splash = tftSplashUrl(apiName, champ);
+    const splash = tftSplashUrl(apiName, champ, bundle.set);
     if (!splash || splash.isBaseSkin) continue;
     out.push({ apiName, name: champ.name, cost: champ.cost, splash });
   }
-  return out.sort((a, b) => a.apiName.localeCompare(b.apiName));
+  // Ein Bild nur einmal: Kopien und Formen teilen oft dasselbe Splash (Set 18:
+  // 52 Eintraege, 41 Bilder), und pickPairForSeed garantiert nur zwei
+  // verschiedene Eintraege, nicht zwei verschiedene Bilder.
+  const seen = new Set<string>();
+  return out
+    .sort((a, b) => a.apiName.localeCompare(b.apiName))
+    .filter((u) => !seen.has(u.splash.url) && (seen.add(u.splash.url), true));
 }
 
 /**

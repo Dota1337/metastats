@@ -228,6 +228,16 @@ jobs:
         continue-on-error: true
         run: node scripts/check-tft-notes-values.mjs > "$RUNNER_TEMP/melder.log" 2>&1
 
+      # Kopfzone ohne Bild? Seit Set 19 (Ersatzquelle ohne Skin-Nummer) lief der
+      # Bildpool unbemerkt leer. Meldet als BEFUND-Zeile in melder.log (gleiches
+      # Befund-Issue), blockiert nie: ein neues Set braucht erst eine Zuordnung
+      # in app/lib/tft-hero-splash.json, die Daten muessen trotzdem live gehen.
+      - name: Kopfzonen-Bilder pruefen
+        id: heropool
+        if: steps.check.outputs.run == 'true' && steps.bundle.outcome == 'success'
+        continue-on-error: true
+        run: node scripts/check-tft-hero-pool.mjs --befund >> "$RUNNER_TEMP/melder.log" 2>&1
+
       - name: Auswertung
         if: ${{ !cancelled() }}
         env:

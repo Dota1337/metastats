@@ -76,10 +76,16 @@ function coverage(slice, finalRows) {
   const fin = new Map(finalRows.map((r) => [key(r.bucket, r.character_id), r]));
   const sum = (m, b) => { let n = 0; for (const [k, v] of m) if (k.startsWith(`${b}|`)) n += v.games; return n; };
   const byBucket = {};
+  let sliceAll = 0;
+  let finAll = 0;
   for (const b of BUCKETS) {
     const f = sum(fin, b);
+    if (b !== 'pro_pool') { sliceAll += sum(slice, b); finAll += f; }
     if (f) byBucket[b] = Math.round((sum(slice, b) / f) * 1000) / 10;
   }
+  // Gesamt ueber alle Raenge (ohne pro_pool, das ist eine Teilmenge): am
+  // Set-Anfang sagen challenger/master allein wenig.
+  if (finAll) byBucket.all = Math.round((sliceAll / finAll) * 1000) / 10;
   let worst = null;
   for (const [k, f] of fin) {
     const s = slice.get(k);
@@ -124,8 +130,12 @@ async function main() {
   }
   if (regions.length === 0) { console.log(`Tag ${DAY}: keine Ablage unter ${root}`); return 0; }
 
-  const meta = await supaGet(`tft_daily_crawl_meta?select=region,set_number,matches_analyzed&day=eq.${DAY}&bucket=eq.challenger`);
-  const metaOf = new Map(meta.map((m) => [m.region, m]));
+  // Nachweis „Nachtlauf fertig" = irgendeine Rang-Zeile der Region. Bis
+  // 10.12.2026 zaehlte nur die challenger-Zeile — die fehlt am Set-Anfang
+  // (noch keine Challenger), am 08.12. galten so 12 von 16 Regionen als offen.
+  const meta = await supaGet(`tft_daily_crawl_meta?select=region,set_number&day=eq.${DAY}`);
+  const metaOf = new Map();
+  for (const m of meta) if (!metaOf.has(m.region)) metaOf.set(m.region, m);
   const proPuuids = await loadProPuuids();
   const out = [];
   let failed = 0;
@@ -151,7 +161,7 @@ async function main() {
     console.log(`=== Stueck-Vergleich ${DAY} ===`);
     for (const r of out) {
       if (r.status) { console.log(`${r.region}: ${r.status}`); continue; }
-      const cov = r.coverage ? `Abdeckung challenger ${r.coverage.gamesSharePct.challenger ?? '-'} %, master ${r.coverage.gamesSharePct.master ?? '-'} %, `
+      const cov = r.coverage ? `Abdeckung gesamt ${r.coverage.gamesSharePct.all ?? '-'} %, challenger ${r.coverage.gamesSharePct.challenger ?? '-'} %, master ${r.coverage.gamesSharePct.master ?? '-'} %, `
         + `max ΔØ ${r.coverage.worstAvgPlacement?.delta ?? '-'} (${r.coverage.worstAvgPlacement?.unit ?? '-'})` : 'kein Stueck';
       const ex = r.exact ? (r.exact.ok ? `genau: GLEICH (${r.exact.rows} Zeilen)` : `genau: ${r.exact.diffCount} Abweichungen, ${r.exact.missing} fehlen ${JSON.stringify(r.exact.diffs[0] ?? r.exact.why)}`) : 'genau: keine final-order.json';
       console.log(`${r.region}: ${r.storedMatches} Spiele abgelegt | ${cov} | ${ex}`);

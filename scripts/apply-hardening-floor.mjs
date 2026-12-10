@@ -99,6 +99,10 @@ const EXCEPTIONS = {
     ['StateDirectory=metastats-health',
       'build-check-state.json. Ohne beschreibbares Ziel faellt das Script auf einen relativen Pfad im WorkingDirectory zurueck — und den raeumt der naechste git-Deploy weg.'],
   ],
+  'metastats-lol-key-check.service': [
+    ['StateDirectory=metastats-health',
+      'lol-key-check.json. Ohne beschreibbares Ziel faellt das Script auf einen relativen Pfad im WorkingDirectory zurueck — und den raeumt der naechste git-Deploy weg.'],
+  ],
   'metastats-phase1-probe.service': [
     ['LogsDirectory=metastats',
       'Der ExecStart macht selbst mkdir -p /var/log/metastats und haengt dort an.'],

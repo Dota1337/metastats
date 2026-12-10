@@ -26,6 +26,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fillProcessEnv } from './lib/env-file.mjs';
 
 const args = process.argv.slice(2);
 const arg = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
@@ -75,18 +76,7 @@ import { routeUpsertRows } from './lib/tft-pro-upsert-routing.mjs';
 // ─────────────────────────────────────────────────────────────────────────────
 // env
 
-function loadEnv() {
-  const p = resolve(process.cwd(), '.env.local');
-  if (!existsSync(p)) return;
-  for (const line of readFileSync(p, 'utf8').split(/\r?\n/)) {
-    if (!line.includes('=') || line.startsWith('#')) continue;
-    const i = line.indexOf('=');
-    const k = line.slice(0, i).trim();
-    const v = line.slice(i + 1).trim();
-    if (!process.env[k]) process.env[k] = v;
-  }
-}
-loadEnv();
+fillProcessEnv([resolve(process.cwd(), '.env.local')]);
 
 const RIOT_KEY = process.env.RIOT_API_KEY_TFT;
 if (!RIOT_KEY) { console.error('RIOT_API_KEY_TFT required'); process.exit(1); }

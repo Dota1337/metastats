@@ -12,18 +12,10 @@
  *   - the 5 most recent match-IDs with their observation counts
  */
 
-import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { fillProcessEnv } from './lib/env-file.mjs';
 
-function loadEnv() {
-  const path = resolve(process.cwd(), '.env.local');
-  if (!existsSync(path)) return;
-  for (const line of readFileSync(path, 'utf8').split('\n')) {
-    const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
-    if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
-  }
-}
-loadEnv();
+fillProcessEnv([resolve(process.cwd(), '.env.local')], { dialect: 'strict', split: 'lf' });
 
 const SUPA_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPA_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;

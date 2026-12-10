@@ -27,24 +27,13 @@
 //
 // Verbindung: DATABASE_URL aus .env.local, sonst SUPABASE_DB_URL aus der Umgebung.
 
-import { readFileSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import { readEnvObject } from './lib/env-file.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const APPLY = process.argv.includes('--apply');
-
-function readEnv() {
-  const envPath = resolve(__dirname, '..', '.env.local');
-  if (!existsSync(envPath)) return {};
-  const env = {};
-  for (const line of readFileSync(envPath, 'utf8').split(/\r?\n/)) {
-    const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
-    if (m) env[m[1]] = m[2];
-  }
-  return env;
-}
 
 // Supabase-Passwoerter enthalten oft #, @ … — wie in db-exec.mjs neu kodieren.
 function encodePasswordInPgUrl(url) {
@@ -85,7 +74,7 @@ select coalesce(json_agg(k order by k), '[]') as j from (
 ) x`;
 
 async function main() {
-  const env = { ...process.env, ...readEnv() };
+  const env = { ...process.env, ...readEnvObject(resolve(__dirname, '..', '.env.local'), { dialect: 'strict' }) };
   const dbUrl = env.DATABASE_URL || env.SUPABASE_DB_URL;
   if (!dbUrl) {
     console.error('DATABASE_URL (.env.local) oder SUPABASE_DB_URL fehlt.');

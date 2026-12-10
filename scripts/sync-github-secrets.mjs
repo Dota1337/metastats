@@ -7,10 +7,10 @@
 // Reads GH_TOKEN + the listed env vars from .env.local. PAT requirements:
 // fine-grained PAT on Dota1337/metastats with Repository → Secrets: write.
 
-import { readFileSync } from 'node:fs';
 import { request as httpsRequest } from 'node:https';
 import { lookup as dnsLookup } from 'node:dns';
 import sodium from 'libsodium-wrappers';
+import { readEnvObject } from './lib/env-file.mjs';
 
 const REPO = 'Dota1337/metastats';
 
@@ -57,16 +57,6 @@ async function fetchIPv4(url, init = {}) {
   });
 }
 
-function readEnv() {
-  const text = readFileSync('.env.local', 'utf8');
-  const env = {};
-  for (const line of text.split(/\r?\n/)) {
-    const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
-    if (m) env[m[1]] = m[2];
-  }
-  return env;
-}
-
 async function setSecret(ghToken, name, value) {
   const api = (path, init = {}) => fetchIPv4(`https://api.github.com/repos/${REPO}${path}`, {
     ...init,
@@ -98,7 +88,7 @@ async function setSecret(ghToken, name, value) {
 }
 
 async function main() {
-  const env = readEnv();
+  const env = readEnvObject('.env.local', { dialect: 'strict', missing: 'throw' });
   const ghToken = env.GH_TOKEN;
   if (!ghToken) throw new Error('GH_TOKEN missing in .env.local');
 

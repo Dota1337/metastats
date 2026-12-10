@@ -42,7 +42,6 @@
  *   node scripts/crawl-tft-tournaments.mjs --deadline-min 80
  */
 
-import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getUsdRate } from './lib/fx-rates.mjs';
@@ -61,6 +60,7 @@ import {
   fetchWikitextBatch, fetchHtmlFresh, LiquipediaApiError, resolveTitles, fetchRedirectAliases,
 } from './lib/tft-tournament-parse.mjs';
 import { normalizePage, withTimeout, StepTimeoutError } from './lib/tft-pro-history.mjs';
+import { fillProcessEnv } from './lib/env-file.mjs';
 
 // Fertige Turniere mit Ergebnissen werden uebersprungen, sobald ihr Ende
 // laenger als diese Karenz her ist — Liquipedia traegt nach Turnierende oft
@@ -80,18 +80,6 @@ const DB_TIMEOUT_MS = 60_000;
 const MAX_WRITE_ERRORS = 3;
 const MAX_FAIL_RATE = 0.2;
 const DAY_MS = 86_400_000;
-
-function loadEnv() {
-  const p = resolve(process.cwd(), '.env.local');
-  if (!existsSync(p)) return;
-  for (const line of readFileSync(p, 'utf8').split(/\r?\n/)) {
-    if (!line.includes('=') || line.startsWith('#')) continue;
-    const i = line.indexOf('=');
-    const k = line.slice(0, i).trim();
-    const v = line.slice(i + 1).trim();
-    if (!process.env[k]) process.env[k] = v;
-  }
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Seed list — hand-curated for V1 because Liquipedia's
@@ -923,7 +911,7 @@ async function runRepair(o, ctx) {
 async function main(argv = process.argv.slice(2)) {
   const t0 = Date.now();
   const o = parseCli(argv);
-  loadEnv();
+  fillProcessEnv([resolve(process.cwd(), '.env.local')]);
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://bwawxwgxxfafbruebixa.supabase.co';
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!o.dry && !key) { console.error('SUPABASE_SERVICE_ROLE_KEY required'); return 1; }

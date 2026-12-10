@@ -10,24 +10,14 @@
 //   node scripts/db-exec.mjs supabase/migrations/0020_xxx.sql
 //   node scripts/db-exec.mjs /tmp/diag.sql
 
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { splitStatements } from './lib/sql-split.mjs';
+import { readEnvObject } from './lib/env-file.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-
-function readEnv() {
-  const envPath = resolve(__dirname, '..', '.env.local');
-  if (!existsSync(envPath)) return {};
-  const env = {};
-  for (const line of readFileSync(envPath, 'utf8').split(/\r?\n/)) {
-    const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
-    if (m) env[m[1]] = m[2];
-  }
-  return env;
-}
 
 // Supabase passwords often contain reserved URL chars (#, @, …). pg's URL
 // parser rejects those unless percent-encoded, so re-encode the password.
@@ -52,7 +42,7 @@ async function main() {
     console.error('usage: node scripts/db-exec.mjs <file.sql>');
     process.exit(1);
   }
-  const env = { ...process.env, ...readEnv() };
+  const env = { ...process.env, ...readEnvObject(resolve(__dirname, '..', '.env.local'), { dialect: 'strict' }) };
   const dbUrl = env.SUPABASE_DB_URL || env.DATABASE_URL;
   if (!dbUrl) { console.error('ERROR: DATABASE_URL not set'); process.exit(1); }
 

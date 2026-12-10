@@ -3,20 +3,10 @@
 // box. Each successful call writes a fresh snapshot to Supabase, populating
 // the Team-Marktwert tab + the players' MarketValueHero block.
 
-import { readFileSync } from 'node:fs';
 import { boxFetch } from '../app/lib/box-tls.mjs';
+import { readEnvObject } from './lib/env-file.mjs';
 
-function readEnv() {
-  const text = readFileSync('.env.local', 'utf8');
-  const env = {};
-  for (const line of text.split(/\r?\n/)) {
-    const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
-    if (m) env[m[1]] = m[2];
-  }
-  return env;
-}
-
-const env = readEnv();
+const env = readEnvObject('.env.local', { dialect: 'strict', missing: 'throw' });
 const HETZNER = env.HETZNER_REFRESH_URL;
 const TOKEN = env.REFRESH_API_TOKEN;
 const SUPA_URL = env.NEXT_PUBLIC_SUPABASE_URL;

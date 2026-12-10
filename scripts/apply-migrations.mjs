@@ -10,16 +10,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import pg from 'pg';
-
-function readEnv() {
-  const text = readFileSync('.env.local', 'utf8');
-  const env = {};
-  for (const line of text.split(/\r?\n/)) {
-    const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
-    if (m) env[m[1]] = m[2];
-  }
-  return env;
-}
+import { readEnvObject } from './lib/env-file.mjs';
 
 function parseDbUrl(url) {
   const m = /^postgresql:\/\/([^:]+):([^@]+)@([^:\/]+):(\d+)\/(.+)$/.exec(url);
@@ -27,7 +18,7 @@ function parseDbUrl(url) {
   return { user: m[1], password: m[2], host: m[3], port: Number(m[4]), database: m[5] };
 }
 
-const env = readEnv();
+const env = readEnvObject('.env.local', { dialect: 'strict', missing: 'throw' });
 const url = env.DATABASE_URL;
 if (!url) { console.error('DATABASE_URL missing in .env.local'); process.exit(1); }
 const cfg = parseDbUrl(url);

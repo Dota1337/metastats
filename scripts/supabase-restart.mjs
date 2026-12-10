@@ -18,19 +18,9 @@
 //   SUPABASE_MANAGEMENT_TOKEN   (Pflicht)
 //   SUPABASE_PROJECT_REF        (default: aus NEXT_PUBLIC_SUPABASE_URL abgeleitet)
 
-import { readFileSync, existsSync } from 'node:fs';
+import { readEnvObject } from './lib/env-file.mjs';
 
 const MGMT_API = 'https://api.supabase.com';
-
-function loadDotEnv(path) {
-  if (!existsSync(path)) return {};
-  const out = {};
-  for (const line of readFileSync(path, 'utf8').split('\n')) {
-    const m = /^([A-Z_][A-Z0-9_]*)=(.*)$/i.exec(line.trim());
-    if (m) out[m[1]] = m[2].replace(/^['"]|['"]$/g, '');
-  }
-  return out;
-}
 
 function deriveProjectRef(env) {
   if (env.SUPABASE_PROJECT_REF) return env.SUPABASE_PROJECT_REF;
@@ -94,7 +84,7 @@ async function waitHealthy(token, ref, timeoutMs = 180_000) {
 }
 
 async function main() {
-  const env = { ...process.env, ...loadDotEnv('.env.local') };
+  const env = { ...process.env, ...readEnvObject('.env.local', { dialect: 'dotenv' }) };
   const token = env.SUPABASE_MANAGEMENT_TOKEN;
   if (!token) {
     console.error('FAIL: SUPABASE_MANAGEMENT_TOKEN missing in .env.local');

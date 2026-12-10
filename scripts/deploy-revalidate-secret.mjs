@@ -35,6 +35,7 @@ import { spawnSync } from 'node:child_process';
 import { request as httpsRequest } from 'node:https';
 import sodium from 'libsodium-wrappers';
 import { createVercelDeploy, acquireLock } from './lib/vercel-deploy.mjs';
+import { readEnvObject } from './lib/env-file.mjs';
 
 const REPO = 'Dota1337/metastats';
 // Nur diese Namen: der Wert landet per sed in der Box-env, ein Tippfehler
@@ -70,16 +71,6 @@ const READERS = {
 const REVALIDATE_SOFT = ['metastats-daily-crawl.service', 'metastats-daily-crawl-resume.service'];
 
 const dep = createVercelDeploy();
-
-function loadDotEnv(path) {
-  if (!existsSync(path)) return {};
-  const out = {};
-  for (const line of readFileSync(path, 'utf8').split('\n')) {
-    const m = /^([A-Z_][A-Z0-9_]*)=(.*)$/i.exec(line.trim());
-    if (m) out[m[1]] = m[2].replace(/^['"]|['"]$/g, '');
-  }
-  return out;
-}
 
 function run(cmd, args, opts = {}) {
   const r = spawnSync(cmd, args, { stdio: 'pipe', encoding: 'utf8', ...opts });
@@ -182,7 +173,7 @@ function updateLocalEnv(secret) {
 }
 
 async function main() {
-  const env = loadDotEnv('.env.local');
+  const env = readEnvObject('.env.local', { dialect: 'dotenv' });
   const ghToken = env.GH_TOKEN || process.env.GH_TOKEN;
   if (!SKIP_GITHUB && !ghToken) {
     throw new Error('GH_TOKEN missing in .env.local — set or use --skip-github');

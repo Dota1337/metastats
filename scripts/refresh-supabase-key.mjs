@@ -24,13 +24,13 @@
 // On Windows, prepend `NODE_OPTIONS=--use-system-ca` so GitHub's TLS chain
 // resolves through Schannel.
 
-import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { request as httpsRequest } from 'node:https';
 import { lookup as dnsLookup } from 'node:dns';
 import sodium from 'libsodium-wrappers';
 import { createVercelDeploy, acquireLock } from './lib/vercel-deploy.mjs';
 import { boxFetch } from '../app/lib/box-tls.mjs';
+import { readEnvObject } from './lib/env-file.mjs';
 
 const REPO = 'Dota1337/metastats';
 
@@ -80,16 +80,6 @@ async function fetchIPv4(url, init = {}) {
     if (init.body) req.write(init.body);
     req.end();
   });
-}
-
-function readEnv() {
-  const text = readFileSync('.env.local', 'utf8');
-  const env = {};
-  for (const line of text.split(/\r?\n/)) {
-    const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
-    if (m) env[m[1]] = m[2];
-  }
-  return env;
 }
 
 async function validateSupabaseKey(key, supabaseUrl, label) {
@@ -175,7 +165,7 @@ async function verifyHealthz(env) {
 }
 
 async function main() {
-  const env = readEnv();
+  const env = readEnvObject('.env.local', { dialect: 'strict', missing: 'throw' });
   const ghToken = env.GH_TOKEN;
   if (!ghToken || !ghToken.startsWith('github_pat_')) throw new Error('GH_TOKEN missing in .env.local');
   if (!env.NEXT_PUBLIC_SUPABASE_URL) throw new Error('NEXT_PUBLIC_SUPABASE_URL missing in .env.local');

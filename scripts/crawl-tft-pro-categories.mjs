@@ -33,10 +33,10 @@
  *   node scripts/crawl-tft-pro-categories.mjs --no-supabase --verbose
  */
 
-import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { liquipediaCategoryMembers } from './lib/liquipedia-tft.mjs';
+import { fillProcessEnv } from './lib/env-file.mjs';
 
 const args = process.argv.slice(2);
 const arg = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
@@ -68,18 +68,7 @@ const SELECTED = arg('--categories', '')
 const SKIP_SUPABASE = hasFlag('--no-supabase');
 const VERBOSE = hasFlag('--verbose');
 
-function loadEnv() {
-  const p = resolve(process.cwd(), '.env.local');
-  if (!existsSync(p)) return;
-  for (const line of readFileSync(p, 'utf8').split(/\r?\n/)) {
-    if (!line.includes('=') || line.startsWith('#')) continue;
-    const i = line.indexOf('=');
-    const k = line.slice(0, i).trim();
-    const v = line.slice(i + 1).trim();
-    if (!process.env[k]) process.env[k] = v;
-  }
-}
-loadEnv();
+fillProcessEnv([resolve(process.cwd(), '.env.local')]);
 
 const SUPA_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPA_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;

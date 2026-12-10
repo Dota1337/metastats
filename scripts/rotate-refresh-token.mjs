@@ -36,6 +36,7 @@ import { request as httpsRequest } from 'node:https';
 import sodium from 'libsodium-wrappers';
 import { createVercelDeploy, acquireLock } from './lib/vercel-deploy.mjs';
 import { boxFetch } from '../app/lib/box-tls.mjs';
+import { readEnvObject } from './lib/env-file.mjs';
 
 const REPO = 'Dota1337/metastats';
 const SECRET_NAME = 'REFRESH_API_TOKEN';
@@ -47,16 +48,6 @@ const SKIP_GITHUB = process.argv.includes('--skip-github');
 // 2-s-Takt: das 401-Fenster reicht vom Umhaengen der Domain bis zum Neustart
 // auf der Box, jeder Takt verlaengert es.
 const dep = createVercelDeploy({ timeouts: { pollMs: 2_000 } });
-
-function loadDotEnv(path) {
-  if (!existsSync(path)) return {};
-  const out = {};
-  for (const line of readFileSync(path, 'utf8').split('\n')) {
-    const m = /^([A-Z_][A-Z0-9_]*)=(.*)$/i.exec(line.trim());
-    if (m) out[m[1]] = m[2].replace(/^['"]|['"]$/g, '');
-  }
-  return out;
-}
 
 function generateToken() {
   // 32 random bytes → 43-char URL-safe base64 (no padding).
@@ -175,7 +166,7 @@ async function boxStep(host, url, token) {
 }
 
 async function main() {
-  const env = loadDotEnv('.env.local');
+  const env = readEnvObject('.env.local', { dialect: 'dotenv' });
   const ghToken = env.GH_TOKEN || process.env.GH_TOKEN;
   const hetznerUrl = env.HETZNER_REFRESH_URL || process.env.HETZNER_REFRESH_URL;
   const hetznerHost = env.HETZNER_HOST || (hetznerUrl ? new URL(hetznerUrl).hostname : null);

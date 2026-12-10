@@ -1,0 +1,97 @@
+#!/bin/sh
+#
+# metastats pre-commit hook. Install with: npm run setup-hooks
+#
+# Nimmt die zwei erzeugten Karten (infra/system-map.json, infra/api-map.json)
+# mit in den Commit, wenn der Commit sie veraendert.
+#
+# Warum: in 30 Tagen bis 10.12.2026 aenderten 14 Commits NUR eine der beiden
+# Karten — Nachzieh-Commits, weil erst der pre-push die veraltete Karte
+# bemerkte. Hier entstehen beide Karten aus genau dem Stand, der committet wird
+# (Kopie des Index, nicht das Arbeitsverzeichnis: halb fertige, nicht
+# hinzugefuegte Dateien duerfen nicht in die Karte rutschen).
+#
+# Blockt nie. Scheitert ein Erzeuger, gibt es eine laute Zeile und der Commit
+# laeuft weiter; der pre-push prueft die Karten ohnehin (--check + Diff).
+#
+# Notschalter: PRECOMMIT_MAPS=0 git commit ...
+# Rueckbau:    diese Datei loeschen — der installierte Hook endet dann sofort
+#              (Pruefung unten) — und npm run setup-hooks.
+
+[ "${PRECOMMIT_MAPS:-1}" = "0" ] && exit 0
+[ -f infra/git-hooks/pre-commit ] || exit 0
+
+MAPS="infra/system-map.json infra/api-map.json"
+
+# Nur Doku (oder gar nichts) im Commit → keine Karte kann sich aendern.
+if [ -z "$(git diff --cached --name-only -- . ':(exclude)*.md')" ]; then
+  exit 0
+fi
+
+# Teil-Commit (git commit <dateien>): Git committet aus einem Zwischen-Index;
+# eine dort ergaenzte Karte landete im Commit, aber nicht im eigentlichen
+# Index — der naechste git status zeigte sie als Ruecknahme. Daher nur Hinweis.
+case "${GIT_INDEX_FILE:-}" in
+  *next-index*)
+    echo "[pre-commit] Teil-Commit: Karten nicht nachgezogen (der pre-push prueft sie)."
+    exit 0
+    ;;
+esac
+
+TMP="$(git rev-parse --git-path precommit-maps)"
+case "$TMP" in
+  *precommit-maps) ;;
+  *) echo "[pre-commit] WARNUNG: unerwarteter Ablageort '$TMP' — Karten nicht geprueft."; exit 0 ;;
+esac
+
+warn() {
+  echo ""
+  echo "[pre-commit] WARNUNG: $1 — Karten nicht nachgezogen, Commit laeuft weiter."
+  echo "             Der pre-push meldet eine veraltete Karte. Selbst bauen:"
+  echo "             npm run build:system-map && npm run build:api-map"
+  echo ""
+}
+
+rm -rf "$TMP"
+if ! git checkout-index -a --prefix="$TMP/"; then
+  warn "Kopie des Index gescheitert"
+  rm -rf "$TMP"
+  exit 0
+fi
+
+if ! node "$TMP/scripts/build-system-map.mjs" > "$TMP.log" 2>&1 \
+  || ! node "$TMP/scripts/build-api-map.mjs" >> "$TMP.log" 2>&1; then
+  head -8 "$TMP.log"
+  warn "Erzeuger gescheitert (Ausgabe oben)"
+  rm -rf "$TMP" "$TMP.log"
+  exit 0
+fi
+
+for m in $MAPS; do
+  [ -f "$TMP/$m" ] || continue
+  # hash-object mit --path wendet dieselbe Zeilenende-Regel an wie git add;
+  # safecrlf=false nur gegen die Zeilenende-Warnung bei jedem Commit.
+  new=$(git -c core.safecrlf=false hash-object -w --path="$m" "$TMP/$m") || { warn "$m nicht lesbar"; continue; }
+  old=$(git rev-parse -q --verify ":$m" 2>/dev/null || true)
+  [ "$new" = "$old" ] && continue
+
+  # Arbeitsverzeichnis nur nachziehen, wenn die Karte dort nicht von Hand
+  # geaendert ist — sonst bleibt die eigene Aenderung liegen.
+  worktree_clean=0
+  git diff --quiet -- "$m" 2>/dev/null && worktree_clean=1
+
+  if ! git update-index --add --cacheinfo "100644,$new,$m"; then
+    warn "$m nicht in den Commit eingetragen"
+    continue
+  fi
+  if [ "$worktree_clean" = 1 ]; then
+    git checkout-index -f -u -- "$m"
+    echo "[pre-commit] $m neu erzeugt und in den Commit genommen."
+  else
+    echo "[pre-commit] $m neu erzeugt und in den Commit genommen;"
+    echo "             deine eigene Aenderung im Arbeitsverzeichnis bleibt liegen."
+  fi
+done
+
+rm -rf "$TMP" "$TMP.log"
+exit 0

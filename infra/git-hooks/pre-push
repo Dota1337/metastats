@@ -1,6 +1,8 @@
 #!/bin/sh
 # Pre-push hook for metastats.
 # Install: `npm run setup-hooks` (copies this file into .git/hooks/pre-push)
+# Partner: infra/git-hooks/pre-commit zieht die zwei Karten (system-map,
+#          api-map) schon beim Commit nach; hier wird nur noch geprueft.
 # Skip:    `git push --no-verify`  (explicit opt-out only)
 #
 # Gates (die Nummern standen frueher auch in den Meldungen — sie sind dort raus,
@@ -42,13 +44,14 @@
 
 set -e
 
-# Gate 0: der Hook prueft seine eigene Veraltung. .git/hooks wird nicht
-# gesynct und nichts triggert setup-hooks automatisch — ohne diese Zeile
-# pusht Workstation 2 stumm mit einem alten Hook weiter.
-if [ -f infra/git-hooks/pre-push ] && ! cmp -s "$0" infra/git-hooks/pre-push; then
+# Gate 0: alle installierten Hooks aktuell? .git/hooks wird nicht gesynct und
+# nichts triggert setup-hooks automatisch — ohne diese Pruefung pusht
+# Workstation 2 stumm mit einem alten Hook weiter. Seit 10.12.2026 fuer jeden
+# Hook aus infra/git-hooks (vorher nur dieser selbst), geprueft in dem Ordner,
+# aus dem Git diesen Hook gestartet hat.
+if [ -f infra/git-hooks/pre-push ] && ! node scripts/setup-git-hooks.mjs --check "$(dirname "$0")"; then
   echo ""
-  echo "Installierter Hook weicht von infra/git-hooks/pre-push ab — push blocked."
-  echo "Run: npm run setup-hooks"
+  echo "Installierte Hooks veraltet — push blocked."
   exit 1
 fi
 
@@ -104,6 +107,14 @@ if ! node scripts/build-system-map.mjs --check; then
   echo ""
   echo "system-map veraltet — push blocked."
   echo "Run: npm run build:system-map && git add infra/system-map.json"
+  exit 1
+fi
+# --check vergleicht nur Arbeitsverzeichnis mit Neubau. Steht die frische Karte
+# dort, aber nicht im letzten Commit, waere die Pruefung gruen und der Push alt.
+if ! git diff --quiet HEAD -- infra/system-map.json; then
+  echo ""
+  echo "infra/system-map.json ist nicht committet — push blocked."
+  echo "Run: git add infra/system-map.json && git commit"
   exit 1
 fi
 # Kaputte Ketten (ExecStart auf fehlendes Script, OnSuccess auf unbekannte
@@ -193,6 +204,12 @@ if ! node scripts/build-api-map.mjs --check; then
   echo ""
   echo "api-map veraltet — push blocked."
   echo "Run: npm run build:api-map && git add infra/api-map.json"
+  exit 1
+fi
+if ! git diff --quiet HEAD -- infra/api-map.json; then
+  echo ""
+  echo "infra/api-map.json ist nicht committet — push blocked."
+  echo "Run: git add infra/api-map.json && git commit"
   exit 1
 fi
 # Kaputte Bezuege (Aufruf einer Datenbank-Funktion ohne Migration, Route-Datei

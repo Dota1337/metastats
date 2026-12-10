@@ -6,16 +6,58 @@
  *   npm run setup-hooks
  *
  * Installs:
- *   1. Git hooks     infra/git-hooks/* → .git/hooks/*
+ *   1. Git hooks     infra/git-hooks/* → Hook-Ordner von Git (git rev-parse
+ *                    --git-path hooks; in einem Worktree ist .git eine Datei)
  *   2. Subagents     infra/claude-agents/*.md → .claude/agents/<filename>.md
  *   3. Claude hooks  infra/claude-settings/hooks.json → .claude/settings.json (merge)
  *
  * .claude/ is gitignored (lives per workstation), so subagents need to be
  * installed once per machine. Hooks use copyFile (not symlink) so they
  * work on Windows without dev-mode and survive `git reset --hard`.
+ *
+ *   node scripts/setup-git-hooks.mjs --check [ordner]
+ *
+ * installiert nichts, sondern prueft, ob jeder Hook aus infra/git-hooks im
+ * Ordner (Standard: Hook-Ordner von Git) byte-gleich liegt. Exit 1, wenn einer
+ * fehlt oder abweicht. Der pre-push ruft das als Gate 0 mit seinem eigenen
+ * Ordner auf (dirname "$0").
  */
 import { readdirSync, copyFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { hookDrift, isHookFile } from './lib/hook-drift.mjs';
+
+const HOOK_SRC = 'infra/git-hooks';
+
+function gitHooksDir() {
+  try {
+    return execFileSync('git', ['rev-parse', '--git-path', 'hooks'], { encoding: 'utf8' }).trim();
+  } catch {
+    console.error('Kein Git-Arbeitsverzeichnis — git rev-parse scheitert.');
+    process.exit(1);
+  }
+}
+
+function readHooks(dir, filter) {
+  const out = new Map();
+  if (!existsSync(dir)) return out;
+  for (const f of readdirSync(dir)) if (filter(f)) out.set(f, readFileSync(join(dir, f)));
+  return out;
+}
+
+const checkAt = process.argv.indexOf('--check');
+if (checkAt >= 0) {
+  const dir = process.argv[checkAt + 1] || gitHooksDir();
+  const { missing, differ, orphans } = hookDrift(readHooks(HOOK_SRC, isHookFile), readHooks(dir, () => true));
+  for (const n of orphans) console.log(`  Hinweis: ${join(dir, n)} hat keine Quelle in ${HOOK_SRC} (fremdes Werkzeug?).`);
+  if (missing.length || differ.length) {
+    for (const n of missing) console.log(`Installierter Hook fehlt: ${n}`);
+    for (const n of differ) console.log(`Installierter Hook weicht von ${HOOK_SRC}/${n} ab.`);
+    console.log('Run: npm run setup-hooks');
+    process.exit(1);
+  }
+  process.exit(0);
+}
 
 function install(srcDir, dstDir, filterFn, postProcess) {
   if (!existsSync(srcDir)) { console.warn(`  (skip) ${srcDir} missing`); return 0; }
@@ -33,13 +75,11 @@ function install(srcDir, dstDir, filterFn, postProcess) {
   return count;
 }
 
-if (!existsSync('.git')) { console.error('Not a git working tree — .git/ missing.'); process.exit(1); }
-
 console.log('[1/3] Git hooks');
 const hookCount = install(
-  'infra/git-hooks',
-  '.git/hooks',
-  f => !f.startsWith('.') && !f.endsWith('.md'),
+  HOOK_SRC,
+  gitHooksDir(),
+  isHookFile,
   // POSIX needs +x for hooks; Windows ignores the mode and runs them via sh anyway.
   to => { try { chmodSync(to, 0o755); } catch { /* windows */ } },
 );

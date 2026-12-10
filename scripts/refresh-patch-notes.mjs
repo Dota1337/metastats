@@ -45,6 +45,9 @@ import { livePatchOf } from './lib/tft-value-corrections.mjs';
 import { writeJsonIfChanged } from './lib/write-if-changed.mjs';
 import { loadCurrentSet } from './lib/current-set.mjs';
 import { bundleSetMismatch } from './lib/augment-source-guard.mjs';
+import { patchVerdict, runVerdict, MIN_PATCH_ENTRIES } from './lib/patch-notes-rules.mjs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 function lookupIPv4(host) {
   return new Promise((res, rej) => lookup(host, { family: 4 }, (e, a) => e ? rej(e) : res(a)));
@@ -194,10 +197,8 @@ function parsePatchNotes(html, setNumber) {
   return sections;
 }
 
-// Erster Patch eines Sets (z. B. 19.1) ist der Set-Start: tactics.tools zeigt dort anfangs nur den
-// Link zu Riots Notes, Aenderungen gegenueber einem Vorpatch gibt es nicht. Leere Seite = kein Fehler
-// (vorher scheiterte ab Set-Start jeder Datenlauf, 02.12.2026). Fuellt tactics.tools die Seite spaeter,
-// greift der normale Weg.
+// Leerer erster Patch eines Sets = Set-Start, kein Fehler. Regeln und Begruendung:
+// scripts/lib/patch-notes-rules.mjs (getestet).
 class LaunchPatchWithoutNotes extends Error {}
 
 async function scrapePatch(patch, setNumber) {
@@ -208,11 +209,12 @@ async function scrapePatch(patch, setNumber) {
   const totalEntries = sections.reduce((s, x) => s + x.entries.length, 0);
   const withApiName = sections.reduce((s, x) => s + x.entries.filter(e => e.apiName).length, 0);
   console.log(`       parsed: ${sections.length} sections, ${totalEntries} entries, ${withApiName} with apiName`);
-  if (totalEntries === 0 && patch === `${setNumber}.1`) {
+  const verdict = patchVerdict({ patch, setNumber, totalEntries });
+  if (verdict === 'launch-empty') {
     throw new LaunchPatchWithoutNotes(`Patch ${patch}: Set-Start, tactics.tools fuehrt (noch) keine Aenderungen`);
   }
-  if (totalEntries < 5) {
-    throw new Error(`Patch ${patch}: too few entries parsed (${totalEntries}). HTML structure changed?`);
+  if (verdict === 'too-few') {
+    throw new Error(`Patch ${patch}: too few entries parsed (${totalEntries} < ${MIN_PATCH_ENTRIES}). HTML structure changed?`);
   }
   return { sections, totalEntries, withApiName };
 }
@@ -292,14 +294,19 @@ async function main() {
   console.log(`[3/3] Write ${existingPath}`);
   writeJsonIfChanged(existingPath, out, d => JSON.stringify(d, null, 2));
   console.log(`       done. Scraped ${succeeded}/${patches.length} patches.`);
-  if (succeeded === 0 && launchOnly === patches.length) {
+  const run = runVerdict({ succeeded, launchOnly, total: patches.length });
+  if (run === 'launch-only') {
     console.log('       nur Set-Start ohne Aenderungen — nichts zu tun');
     return;
   }
-  if (succeeded === 0) {
+  if (run === 'fail') {
     console.error('FAIL: 0 patches scraped successfully');
     process.exit(1);
   }
 }
 
-main().catch(err => { console.error('FAIL:', err.message); process.exit(1); });
+// Nur als Skript starten: ein import (z. B. aus einem Test) wuerde sonst
+// tactics.tools abrufen und public/tft-patch-notes-<set>.json schreiben.
+if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
+  main().catch(err => { console.error('FAIL:', err.message); process.exit(1); });
+}

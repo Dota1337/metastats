@@ -5,8 +5,8 @@
 -- Anwenden:
 --   node scripts/db-exec.mjs supabase/rollback/0108_tft_item_list_precomputed_rollback.sql
 --
--- Reihenfolge: ZUERST den Lese- und Schreibpfad abschalten — Vercel-Env
--- TFT_ITEM_PRECOMPUTED_DISABLED=1 (oder Code zurueck) und auf der Box
+-- Reihenfolge: ZUERST den Lese- und Schreibpfad abschalten — Code zurueck (den
+-- Env-Schalter TFT_ITEM_PRECOMPUTED_DISABLED gibt es seit 10.12.2026 nicht mehr) und auf der Box
 -- PRECOMPUTE_ITEMS=0 in /etc/metastats-crawler/env. Die Route faellt bei
 -- fehlender Funktion zwar auf die Live-Abfrage zurueck, loggt dann aber bei
 -- jeder schweren Anfrage einen Fehler; das Skript zaehlt jeden Item-Job als

@@ -45,7 +45,10 @@ const PUBLISHER_RPC_TIMEOUT_MS = 25_000;
 // Region alle/West/Asien x breite Raenge x mehrere Tage braucht live bis 28 s
 // (kalt) und reisst die 8 s der Besucher und den 20-s-Deckel der DB. fresh =
 // passender, frischer Eintrag; stale = derselbe Eintrag, aber nicht mehr frisch
-// (Notreserve nur fuer Besucher). Abschalter: TFT_ITEM_PRECOMPUTED_DISABLED=1.
+// (Notreserve nur fuer Besucher). Abschalten ueber die Daten: Zeilen loeschen
+// und auf der Box PRECOMPUTE_ITEMS=0 (sonst dienen alte Zeilen weiter als
+// Reserve), oder Code-Revert. Den Env-Schalter TFT_ITEM_PRECOMPUTED_DISABLED
+// gibt es seit 10.12.2026 nicht mehr.
 const PRECOMPUTED_TIMEOUT_MS = 5000;
 async function readPrecomputedItems(
   filters: ResolvedFilters,
@@ -53,7 +56,7 @@ async function readPrecomputedItems(
   timeoutMs: number = PRECOMPUTED_TIMEOUT_MS,
 ): Promise<{ fresh: ItemListRow[] | null; stale: ItemListRow[] | null }> {
   const none = { fresh: null, stale: null };
-  if (process.env.TFT_ITEM_PRECOMPUTED_DISABLED === '1' || filters.setNumber == null) return none;
+  if (filters.setNumber == null) return none;
   if (!precomputeCovers({
     regionLabel: filters.regionLabel,
     bucketLabel: filters.bucketLabel,

@@ -693,11 +693,11 @@ function isNonPath(iconPath: string): boolean {
 // zurueckzunehmen; so bleibt das Bundle eine reine Datenquelle mit absoluten
 // URLs, die auch ein Nicht-Browser-Leser aufloesen kann.
 //
-// Rollback: NEXT_PUBLIC_TFT_IMG_PROXY=off + Redeploy. Das Flag wird in die
-// Client-Bundles eingebacken, ist also kein Laufzeit-Schalter — der Rollback
-// kostet einen Deploy, keinen Daten-Rerun.
+// Ohne Schalter (bis 10.12.2026 NEXT_PUBLIC_TFT_IMG_PROXY=off): AUS schickte
+// die Browser direkt zu CommunityDragon, an der eigenen Bildkopie vorbei — genau
+// das, was am 06.10. stundenlang 522 lieferte. Rueckweg: Code-Revert (der
+// Schalter kostete ohnehin einen Deploy, er wurde in die Bundles eingebacken).
 function proxied(base: string, path: string): string {
-  if (process.env.NEXT_PUBLIC_TFT_IMG_PROXY === 'off') return base + path;
   if (base !== CDRAGON_GAME_BASE) return base + path;
   return '/api/img/' + path;
 }

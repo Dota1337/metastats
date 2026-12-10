@@ -86,7 +86,9 @@ const VALID_SOURCES = new Set(['data', 'editorial', 'all']);
 // Region „alle" x breite Raenge dauert live 7-21 s und reisst die 8-s-Grenze
 // der Besucher und die 20-s-Grenze des Publishers. Liefert null, wenn es fuer
 // die Anfrage keinen passenden, frischen Eintrag gibt — dann rechnet die Route
-// live wie bisher. Abschalter: TFT_COMP_PRECOMPUTED_DISABLED=1.
+// live wie bisher. Abschalten ueber die Daten: Zeilen in der Vorrats-Tabelle
+// loeschen (dann rechnet die Route live), oder Code-Revert. Den Env-Schalter
+// TFT_COMP_PRECOMPUTED_DISABLED gibt es seit 10.12.2026 nicht mehr.
 const PRECOMPUTED_TIMEOUT_MS = 5000;
 async function readPrecomputedList(
   filters: Awaited<ReturnType<typeof resolveFilters>>,
@@ -95,7 +97,6 @@ async function readPrecomputedList(
   timeoutMs: number = PRECOMPUTED_TIMEOUT_MS,
 ): Promise<{ fresh: CompRow[] | null; stale: CompRow[] | null; totals: CompTotals | null }> {
   const none = { fresh: null, stale: null, totals: null };
-  if (process.env.TFT_COMP_PRECOMPUTED_DISABLED === '1') return none;
   // Region alle immer, West/Asien nur in den schweren Fenstern (Plan 2026-10-29).
   if (filters.setNumber == null || !precomputeCovers({
     regionLabel: filters.regionLabel,

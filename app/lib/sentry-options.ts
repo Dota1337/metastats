@@ -12,8 +12,9 @@
 // (build/cjs/config/webpack.js) und dieses Projekt mit Turbopack baut. Browser-
 // Fehler bleiben damit unerfasst — bewusste Entscheidung, nachruestbar.
 //
-// Diese Datei importiert bewusst NICHTS aus @sentry/*, damit sie in beiden
-// Bundles ohne Laufzeit-Kosten liegt.
+// Diese Datei importiert aus @sentry/* nur Typen (`import type` faellt beim
+// Bauen weg), damit sie in beiden Bundles ohne Laufzeit-Kosten liegt.
+import type { ExhaustiveDataCollection, NodeOptions } from '@sentry/nextjs';
 
 // Bewusst OHNE NEXT_PUBLIC_-Präfix. Gemessen am 2026-08-05: mit dem Präfix
 // wird der Wert zur BUILD-Zeit einkompiliert — ein Server, der ohne die
@@ -41,8 +42,40 @@ export const sentryBaseOptions = {
   // Metrik doppelt instrumentieren, ohne einen zweiten Erkenntnisgewinn.
   tracesSampleRate: 0,
 
-  // Keine IPs, keine Cookies, keine Header mit User-Bezug. Die Seite kommt
-  // ohne Login aus; es gibt nichts, das ein Stack-Trace an Personenbezug
-  // bräuchte.
-  sendDefaultPii: false,
-};
+  // Datenschutz (User 10.12.2026: „Auf 11, Datenschutz wie heute"). Sentry 11
+  // kennt sendDefaultPii nicht mehr; ohne diese Angabe sammelt es Nutzer-
+  // angaben samt IP, Cookies, Anfrage-Inhalte und Datenbank-Werte. Gemessen
+  // gegen eine lokale Senke (10.12.2026): schon Sentry 10 schickte trotz
+  // sendDefaultPii:false Cookies (auch das Anmelde-Cookie) und den Inhalt von
+  // POST-Anfragen mit, nur keine IP. Hier ist beides aus — strenger als vorher,
+  // so wie die Datenschutzseite es beschreibt (i18n-dict.ts, „keine IP-Adressen").
+  // `satisfies ExhaustiveDataCollection`: bringt ein Sentry-Update einen neuen
+  // Schluessel mit, bricht tsc/Build, statt dass er still mit Vorgabe „an" sammelt.
+  // Waechter: sentry-options.test.mjs.
+  dataCollection: {
+    userInfo: false,
+    cookies: false,
+    // Nur technische Kopfzeilen ohne Personenbezug (Sentry 10 schickte dazu
+    // cookie und x-forwarded-*; auf Vercel kaemen Standort-Kopfzeilen dazu).
+    httpHeaders: {
+      request: { allow: ['host', 'accept', 'user-agent', 'content-type', 'content-length'] },
+      response: false,
+    },
+    httpBodies: [],
+    // Filter der Seite (Region, Patch …) helfen beim Nachstellen; Anmelde- und
+    // Signatur-Parameter bleiben draussen (Sentry filtert Schluessel ohnehin).
+    urlQueryParams: { deny: ['code', 'state', 'token', 'access_token', 'refresh_token', 'secret', 'sig', 'signature', 'email', 'next'] },
+    graphQL: { document: false, variables: false },
+    genAI: { inputs: false, outputs: false },
+    mcp: { inputs: false, outputs: false },
+    databaseQueryData: false,
+    queues: false,
+    stackFrameVariables: false,
+    // Quelltext-Zeilen um die Fehlerstelle (Server-Code, kein Personenbezug);
+    // Sentry 10 schickte 7.
+    frameContextLines: 7,
+  } satisfies ExhaustiveDataCollection,
+
+  // Wie Sentry 10: captureMessage ohne angehaengten Stack.
+  attachStacktrace: false,
+} satisfies NodeOptions;

@@ -6,7 +6,7 @@
 // sobald das Elternpaket die Version selbst verlangt — sonst zwingt er nach
 // dem naechsten Update still auf einen ALTEN Stand zurueck. Beispiel
 // (10.12.2026): glob ^14.0.6 unter @sentry/bundler-plugins; Sentry 11 verlangt
-// selbst glob ^14.0.6.
+// selbst glob ^14.0.6 — mit dem Wechsel auf Sentry 11 am selben Tag entfernt.
 //
 // Geprueft wird nur die schmale Form { Elternpaket: { Paket: Version } }.
 // Eine flache Form ({ Paket: Version }) gilt fuer den ganzen Baum und wird als

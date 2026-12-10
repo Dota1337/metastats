@@ -1,16 +1,39 @@
 {
   "note": "Deckel je ESLint-Regel (Fehler, severity 2). Gelesen von scripts/check-eslint-budget.mjs (CI + pre-push). Faellt ein Ist-Wert unter den Deckel, senkt der pre-push den Deckel hier selbst (--lower) und bricht ab, damit die Senkung mitcommittet wird. Anheben nur von Hand mit Begruendung im note-Feld der Regel. Liegt unter infra/, weil scripts/** den Box-Deploy ausloest.",
-  "updated": "2026-10-24",
+  "updated": "2026-12-10",
   "rules": {
-    "@typescript-eslint/no-explicit-any": { "cap": 556 },
-    "@next/next/no-html-link-for-pages": { "cap": 0, "note": "28 -> 0 am 15.10.2026: Links laufen seitdem ueber withLang() (Sprach-Adressen), die Regel sieht nur feste Texte. Ihren Platz nimmt no-restricted-syntax ein." },
-    "no-restricted-syntax": { "cap": 0, "note": "Interne Links ohne Sprach-Adresse (eslint.config.mjs, SEO Weg C). Bleibt 0." },
-    "react-hooks/set-state-in-effect": { "cap": 26, "note": "24.10.2026: eslint-plugin-react-hooks 7.1.1 (mit Next 16.4.3) meldet mehr. Echte Fehler umgebaut; Fehlalarme (setState erst nach await) und bewusste Angleiche an localStorage/Adresse stehen mit Begruendung an der Zeile." },
-    "prefer-const": { "cap": 2 },
-    "react-hooks/immutability": { "cap": 0 },
-    "react-hooks/static-components": { "cap": 5 },
-    "react/no-unescaped-entities": { "cap": 2 },
-    "@typescript-eslint/no-require-imports": { "cap": 2 },
-    "react-hooks/purity": { "cap": 1 }
+    "@typescript-eslint/no-explicit-any": {
+      "cap": 491
+    },
+    "@next/next/no-html-link-for-pages": {
+      "cap": 0,
+      "note": "28 -> 0 am 15.10.2026: Links laufen seitdem ueber withLang() (Sprach-Adressen), die Regel sieht nur feste Texte. Ihren Platz nimmt no-restricted-syntax ein."
+    },
+    "no-restricted-syntax": {
+      "cap": 0,
+      "note": "Interne Links ohne Sprach-Adresse (eslint.config.mjs, SEO Weg C). Bleibt 0."
+    },
+    "react-hooks/set-state-in-effect": {
+      "cap": 26,
+      "note": "24.10.2026: eslint-plugin-react-hooks 7.1.1 (mit Next 16.4.3) meldet mehr. Echte Fehler umgebaut; Fehlalarme (setState erst nach await) und bewusste Angleiche an localStorage/Adresse stehen mit Begruendung an der Zeile."
+    },
+    "prefer-const": {
+      "cap": 2
+    },
+    "react-hooks/immutability": {
+      "cap": 0
+    },
+    "react-hooks/static-components": {
+      "cap": 5
+    },
+    "react/no-unescaped-entities": {
+      "cap": 2
+    },
+    "@typescript-eslint/no-require-imports": {
+      "cap": 2
+    },
+    "react-hooks/purity": {
+      "cap": 1
+    }
   }
 }

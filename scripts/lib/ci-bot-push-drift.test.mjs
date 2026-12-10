@@ -55,7 +55,8 @@ test('die CI-Liste enthaelt nur pushende Workflows, keinen doppelt', () => {
 });
 
 test('Bot-Pruefung: eigene Gruppe, gate vor verify', () => {
-  const src = readFileSync(join(WF_DIR, 'ci.yml'), 'utf8');
+  // core.autocrlf=true: nach einem Checkout steht die Datei mit \r\n auf der Platte.
+  const src = readFileSync(join(WF_DIR, 'ci.yml'), 'utf8').replace(/\r\n/g, '\n');
   assert.match(src, /group: ci-\$\{\{ github\.event_name == 'workflow_run' && 'bot' \|\| github\.ref \}\}/);
   assert.match(src, /--workflow ci\.yml --commit "\$GITHUB_SHA"/);
   assert.match(src, /verify:\n\s+needs: gate/);

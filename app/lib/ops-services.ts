@@ -119,6 +119,8 @@ export const OPS_SERVICES: Record<string, OpsService> = {
     'Alle 5 Minuten. Prueft Seite und Datenbank direkt. Antwortet die Datenbank zweimal in Folge nicht und meldet auch Supabase keinen gesunden Zustand, stoesst er einen Neustart an (hoechstens viermal am Tag, nie bei nur langsamer Datenbank). Was sich nicht selbst loest, kommt als Aufgabe mit Mail.' },
   'metastats-build-check.service': { kind: 'oneshot', maxAgeMs: 20 * MIN, text:
     'Alle 10 Minuten. Prueft, ob der letzte Bau der Seite geklappt hat. Ist er gescheitert und frisch, startet er ihn einmal neu (hoechstens dreimal am Tag); sonst kommt eine Aufgabe mit Mail.' },
+  'metastats-lol-key-check.service': { kind: 'oneshot', maxAgeMs: 35 * MIN, text:
+    'Alle 15 Minuten. Prueft, ob Riot den LoL-Schluessel noch annimmt (Gegenprobe mit dem TFT-Schluessel). Lehnt Riot ihn zweimal in Folge ab, kommt eine Aufgabe mit Mail; sie schliesst sich, sobald ein neuer Schluessel wieder angenommen wird.' },
   'metastats-gh-dispatch.service': { kind: 'oneshot', maxAgeMs: 15 * MIN, text:
     'Alle 5 Minuten. Stoesst die GitHub-Ablaeufe puenktlich an, deren Termin gerade faellig ist, weil GitHubs eigener Zeitplan oft Stunden zu spaet startet. Scheitert ein Anstoss, bleibt der Dienst rot, bis ein spaeterer wieder klappt.' },
   'metastats-pg-backup.service': { kind: 'oneshot', maxAgeMs: 26 * H, text:

@@ -61,7 +61,7 @@ SuccessExitStatus=75
 # 05:45-Start laeuft er bis in die Nacht und kann um 05:45 noch aktiv sein.
 # Bis dahin beendete ihn sein Conflicts=metastats-daily-crawl sofort. Jetzt:
 # bis zu 4 h warten (240 x 60 s), danach wie frueher stoppen — sein
-# Inflight-Resume (MV_USE_INFLIGHT_RESUME) behaelt die Arbeit.
+# Inflight-Resume (immer an) behaelt die Arbeit.
 # Laeuft unter dem Haertungsboden wie die Nachbarn (catchup, watchdog,
 # marketvalue-watchdog): der Dienst laeuft als root, systemctl is-active/stop
 # gehen ueber D-Bus (AF_UNIX) und brauchen keine Sandbox-Ausnahme. Bis

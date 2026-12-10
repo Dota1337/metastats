@@ -176,10 +176,12 @@ const START_TIME_OVERLAP_SEC = 60 * 60;
 // (Multi-Review perf-critic F8: Schwelle player-count-basiert, nicht magic 100)
 const INFLIGHT_MIN_PLAYERS = 500;
 
-// Feature-Flag für Inflight-Resume. Default OFF für erste 2-3 Wochen Production
-// (architect F5: Rollback in 60s ohne Code-Deploy via systemd Environment=).
-// Driver schreibt Inflight wenn Flag=true, sonst Bypass komplett.
-const USE_INFLIGHT_RESUME = (process.env.MV_USE_INFLIGHT_RESUME || 'false').toLowerCase() === 'true';
+// Inflight-Resume ist immer an (seit 10.12.2026 ohne Schalter; vorher
+// MV_USE_INFLIGHT_RESUME, per Unit seit 01.08. an). Ohne Resume verwirft jeder
+// Abbruch die Arbeit der laufenden Region, und --stop-at bricht jede Nacht
+// mitten in einer Region ab — das liess 9 von 15 Regionen einfrieren
+// (reference_marketvalue_daily_pipeline). Einen kaputten Puffer raeumt
+// --reset-cursor gezielt.
 
 // Verfallszeit für Inflight-Rows. Ersetzt den früheren Tagesstempel-Cleanup:
 // eine Region, die um 23:50 abbricht, muss ihre Gather-Arbeit am nächsten
@@ -555,7 +557,6 @@ function removeLegacyCursor() {
 //     Deshalb wird das zusätzlich beim Betreten jeder Region geprüft, nicht nur
 //     einmal beim Start — ein Lauf kann inzwischen über den Wechsel hinweggehen.
 async function cleanupStaleInflight(currentSetNumber) {
-  if (!USE_INFLIGHT_RESUME) return;
   try {
     const r = await pool.query(
       `delete from tft_mv_inflight_raw
@@ -573,7 +574,6 @@ async function cleanupStaleInflight(currentSetNumber) {
 
 // `--reset-cursor` Cascade: verwirft den Resume-Puffer der Regionen im Scope.
 async function clearScopedInflight(regions) {
-  if (!USE_INFLIGHT_RESUME) return;
   try {
     const r = await pool.query(
       `delete from tft_mv_inflight_raw where region = any($1::text[])`,
@@ -597,7 +597,6 @@ async function clearScopedInflight(regions) {
 // Spieler Zeilen aus zwei Tagen liegen — nach persisted_at aufsteigend gelesen
 // gewinnt die jüngste.
 async function loadInflightForRegion(region, setNumber) {
-  if (!USE_INFLIGHT_RESUME) return new Map();
   try {
     const r = await pool.query(
       `select puuid, raw_metrics
@@ -618,7 +617,6 @@ async function loadInflightForRegion(region, setNumber) {
 // Pro Spieler nach erfolgreichem gatherPlayer: persistiere Raw-Metriken.
 // PK (puuid, region, day) — UPSERT idempotent bei Re-Run.
 async function insertInflight(region, setNumber, puuid, rawMetrics) {
-  if (!USE_INFLIGHT_RESUME) return;
   try {
     await pool.query(
       `insert into tft_mv_inflight_raw (puuid, region, day, set_number, raw_metrics)
@@ -639,7 +637,6 @@ async function insertInflight(region, setNumber, puuid, rawMetrics) {
 // Region als Leichen zurück und würden beim nächsten Durchlauf als gültiger
 // Resume-Stand gelesen.
 async function cleanupRegionInflight(region) {
-  if (!USE_INFLIGHT_RESUME) return;
   try {
     const r = await pool.query(
       `delete from tft_mv_inflight_raw where region = $1`,
@@ -1137,7 +1134,7 @@ async function processRegion(region) {
   // wird pro Region frisch von Platte gelesen, und ein Lauf kann inzwischen über
   // einen Set-Bump hinweggehen. Ohne das würden Rohdaten des alten Sets als neue
   // weiterverrechnet.
-  if (USE_INFLIGHT_RESUME && fileSet !== lastCleanupSet) {
+  if (fileSet !== lastCleanupSet) {
     // Vor dem await setzen, damit eine zweite Spur nicht parallel nochmal
     // aufräumt.
     const prevSet = lastCleanupSet;
@@ -1165,15 +1162,13 @@ async function processRegion(region) {
         if (VERBOSE) console.error(`  [error] unrated ${p.puuid.slice(0, 8)}…: ${err.message}`);
       }
     }
-    if (USE_INFLIGHT_RESUME) {
-      try {
-        await pool.query(
-          `delete from tft_mv_inflight_raw where region = $1 and puuid = any($2::text[])`,
-          [region, unratedPlayers.map(p => p.puuid)],
-        );
-      } catch (err) {
-        console.warn(`  [inflight] Puffer der Abgestiegenen nicht geloescht: ${err.message}`);
-      }
+    try {
+      await pool.query(
+        `delete from tft_mv_inflight_raw where region = $1 and puuid = any($2::text[])`,
+        [region, unratedPlayers.map(p => p.puuid)],
+      );
+    } catch (err) {
+      console.warn(`  [inflight] Puffer der Abgestiegenen nicht geloescht: ${err.message}`);
     }
     console.log(`  [unrated] ${markers}/${unratedPlayers.length} als "nicht bewertet" markiert`);
   }
@@ -1190,17 +1185,17 @@ async function processRegion(region) {
   // Inflight-Aktivierungs-Check: nur ab >=500 Spielern lohnt sich Resume-
   // Granularität (perf-critic F8: kleine Regionen sind in 2-5min durch,
   // Resume-Wert null). me1/br1/la1/la2/oc1 skippen automatisch.
-  const inflightActive = USE_INFLIGHT_RESUME && players.length >= INFLIGHT_MIN_PLAYERS;
-  // Geladen wird der Puffer immer (wenn Resume an ist), nicht nur ab 500
+  const inflightActive = players.length >= INFLIGHT_MIN_PLAYERS;
+  // Geladen wird der Puffer immer, nicht nur ab 500
   // Spielern: er trägt neben der Resume-Arbeit auch die Spieler eines
   // abgebrochenen Pass 2, die schon einen Snapshot haben und deshalb nicht
   // mehr fällig sind — ohne sie würde die Population aus dem Rest gebaut
   // (siehe popCohort unten). Übersprungen wird weiter nur ab 500 Spielern.
-  const bufferMap = USE_INFLIGHT_RESUME ? await loadInflightForRegion(region, setNumber) : new Map();
+  const bufferMap = await loadInflightForRegion(region, setNumber);
   const inflightMap = inflightActive ? bufferMap : new Map();
   if (inflightActive) {
     console.log(`  [inflight] active — ${inflightMap.size} puuids im Skip-Set (resume mode)`);
-  } else if (USE_INFLIGHT_RESUME) {
+  } else {
     console.log(`  [inflight] skipped — region <${INFLIGHT_MIN_PLAYERS} players`);
   }
 
@@ -1488,12 +1483,12 @@ async function main() {
   console.log(`    max-ids: ${maxIdsLabel} | concurrency: ${MATCH_CONCURRENCY} | limit: ${LIMIT || 'unlimited'}`);
   console.log(`    dry-run: ${DRY_RUN} | skip-backup: ${SKIP_BACKUP} | reset: ${RESET_CURSOR}`);
   console.log(`    fällig ab: ${REFRESH_HOURS}h ohne Aktualisierung | max-cycles: ${MAX_CYCLES}`);
-  console.log(`    inflight-resume: ${USE_INFLIGHT_RESUME ? `ON (Verfall ${INFLIGHT_TTL_HOURS}h)` : 'OFF (default — set MV_USE_INFLIGHT_RESUME=true to enable)'}`);
+  console.log(`    inflight-resume: ON (Verfall ${INFLIGHT_TTL_HOURS}h)`);
 
   removeLegacyCursor();
 
   // Inflight-Stale-Cleanup beim Start. Pflicht VOR jeglichen Region-Reads.
-  if (USE_INFLIGHT_RESUME && !DRY_RUN) {
+  if (!DRY_RUN) {
     const currentSet = loadCurrentSet();
     if (currentSet != null) {
       if (RESET_CURSOR) await clearScopedInflight(REGIONS);

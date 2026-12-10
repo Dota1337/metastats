@@ -83,10 +83,14 @@ export function applyCooccurrenceFilter(
 // Units einer Zeile in der Form der Listen-API plus die uebrigen als Zaehlwerte.
 // Das Familien-Zusammenlegen der Detail-Route (selectMergedFamilyMembers) und die
 // Knoepfe entscheiden auf exakt denselben Zahlen wie die Listen-Seite.
+// Bis 18 Slots: Core 9 plus Flex-Tail (Aggregator). Die Vorab-Rechnung speichert
+// je Comp-Zeile nur so viele (scripts/lib/comp-list-trim.mjs, gleiche Zahl per Test).
+export const COMP_LIST_UNIT_SLOTS = 18;
+
 export function listBoard(unitDays: unknown[] | null | undefined, games: number, clusterKey: string) {
   const parts = parseClusterKey(clusterKey);
-  // Bis 18 Slots: Core 9 plus Flex-Tail (Aggregator). Das Brett nimmt die ersten 9.
-  const merged = mergeJsonbCountArrays((unitDays || []) as unknown[], 'characterId', 18, [
+  // Das Brett nimmt die ersten 9 der COMP_LIST_UNIT_SLOTS.
+  const merged = mergeJsonbCountArrays((unitDays || []) as unknown[], 'characterId', COMP_LIST_UNIT_SLOTS, [
     { field: 'topItems', innerKey: 'apiName', topN: UNIT_TOP_ITEMS },
   ]);
   const units = applyCooccurrenceFilter(

@@ -60,6 +60,7 @@ import {
   PRECOMPUTE_GROUP_TARGETS,
 } from '../app/lib/snapshot-matrix.generated.mjs';
 import { ACTIVE_REGIONS, ACTIVE_REGIONS_WEST, ACTIVE_REGIONS_ASIA } from './lib/active-regions.mjs';
+import { trimmedCompRowSql } from './lib/comp-list-trim.mjs';
 import { CURRENT_SET } from './lib/current-set.mjs';
 import {
   supabasePgUrl, supabaseClientOptions, guardPgClient, applySessionLimits,
@@ -109,7 +110,9 @@ const KINDS = {
     minGames: COMP_PRECOMPUTE_MIN_GAMES,
     // Benannte Argumente: v2 hat vor p_end_day noch p_min_share/p_min_cap.
     // p_end_day null = altes Fenster (bis heute, ohne Obergrenze).
-    rowsSql: `coalesce((select jsonb_agg(to_jsonb(v))
+    // Je Comp nur die Units, die die Liste liest (10.12.2026, lib/comp-list-trim.mjs):
+    // die Zeilen gehen nur einzeln durch listBoard, nie zusammengelegt.
+    rowsSql: `coalesce((select jsonb_agg(${trimmedCompRowSql({ row: 'to_jsonb(v)', units: 'v.typical_units_merged' })})
                           from get_tft_comp_stats_list_v2(
                                  p_regions => $9::text[], p_buckets => $10::text[], p_days => $11::int,
                                  p_patch => $12::text, p_set => $2::int, p_min_games => $8::int,

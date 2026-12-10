@@ -95,6 +95,10 @@ const VALID_SOURCES = new Set(['data', 'editorial', 'all']);
 // loeschen (dann rechnet die Route live), oder Code-Revert. Den Env-Schalter
 // TFT_COMP_PRECOMPUTED_DISABLED gibt es seit 10.12.2026 nicht mehr.
 const PRECOMPUTED_TIMEOUT_MS = 5000;
+// Vorgerechnete Zeilen tragen je Comp nur die COMP_LIST_UNIT_SLOTS Units, die
+// listBoard liest (scripts/lib/comp-list-trim.mjs). Nur einzeln durch listBoard
+// schicken — nie mehrere Zeilen zusammenlegen (Familien, Varianten): dafuer
+// fehlen die hinteren Units.
 async function readPrecomputedList(
   filters: Awaited<ReturnType<typeof resolveFilters>>,
   latestDay: string | undefined,

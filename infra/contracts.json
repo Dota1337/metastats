@@ -234,12 +234,9 @@
     {
       "id": "daily-crawl/player-names",
       "owner": "metastats-daily-crawl.service",
+      "type": "names-writer",
       "backend": "supabase",
-      "table": "tft_player_names",
-      "dateColumn": "last_seen",
-      "windowDays": 3,
-      "minRows": 5000,
-      "note": "Namensverzeichnis fuer die Spielersuche in der Nav (Migration 0072). collect-tft-allranks.mjs schreibt nur neue oder geaenderte Namen und hebt last_seen hoechstens alle 7 Tage an — deshalb ein Fenster statt einer Tagesmenge. Bleibt es leer, findet die Suche neue Spieler nicht mehr; die Statistik ist davon unberuehrt."
+      "note": "Namensverzeichnis fuer die Spielersuche in der Nav (Migration 0072). collect-tft-allranks.mjs schreibt je Region in 1000er-Stapeln, halbiert bei Zeitabbruch bis 250 und legt danach /etc/metastats-crawler/names-writer/<region>.json an (scripts/lib/tft-player-names-writer.mjs). Rot: Region im neuesten Tageslauf fertig, aber ohne Namenslauf danach; Datei unlesbar oder aelter als 72 h; Schreiber ohne Schluessel oder mit Programmfehler; Namen in 2 Laeufen in Folge verworfen; Stichprobe (bis 3 je Region) fehlt in der Tabelle. Gelb: Namen nur im letzten Lauf verworfen. Regionen, die der Crawl selbst nicht geschafft hat, melden die Crawl-Vertraege. TFT_NAMES_WRITE=0 = uebersprungen. Seit 10.12.2026 statt der Tabellenzaehlung ueber last_seen (ohne Index, lief selbst in die 20-s-Grenze). Rot: journalctl -u metastats-daily-crawl | grep -F '[names]'. Pruefen: node scripts/check-contracts.mjs --id daily-crawl/player-names."
     },
 
     {

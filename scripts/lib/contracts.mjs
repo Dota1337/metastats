@@ -241,12 +241,13 @@ async function supaMaxDateBefore(table, col, before, filter = '') {
 }
 
 async function supaCount(table, filter = '') {
-  // Range 0-0 + count=exact: wir wollen nur den Header, keine Rows.
-  const res = await supaGet(`${table}?select=*${filter}`, {
+  // limit=0 + count=exact: nur der Zaehl-Kopf, kein Inhalt (2 B statt einer
+  // ganzen Zeile). Nicht HEAD: PostgREST ignoriert dort Range und rechnet bis
+  // 1000 Zeilen, und Fehler kommen ohne Text an (gemessen 10.12.2026).
+  const res = await supaGet(`${table}?select=*${filter}&limit=0`, {
     Prefer: 'count=exact',
-    Range: '0-0',
   });
-  const cr = res.headers.get('content-range'); // "0-0/12345" oder "*/12345"
+  const cr = res.headers.get('content-range'); // "*/12345"
   const total = cr?.split('/')?.[1];
   if (!total || total === '*') throw new Error(`kein content-range für ${table}`);
   return Number(total);
@@ -1004,6 +1005,7 @@ async function runCheck(c, ctx = {}) {
     if (c.type === 'disk-free') return checkDiskFree(c, r);
     if (c.type === 'failed-units') return checkFailedUnits(c, r);
     if (c.type === 'unit-drift') return await checkUnitDrift(c, r, ctx);
+    if (c.type === 'names-writer') return await checkNamesWriter(c, r);
     if (c.type === 'set-abschluss') return await checkSetAbschluss(c, r);
 
     if (c.backend === 'hetzner' && !isOnBox()) {
@@ -2231,6 +2233,32 @@ function checkFailedUnits(c, r) {
   });
   // Ohne Journal ist die Serien-Regel blind: rot bleibt rot, sonst error.
   if (series === null && v.status === 'ok') return r('error', 'Journal nicht lesbar (Serien-Regel ungeprueft)');
+  return r(v.status, v.detail);
+}
+
+// --- Namensverzeichnis je Region (names-writer, 10.12.2026) ----------------
+// Bewertung in scripts/lib/tft-player-names-writer.mjs. Liest die
+// Statusdateien des Tageslaufs und prueft eine Stichprobe per Primaerschluessel
+// gegen tft_player_names — die fruehere Zaehlung ueber last_seen hatte keinen
+// Index, lief selbst in die 20-s-Grenze und mass nichts mehr.
+async function checkNamesWriter(c, r) {
+  if (!isOnBox()) return r('skipped', 'nur auf der Hetzner-Box prüfbar');
+  if (process.env.TFT_NAMES_WRITE === '0') return r('skipped', 'Namens-Schreiben abgeschaltet (TFT_NAMES_WRITE=0)');
+  const nw = await import('./tft-player-names-writer.mjs');
+  const { ACTIVE_REGIONS } = await import('./active-regions.mjs');
+  const dir = c.dir || nw.NAMES_STATUS_DIR;
+  const files = new Map(ACTIVE_REGIONS.map((rg) => [rg, nw.readStatusFile(dir, rg)]));
+  const now = Date.now();
+  const samples = nw.collectSamples(files, now);
+  let missing = [];
+  if (samples.length) {
+    const list = samples.map((x) => x.puuid).join(',');
+    const res = await supaGet(`tft_player_names?select=puuid,last_seen&puuid=in.(${list})`);
+    missing = nw.missingSamples(samples, await res.json());
+  }
+  const v = nw.evaluateNamesStatus({
+    regions: ACTIVE_REGIONS, files, cursor: nw.newestCursor(c.cursorDir || '/etc/metastats-crawler'), now, missing,
+  });
   return r(v.status, v.detail);
 }
 

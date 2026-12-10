@@ -57,6 +57,7 @@ import { openMatchStore, storeRoot } from './lib/tft-match-store.mjs';
 import { blockAcquire, releaseLock } from './lib/advisory-lock.mjs';
 import { clearSliceDay } from './lib/tft-supabase-writer.mjs';
 import { feedAllowed, openFeedWriter } from './lib/explorer-feed.mjs';
+import { writeNamesChunked, rotateRows, describeResult, recordNamesRun, namesStatusDirOnBox } from './lib/tft-player-names-writer.mjs';
 
 const args = process.argv.slice(2);
 const arg = (k, def) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : def; };
@@ -270,16 +271,15 @@ function collectNames(raw, names) {
   }
 }
 
-// Schreibt die Namen ueber upsert_tft_player_names (Migration 0072). Die
-// Funktion schreibt nur echte Aenderungen. Rang NUR fuer Saat-Spieler aus der
-// Liga-Liste — der Rang der Mitspieler ist unbekannt und wird nie geraten.
-// Gesamtbudget 5 min, jeder Stapel mit eigenem Zeitlimit; wirft nie.
-const NAMES_BATCH = 5000;
-const NAMES_BUDGET_MS = 5 * 60_000;
+// Namensverzeichnis fuer die Spielersuche: Stapel, Halbieren bei Zeitabbruch
+// und Statusdatei je Region stehen in lib/tft-player-names-writer.mjs (dort
+// auch der Vertrag daily-crawl/player-names). Rang NUR fuer Saat-Spieler aus
+// der Liga-Liste — der Rang der Mitspieler ist unbekannt und wird nie geraten.
+// Wirft nie.
 async function writePlayerNames(names, seeds) {
-  const started = Date.now();
+  const statusDir = namesStatusDirOnBox();
+  const onStatusError = (e) => console.log(`[names] Statusdatei nicht geschrieben: ${e?.code || e?.name || 'Fehler'}`);
   try {
-    if (!SUPA_KEY) { console.log('[names] kein SUPABASE_SERVICE_ROLE_KEY — uebersprungen'); return; }
     const rows = [];
     for (const [puuid, n] of names) {
       const seed = seeds[puuid];
@@ -291,29 +291,20 @@ async function writePlayerNames(names, seeds) {
         last_seen: new Date(n.t).toISOString(),
       });
     }
-    let written = 0;
-    let batches = 0;
-    for (let k = 0; k < rows.length; k += NAMES_BATCH) {
-      if (Date.now() - started > NAMES_BUDGET_MS) {
-        console.log(`[names] Zeitbudget erschoepft nach ${k}/${rows.length} — Rest folgt beim naechsten Lauf`);
-        break;
-      }
-      const res = await fetch(`${SUPA_URL}/rest/v1/rpc/upsert_tft_player_names`, {
-        method: 'POST',
-        headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_rows: rows.slice(k, k + NAMES_BATCH) }),
-        signal: AbortSignal.timeout(60_000),
-      });
-      if (!res.ok) {
-        console.log(`[names] HTTP ${res.status} bei Stapel ${batches + 1}: ${(await res.text()).slice(0, 200)} — Abbruch, Statistik unberuehrt`);
-        break;
-      }
-      written += Number(await res.json()) || 0;
-      batches++;
-    }
-    console.log(`[names] ${rows.length} Namen gesehen, ${written} geschrieben (${batches} Stapel, ${Math.round((Date.now() - started) / 1000)} s)`);
+    const result = await writeNamesChunked({
+      rows: rotateRows(rows, DAY),
+      rpcUrl: `${SUPA_URL}/rest/v1/rpc/upsert_tft_player_names`,
+      key: SUPA_KEY,
+      log: (line) => console.log(line),
+    });
+    console.log(describeResult(result));
+    recordNamesRun({ dir: statusDir, region: REGION, day: DAY, result, onError: onStatusError });
   } catch (err) {
-    console.log(`[names] Fehler: ${err?.message || err} — Statistik unberuehrt`);
+    console.log(`[names] Fehler: ${err?.name || 'Error'} — Statistik unberuehrt`);
+    recordNamesRun({
+      dir: statusDir, region: REGION, day: DAY, onError: onStatusError,
+      result: { seen: names.size, sent: 0, written: 0, requests: 0, splits: 0, lostFailed: names.size, lostBudget: 0, error: 'exception', durationMs: 0, sample: [] },
+    });
   }
 }
 
@@ -519,9 +510,12 @@ async function main() {
 
   // Namensverzeichnis fuer die Spielersuche — bewusst NACH den Aggregaten und
   // gekapselt: ein Fehler hier darf weder die Statistik noch den Exit-Code
-  // beruehren. Beim Abbruch (SIGTERM) nicht schreiben, der Stand ist halb.
-  if (!SKIP_SUPABASE && !aborting && process.env.TFT_NAMES_WRITE !== '0') {
-    await writePlayerNames(namesByPuuid, playersByPuuid);
+  // beruehren. Beim Abbruch (SIGTERM) nicht schreiben, der Stand ist halb —
+  // nur „abgebrochen“ vermerken, damit der Vertrag keinen Ausfall meldet.
+  // Unter der Schreib-Sperre: mit Spuren schreibt immer nur eine Region.
+  if (!SKIP_SUPABASE && process.env.TFT_NAMES_WRITE !== '0') {
+    if (aborting) recordNamesRun({ dir: namesStatusDirOnBox(), region: REGION, day: DAY, result: null });
+    else await withWriteLock(() => writePlayerNames(namesByPuuid, playersByPuuid));
   }
 
   console.log(`\n[done] window=${WINDOW.startTime.toISOString()}..${WINDOW.endTime.toISOString()} day=${DAY}`);

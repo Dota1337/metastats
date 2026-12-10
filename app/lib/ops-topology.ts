@@ -56,6 +56,10 @@ export const HAND_WRITES: OpsWrite[] = [
   { unit: 'metastats-marketvalue-snapshot.service', table: 'tft_player_match_cache', backend: 'hetzner', source: 'scripts/lib/tft-marketvalue-pipeline.mjs:109' },
   { unit: 'metastats-marketvalue-snapshot.service', table: 'tft_player_match_cache', backend: 'supabase', source: 'scripts/lib/tft-marketvalue-pipeline.mjs:109' },
   { unit: 'metastats-tft-ladder.service', table: 'tft_player_match_cache', backend: 'hetzner', source: 'scripts/collect-tft-ladder.mjs:200' },
+  // Namensverzeichnis der Spielersuche: der Vertrag daily-crawl/player-names
+  // hat seit 10.12.2026 eine eigene Art (names-writer) und zeichnet keine Linie.
+  { unit: 'metastats-daily-crawl.service', table: 'tft_player_names', backend: 'supabase', source: 'scripts/collect-tft-allranks.mjs:294' },
+  { unit: 'metastats-tft-ladder.service', table: 'tft_player_names', backend: 'supabase', source: 'scripts/collect-tft-ladder.mjs:224' },
   // Companion-Aufstellungen.
   { unit: 'metastats-companion-backfill.service', table: 'tft_position_observations', backend: 'supabase', source: 'scripts/backfill-companion-placements.mjs' },
   { unit: 'metastats-position-aggregator.service', table: 'tft_position_observations', backend: 'supabase', source: 'scripts/aggregate-position-observations.mjs' },

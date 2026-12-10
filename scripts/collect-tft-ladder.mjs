@@ -23,6 +23,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import pg from 'pg';
+import { writeNamesChunked } from './lib/tft-player-names-writer.mjs';
 
 function loadEnv() {
   const candidates = ['/etc/metastats-crawler/env', resolve(process.cwd(), '.env.local')];
@@ -217,13 +218,14 @@ async function resolveNames(cands) {
       });
     }
     if (rows.length === 0) { console.log(`[names] ${missing.size} ohne Namen, 0 aufgeloest`); return; }
-    const res = await fetch(`${SUPA_URL}/rest/v1/rpc/upsert_tft_player_names`, {
-      method: 'POST',
-      headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_rows: rows }),
-      signal: AbortSignal.timeout(60_000),
+    // Gleicher Schreiber wie der Tageslauf (Halbieren bei Zeitabbruch); ohne
+    // Statusdatei — die Namen fehlen bis zum naechsten Lauf und werden dann
+    // erneut aufgeloest (missingNames).
+    const res = await writeNamesChunked({
+      rows, rpcUrl: `${SUPA_URL}/rest/v1/rpc/upsert_tft_player_names`, key: SUPA_KEY,
+      log: (line) => console.log(line),
     });
-    console.log(`[names] ${missing.size} ohne Namen, ${rows.length} aufgeloest, Schreiben HTTP ${res.status}`);
+    console.log(`[names] ${missing.size} ohne Namen, ${rows.length} aufgeloest, ${res.written} geschrieben${res.error ? ` — Abbruch ${res.error}` : ''}`);
   } catch (err) {
     console.log(`[names] Fehler: ${err?.message || err}`);
   }

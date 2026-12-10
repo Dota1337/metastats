@@ -1560,6 +1560,11 @@
       "via": "spawn"
     },
     {
+      "from": "scripts/check-tft-hero-pool.test.mjs",
+      "to": "scripts/check-tft-hero-pool.mjs",
+      "via": "spawn"
+    },
+    {
       "from": "scripts/close-tft-set.mjs",
       "to": "scripts/freeze-marketvalue-peaks.mjs",
       "via": "spawn"
@@ -1618,6 +1623,11 @@
       "from": "scripts/refresh-riot-key.mjs",
       "to": "metastats-mirror-lol-leaderboard.service",
       "via": "systemctl-start"
+    },
+    {
+      "from": "scripts/shop-pool-parity.test.mjs",
+      "to": "scripts/verify-classifications.mjs",
+      "via": "spawn"
     },
     {
       "from": "scripts/validate-tft-pros-loop.mjs",

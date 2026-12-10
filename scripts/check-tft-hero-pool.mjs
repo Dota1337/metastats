@@ -17,7 +17,8 @@
 // statt 8; gemessen 0,7 s gegen ddragon, kein Rate-Limit. Der Check wird damit
 // aber deutlich empfindlicher: nach einem Set-Bump muessen 56 URLs aufloesen,
 // nicht 8. Faellt er aus, gehoert die tote Skin-Nummer in KNOWN_MISSING —
-// hier UND in app/lib/ddragon-splash.ts.
+// hier UND in app/lib/ddragon-splash.ts. Dass beide Kopien gleich sind,
+// prueft seit 10.12.2026 scripts/check-tft-hero-pool.test.mjs (npm test).
 import { readFileSync } from 'node:fs';
 
 // Set 18 bricht die Namenskonvention: die apiNames heissen `DA_18_LeBlanc`,
@@ -50,7 +51,10 @@ const NON_PLAYABLE_RE = /_(enemy|pve|minion|npc)_|^tft\d+b?_(enemy|pve)/i;
 const KNOWN_MISSING = new Set(['Blitzcrank_65', 'IvernMinion_27', 'Fiddlesticks_46', 'Kobuko_2', 'Alune_15']);
 const MIN_POOL = 2;
 
-const bundle = JSON.parse(readFileSync(new URL('../public/tft-assets.json', import.meta.url), 'utf8'));
+// Optional ein anderes Bundle (z. B. public/tft-assets-18.json) — nutzt der
+// Gleichlauf-Test scripts/check-tft-hero-pool.test.mjs fuer alle Sets.
+const bundlePath = process.argv[2] || new URL('../public/tft-assets.json', import.meta.url);
+const bundle = JSON.parse(readFileSync(bundlePath, 'utf8'));
 
 const pool = [];
 for (const [apiName, champ] of Object.entries(bundle.champions || {})) {

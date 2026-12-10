@@ -49,12 +49,19 @@ export const KINDS = Object.freeze({
       hint: 'Der letzte Bau auf Vercel ist gescheitert und wurde nicht automatisch geheilt (Commit zu alt, Tageslimit erreicht oder Neustart gescheitert). Die Seite zeigt weiter den letzten guten Stand.',
     },
   }),
+  riot: Object.freeze({
+    'lol-key-rejected': {
+      title: 'LoL-Riot-Schluessel abgelehnt',
+      hint: 'Riot lehnt den LoL-Schluessel zweimal in Folge ab, der TFT-Schluessel geht — meist ist der 24-Stunden-Entwicklerschluessel abgelaufen. LoL-Rangliste, LoL-Spielersuche und die LoL-Sammler liefern dann Fehler. Neuen Schluessel in .env.local eintragen, dann node scripts/refresh-riot-key.mjs.',
+    },
+  }),
 });
 
-const SOURCE_NAME = { health: 'Gesundheit', build: 'Bau' };
+const SOURCE_NAME = { health: 'Gesundheit', build: 'Bau', riot: 'Riot' };
 const DETAILS = {
   health: 'journalctl -u metastats-health',
   build: 'journalctl -u metastats-build-check',
+  riot: 'journalctl -u metastats-lol-key-check',
 };
 
 /**

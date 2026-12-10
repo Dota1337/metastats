@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Gleicht die GitHub-Aufgaben (Label health-alert) mit dem Endzustand ab, den
 // die Box gesendet hat. Laeuft in .github/workflows/health-alert.yml, angestossen
-// von scripts/health-monitor.mjs und scripts/vercel-build-check.mjs. Logik und
+// von scripts/health-monitor.mjs, scripts/vercel-build-check.mjs und
+// scripts/lol-key-check.mjs. Logik und
 // Arten: scripts/lib/health-alert.mjs.
 //
-// Env: ALERT_SOURCE (health|build), ALERT_ACTIVE (Arten, Komma-getrennt),
+// Env: ALERT_SOURCE (health|build|riot), ALERT_ACTIVE (Arten, Komma-getrennt),
 //      ALERT_AT (ISO), ALERT_DRY (true = nur ausgeben), GITHUB_TOKEN,
 //      GITHUB_REPOSITORY.
 // Lokal: node scripts/health-alert.mjs --dry-run (mit den Env-Werten oben).

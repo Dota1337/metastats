@@ -69,3 +69,17 @@ test('isStale: aelter als eine Stunde wird nicht angewendet, ohne Zeitpunkt imme
   assert.equal(isStale(AT, AT + STALE_MS + 1), true);
   assert.equal(isStale(null, AT), false);
 });
+
+test('Quelle riot (LoL-Schluessel-Waechter): eigene Art, schliesst keine fremden Aufgaben', () => {
+  const p = parseInputs({ source: 'riot', active: 'lol-key-rejected', at: '2026-12-10T20:00:00Z' });
+  assert.deepEqual([...p.active], ['lol-key-rejected']);
+  assert.throws(() => parseInputs({ source: 'riot', active: 'db-down' }), /unbekannte Art/);
+  assert.match(issueTitle('riot', 'lol-key-rejected'), /^\[Riot\] LoL-Riot-Schluessel abgelehnt$/);
+  const body = issueBody('riot', 'lol-key-rejected', Date.parse('2026-12-10T20:00:00Z'));
+  assert.match(body, /journalctl -u metastats-lol-key-check/);
+  assert.match(body, /refresh-riot-key\.mjs/);
+  assert.doesNotMatch(body, /RGAPI|\d+\.\d+\.\d+\.\d+/, 'kein Schluessel, keine Adresse');
+  // Eine offene Gesundheits-Aufgabe bleibt unberuehrt, wenn riot „alles gut" sendet.
+  const issues = [{ number: 5, state: 'open', body: marker('health', 'db-down'), assignees: [] }];
+  assert.deepEqual(planOps({ source: 'riot', active: new Set(), issues, at: 0 }), []);
+});

@@ -2,7 +2,7 @@ name: Health alert
 
 # Meldungen der Box-Waechter als Aufgabe mit Mail. Die Box stoesst den Lauf an
 # (scripts/health-monitor.mjs: Datenbank/Seite, scripts/vercel-build-check.mjs:
-# Bau), sobald sich die Liste aktiver Arten aendert, bei aktiven Arten zusaetzlich
+# Bau, scripts/lol-key-check.mjs: LoL-Riot-Schluessel), sobald sich die Liste aktiver Arten aendert, bei aktiven Arten zusaetzlich
 # alle 6 h. Der Lauf gleicht die Aufgaben mit Label health-alert ab: neue Art =
 # Aufgabe + Zuweisung (= Mail), wieder aufgetreten = wieder offen + Kommentar,
 # vorbei = still schliessen. Logik: scripts/lib/health-alert.mjs.
@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       source:
-        description: 'Quelle: health oder build'
+        description: 'Quelle: health, build oder riot'
         required: true
         type: string
       active:

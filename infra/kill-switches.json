@@ -654,6 +654,17 @@
       ]
     },
     {
+      "name": "LOL_KEY_ALERT",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): der LoL-Schluessel-Waechter fragt Riot nicht mehr ab und nimmt seine Meldung zurueck.",
+      "eingefuehrt": "2026-12-10",
+      "pruefen_ab": "2027-02-08",
+      "memory": [
+        "reference_riot_production_key"
+      ]
+    },
+    {
       "name": "LOL_NAMES_LOOKUP",
       "art": "notschalter",
       "dauer": "laeuft-ab",

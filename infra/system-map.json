@@ -307,6 +307,30 @@
       "persistent": true
     },
     {
+      "name": "metastats-lol-key-check.service",
+      "kind": "service",
+      "description": "metastats LoL-Riot-Schluessel-Waechter (Meldung bei Ablehnung)",
+      "scripts": [
+        "scripts/lol-key-check.mjs"
+      ]
+    },
+    {
+      "name": "metastats-lol-key-check.timer",
+      "kind": "timer",
+      "description": "metastats LoL-Riot-Schluessel-Waechter alle 15 min",
+      "scripts": [],
+      "Requires": [
+        "metastats-lol-key-check.service"
+      ],
+      "onCalendar": [],
+      "interval": [
+        "OnBootSec=5min",
+        "OnUnitActiveSec=15min"
+      ],
+      "activates": "metastats-lol-key-check.service",
+      "persistent": false
+    },
+    {
       "name": "metastats-lol-marketvalue.service",
       "kind": "service",
       "description": "metastats LoL high-elo marketvalue refresh (event-driven: kicked by refresh-riot-key.mjs after a key rotation; self-throttled to ~weekly)",
@@ -1006,6 +1030,11 @@
       ]
     },
     {
+      "timer": "metastats-lol-key-check.timer",
+      "activates": "metastats-lol-key-check.service",
+      "onCalendar": []
+    },
+    {
       "timer": "metastats-marketvalue-peaks.timer",
       "activates": "metastats-marketvalue-peaks.service",
       "onCalendar": [
@@ -1260,6 +1289,7 @@
       "scripts": [
         "scripts/health-monitor.mjs",
         "scripts/vercel-build-check.mjs",
+        "scripts/lol-key-check.mjs",
         "scripts/lib/health-alert.mjs",
         "scripts/health-alert.mjs"
       ],

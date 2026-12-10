@@ -12,6 +12,7 @@ import {
   activeTraitStyleColor,
   type ActiveTrait,
 } from '../../lib/tft-active-traits';
+import AppLink from '../AppLink';
 
 // CompActiveTraits — rendert die aktiven Synergien aus comp.typicalUnits
 // gegen das Bundle gematcht. Eine Pill pro aktivem Trait mit Icon + Name +
@@ -177,7 +178,7 @@ function TraitDrillDown({
             ? `/tft/units/${encodeURIComponent(u.characterId)}?bucket=${bucket}`
             : `/tft/units/${encodeURIComponent(u.characterId)}`;
           return (
-            <a
+            <AppLink
               key={`${u.characterId}-${idx}`}
               href={withLang(href)}
               className="flex flex-col items-center gap-1 hover:scale-105 transition-transform"
@@ -207,7 +208,7 @@ function TraitDrillDown({
               <div className="text-white text-[11px] text-center max-w-[55px] truncate">
                 {tftLabel(ch, lang) || u.characterId.replace(/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?/, '')}
               </div>
-            </a>
+            </AppLink>
           );
         })}
       </div>

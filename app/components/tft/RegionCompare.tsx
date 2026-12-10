@@ -7,6 +7,7 @@ import { findChampion, tftChampionTileUrl, tftLabel, type TftAssetsBundle } from
 import { regionShortLabel } from './StatsFilterBar';
 import { tipAttrs } from '../../lib/tft-tip';
 import UnitUnlockLock from './UnitUnlockLock';
+import AppLink from '../AppLink';
 
 // Regionsvergleich auf /tft/meta-pulse: dieselben Units in 2-3 Regionen
 // nebeneinander. Je Region ein Abruf von /api/tft/units mit festem Patch und
@@ -217,7 +218,7 @@ export default function RegionCompare({
             const tile = tftChampionTileUrl(assets, row.champ);
             const linkRegion = sortRegion || row.best || row.bestAny;
             return (
-              <a
+              <AppLink
                 key={row.id}
                 {...tipAttrs('unit', row.id, { title: row.name })}
                 href={withLang(`/tft/units/${encodeURIComponent(row.id)}?bucket=${encodeURIComponent(bucket)}&region=${linkRegion}&days=${days}`)}
@@ -254,7 +255,7 @@ export default function RegionCompare({
                     </div>
                   );
                 })}
-              </a>
+              </AppLink>
             );
           })}
         </div>

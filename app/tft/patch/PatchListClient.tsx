@@ -5,6 +5,7 @@ import Footer from '../../components/Footer';
 import TftHero from '../../components/tft/TftHero';
 import { useI18n, LOCALE_MAP } from '../../lib/i18n';
 import { riotPatchNotesUrl } from '../../lib/tft-patch-notes';
+import AppLink from '../../components/AppLink';
 
 // Patch-list page. One row per (patch, set) tuple with sample size and
 // date range. Each row links to /tft/patch/[version] for the full
@@ -62,7 +63,7 @@ export default function PatchListClient({ initialPatches }: {
                 className={`px-4 py-3 hover:bg-white/5 ${i === 0 ? '' : 'border-t border-border-subtle'}`}
               >
                 <div className="flex items-center justify-between gap-3 flex-wrap">
-                  <a
+                  <AppLink
                     href={withLang(`/tft/patch/${encodeURIComponent(p.patch)}`)}
                     className="flex-1 min-w-0"
                   >
@@ -77,7 +78,7 @@ export default function PatchListClient({ initialPatches }: {
                     <div className="text-fg-secondary text-xs mt-0.5">
                       Set {p.set_number} · {day(p.first_day)} – {day(p.last_day)}
                     </div>
-                  </a>
+                  </AppLink>
                   <div className="flex items-center gap-4">
                     <a
                       href={withLang(riotPatchNotesUrl(p.patch, lang))}

@@ -6,6 +6,7 @@ import Nav from '../../components/Nav';
 import Footer from '../../components/Footer';
 import TeamSynergy from '../../components/TeamSynergy';
 import { useI18n } from '../../lib/i18n';
+import AppLink from '../../components/AppLink';
 
 const TROPHY_COLORS: Record<string, string> = {
   gold: '#f0c040',
@@ -93,7 +94,7 @@ export default function TeamDetailPage() {
           >
             {t('error.retry')}
           </button>
-          <a href={withLang("/teams")} className="text-accent text-sm hover:underline">&larr; {t('team.allTeams')}</a>
+          <AppLink href={withLang("/teams")} className="text-accent text-sm hover:underline">&larr; {t('team.allTeams')}</AppLink>
         </div>
       </main>
     );
@@ -105,7 +106,7 @@ export default function TeamDetailPage() {
         <Nav />
         <div className="max-w-4xl mx-auto px-6 py-20 text-center">
           <div className="text-red-400 text-xl mb-4">{t('team.notFound')}</div>
-          <a href={withLang("/teams")} className="text-accent text-sm hover:underline">&larr; {t('team.allTeams')}</a>
+          <AppLink href={withLang("/teams")} className="text-accent text-sm hover:underline">&larr; {t('team.allTeams')}</AppLink>
         </div>
       </main>
     );
@@ -150,7 +151,7 @@ export default function TeamDetailPage() {
       {/* Hero */}
       <div className="bg-surface-base border-b border-border-subtle">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
-          <a href={withLang("/teams")} className="text-fg-secondary text-xs hover:text-white mb-4 inline-block">&larr; {t('team.allTeams')}</a>
+          <AppLink href={withLang("/teams")} className="text-fg-secondary text-xs hover:text-white mb-4 inline-block">&larr; {t('team.allTeams')}</AppLink>
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-6">
             {team.logo ? (
               <img src={team.logo} alt={team.short} className="w-16 h-16 sm:w-20 sm:h-20 rounded-lg object-contain bg-surface-raised p-2" />

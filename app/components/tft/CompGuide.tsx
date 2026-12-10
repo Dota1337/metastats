@@ -16,6 +16,7 @@ import {
   augmentStagesFor,
   stageColor,
 } from '../../lib/tft-augment-stages';
+import AppLink from '../AppLink';
 
 // CompGuide — rendert die aus MetaTFT-Clustern abgeleiteten Build-Daten:
 // Levelplan, Augments nach Tier und die Round-1-Carousel-Picks (je ein
@@ -62,7 +63,7 @@ function AugmentTile({
   const iconUrl = meta?.icon ? tftIconUrl(assets, meta.icon) : null;
   const tier = typeof meta?.tier === 'number' ? meta.tier : null;
   return (
-    <a
+    <AppLink
       href={withLang(`/tft/augments/${encodeURIComponent(apiName)}`)}
       className="flex flex-col items-center w-14 hover:scale-105 transition"
       {...tipAttrs('augment', apiName, { title: shown.desc || shown.name || apiName })}
@@ -83,7 +84,7 @@ function AugmentTile({
       <div className="text-white text-[11px] mt-0.5 text-center truncate w-full">
         {shown.name || apiName.replace(/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?(?:Augment_)?/, '')}
       </div>
-    </a>
+    </AppLink>
   );
 }
 
@@ -208,7 +209,7 @@ export function GuideCarouselPicks({ guide, assets }: { guide: CompGuideData; as
         const meta = findItem(assets, pick.item);
         const iconUrl = tftIconUrl(assets, meta?.icon);
         return (
-          <a
+          <AppLink
             key={`${pick.item}-${i}`}
             href={withLang(`/tft/items/${encodeURIComponent(pick.item)}`)}
             className="flex flex-col items-center w-10 hover:scale-105 transition"
@@ -220,7 +221,7 @@ export function GuideCarouselPicks({ guide, assets }: { guide: CompGuideData; as
             {typeof pick.avg === 'number' && (
               <div className="text-fg-muted text-[11px] mt-0.5">{pick.avg.toFixed(2)}</div>
             )}
-          </a>
+          </AppLink>
         );
       })}
     </div>

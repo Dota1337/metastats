@@ -10,6 +10,7 @@ import { traitPath } from '../../lib/tft-trait-path';
 import { CURRENT_SET } from '../../lib/current-set';
 import { tipAttrs, tipEnabled } from '../../lib/tft-tip';
 import UnitUnlockLock from './UnitUnlockLock';
+import AppLink from '../AppLink';
 
 interface Props {
   match: TftMatchSummary;
@@ -79,13 +80,13 @@ export default function MatchCard({ match, selfPuuid, region }: Props) {
           {match.participants.slice().sort((a, b) => a.placement - b.placement).map(p => (
             <ParticipantRow key={p.puuid} participant={p} isSelf={p.puuid === selfPuuid} assets={assets} set={set} region={region || regionFromMatchId(match.matchId)} />
           ))}
-          <a
+          <AppLink
             href={withLang(`/tft/match/${encodeURIComponent(match.matchId)}`)}
             onClick={e => e.stopPropagation()}
             className="block text-right text-[10px] text-accent hover:text-[#a892ff] uppercase tracking-widest pt-1 border-t border-border-subtle"
           >
             {t('tft.match.detail')}
-          </a>
+          </AppLink>
         </div>
       )}
     </div>
@@ -118,7 +119,7 @@ function ActivatedTraits({ participant, assets, set }: { participant: TftPartici
         const styleColor = traitStyleColor(t.style);
         const url = tftIconUrl(assets, info?.icon);
         return (
-          <a
+          <AppLink
             key={t.name}
             href={withLang(traitPath(assets?.traits, t.name))}
             onClick={e => e.stopPropagation()}
@@ -128,7 +129,7 @@ function ActivatedTraits({ participant, assets, set }: { participant: TftPartici
           >
             {url && <img src={url} alt={tftLabel(info!, lang)} className="w-3 h-3" />}
             <span>{t.numUnits} {tftTraitDisplayName(assets, t.name, lang) || prettyTraitName(t.name)}</span>
-          </a>
+          </AppLink>
         );
       })}
     </div>
@@ -158,9 +159,9 @@ function AugmentRow({ augments, assets, set }: { augments: string[]; assets: Tft
           </div>
         );
         return (
-          <a key={i} href={withLang(`/tft/augments/${encodeURIComponent(a)}`)} onClick={e => e.stopPropagation()} {...tipAttrs('augment', a, { set })}>
+          <AppLink key={i} href={withLang(`/tft/augments/${encodeURIComponent(a)}`)} onClick={e => e.stopPropagation()} {...tipAttrs('augment', a, { set })}>
             {inner}
-          </a>
+          </AppLink>
         );
       })}
     </div>
@@ -181,13 +182,13 @@ function ParticipantRow({ participant, isSelf, assets, set, region }: { particip
         <PlacementBadge placement={participant.placement} />
         <div className="min-w-0 flex-1">
           {slug ? (
-            <a
+            <AppLink
               href={withLang(`/tft/player/${slug}?region=${region}`)}
               onClick={e => e.stopPropagation()}
               className="text-white text-xs truncate block hover:text-accent transition-colors"
             >
               {displayName}
-            </a>
+            </AppLink>
           ) : (
             <div className="text-fg-muted text-xs truncate">{displayName}</div>
           )}
@@ -260,7 +261,7 @@ function UnitTile({ unit, assets, set, small, interactive }: { unit: any; assets
   const inner = (
     <>
       {linked ? (
-        <a
+        <AppLink
           href={withLang(`/tft/units/${encodeURIComponent(unit.characterId)}`)}
           // Stop the click from toggling the match-card's expanded view.
           onClick={e => e.stopPropagation()}
@@ -268,7 +269,7 @@ function UnitTile({ unit, assets, set, small, interactive }: { unit: any; assets
           {...tipAttrs('unit', unit.characterId, { star: unit.tier, set })}
         >
           {portrait}
-        </a>
+        </AppLink>
       ) : portrait}
       {unit.items?.length > 0 && (
         <div className="flex gap-px">
@@ -277,7 +278,7 @@ function UnitTile({ unit, assets, set, small, interactive }: { unit: any; assets
             const iurl = tftIconUrl(assets, itemInfo?.icon);
             const itemName = tftLabel(itemInfo, lang) || it.replace(/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?(?:Item_)?/, '');
             return iurl ? (
-              <a
+              <AppLink
                 key={i}
                 href={withLang(`/tft/items/${encodeURIComponent(it)}`)}
                 onClick={e => e.stopPropagation()}
@@ -285,7 +286,7 @@ function UnitTile({ unit, assets, set, small, interactive }: { unit: any; assets
                 className="hover:scale-125 transition-transform"
               >
                 <img src={iurl} alt={itemName} className={`${itemSz} rounded-sm`} />
-              </a>
+              </AppLink>
             ) : (
               <div key={i} className={`${itemSz} rounded-sm bg-surface-overlay`} title={it} />
             );

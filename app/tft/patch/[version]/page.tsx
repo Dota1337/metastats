@@ -16,6 +16,7 @@ import {
 import { compPath } from '../../../lib/tft-comp-path';
 import { tipAttrs } from '../../../lib/tft-tip';
 import { UnitLockFrame } from '../../../components/tft/UnitUnlockLock';
+import AppLink from '../../../components/AppLink';
 
 // Per-patch winners/losers page. Diffs the current patch against the
 // previous one using /api/tft/patch-diff. Three entity tabs (units / items
@@ -78,7 +79,7 @@ export default function TftPatchDetailPage() {
     <main className="min-h-screen bg-surface-page">
       <Nav active="comps" />
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6">
-        <a href={withLang("/tft/patch")} className="inline-flex items-center py-1.5 -my-1.5 text-accent text-sm font-bold hover:underline">← {t('tft.patchNotes.title')}</a>
+        <AppLink href={withLang("/tft/patch")} className="inline-flex items-center py-1.5 -my-1.5 text-accent text-sm font-bold hover:underline">← {t('tft.patchNotes.title')}</AppLink>
 
         <div className="flex items-start justify-between gap-3 mt-3 mb-1 flex-wrap">
           <h1 className="text-white text-2xl font-medium">Patch {version}</h1>
@@ -354,7 +355,7 @@ function DiffRow({ entry, entity, assets }: { entry: DiffEntry; entity: Entity; 
 
   const deltaColor = entry.deltaAvgPlacement < 0 ? '#3ecf8e' : 'var(--pos-loss-text)';
   return (
-    <a
+    <AppLink
       href={withLang(href)}
       className="grid grid-cols-[2.5rem_1fr_5rem_4rem] gap-2 px-4 py-2 items-center text-xs border-t border-border-subtle hover:bg-white/5"
     >
@@ -374,6 +375,6 @@ function DiffRow({ entry, entity, assets }: { entry: DiffEntry; entity: Entity; 
       <div className="text-right text-fg-muted text-[10px]">
         {entry.currentGames.toLocaleString()}
       </div>
-    </a>
+    </AppLink>
   );
 }

@@ -19,6 +19,7 @@ import { compPath } from '../../lib/tft-comp-path';
 import { TFT_DEFAULT_BUCKET } from '../../lib/tft-tier-bucket';
 import { tipAttrs } from '../../lib/tft-tip';
 import { UnitLockFrame } from '../../components/tft/UnitUnlockLock';
+import AppLink from '../../components/AppLink';
 
 // W2-A Region-Meta-Divergence — Redesign 2026-06-18 (User-Feedback):
 //   Statt 3 Tabs (KR-voraus / EU-voraus / NA-voraus) eine Hauptliste mit
@@ -217,7 +218,7 @@ function RegionRowCard({
   const badgeTooltip = t(`tft.regions.pattern.${patternKey}.tooltip` as any);
 
   return (
-    <a
+    <AppLink
       href={withLang(`${compPath(row.cluster_key)}${bucket === TFT_DEFAULT_BUCKET ? '' : `?bucket=${bucket}`}`)}
       className="block bg-surface-base border border-border-subtle rounded p-3 hover:border-accent-a40 transition-colors"
     >
@@ -261,7 +262,7 @@ function RegionRowCard({
         <RegionCell label="EUW" avgPlace={row.avg_place_eu} pickRate={row.pickrate_eu} games={row.games_eu} />
         <RegionCell label="NA"  avgPlace={row.avg_place_na} pickRate={row.pickrate_na} games={row.games_na} />
       </div>
-    </a>
+    </AppLink>
   );
 }
 

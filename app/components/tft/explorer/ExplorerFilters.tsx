@@ -439,6 +439,9 @@ export default function ExplorerFilters({
 // genau ein Item, die Units, die es selbst tragen, bester Ø zuerst (Regel
 // carrierPick). Die Antwort liegt im Dienst fertig bereit; mit weiteren Filtern
 // gibt es keine Zeile. Klick: die Unit mit dem Item kommt dazu und wird Traeger.
+// Begrenzt (aelteste zuerst raus): seit Links ohne Neuladen arbeiten (10.12.2026),
+// lebt eine Sitzung lange und die Zwischenspeicher wuchsen sonst ohne Ende.
+const EXPLORER_CACHE_MAX = 40;
 const carriersCache = new Map<string, Promise<ExplorerCarriersResponse | null>>();
 
 function CarrierRow({
@@ -458,6 +461,7 @@ function CarrierRow({
     if (!p) {
       p = fetch(`/api/tft/explorer?${qs}`).then(r => (r.ok ? r.json() as Promise<ExplorerCarriersResponse> : null)).catch(() => null);
       carriersCache.set(qs, p);
+      while (carriersCache.size > EXPLORER_CACHE_MAX) carriersCache.delete(carriersCache.keys().next().value as string);
       p.then(v => { if (!v) carriersCache.delete(qs); });
     }
     p.then(v => { if (alive) setFetched({ qs, data: v }); });
@@ -858,6 +862,7 @@ function CoplayRow({
       if (!p) {
         p = fetch(`/api/tft/explorer?${qs}`).then(r => (r.ok ? r.json() as Promise<ExplorerResponse> : null)).catch(() => null);
         coplayCache.set(qs, p);
+        while (coplayCache.size > EXPLORER_CACHE_MAX) coplayCache.delete(coplayCache.keys().next().value as string);
         p.then(v => { if (!v) coplayCache.delete(qs); });
       }
       p.then(v => { if (alive) setFetched({ qs, data: v }); });

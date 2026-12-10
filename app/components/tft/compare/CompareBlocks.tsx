@@ -15,6 +15,7 @@ import {
   PLAYER_COLORS, rankScore, shortName, currentRank,
   type ComparePlayer, type SeasonRankRow,
 } from './model';
+import AppLink from '../../AppLink';
 
 type Loaded = { p: ComparePlayer; i: number };
 type T = ReturnType<typeof useI18n>['t'];
@@ -46,9 +47,9 @@ function PlayerName({ p, i }: { p: ComparePlayer; i: number }) {
   const [gn, tl] = p.name.split('#');
   const slug = `${encodeURIComponent(gn)}--${encodeURIComponent(tl || p.region.replace(/\d+$/, '').toUpperCase())}`;
   return (
-    <a href={withLang(`/tft/player/${slug}?region=${p.region}`)} className="font-medium hover:underline truncate block" style={{ color: PLAYER_COLORS[i] }}>
+    <AppLink href={withLang(`/tft/player/${slug}?region=${p.region}`)} className="font-medium hover:underline truncate block" style={{ color: PLAYER_COLORS[i] }}>
       {gn}{tl ? <span className="text-fg-muted font-normal">#{tl}</span> : null}
-    </a>
+    </AppLink>
   );
 }
 
@@ -374,7 +375,7 @@ export function UnitsBlock({ players, assets, setNumber }: { players: Loaded[]; 
               {p.stats!.extras!.units.map(u => {
                 const name = tftLabel(findChampion(assets, u.characterId), lang) || stripPrefix(u.characterId);
                 return (
-                  <a key={u.characterId} href={withLang(`/tft/units/${encodeURIComponent(u.characterId)}`)} className="flex flex-col items-center min-w-0 group" {...tipAttrs('unit', u.characterId, { set: setNumber, title: name })}>
+                  <AppLink key={u.characterId} href={withLang(`/tft/units/${encodeURIComponent(u.characterId)}`)} className="flex flex-col items-center min-w-0 group" {...tipAttrs('unit', u.characterId, { set: setNumber, title: name })}>
                     <div className="relative">
                       <img src={unitIcon(u.characterId, assets, setNumber)} alt={name} className="w-11 h-11 rounded border border-border-subtle object-cover group-hover:border-accent-a60" />
                       <UnitUnlockLock assets={assets} id={u.characterId} />
@@ -386,7 +387,7 @@ export function UnitsBlock({ players, assets, setNumber }: { players: Loaded[]; 
                     </div>
                     <span className="text-[10px] text-white tabular-nums mt-1">{Math.round(u.share * 100)}%</span>
                     <span className="text-[10px] text-fg-muted tabular-nums">{u.avgPlacement != null ? `Ø ${u.avgPlacement.toFixed(2)}` : ' '}</span>
-                  </a>
+                  </AppLink>
                 );
               })}
             </div>

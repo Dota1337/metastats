@@ -5,6 +5,7 @@ import Footer from '../../components/Footer';
 import { useI18n } from '../../lib/i18n';
 import { useAuth } from '../../lib/auth-context';
 import { authErrorKey } from '../../lib/auth-error-keys';
+import AppLink from '../../components/AppLink';
 
 // Kontoseite: Riot-Verknuepfung (verknuepfen / trennen) und Konto loeschen
 // mit Rueckfrage. Loeschen und Trennen haengen nicht am Riot-Schalter.
@@ -76,8 +77,8 @@ export default function AccountClient({ errorCode }: { errorCode: string | null 
                   <div className="space-y-3 text-sm">
                     <div className="text-white">{riot.link.gameName}<span className="text-fg-muted">#{riot.link.tagLine}</span></div>
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-                      {riot.link.tftPath && <a href={withLang(riot.link.tftPath)} className={LINK}>{t('nav.myTftProfile')}</a>}
-                      {riot.link.lolPath && <a href={withLang(riot.link.lolPath)} className={LINK}>{t('nav.myLolProfile')}</a>}
+                      {riot.link.tftPath && <AppLink href={withLang(riot.link.tftPath)} className={LINK}>{t('nav.myTftProfile')}</AppLink>}
+                      {riot.link.lolPath && <AppLink href={withLang(riot.link.lolPath)} className={LINK}>{t('nav.myLolProfile')}</AppLink>}
                     </div>
                     {!riot.riotOnly && (
                       <button onClick={unlink} disabled={busy} className={`${BTN} disabled:opacity-50`}>{t('nav.unlinkRiot')}</button>

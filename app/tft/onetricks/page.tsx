@@ -12,6 +12,7 @@ import { ONETRICK_REGIONS } from '../../lib/tft-onetrick-regions.mjs';
 import { tftProfileHref } from '../../lib/tft-player-search';
 import { compPath } from '../../lib/tft-comp-path';
 import { RANK_TIER_COLOR } from '../../lib/rank-format';
+import AppLink from '../../components/AppLink';
 
 // Gemeinsame Quelle mit scripts/warm-tft-stats-cache.mjs — sonst bietet die
 // Seite Regionen an, die nie gewaermt werden.
@@ -120,14 +121,14 @@ export default function TftOneTricksPage() {
                   <span className="text-[9px] tabular-nums uppercase tracking-widest px-1.5 py-0.5 rounded font-medium" style={{ backgroundColor: `${withAlpha(tierBg, 0x20)}`, color: tierBg }}>
                     {p.tier.slice(0, 3)}
                   </span>
-                  <a
+                  <AppLink
                     href={withLang(p.gameName && p.tagLine
                       ? tftProfileHref({ puuid: p.puuid, gameName: p.gameName, tagLine: p.tagLine, region })
                       : `/tft/player/${encodeURIComponent(display)}?region=${region}`)}
                     className="text-white font-medium hover:text-[#a892ff] flex-1 truncate"
                   >
                     {display}{p.tagLine ? <span className="text-fg-muted">#{p.tagLine}</span> : null}
-                  </a>
+                  </AppLink>
                   <span className="text-[10px] text-fg-muted tabular-nums">{p.totalGames} {t('tft.gamesShort')}</span>
                 </div>
                 {/* Specialty-bar: visualizes top1 vs top2 share split */}
@@ -148,7 +149,7 @@ export default function TftOneTricksPage() {
                     const traitName = tftLabel(trait, lang) || (parts ? parts.trait.replace(/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?/, '') : '');
                     const carry = parts ? findChampion(assets, parts.carry) : null;
                     return (
-                      <a
+                      <AppLink
                         key={c.clusterKey}
                         href={withLang(compPath(c.clusterKey))}
                         className="flex items-center gap-2 bg-surface-raised border border-border-subtle rounded p-2 hover:border-accent-a40"
@@ -166,7 +167,7 @@ export default function TftOneTricksPage() {
                             {(c.share * 100).toFixed(0)}% · Ø {c.avgPlacement?.toFixed(2) ?? '—'}
                           </div>
                         </div>
-                      </a>
+                      </AppLink>
                     );
                   })}
                 </div>

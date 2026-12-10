@@ -9,6 +9,7 @@ import TftHero from '../../components/tft/TftHero';
 import { useI18n, LOCALE_MAP, type Lang } from '../../lib/i18n';
 import { RANK_TIER_COLOR } from '../../lib/rank-format';
 import { queryString, sameQuery, tftMarktwertQuery, tftMarktwertSparksQuery, TFT_MARKTWERT_START_REGION } from '../../lib/page-start-queries';
+import AppLink from '../../components/AppLink';
 
 // Region list mirrors app/components/tft/StatsFilterBar.tsx — the marketvalue
 // crawler runs across the same regions.
@@ -376,7 +377,7 @@ function TopTab({
           {players.map((p, i) => {
             const slug = playerSlug(p);
             return (
-              <a
+              <AppLink
                 key={p.puuid}
                 href={withLang(slug ? `/tft/player/${slug}?region=${region}` : '#')}
                 className="block sm:grid sm:grid-cols-[3rem_1fr_5rem_4rem_5rem_8rem] gap-2 px-4 py-2 sm:items-center text-xs hover:bg-white/5 border-t border-border-subtle"
@@ -408,7 +409,7 @@ function TopTab({
                     {fmtEur(p.finalValue, lang)}
                   </span>
                 </div>
-              </a>
+              </AppLink>
             );
           })}
         </div>
@@ -495,7 +496,7 @@ function MoversTab({
             const color = direction === 'up' ? '#3ecf8e' : 'var(--pos-loss-text)';
             const sign = direction === 'up' ? '+' : '';
             return (
-              <a
+              <AppLink
                 key={m.puuid}
                 href={withLang(slug ? `/tft/player/${slug}?region=${region}` : '#')}
                 className="block sm:grid sm:grid-cols-[3rem_1fr_7rem_5rem_6rem] gap-2 px-4 py-2 sm:items-center text-xs hover:bg-white/5 border-t border-border-subtle"
@@ -524,7 +525,7 @@ function MoversTab({
                     <span className="text-[10px] opacity-80">{m.deltaPct >= 0 ? '+' : ''}{m.deltaPct.toFixed(1)}%</span>
                   </span>
                 </div>
-              </a>
+              </AppLink>
             );
           })}
         </div>

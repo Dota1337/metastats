@@ -51,6 +51,7 @@ import type { TftMatchSummary } from '../../../lib/tft-match-processor';
 import type { PlayerHead } from '../../../lib/player-lookup';
 import { compPath } from '../../../lib/tft-comp-path';
 import { TFT_DEFAULT_BUCKET } from '../../../lib/tft-tier-bucket';
+import AppLink from '../../../components/AppLink';
 
 interface SummonerData {
   summoner: { name: string; puuid: string; profileIconId: number | null; summonerLevel: number | null; tier: string | null; rank: string | null };
@@ -664,7 +665,7 @@ function UnitChip({ rank, characterId, games, avg, assets, lobbyAvg, className =
   const diff = typeof lobbyAvg === 'number' ? avg - lobbyAvg : null;
   const diffColor = diff == null ? 'var(--fg-muted)' : diff <= -0.15 ? '#3ecf8e' : diff >= 0.15 ? 'var(--pos-loss-text)' : 'var(--fg-secondary)';
   return (
-    <a
+    <AppLink
       href={withLang(`/tft/units/${encodeURIComponent(characterId)}`)}
       title={tipEnabled() ? undefined : `#${rank} ${name} — ${games} ${t('tft.gamesShort')}, Ø ${avg.toFixed(2)}${lobbyAvg != null ? ` (Lobby Ø ${lobbyAvg.toFixed(2)})` : ''}`}
       className={`${className} items-center gap-2.5 bg-surface-sunken border border-border-subtle rounded-md px-2.5 py-2 hover:border-accent-a50 hover:bg-[#101729] transition`}
@@ -685,7 +686,7 @@ function UnitChip({ rank, characterId, games, avg, assets, lobbyAvg, className =
           )}
         </div>
       </div>
-    </a>
+    </AppLink>
   );
 }
 
@@ -1010,7 +1011,7 @@ function ProSpecialty({ puuid, setNumber, assets, t }: {
                 ? compPath(c.clusterKey)
                 : `/tft/units/${encodeURIComponent(c.carryUnit)}`;
               return (
-                <a
+                <AppLink
                   key={c.clusterKey}
                   href={withLang(href)}
                   className="flex items-center gap-2 bg-surface-raised border border-border-subtle rounded p-2 hover:border-[#a892ff]/40 transition-colors"
@@ -1031,7 +1032,7 @@ function ProSpecialty({ puuid, setNumber, assets, t }: {
                   <div className="text-[10px] tabular-nums text-[#3ecf8e]">
                     {c.top4Rate != null ? `${(c.top4Rate * 100).toFixed(0)}% Top 4` : ''}
                   </div>
-                </a>
+                </AppLink>
               );
             })}
           </div>
@@ -1046,7 +1047,7 @@ function ProSpecialty({ puuid, setNumber, assets, t }: {
               const tierKeys = Object.keys(u.tiers).sort();
               return (
                 <div key={u.unitId} className="bg-surface-raised border border-border-subtle rounded p-2.5">
-                  <a
+                  <AppLink
                     href={withLang(`/tft/units/${encodeURIComponent(u.unitId)}`)}
                     className="flex items-center gap-2 mb-2 hover:opacity-90 transition-opacity group"
                   >
@@ -1057,7 +1058,7 @@ function ProSpecialty({ puuid, setNumber, assets, t }: {
                     )}
                     <span className="text-white text-[11px] group-hover:text-accent transition-colors">{tftLabel(unitAsset, lang) || u.unitId.replace(/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?/, '')}</span>
                     <span className="text-fg-muted text-[10px] tabular-nums ml-auto">{u.games} {t('tft.gamesShort')}</span>
-                  </a>
+                  </AppLink>
                   <div className="space-y-1">
                     {tierKeys.flatMap(tier => (u.tiers[tier] || []).map((build, i) => (
                       <div key={`${tier}-${i}`} className="flex items-center gap-1.5">
@@ -1067,14 +1068,14 @@ function ProSpecialty({ puuid, setNumber, assets, t }: {
                             const iconUrl = tftIconUrl(assets, assets?.items[it]?.icon);
                             const itemName = tftLabel(assets?.items[it], lang) || it;
                             return iconUrl ? (
-                              <a
+                              <AppLink
                                 key={j}
                                 href={withLang(`/tft/items/${encodeURIComponent(it)}`)}
                                 {...tipAttrs('item', it, { title: itemName })}
                                 className="hover:scale-110 transition-transform"
                               >
                                 <img src={iconUrl} alt={itemName} className="w-5 h-5 rounded" />
-                              </a>
+                              </AppLink>
                             ) : (
                               <div key={j} className="w-5 h-5 rounded bg-surface-overlay" />
                             );

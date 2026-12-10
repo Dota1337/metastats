@@ -17,6 +17,7 @@ import {
 import { compPath } from '../../../lib/tft-comp-path';
 import { tipAttrs } from '../../../lib/tft-tip';
 import { UnitLockFrame } from '../../../components/tft/UnitUnlockLock';
+import AppLink from '../../../components/AppLink';
 
 // Pure reference detail — Riot has restricted augment-statistics display, so
 // this page intentionally surfaces only name + description + tier from the
@@ -75,9 +76,9 @@ export default function TftAugmentReferenceDetailPage() {
       <Nav active="augments" />
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6">
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <a href={withLang("/tft/augments")} className="inline-flex items-center py-1.5 -my-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.augments')}</a>
+          <AppLink href={withLang("/tft/augments")} className="inline-flex items-center py-1.5 -my-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.augments')}</AppLink>
           {meta && (
-            <a
+            <AppLink
               href={withLang(`/tft/augments/compare?a=${encodeURIComponent(apiName)}`)}
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-surface-raised border border-border-subtle text-fg-secondary hover:text-white hover:border-accent-a50 text-xs transition-colors"
               title={t('tft.augmentsCompare.fromDetail')}
@@ -89,7 +90,7 @@ export default function TftAugmentReferenceDetailPage() {
                 <path d="M21 13v2a4 4 0 0 1-4 4H3" />
               </svg>
               <span className="hidden sm:inline">{t('tft.augmentsCompare.fromDetail')}</span>
-            </a>
+            </AppLink>
           )}
         </div>
 
@@ -187,7 +188,7 @@ export default function TftAugmentReferenceDetailPage() {
                 // jeden Slug an und auflöst zum besten Match.
                 const compSlug = `${m.trait}@6_${m.carry}`;
                 return (
-                  <a
+                  <AppLink
                     key={`${m.trait}__${m.carry}`}
                     href={withLang(compPath(compSlug))}
                     className="flex items-center gap-3 p-3 rounded-md bg-surface-raised border border-border-subtle hover:border-accent-a50 transition-colors"
@@ -213,7 +214,7 @@ export default function TftAugmentReferenceDetailPage() {
                         </div>
                       )}
                     </div>
-                  </a>
+                  </AppLink>
                 );
               })}
             </div>

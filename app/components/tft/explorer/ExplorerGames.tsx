@@ -8,6 +8,7 @@ import { itemImg, itemName, traitImg, traitName, unitImg, unitName, type Explore
 import { RANK_LABEL } from './ExplorerScope';
 import { tipAttrs, tipEnabled } from '../../../lib/tft-tip';
 import { UnitLockFrame } from '../UnitUnlockLock';
+import AppLink from '../../AppLink';
 
 // Spiele-Reiter: die neuesten Bretter der Auswahl (der Dienst liefert 20),
 // je Brett Platz, Spieler mit Link auf seine Seite, Traits und Units.
@@ -46,9 +47,9 @@ export default function ExplorerGames({
                 {g.placement}
               </span>
               {g.player ? (
-                <a href={withLang(g.player.href)} className="text-fg-primary hover:text-fg-bright hover:underline underline-offset-2 truncate max-w-[14rem]">
+                <AppLink href={withLang(g.player.href)} className="text-fg-primary hover:text-fg-bright hover:underline underline-offset-2 truncate max-w-[14rem]">
                   {g.player.name}<span className="text-fg-muted">#{g.player.tag}</span>
-                </a>
+                </AppLink>
               ) : <span className="text-fg-muted">{'—'}</span>}
               <span className="text-fg-muted tabular-nums">
                 {[regionShortLabel(g.region), rank, `${t('tft.explorer.x.lv')} ${g.level}`, roundLabel(g.round), g.patch].filter(Boolean).join(' · ')}

@@ -23,6 +23,7 @@ import UnitBuilds from '../../../components/tft/unit/UnitBuilds';
 import { ItemSlotsCard, SideCard, StarDistCard, TimelineCard, type TimelinePoint } from '../../../components/tft/unit/UnitSideCards';
 import { explorerTooThin, isBelowExplorerRanks, unitBasicBuilds, type UnitBasicSource } from '../../../lib/tft-unit-basic-builds';
 import { UNIT_DEFAULT_FILTERS, useUnitExplorer, type UnitExplorerFilters } from '../../../components/tft/unit/useUnitExplorer';
+import AppLink from '../../../components/AppLink';
 
 type SlotEntry = { item: string; count: number };
 type SlotData = { total: number; entries: SlotEntry[] };
@@ -172,7 +173,7 @@ export default function TftUnitDetailPage({ initial, info: initialInfo }: { init
           )}
           <div className="absolute inset-0 bg-gradient-to-r from-surface-base via-surface-base/85 to-surface-base/20" aria-hidden="true" />
           <div className="relative p-4 sm:p-6">
-            <a href={withLang(`/tft/units${listQuery({ region, bucket, days })}`)} className="inline-flex items-center py-1.5 -my-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.units')}</a>
+            <AppLink href={withLang(`/tft/units${listQuery({ region, bucket, days })}`)} className="inline-flex items-center py-1.5 -my-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.units')}</AppLink>
             <div className="flex flex-col md:flex-row md:items-end gap-4 md:gap-6 mt-3">
               <div className="flex items-center gap-4 min-w-0 flex-1">
                 <div className="relative shrink-0">
@@ -198,7 +199,7 @@ export default function TftUnitDetailPage({ initial, info: initialInfo }: { init
                       {champ.traits.map(tr => {
                         const icon = tftIconUrl(assets, assets?.traits[tr]?.icon);
                         return (
-                          <a
+                          <AppLink
                             key={tr}
                             href={withLang(traitPath(assets?.traits, tr))}
                             {...tipAttrs('trait', tr)}
@@ -206,7 +207,7 @@ export default function TftUnitDetailPage({ initial, info: initialInfo }: { init
                           >
                             {icon && <img src={icon} alt="" className="w-4 h-4" />}
                             {tftTraitLabelByName(assets, tftTraitDisplayName(assets, tr, lang) || prettyChar(tr), lang)}
-                          </a>
+                          </AppLink>
                         );
                       })}
                     </div>
@@ -223,7 +224,7 @@ export default function TftUnitDetailPage({ initial, info: initialInfo }: { init
               )}
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2 mt-4">
-              <a
+              <AppLink
                 href={withLang(buildExplorerUrl({ units: [id], bucket, region }))}
                 className="px-2.5 py-1.5 rounded text-xs bg-surface-raised border border-border-subtle text-fg-secondary hover:text-white hover:border-accent-a60 transition-colors flex items-center gap-1.5"
                 title={t('tft.drill.openInExplorer')}
@@ -233,7 +234,7 @@ export default function TftUnitDetailPage({ initial, info: initialInfo }: { init
                   <line x1="6.6" y1="6.6" x2="9.5" y2="9.5" strokeLinecap="round" />
                 </svg>
                 <span className="hidden sm:inline">{t('tft.drill.openInExplorer')}</span>
-              </a>
+              </AppLink>
               <TierFilter value={bucket} onChange={selectBucket} />
             </div>
           </div>

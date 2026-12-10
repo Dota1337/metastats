@@ -11,6 +11,7 @@ import { lolProfileHref } from './lib/tft-player-search';
 import { usePlayerSuggest } from './lib/usePlayerSuggest';
 import PlayerSuggestList from './components/PlayerSuggestList';
 import crest from './assets/brand/crest.png';
+import AppLink from './components/AppLink';
 
 interface Champion {
   id: string;
@@ -329,7 +330,7 @@ export default function Home({ initial = null }: {
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               {featuredChamps.map((champ, i) => (
-                <a
+                <AppLink
                   key={champ.id}
                   href={withLang(`/champions/${champ.id}`)}
                   className="card-3d glass rounded-xl overflow-hidden group cursor-pointer"
@@ -354,7 +355,7 @@ export default function Home({ initial = null }: {
                       </div>
                     </div>
                   </div>
-                </a>
+                </AppLink>
               ))}
             </div>
           )}
@@ -380,7 +381,7 @@ export default function Home({ initial = null }: {
                 ) : (
                   <div className="flex flex-col gap-1">
                     {recentPlayers.map((p, i) => (
-                      <a key={i} href={withLang(makePlayerLink(p))} className="flex items-center gap-3 p-2.5 rounded-lg hover:bg-white/5 transition-colors">
+                      <AppLink key={i} href={withLang(makePlayerLink(p))} className="flex items-center gap-3 p-2.5 rounded-lg hover:bg-white/5 transition-colors">
                         {p.profile_icon_id ? (
                           <DdragonImg
                             path={`img/profileicon/${p.profile_icon_id}.png`}
@@ -401,7 +402,7 @@ export default function Home({ initial = null }: {
                         {p.market_value && (
                           <div className="text-[#c89b3c] text-xs font-medium">{formatValue(p.market_value)}</div>
                         )}
-                      </a>
+                      </AppLink>
                     ))}
                   </div>
                 )}
@@ -447,7 +448,7 @@ export default function Home({ initial = null }: {
                     </div>
                   )}
                   {topPlayers.map((p, i) => (
-                    <a key={i} href={withLang(makePlayerLink(p))} className="flex flex-col sm:grid sm:grid-cols-5 gap-1 sm:gap-2 px-2 py-2.5 rounded-lg hover:bg-white/5 transition-colors border-b border-border-subtle/30 sm:border-0">
+                    <AppLink key={i} href={withLang(makePlayerLink(p))} className="flex flex-col sm:grid sm:grid-cols-5 gap-1 sm:gap-2 px-2 py-2.5 rounded-lg hover:bg-white/5 transition-colors border-b border-border-subtle/30 sm:border-0">
                       <div className="hidden sm:block text-fg-muted text-sm">{i + 1}</div>
                       <div className="text-white text-sm font-medium">
                         <span className="sm:hidden text-fg-muted mr-2">{i + 1}.</span>{p.summoner_name}
@@ -455,7 +456,7 @@ export default function Home({ initial = null }: {
                       <div className="text-[#c89b3c] text-sm font-medium sm:text-right">{formatValue(p.market_value)}</div>
                       <div className="text-fg-secondary text-xs sm:text-sm sm:text-right">{formatTier(p.tier, p.rank)} · {p.winrate}%</div>
                       <div className="hidden sm:block text-sm text-right">{p.winrate}%</div>
-                    </a>
+                    </AppLink>
                   ))}
                 </div>
 
@@ -466,10 +467,10 @@ export default function Home({ initial = null }: {
                   {gainers.length === 0 ? (
                     <div className="text-fg-muted text-xs text-center py-6">{t('home.noData')}</div>
                   ) : gainers.map((p, i) => (
-                    <a key={i} href={withLang(makePlayerLink(p))} className="flex items-center justify-between py-2 hover:bg-white/5 px-2 rounded-lg transition-colors">
+                    <AppLink key={i} href={withLang(makePlayerLink(p))} className="flex items-center justify-between py-2 hover:bg-white/5 px-2 rounded-lg transition-colors">
                       <span className="text-white text-sm">{p.summoner_name}</span>
                       <span className="text-green-400 text-sm font-medium">+{formatValue(p.change)}</span>
-                    </a>
+                    </AppLink>
                   ))}
                 </div>
 
@@ -480,10 +481,10 @@ export default function Home({ initial = null }: {
                   {losers.length === 0 ? (
                     <div className="text-fg-muted text-xs text-center py-6">{t('home.noData')}</div>
                   ) : losers.map((p, i) => (
-                    <a key={i} href={withLang(makePlayerLink(p))} className="flex items-center justify-between py-2 hover:bg-white/5 px-2 rounded-lg transition-colors">
+                    <AppLink key={i} href={withLang(makePlayerLink(p))} className="flex items-center justify-between py-2 hover:bg-white/5 px-2 rounded-lg transition-colors">
                       <span className="text-white text-sm">{p.summoner_name}</span>
                       <span className="text-red-400 text-sm font-medium">-{formatValue(-p.change)}</span>
-                    </a>
+                    </AppLink>
                   ))}
                 </div>
 

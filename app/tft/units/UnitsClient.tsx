@@ -26,6 +26,7 @@ import {
   type UnitItem, type UnitItemTone, type UnitRow,
 } from '../../lib/tft-unit-list';
 import { twinLabels } from '../../lib/tft-twin-labels';
+import AppLink from '../../components/AppLink';
 
 // Regeln der Liste (gezeigte Zeilen, Item-Farbe, Set-Start) stehen in
 // tft-unit-list.ts — die Companion-App bekommt dieselben vom Server.
@@ -223,7 +224,7 @@ export default function UnitsClient({ initialFilters, initial }: {
                 ? t('tft.shares.winShareTooltip.unit').replace('{share}', (u.winShare * 100).toFixed(1))
                 : undefined;
               return (
-                <a
+                <AppLink
                   key={u.characterId}
                   href={withLang(`/tft/units/${encodeURIComponent(u.characterId)}?bucket=${filters.bucket}&region=${filters.region}&days=${filters.days}`)}
                   className={`block md:grid ${deltaOn ? 'md:grid-cols-[2rem_3rem_1fr_5rem_5rem_5rem_5rem_5rem_4rem]' : 'md:grid-cols-[2rem_3rem_1fr_5rem_5rem_5rem_5rem_5rem]'} gap-3 px-4 py-2.5 md:items-center text-[13px] sm:text-sm hover:bg-white/5 border-t border-border-subtle`}
@@ -262,7 +263,7 @@ export default function UnitsClient({ initialFilters, initial }: {
                       <PatchDeltaCell delta={patchDeltaOf(delta.index, u.characterId)} pair={delta.pair} loading={delta.loading} label={deltaHeader(t, delta.pair)} />
                     )}
                   </div>
-                </a>
+                </AppLink>
               );
             })}
           </div>

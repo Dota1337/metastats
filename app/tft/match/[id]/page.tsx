@@ -14,6 +14,7 @@ import { formatStage } from '../../../lib/tft-stage';
 import { CURRENT_SET } from '../../../lib/current-set';
 import { tipAttrs, tipEnabled } from '../../../lib/tft-tip';
 import UnitUnlockLock from '../../../components/tft/UnitUnlockLock';
+import AppLink from '../../../components/AppLink';
 
 // Permanent URL for one TFT match. Reuses the same match-shaped data as the
 // inline expansion in MatchCard but laid out vertically for shareability —
@@ -159,13 +160,13 @@ function ParticipantCard({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             {slug ? (
-              <a
+              <AppLink
                 href={withLang(`/tft/player/${slug}?region=${region}`)}
                 className="text-white text-sm font-medium hover:text-accent truncate max-w-[160px] sm:max-w-none"
               >
                 {gameName}
                 {tagLine && <span className="text-fg-muted text-xs"> #{tagLine}</span>}
-              </a>
+              </AppLink>
             ) : (
               <span className="text-fg-muted text-sm font-mono">
                 {participant.puuid.slice(0, 10)}…
@@ -217,7 +218,7 @@ function ActivatedTraits({
         const styleColor = traitStyleColor(tr.style);
         const url = tftIconUrl(assets, info?.icon);
         return (
-          <a
+          <AppLink
             key={tr.name}
             href={withLang(traitPath(assets?.traits, tr.name))}
             {...tipAttrs('trait', tr.name, { set })}
@@ -226,7 +227,7 @@ function ActivatedTraits({
           >
             {url && <img src={url} alt={tftLabel(info!, lang)} className="w-3 h-3" />}
             <span>{tr.numUnits} {tftLabel(info, lang) || prettyTraitName(tr.name)}</span>
-          </a>
+          </AppLink>
         );
       })}
     </div>
@@ -254,7 +255,7 @@ function UnitTile({ unit, assets, set }: { unit: any; assets: TftAssetsBundle | 
       title={tipEnabled() ? undefined : tooltip}
       className="relative flex flex-col items-center gap-0.5 hover:scale-105 transition"
     >
-      <a
+      <AppLink
         href={withLang(`/tft/units/${encodeURIComponent(unit.characterId)}`)}
         className="after:absolute after:inset-0"
         {...tipAttrs('unit', unit.characterId, { star: unit.tier, set })}
@@ -273,7 +274,7 @@ function UnitTile({ unit, assets, set }: { unit: any; assets: TftAssetsBundle | 
             </div>
           )}
         </div>
-      </a>
+      </AppLink>
       {unit.items?.length > 0 && (
         <div className="flex gap-px">
           {unit.items.slice(0, 3).map((it: string, i: number) => {
@@ -281,14 +282,14 @@ function UnitTile({ unit, assets, set }: { unit: any; assets: TftAssetsBundle | 
             const iurl = tftIconUrl(assets, itemInfo?.icon);
             const itemName = tftLabel(itemInfo, lang) || it.replace(/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?(?:Item_)?/, '');
             return iurl ? (
-              <a
+              <AppLink
                 key={i}
                 href={withLang(`/tft/items/${encodeURIComponent(it)}`)}
                 {...tipAttrs('item', it, { set, title: itemName })}
                 className="relative z-10 hover:scale-125 transition-transform"
               >
                 <img src={iurl} alt={itemName} className="w-4 h-4 rounded-sm" />
-              </a>
+              </AppLink>
             ) : (
               <div key={i} className="w-4 h-4 rounded-sm bg-surface-overlay" title={it} />
             );
@@ -327,9 +328,9 @@ function AugmentColumn({ augments, assets, set }: { augments: string[]; assets: 
           </div>
         );
         return (
-          <a key={i} href={withLang(`/tft/augments/${encodeURIComponent(a)}`)} {...tipAttrs('augment', a, { set })}>
+          <AppLink key={i} href={withLang(`/tft/augments/${encodeURIComponent(a)}`)} {...tipAttrs('augment', a, { set })}>
             {inner}
-          </a>
+          </AppLink>
         );
       })}
     </div>

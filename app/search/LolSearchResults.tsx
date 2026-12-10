@@ -5,6 +5,7 @@ import Footer from '../components/Footer';
 import ApiUnavailable from '../components/ApiUnavailable';
 import { useI18n } from '../lib/i18n';
 import { lolProfileHref, tftRegionLabel, type PlayerHit } from '../lib/tft-player-search';
+import AppLink from '../components/AppLink';
 
 // Liste fuer /search. initialHits kommen aus den Namensverzeichnissen (exakter
 // Name). Ist die Liste leer, fragt die Seite Riot ueber die Standard-Tags;
@@ -86,7 +87,7 @@ export default function LolSearchResults({ q, initialHits }: { q: string; initia
               const region = tftRegionLabel(h.region);
               return (
                 <li key={`${h.gameName}#${h.tagLine}@${h.region}`}>
-                  <a
+                  <AppLink
                     href={withLang(lolProfileHref(h))}
                     className="flex items-center justify-between gap-3 min-h-14 px-4 py-3 rounded-lg bg-surface-base border border-border-subtle hover:border-brand transition-colors"
                   >
@@ -94,7 +95,7 @@ export default function LolSearchResults({ q, initialHits }: { q: string; initia
                       {h.gameName}<span className="text-fg-secondary">#{h.tagLine}</span>
                     </span>
                     {region && <span className="shrink-0 px-2 py-0.5 rounded bg-surface-raised text-xs text-white font-medium">{region}</span>}
-                  </a>
+                  </AppLink>
                 </li>
               );
             })}

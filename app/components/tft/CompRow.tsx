@@ -22,6 +22,7 @@ import { deltaTooltip } from './PatchDeltaCell';
 import { tipAttrs } from '../../lib/tft-tip';
 import UnitUnlockLock from './UnitUnlockLock';
 import UnitHeroBadge from './UnitHeroBadge';
+import AppLink from '../AppLink';
 
 // Dense, scannable row layout for /tft/comps. Replaces the narrative
 // CompCard so pros can survey 20+ comps at a glance — avg-placement is
@@ -561,7 +562,7 @@ export default function CompRow({
                 key={u.characterId}
                 className="flex flex-col items-center gap-1 flex-shrink-0"
               >
-                <a
+                <AppLink
                   href={withLang(`/tft/units/${encodeURIComponent(u.characterId)}`)}
                   onClick={e => e.stopPropagation()}
                   className="w-10 h-10 rounded-md border-2 overflow-hidden block hover:scale-110 transition-transform relative shadow-sm focus-visible:ring-2 focus-visible:ring-accent-a60"
@@ -581,14 +582,14 @@ export default function CompRow({
                       ×2
                     </div>
                   )}
-                </a>
+                </AppLink>
                 {items.length > 0 && (
                   <div className="flex items-center gap-[2px]">
                     {items.map(it => {
                       const meta = findItem(assets, it.apiName);
                       const iconUrl = tftIconUrl(assets, meta?.icon);
                       return (
-                        <a
+                        <AppLink
                           key={it.apiName}
                           href={withLang(`/tft/items/${encodeURIComponent(it.apiName)}`)}
                           onClick={e => e.stopPropagation()}
@@ -596,7 +597,7 @@ export default function CompRow({
                           {...tipAttrs('item', it.apiName, { title: tftLabel(meta, lang) || it.apiName })}
                         >
                           {iconUrl && <img src={iconUrl} alt={tftLabel(meta, lang) || it.apiName} className="w-full h-full object-cover" />}
-                        </a>
+                        </AppLink>
                       );
                     })}
                   </div>

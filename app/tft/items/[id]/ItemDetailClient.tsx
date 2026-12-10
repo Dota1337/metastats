@@ -20,6 +20,7 @@ import CompFamilyListHeader, { type CompHeaderSort } from '../../../components/t
 import StatsListPending from '../../../components/tft/StatsListPending';
 import { tipAttrs } from '../../../lib/tft-tip';
 import { UnitLockFrame } from '../../../components/tft/UnitUnlockLock';
+import AppLink from '../../../components/AppLink';
 
 /** Kombination aus /api/tft/items?id= (itemSetCombos, Migration 0115). */
 interface ItemCombo { items: string[]; games: number; avgPlacement: number | null; top4Rate: number | null }
@@ -197,7 +198,7 @@ export default function TftItemDetailPage({ initial, texts }: { initial: ItemDet
       <Nav active="items" />
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 py-6">
         <div className="bg-surface-base border border-border-subtle rounded-lg p-5 mb-5">
-          <a href={withLang(`/tft/items${listQuery({ region, bucket, days })}`)} className="inline-flex items-center py-1.5 -my-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.items')}</a>
+          <AppLink href={withLang(`/tft/items${listQuery({ region, bucket, days })}`)} className="inline-flex items-center py-1.5 -my-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.items')}</AppLink>
           <div className="flex items-center gap-4 mt-2">
             {url ? (
               <img src={url} alt={tftLabel(itemMeta, lang)} className="w-16 h-16 rounded-lg border-2 border-accent" />
@@ -231,7 +232,7 @@ export default function TftItemDetailPage({ initial, texts }: { initial: ItemDet
                   const compUrl = tftIconUrl(assets, compMeta?.icon);
                   return (
                     <div key={i} className="flex items-center gap-3">
-                      <a
+                      <AppLink
                         href={withLang(`/tft/items/${encodeURIComponent(compId)}?bucket=${bucket}`)}
                         {...tipAttrs('item', compId, { title: tftLabel(compMeta, lang) || compId })}
                         className="flex items-center gap-2 bg-surface-raised border border-border-subtle rounded px-2 py-1 hover:border-accent-a50"
@@ -242,7 +243,7 @@ export default function TftItemDetailPage({ initial, texts }: { initial: ItemDet
                           <div className="w-8 h-8 rounded bg-surface-overlay" />
                         )}
                         <span className="text-white text-xs">{tftLabel(compMeta, lang) || prettyApi(compId)}</span>
-                      </a>
+                      </AppLink>
                       {i === 0 && <span className="text-accent text-lg font-medium">+</span>}
                     </div>
                   );
@@ -258,7 +259,7 @@ export default function TftItemDetailPage({ initial, texts }: { initial: ItemDet
         </div>
 
         <div className="flex justify-start items-center gap-2 mb-4">
-          <a
+          <AppLink
             href={withLang(buildExplorerUrl({ items: [id], bucket }))}
             className="px-2.5 py-1.5 rounded text-xs bg-surface-raised border border-border-subtle text-fg-secondary hover:text-white hover:border-accent-a60 transition-colors flex items-center gap-1.5"
             title={t('tft.drill.openInExplorer')}
@@ -268,7 +269,7 @@ export default function TftItemDetailPage({ initial, texts }: { initial: ItemDet
               <line x1="6.6" y1="6.6" x2="9.5" y2="9.5" strokeLinecap="round" />
             </svg>
             <span className="hidden sm:inline">{t('tft.drill.openInExplorer')}</span>
-          </a>
+          </AppLink>
           <TierFilter value={bucket} onChange={selectBucket} />
         </div>
 
@@ -318,7 +319,7 @@ export default function TftItemDetailPage({ initial, texts }: { initial: ItemDet
                       const churl = tftChampionTileUrl(assets, ch);
                       const cost = (ch as any)?.cost ?? 1;
                       return (
-                        <a
+                        <AppLink
                           key={u.characterId}
                           href={withLang(`/tft/units/${encodeURIComponent(u.characterId)}?bucket=${bucket}`)}
                           className={`grid ${carrierCols} gap-2 items-center px-3 py-1.5 text-xs hover:bg-white/5 border-t border-border-subtle`}
@@ -343,7 +344,7 @@ export default function TftItemDetailPage({ initial, texts }: { initial: ItemDet
                           )}
                           <div className="text-right text-[#3ecf8e] tabular-nums">{u.top4Rate != null ? `${(u.top4Rate * 100).toFixed(0)}%` : '—'}</div>
                           <div className="text-right text-fg-muted tabular-nums">{u.games}</div>
-                        </a>
+                        </AppLink>
                       );
                     })}
                   </div>
@@ -367,7 +368,7 @@ export default function TftItemDetailPage({ initial, texts }: { initial: ItemDet
                       const im = assets?.items[it];
                       const iurl = tftIconUrl(assets, im?.icon);
                       return iurl ? (
-                        <a
+                        <AppLink
                           key={j}
                           href={withLang(`/tft/items/${encodeURIComponent(it)}?bucket=${bucket}`)}
                           onClick={e => e.stopPropagation()}
@@ -375,7 +376,7 @@ export default function TftItemDetailPage({ initial, texts }: { initial: ItemDet
                           className="flex-shrink-0 hover:scale-110 transition-transform"
                         >
                           <img src={iurl} alt={tftLabel(im, lang) || it} className={`w-7 h-7 rounded ${it === id ? 'ring-2 ring-accent' : ''}`} />
-                        </a>
+                        </AppLink>
                       ) : (
                         <div key={j} className="w-7 h-7 flex-shrink-0 rounded bg-surface-overlay" />
                       );
@@ -425,7 +426,7 @@ export default function TftItemDetailPage({ initial, texts }: { initial: ItemDet
               {siblings.map(([k, v]) => {
                 const sUrl = tftIconUrl(assets, v.icon);
                 return (
-                  <a
+                  <AppLink
                     key={k}
                     href={withLang(`/tft/items/${encodeURIComponent(k)}?bucket=${bucket}`)}
                     {...tipAttrs('item', k)}
@@ -437,7 +438,7 @@ export default function TftItemDetailPage({ initial, texts }: { initial: ItemDet
                       <div className="w-8 h-8 rounded bg-surface-overlay" />
                     )}
                     <span className="text-white text-[11px] truncate">{tftLabel(v, lang)}</span>
-                  </a>
+                  </AppLink>
                 );
               })}
             </div>

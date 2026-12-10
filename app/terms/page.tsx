@@ -2,6 +2,7 @@
 import Nav from '../components/Nav';
 import Footer from '../components/Footer';
 import { useI18n } from '../lib/i18n';
+import AppLink from '../components/AppLink';
 
 // Nutzungsbedingungen der Website (Riot verlangt fuer die Riot-Anmeldung eine
 // Terms-URL). Stand 14.11.2026: Konten mit E-Mail, Discord oder Riot,
@@ -92,8 +93,8 @@ export default function TermsPage() {
             <h2 className={h2}>11. {t('legal.terms.contactHeading')}</h2>
             <p>{t('legal.terms.contactText')}</p>
             <p className="mt-2">
-              info@metastats.gg · <a href={withLang('/impressum')} className={LINK}>{t('legal.imprint')}</a>
-              {' · '}<a href={withLang('/datenschutz')} className={LINK}>{t('legal.privacy')}</a>
+              info@metastats.gg · <AppLink href={withLang('/impressum')} className={LINK}>{t('legal.imprint')}</AppLink>
+              {' · '}<AppLink href={withLang('/datenschutz')} className={LINK}>{t('legal.privacy')}</AppLink>
             </p>
           </div>
         </section>

@@ -22,6 +22,7 @@ import { compPath } from '../../../lib/tft-comp-path';
 import { computeRoles, componentCheckFromItems, namedCarries, sortUnitsByImportance } from '../../../lib/tft-comp-roles';
 import { tipAttrs, tipEnabled } from '../../../lib/tft-tip';
 import UnitUnlockLock, { UnitLockFrame } from '../../../components/tft/UnitUnlockLock';
+import AppLink from '../../../components/AppLink';
 
 // Comp-Comparison-View — zwei Comps nebeneinander. Zugang via URL-Param
 // `?a=<slug>&b=<slug>` oder Compare-Button der Liste.
@@ -256,7 +257,7 @@ export default function TftCompsComparePage() {
     <main className="min-h-screen bg-surface-page">
       <Nav active="comps" />
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6">
-        <a href={withLang(`/tft/comps${listQuery({ region, bucket, days })}`)} className="inline-flex items-center py-1.5 -my-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.comps')}</a>
+        <AppLink href={withLang(`/tft/comps${listQuery({ region, bucket, days })}`)} className="inline-flex items-center py-1.5 -my-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.comps')}</AppLink>
 
         <div className="flex flex-wrap items-center justify-between gap-3 mt-2 mb-5">
           <h1 className="text-white text-xl font-medium">{t('tft.compare.title')}</h1>
@@ -271,12 +272,12 @@ export default function TftCompsComparePage() {
             <div className="text-fg-muted text-xs mt-2 leading-relaxed">
               {t('tft.compare.pickTwo.hint')}
             </div>
-            <a
+            <AppLink
               href={withLang("/tft/comps")}
               className="inline-block mt-3 px-3 py-1.5 text-xs bg-accent-fill text-white rounded hover:bg-accent-fill-hover transition-colors"
             >
               {t('tft.compare.goToList')}
-            </a>
+            </AppLink>
           </div>
         )}
 
@@ -568,12 +569,12 @@ function OpponentList({
               </>
             );
             return e.slug ? (
-              <a
+              <AppLink
                 key={e.fam}
                 href={withLang(`${compPath(e.slug)}?bucket=${bucket}`)}
                 title={tipEnabled() ? undefined : `${traitName} · ${carryName}`}
                 className="flex items-center gap-2 hover:opacity-80 transition"
-              >{body}</a>
+              >{body}</AppLink>
             ) : (
               <div key={e.fam} title={tipEnabled() ? undefined : `${traitName} · ${carryName}`} className="flex items-center gap-2">{body}</div>
             );

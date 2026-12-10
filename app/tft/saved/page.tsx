@@ -7,6 +7,7 @@ import { listBookmarks, removeBookmark, type Bookmark } from '../../lib/bookmark
 import { useI18n } from '../../lib/i18n';
 import { legacyTftPlayerSlug } from '../../lib/og/slugs';
 import { compPath } from '../../lib/tft-comp-path';
+import AppLink from '../../components/AppLink';
 
 // Local-only saved view. Reads from window.localStorage on mount and
 // re-reads on the `metastats:bookmarks:change` event so toggles elsewhere
@@ -87,12 +88,12 @@ function Section({
               key={`${b.type}-${b.region || ''}-${b.key}`}
               className="flex items-center gap-2 bg-surface-base border border-border-subtle rounded p-2"
             >
-              <a
+              <AppLink
                 href={withLang(hrefOf(b))}
                 className="flex-1 min-w-0 text-white text-sm truncate hover:text-accent transition-colors"
               >
                 {b.label}
-              </a>
+              </AppLink>
               {b.region && (
                 <span className="text-[10px] uppercase text-fg-muted tabular-nums">{b.region}</span>
               )}

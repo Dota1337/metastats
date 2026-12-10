@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useI18n, LOCALE_MAP } from '../../lib/i18n';
 import { formatPrize, formatUsd } from '../../lib/prize-format';
 import type { PlayerTournamentHistory as History } from '../../lib/tft-tournament-history';
+import AppLink from '../AppLink';
 
 // Turnierhistorie auf der Spielerseite (2026-09-28) — fuer ALLE Spieler, nicht
 // nur verifizierte Pros. Quelle: /api/tft/player-tournaments (Liquipedia-
@@ -77,13 +78,13 @@ export default function PlayerTournamentHistory({ puuid }: { puuid: string }) {
               <div className="font-medium tabular-nums" style={{ color: placeColor(e.placeMin) }}>{e.place || '—'}</div>
               <div className="min-w-0 truncate text-white">
                 {e.href ? (
-                  <a
+                  <AppLink
                     href={withLang(e.href)}
                     {...(e.internal ? {} : { target: '_blank', rel: 'noreferrer' })}
                     className="hover:text-series-purple-soft"
                   >
                     {e.tournament}
-                  </a>
+                  </AppLink>
                 ) : e.tournament}
               </div>
               <div className="text-fg-muted hidden sm:block">{e.tier || '—'}</div>

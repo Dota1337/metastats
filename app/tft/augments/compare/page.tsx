@@ -11,6 +11,7 @@ import { loadAugmentStages, type AugmentStagesOverride } from '../../../lib/tft-
 import { compPath } from '../../../lib/tft-comp-path';
 import { tipAttrs } from '../../../lib/tft-tip';
 import { UnitLockFrame } from '../../../components/tft/UnitUnlockLock';
+import AppLink from '../../../components/AppLink';
 
 // Augment-Compare-View — zwei Augments nebeneinander mit Tier-Badge,
 // Description und Reverse-Lookup auf Comps die sie spielen. User-Flow
@@ -45,7 +46,7 @@ export default function TftAugmentsComparePage() {
     <main className="min-h-screen bg-surface-page">
       <Nav active="augments" />
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6">
-        <a href={withLang("/tft/augments")} className="inline-flex items-center py-1.5 -my-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.augments')}</a>
+        <AppLink href={withLang("/tft/augments")} className="inline-flex items-center py-1.5 -my-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.augments')}</AppLink>
 
         <h1 className="text-white text-xl font-medium mt-2 mb-5">{t('tft.augmentsCompare.title')}</h1>
 
@@ -55,12 +56,12 @@ export default function TftAugmentsComparePage() {
             <div className="text-fg-muted text-xs mt-2 leading-relaxed">
               {t('tft.augmentsCompare.pickTwo.hint')}
             </div>
-            <a
+            <AppLink
               href={withLang("/tft/augments")}
               className="inline-block mt-3 px-3 py-1.5 text-xs bg-accent-fill text-white rounded hover:bg-accent-fill-hover transition-colors"
             >
               {t('tft.augmentsCompare.goToList')}
-            </a>
+            </AppLink>
           </div>
         )}
 
@@ -180,7 +181,7 @@ function AugmentPanel({
               const carryUrl = tftChampionTileUrl(assets, carryChamp);
               const compSlug = `${m.trait}@6_${m.carry}`;
               return (
-                <a
+                <AppLink
                   key={`${m.trait}__${m.carry}`}
                   href={withLang(compPath(compSlug))}
                   className="flex items-center gap-2 p-2 rounded bg-surface-raised border border-border-subtle hover:border-accent-a50 transition-colors"
@@ -206,7 +207,7 @@ function AugmentPanel({
                       {m.guide.difficulty}
                     </span>
                   )}
-                </a>
+                </AppLink>
               );
             })}
             {matchingComps.length > 6 && (

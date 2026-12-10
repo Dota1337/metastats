@@ -11,6 +11,7 @@ import { tipAttrs } from '../../lib/tft-tip';
 import UnitUnlockLock from './UnitUnlockLock';
 import type { CompBoardResponse } from '../../api/tft/comps/board/route';
 import type { CompanionEarlyBoard } from '../../lib/companion-types';
+import AppLink from '../AppLink';
 
 // Aufstellungsbrett unter einer Zeile der Comp-Liste und oben auf der
 // Comp-Detailseite, aufgebaut wie die Positions-Box bei MetaTFT: Reiter je
@@ -236,7 +237,7 @@ function EarlyUnitTile({ apiName, assets }: { apiName: string; assets: TftAssets
   const cost = champ?.cost ?? 1;
   // Kosten 0 = keine Shop-Einheit (z. B. Pflanzen) → kein Kostenrahmen.
   return (
-    <a
+    <AppLink
       href={withLang(`/tft/units/${encodeURIComponent(apiName)}`)}
       className={`relative block w-8 h-8 rounded border-2 overflow-hidden bg-surface-overlay hover:scale-105 transition${cost === 0 ? ' border-border-subtle' : ''}`}
       style={cost === 0 ? undefined : { borderColor: costColor(cost) }}
@@ -244,7 +245,7 @@ function EarlyUnitTile({ apiName, assets }: { apiName: string; assets: TftAssets
     >
       {url && <img src={url} alt={name} className="w-full h-full object-cover" loading="lazy" />}
       <UnitUnlockLock assets={assets} id={apiName} />
-    </a>
+    </AppLink>
   );
 }
 

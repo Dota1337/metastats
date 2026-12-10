@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useI18n, LANGUAGES } from '../lib/i18n';
+import AppLink from './AppLink';
 
 // Footer with legal links, language switch, and a disclaimer. Replaces the
 // one-line "metastats.gg · disclaimer" stub that was on every page. Kept
@@ -21,9 +22,9 @@ export default function Footer() {
         </div>
 
         <nav className="flex flex-wrap items-center gap-x-4 gap-y-1 justify-center" aria-label="legal links">
-          <a href={withLang("/impressum")} className="hover:text-white transition">{t('legal.imprint')}</a>
-          <a href={withLang("/datenschutz")} className="hover:text-white transition">{t('legal.privacy')}</a>
-          <a href={withLang("/terms")} className="hover:text-white transition">{t('legal.terms')}</a>
+          <AppLink href={withLang("/impressum")} className="hover:text-white transition">{t('legal.imprint')}</AppLink>
+          <AppLink href={withLang("/datenschutz")} className="hover:text-white transition">{t('legal.privacy')}</AppLink>
+          <AppLink href={withLang("/terms")} className="hover:text-white transition">{t('legal.terms')}</AppLink>
         </nav>
 
         <div className="flex items-center sm:justify-end relative">

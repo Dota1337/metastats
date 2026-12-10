@@ -8,6 +8,7 @@ import TftHero from '../../components/tft/TftHero';
 import { useI18n } from '../../lib/i18n';
 import { notFound } from 'next/navigation';
 import { TFT_PROS_ENABLED } from '../../lib/feature-flags';
+import AppLink from '../../components/AppLink';
 
 // TFT pro player directory with multi-source classification.
 // Default-View: TPC + Tournament Pros (the "verified" set). Streamer + Historic
@@ -300,7 +301,7 @@ function ProsDirectory() {
                 ? earningSourcesNonZero.map(([src, v]) => `${src}: ${formatEarnings(Number(v))}`).join(' · ')
                 : undefined;
               return (
-                <a
+                <AppLink
                   key={p.puuid ?? p.pro_name}
                   href={withLang(slug ? `/tft/player/${slug}?region=${p.region}` : undefined)}
                   className="grid grid-cols-[2.5rem_1fr_5.5rem_6rem_4rem_5rem_3rem] gap-2 px-4 py-2 items-center text-xs hover:bg-white/5 border-t border-border-subtle"
@@ -382,7 +383,7 @@ function ProsDirectory() {
                       </a>
                     )}
                   </div>
-                </a>
+                </AppLink>
               );
             })}
           </div>

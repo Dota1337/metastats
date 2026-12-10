@@ -70,6 +70,7 @@ import { DayOptions, RankOptions, RegionOptions } from '../../../components/tft/
 import { tipAttrs, tipEnabled } from '../../../lib/tft-tip';
 import UnitUnlockLock, { UnitLockFrame } from '../../../components/tft/UnitUnlockLock';
 import UnitHeroBadge from '../../../components/tft/UnitHeroBadge';
+import AppLink from '../../../components/AppLink';
 
 // Sample-Validity-Gate: Cards unter dieser Games-Schwelle werden dezent
 // grayed-out + Low-Sample-Badge bekommen (data-skeptic-Befund 2026-06-21:
@@ -470,7 +471,7 @@ export default function TftCompDetailPage({ initial, routeKey, fallbackTitle = n
                   .map(it => tftLabel(assets.items[it], lang) || it.replace(/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?(?:Item_)?/, ''))
                   .join(' · ');
                 return (
-                  <a
+                  <AppLink
                     key={c.component}
                     href={withLang(`/tft/items/${encodeURIComponent(c.component)}?bucket=${bucket}`)}
                     {...tipAttrs('item', c.component, { title: `${tftLabel(meta, lang) || c.component} — ${t('tft.comp.componentInItems')}: ${fromItemsTitle}` })}
@@ -494,7 +495,7 @@ export default function TftCompDetailPage({ initial, routeKey, fallbackTitle = n
                       <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
                     </div>
                     <div className="text-fg-secondary text-[11px] tabular-nums">{pct}%</div>
-                  </a>
+                  </AppLink>
                 );
               })}
             </div>
@@ -607,8 +608,8 @@ export default function TftCompDetailPage({ initial, routeKey, fallbackTitle = n
             bei 1440 px nicht), rechts Anteil + „Alle Spiele | Perfekt getroffen“.
             Anteil und Umschalter brechen nur gemeinsam um. */}
         <div className="flex flex-wrap items-center gap-2 mb-4">
-          <a href={withLang(`${TFT_HOME}${listQuery({ region, bucket, days })}`)} className="mr-2 inline-flex items-center py-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.comps')}</a>
-          <a
+          <AppLink href={withLang(`${TFT_HOME}${listQuery({ region, bucket, days })}`)} className="mr-2 inline-flex items-center py-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.comps')}</AppLink>
+          <AppLink
             href={withLang(`/tft/comps?compareA=${encodeURIComponent(trendSlug ?? slug)}`)}
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-surface-raised border border-border-subtle text-fg-secondary hover:text-white hover:border-accent-a50 text-xs transition-colors"
             title={t('tft.compare.fromDetail')}
@@ -620,7 +621,7 @@ export default function TftCompDetailPage({ initial, routeKey, fallbackTitle = n
               <path d="M21 13v2a4 4 0 0 1-4 4H3" />
             </svg>
             <span className="hidden sm:inline">{t('tft.compare.fromDetail')}</span>
-          </a>
+          </AppLink>
           <select
             value={bucket}
             onChange={e => selectBucket(tierBucketFromParam(e.target.value))}
@@ -778,7 +779,7 @@ export default function TftCompDetailPage({ initial, routeKey, fallbackTitle = n
                                     const meta = findItem(assets, it);
                                     const url = tftIconUrl(assets, meta?.icon);
                                     return (
-                                      <a
+                                      <AppLink
                                         key={j}
                                         href={withLang(`/tft/items/${encodeURIComponent(it)}?bucket=${bucket}`)}
                                         {...tipAttrs('item', it, { title: tftLabel(meta, lang) || it })}
@@ -789,7 +790,7 @@ export default function TftCompDetailPage({ initial, routeKey, fallbackTitle = n
                                         ) : (
                                           <div className="w-8 h-8 rounded bg-surface-overlay" />
                                         )}
-                                      </a>
+                                      </AppLink>
                                     );
                                   })}
                                 </div>
@@ -901,7 +902,7 @@ export default function TftCompDetailPage({ initial, routeKey, fallbackTitle = n
                                     const items = shownItems(u, rowRoles, isComponent, 3);
                                     return (
                                       <div key={u.characterId} className="flex flex-col items-center gap-1 flex-shrink-0">
-                                        <a
+                                        <AppLink
                                           href={withLang(`/tft/units/${encodeURIComponent(u.characterId)}?bucket=${bucket}`)}
                                           className="w-10 h-10 rounded-md border-2 overflow-hidden block hover:scale-110 transition-transform shadow-sm relative"
                                           style={{ borderColor: isCarry ? '#c39bff' : costColor(cost) }}
@@ -910,21 +911,21 @@ export default function TftCompDetailPage({ initial, routeKey, fallbackTitle = n
                                           {url && <img src={url} alt={tftLabel(ch, lang) || ''} className="w-full h-full object-cover" />}
                                           <UnitUnlockLock assets={assets} id={u.characterId} />
                                           <UnitHeroBadge assets={assets} unit={u} items={items.map(it => it.apiName)} />
-                                        </a>
+                                        </AppLink>
                                         {items.length > 0 && (
                                           <div className="flex items-center gap-[2px]">
                                             {items.map(it => {
                                               const meta = findItem(assets, it.apiName);
                                               const iconUrl = tftIconUrl(assets, meta?.icon);
                                               return (
-                                                <a
+                                                <AppLink
                                                   key={it.apiName}
                                                   href={withLang(`/tft/items/${encodeURIComponent(it.apiName)}`)}
                                                   className="w-[14px] h-[14px] rounded-sm bg-surface-sunken border border-border-subtle overflow-hidden block hover:border-[#c39bff]/60"
                                                   {...tipAttrs('item', it.apiName, { title: tftLabel(meta, lang) || it.apiName })}
                                                 >
                                                   {iconUrl && <img src={iconUrl} alt={tftLabel(meta, lang) || it.apiName} className="w-full h-full object-cover" />}
-                                                </a>
+                                                </AppLink>
                                               );
                                             })}
                                           </div>
@@ -1235,7 +1236,7 @@ function MatchupColumn({ title, color, edges, assets, bucket, days, t }: {
             const augApiName = augSlug ? compDefiningAugmentApiNameFromSlug(augSlug) : null;
             const augName = (augApiName && assets ? assets.items[augApiName]?.name : null) || augSlug;
             return (
-              <a
+              <AppLink
                 key={e.opponent}
                 href={withLang(`${compPath(e.opponent)}?bucket=${bucket}${daysQ}`)}
                 title={tipEnabled() ? undefined : `${traitName} · ${carryName}`}
@@ -1273,7 +1274,7 @@ function MatchupColumn({ title, color, edges, assets, bucket, days, t }: {
                   <span className="text-xs tabular-nums font-medium" style={{ color }}>{(e.winRate * 100).toFixed(0)}%</span>
                   <span className="text-fg-faint text-[11px] tabular-nums">{e.games}</span>
                 </div>
-              </a>
+              </AppLink>
             );
           })}
         </div>

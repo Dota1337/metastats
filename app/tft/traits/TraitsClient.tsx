@@ -21,6 +21,7 @@ import TftHero from '../../components/tft/TftHero';
 import { heroPatch } from '../../lib/tft-patch-label';
 import { setStartTraitIds, withSetStartRows } from '../../lib/tft-set-start-rows';
 import type { TftAssetsBundle } from '../../lib/tft-cdragon';
+import AppLink from '../../components/AppLink';
 
 export interface TraitRow {
   name: string;
@@ -182,7 +183,7 @@ export default function TraitsClient({ initialFilters, initial }: {
                 ? traitTierMinUnits(assets, g.bestName, g.bestActivation) : null;
               const bestUnits = bestN != null ? `${bestN}${traitTierSuffix(t, assets, g.bestName, g.bestActivation!, true)}` : null;
               return (
-                <a
+                <AppLink
                   key={g.name}
                   href={withLang(`${traitPath(assets?.traits, g.name)}?bucket=${filters.bucket}&region=${filters.region}`)}
                   className={`block md:grid ${deltaOn ? 'md:grid-cols-[3rem_1fr_10rem_4rem_5rem_5rem_5rem_5rem_4rem]' : 'md:grid-cols-[3rem_1fr_10rem_4rem_5rem_5rem_5rem_5rem]'} gap-3 px-4 py-2.5 md:items-center text-[13px] sm:text-sm border-t border-border-subtle hover:bg-white/5`}
@@ -221,7 +222,7 @@ export default function TraitsClient({ initialFilters, initial }: {
                       />
                     )}
                   </div>
-                </a>
+                </AppLink>
               );
             })}
           </div>

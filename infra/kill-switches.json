@@ -749,6 +749,17 @@
       "pruefen_ab": "2027-12-10"
     },
     {
+      "name": "NEXT_PUBLIC_CLIENT_NAV",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): interne Links (AppLink) sind wieder normale <a>-Links, jeder Klick laedt die ganze Seite neu (wirkt nach Redeploy).",
+      "eingefuehrt": "2026-12-10",
+      "pruefen_ab": "2027-02-10",
+      "memory": [
+        "reference_lang_paths"
+      ]
+    },
+    {
       "name": "NEXT_PUBLIC_COMP_READABLE",
       "art": "notschalter",
       "dauer": "laeuft-ab",

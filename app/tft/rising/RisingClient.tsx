@@ -16,6 +16,7 @@ import { tipAttrs } from '../../lib/tft-tip';
 import { UnitLockFrame } from '../../components/tft/UnitUnlockLock';
 import { queryString, risingQuery, sameQuery, RISING_START } from '../../lib/page-start-queries';
 import type { RisingStart } from '../../lib/seo/page-start-tft';
+import AppLink from '../../components/AppLink';
 
 // Aufsteiger nach MetaTFT-Logik (/rising). Die URL-Form MUSS zu
 // scripts/warm-tft-stats-cache.mjs passen (days vor region), sonst trifft die
@@ -142,7 +143,7 @@ export default function RisingClient({ initial }: { initial: RisingStart | null 
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2">
                   <span className="text-fg-muted text-xs tabular-nums w-6 font-medium">#{idx + 1}</span>
                   <RankEmblem tier={p.after.tier} label={tierName(p.after.tier)} className="w-8 h-8 -my-1" />
-                  <a
+                  <AppLink
                     href={withLang(p.gameName
                       ? p.tagLine
                         ? tftProfileHref({ puuid: p.puuid, gameName: p.gameName, tagLine: p.tagLine, region: p.region })
@@ -151,7 +152,7 @@ export default function RisingClient({ initial }: { initial: RisingStart | null 
                     className="text-white font-medium hover:text-[#a892ff] truncate min-w-0 flex-1"
                   >
                     {display}{p.tagLine ? <span className="text-fg-muted">#{p.tagLine}</span> : null}
-                  </a>
+                  </AppLink>
                   <span className="text-[9px] uppercase tracking-widest px-1.5 py-0.5 rounded border border-border-subtle text-fg-secondary">
                     {p.region}
                   </span>

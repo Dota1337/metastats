@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useI18n } from '../lib/i18n';
+import AppLink from './AppLink';
 
 // Cookie consent banner. The site only sets one functional cookie
 // (the language pref via LANG_COOKIE) which is essential under TTDSG §25
@@ -41,9 +42,9 @@ export default function CookieBanner() {
       </div>
       <p className="text-fg-secondary text-xs leading-relaxed mb-3">
         {t('cookie.body')}{' '}
-        <a href={withLang("/datenschutz")} className="text-brand-text hover:underline">
+        <AppLink href={withLang("/datenschutz")} className="text-brand-text hover:underline">
           {t('legal.privacy')}
-        </a>
+        </AppLink>
         .
       </p>
       <div className="flex gap-2">

@@ -7,6 +7,7 @@ import { useI18n, LOCALE_MAP } from '../../lib/i18n';
 import TftHero from '../../components/tft/TftHero';
 import { rankTierColor } from '../../lib/rank-format';
 import { queryString, sameQuery, tftLeaderboardQuery, TFT_LEADERBOARD_START } from '../../lib/page-start-queries';
+import AppLink from '../../components/AppLink';
 
 export interface Player {
   rank: number | null; puuid: string; region?: string;
@@ -363,7 +364,7 @@ export default function TftLeaderboardClient({ initial }: { initial: TftLeaderbo
               const slug = p.gameName ? `${encodeURIComponent(p.gameName)}--${encodeURIComponent(p.tagLine || 'EUW')}` : null;
               const mv = marketValues.get(mvKey(p));
               return (
-                <a
+                <AppLink
                   key={`${rowRegion(p)}:${p.puuid}`}
                   href={withLang(slug ? `/tft/player/${slug}?region=${rowRegion(p)}` : '#')}
                   className={`block sm:grid ${gridCls} gap-2 px-4 py-2 sm:items-center text-sm hover:bg-white/5 border-t border-border-subtle`}
@@ -402,7 +403,7 @@ export default function TftLeaderboardClient({ initial }: { initial: TftLeaderbo
                       : <span className="text-fg-muted">—</span>
                     )}
                   </div>
-                </a>
+                </AppLink>
               );
             })}
           </div>

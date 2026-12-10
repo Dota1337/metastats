@@ -26,6 +26,7 @@ const PerformanceCharts = dynamic(() => import('../../components/PerformanceChar
 const RadarStats = dynamic(() => import('../../components/RadarStats'), { ssr: false });
 const MarketValueChart = dynamic(() => import('../../components/MarketValueChart'), { ssr: false });
 import AICoach from '../../components/AICoach';
+import AppLink from '../../components/AppLink';
 
 // Kopf aus unseren Quellen, solange das Profil laedt (SEO-Plan Schritt 7): der
 // Name steht als h1 schon im ersten HTML. Markup wie die obere Zeile des fertigen
@@ -668,12 +669,12 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
                   {proInfo.mainAccount && (
                     <div className="flex items-center gap-3 bg-surface-raised border border-accent-a30 rounded p-3">
                       <div className="text-[10px] text-accent font-bold uppercase tracking-wider w-10 shrink-0">Main</div>
-                      <a
+                      <AppLink
                         href={withLang(`/player/${encodeURIComponent(proInfo.mainAccount.name)}--${encodeURIComponent(proInfo.mainAccount.tag)}?region=${proInfo.mainAccount.region === 'kr' ? 'kr' : proInfo.mainAccount.region === 'na' ? 'na1' : 'euw1'}`)}
                         className="text-white hover:text-accent font-medium text-sm transition-colors"
                       >
                         {proInfo.mainAccount.name}<span className="text-fg-muted">#{proInfo.mainAccount.tag}</span>
-                      </a>
+                      </AppLink>
                       {proInfo.mainAccount.rank && proInfo.mainAccount.rank !== 'Unknown' && proInfo.mainAccount.rank !== 'Unranked' && (
                         <span className="text-fg-secondary text-xs ml-auto">{proInfo.mainAccount.rank}</span>
                       )}
@@ -684,12 +685,12 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
                   {proInfo.smurfs?.slice(0, expandedSmurfs ? undefined : 5).map((smurf, i) => (
                     <div key={i} className="flex items-center gap-3 bg-surface-raised rounded p-3">
                       <div className="text-[10px] text-fg-muted font-bold uppercase tracking-wider w-10 shrink-0">Smurf</div>
-                      <a
+                      <AppLink
                         href={withLang(`/player/${encodeURIComponent(smurf.name)}--${encodeURIComponent(smurf.tag)}?region=${smurf.region === 'kr' ? 'kr' : smurf.region === 'na' ? 'na1' : 'euw1'}`)}
                         className="text-fg-secondary hover:text-white text-sm transition-colors"
                       >
                         {smurf.name}<span className="text-fg-muted">#{smurf.tag}</span>
-                      </a>
+                      </AppLink>
                       {smurf.rank && smurf.rank !== 'Unknown' && smurf.rank !== 'Unranked' && (
                         <span className="text-fg-muted text-xs ml-auto">{smurf.rank}</span>
                       )}

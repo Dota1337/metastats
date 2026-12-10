@@ -13,6 +13,7 @@ import { getDdragonVersion } from '../lib/ddragon-version';
 import DdragonImg from './DdragonImg';
 import ggMark from '../assets/brand/gg-64.png';
 import { lolProfileHref, tftProfileHref, tftRankLabel, tftRegionLabel, type PlayerHit } from '../lib/tft-player-search';
+import AppLink from './AppLink';
 
 interface NavProps {
   active?:
@@ -148,10 +149,12 @@ function MetaPulseMenu({ pathname }: { pathname: string }) {
         <div ref={menu} role="menu" style={{ left: pos.left, top: pos.top, minWidth: MENU_MIN_WIDTH_PX }}
           className="fixed z-[70] rounded-lg border border-border-subtle bg-surface-raised p-1.5 shadow-xl">
           {META_PULSE_CHILDREN.map(c => (
-            <a key={c.href} role="menuitem" href={withLang(c.href)}
+            <AppLink key={c.href} role="menuitem" href={withLang(c.href)}
+              // Ohne Neuladen bliebe das Menue nach dem Klick offen.
+              onClick={() => setPos(null)}
               className={`block px-3 py-2.5 rounded text-base whitespace-nowrap hover:bg-surface-overlay ${pathname === c.href ? 'text-white' : 'text-fg-secondary hover:text-white'}`}>
               {t(c.label)}
-            </a>
+            </AppLink>
           ))}
         </div>,
         document.body,
@@ -365,11 +368,11 @@ export default function Nav({ active }: NavProps) {
         <div className="flex items-center flex-1">
           {/* text-accent statt zweier hartkodierter Hexe — das war die dritte
               unabhängige Stelle, an der beide Spielfarben standen. */}
-          <a href={withLang(homeHref)} className="flex items-center gap-2 text-accent text-lg font-medium flex-shrink-0">
+          <AppLink href={withLang(homeHref)} className="flex items-center gap-2 text-accent text-lg font-medium flex-shrink-0">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={ggMark.src} width={24} height={24} alt="" className="w-6 h-6" />
             <span>meta<span className="text-white">stats</span>.gg</span>
-          </a>
+          </AppLink>
         </div>
 
         {/* Desktop nav */}
@@ -378,25 +381,25 @@ export default function Nav({ active }: NavProps) {
         <div className="hidden lg:flex items-center gap-4 flex-shrink-0">
           {game === 'tft' ? (
             <>
-              <a href={withLang("/tft/leaderboard")} className={linkClass('leaderboard')}>{t('nav.leaderboard')}</a>
-              <a href={withLang("/tft/tournaments")} className={linkClass('tournaments')}>{t('nav.leagues')}</a>
+              <AppLink href={withLang("/tft/leaderboard")} className={linkClass('leaderboard')}>{t('nav.leaderboard')}</AppLink>
+              <AppLink href={withLang("/tft/tournaments")} className={linkClass('tournaments')}>{t('nav.leagues')}</AppLink>
               {TFT_PROS_ENABLED && (
-                <a href={withLang("/tft/pros")} className={linkClass('pros')}>{t('nav.tftPros')}</a>
+                <AppLink href={withLang("/tft/pros")} className={linkClass('pros')}>{t('nav.tftPros')}</AppLink>
               )}
-              <a href={withLang("/tft/compare")} className={linkClass('analyse')}>{t('nav.analyse')}</a>
-              <a href={withLang("/tft/builder")} className={linkClass('builder')}>{t('tft.builderTitle')}</a>
-              <a href={withLang("/tft/comps/community")} className={linkClass('community')}>{t('nav.community')}</a>
-              <a href={withLang("/tft/saved")} className={linkClass('saved')} title={t('tft.savedTitle')}>★</a>
+              <AppLink href={withLang("/tft/compare")} className={linkClass('analyse')}>{t('nav.analyse')}</AppLink>
+              <AppLink href={withLang("/tft/builder")} className={linkClass('builder')}>{t('tft.builderTitle')}</AppLink>
+              <AppLink href={withLang("/tft/comps/community")} className={linkClass('community')}>{t('nav.community')}</AppLink>
+              <AppLink href={withLang("/tft/saved")} className={linkClass('saved')} title={t('tft.savedTitle')}>★</AppLink>
             </>
           ) : (
             <>
-              <a href={withLang(lolHome())} className={linkClass('search')}>{t('nav.search')}</a>
-              <a href={withLang("/leaderboard")} className={linkClass('leaderboard')}>{t('nav.leaderboard')}</a>
-              <a href={withLang("/champions")} className={linkClass('champions')}>{t('nav.champions')}</a>
-              <a href={withLang("/marktwert")} className={linkClass('marktwert')}>{t('nav.marketvalue')}</a>
-              <a href={withLang("/teams")} className={linkClass('teams')}>{t('nav.proTeams')}</a>
-              <a href={withLang("/ligen")} className={linkClass('ligen')}>{t('nav.leagues')}</a>
-              <a href={withLang("/compare")} className={linkClass('analyse')}>{t('nav.analyse')}</a>
+              <AppLink href={withLang(lolHome())} className={linkClass('search')}>{t('nav.search')}</AppLink>
+              <AppLink href={withLang("/leaderboard")} className={linkClass('leaderboard')}>{t('nav.leaderboard')}</AppLink>
+              <AppLink href={withLang("/champions")} className={linkClass('champions')}>{t('nav.champions')}</AppLink>
+              <AppLink href={withLang("/marktwert")} className={linkClass('marktwert')}>{t('nav.marketvalue')}</AppLink>
+              <AppLink href={withLang("/teams")} className={linkClass('teams')}>{t('nav.proTeams')}</AppLink>
+              <AppLink href={withLang("/ligen")} className={linkClass('ligen')}>{t('nav.leagues')}</AppLink>
+              <AppLink href={withLang("/compare")} className={linkClass('analyse')}>{t('nav.analyse')}</AppLink>
             </>
           )}
 
@@ -483,10 +486,10 @@ export default function Nav({ active }: NavProps) {
                     <div className="fixed inset-0 z-30" onClick={() => setUserMenuOpen(false)} />
                     <div className="absolute right-0 top-full mt-1 z-40 bg-surface-base border border-border-subtle rounded shadow-lg min-w-[160px]">
                       {riot?.link?.tftPath && (
-                        <a href={withLang(riot.link.tftPath)} className={USER_MENU_ITEM}>{t('nav.myTftProfile')}</a>
+                        <AppLink href={withLang(riot.link.tftPath)} className={USER_MENU_ITEM} onClick={() => setUserMenuOpen(false)}>{t('nav.myTftProfile')}</AppLink>
                       )}
                       {riot?.link?.lolPath && (
-                        <a href={withLang(riot.link.lolPath)} className={USER_MENU_ITEM}>{t('nav.myLolProfile')}</a>
+                        <AppLink href={withLang(riot.link.lolPath)} className={USER_MENU_ITEM} onClick={() => setUserMenuOpen(false)}>{t('nav.myLolProfile')}</AppLink>
                       )}
                       {/* Einfacher Link statt next/link: kein Vorab-Laden der Riot-Anmeldung. */}
                       {riot?.enabled && !riot.link && (
@@ -591,9 +594,9 @@ export default function Nav({ active }: NavProps) {
           <div className="flex items-center gap-4 w-max mx-auto whitespace-nowrap">
             {TFT_META_LINKS.map(l => (
               <span key={l.href} className="contents">
-                <a href={withLang(l.href)} className={metaLinkClass(l)}>
+                <AppLink href={withLang(l.href)} className={metaLinkClass(l)}>
                   {'pulse' in l ? `⚡ ${t(l.label)}` : t(l.label)}
-                </a>
+                </AppLink>
                 {'pulse' in l && META_PULSE_CHILDREN.length > 0 && <MetaPulseMenu pathname={stripLangPrefix(pathname)} />}
               </span>
             ))}
@@ -661,35 +664,35 @@ export default function Nav({ active }: NavProps) {
               <div className="text-fg-muted text-[10px] uppercase tracking-widest">{t('nav.meta')}</div>
               {TFT_META_LINKS.map(l => (
                 <span key={l.href} className="contents">
-                  <a href={withLang(l.href)} className={`pl-3 ${metaLinkClass(l)}`} onClick={() => setMenuOpen(false)}>
+                  <AppLink href={withLang(l.href)} className={`pl-3 ${metaLinkClass(l)}`} onClick={() => setMenuOpen(false)}>
                     {'pulse' in l ? `⚡ ${t(l.label)}` : t(l.label)}
-                  </a>
+                  </AppLink>
                   {'pulse' in l && META_PULSE_CHILDREN.map(c => (
-                    <a key={c.href} href={withLang(c.href)} onClick={() => setMenuOpen(false)}
+                    <AppLink key={c.href} href={withLang(c.href)} onClick={() => setMenuOpen(false)}
                       className={`pl-9 text-sm ${stripLangPrefix(pathname) === c.href ? 'text-white' : 'text-fg-secondary hover:text-white'}`}>
                       {t(c.label)}
-                    </a>
+                    </AppLink>
                   ))}
                 </span>
               ))}
-              <a href={withLang("/tft/leaderboard")} className={linkClass('leaderboard')} onClick={() => setMenuOpen(false)}>{t('nav.leaderboard')}</a>
-              <a href={withLang("/tft/tournaments")} className={linkClass('tournaments')} onClick={() => setMenuOpen(false)}>{t('nav.leagues')}</a>
+              <AppLink href={withLang("/tft/leaderboard")} className={linkClass('leaderboard')} onClick={() => setMenuOpen(false)}>{t('nav.leaderboard')}</AppLink>
+              <AppLink href={withLang("/tft/tournaments")} className={linkClass('tournaments')} onClick={() => setMenuOpen(false)}>{t('nav.leagues')}</AppLink>
               {TFT_PROS_ENABLED && (
-                <a href={withLang("/tft/pros")} className={linkClass('pros')} onClick={() => setMenuOpen(false)}>{t('nav.tftPros')}</a>
+                <AppLink href={withLang("/tft/pros")} className={linkClass('pros')} onClick={() => setMenuOpen(false)}>{t('nav.tftPros')}</AppLink>
               )}
-              <a href={withLang("/tft/compare")} className={linkClass('analyse')} onClick={() => setMenuOpen(false)}>{t('nav.analyse')}</a>
-              <a href={withLang("/tft/builder")} className={linkClass('builder')} onClick={() => setMenuOpen(false)}>{t('tft.builderTitle')}</a>
-              <a href={withLang("/tft/saved")} className={linkClass('saved')} onClick={() => setMenuOpen(false)}>★ {t('tft.savedTitle')}</a>
+              <AppLink href={withLang("/tft/compare")} className={linkClass('analyse')} onClick={() => setMenuOpen(false)}>{t('nav.analyse')}</AppLink>
+              <AppLink href={withLang("/tft/builder")} className={linkClass('builder')} onClick={() => setMenuOpen(false)}>{t('tft.builderTitle')}</AppLink>
+              <AppLink href={withLang("/tft/saved")} className={linkClass('saved')} onClick={() => setMenuOpen(false)}>★ {t('tft.savedTitle')}</AppLink>
             </>
           ) : (
             <>
-              <a href={withLang(lolHome())} className={linkClass('search')} onClick={() => setMenuOpen(false)}>{t('nav.search')}</a>
-              <a href={withLang("/leaderboard")} className={linkClass('leaderboard')} onClick={() => setMenuOpen(false)}>{t('nav.leaderboard')}</a>
-              <a href={withLang("/champions")} className={linkClass('champions')} onClick={() => setMenuOpen(false)}>{t('nav.champions')}</a>
-              <a href={withLang("/marktwert")} className={linkClass('marktwert')} onClick={() => setMenuOpen(false)}>{t('nav.marketvalue')}</a>
-              <a href={withLang("/teams")} className={linkClass('teams')} onClick={() => setMenuOpen(false)}>{t('nav.proTeams')}</a>
-              <a href={withLang("/ligen")} className={linkClass('ligen')} onClick={() => setMenuOpen(false)}>{t('nav.leagues')}</a>
-              <a href={withLang("/compare")} className={linkClass('analyse')} onClick={() => setMenuOpen(false)}>{t('nav.analyse')}</a>
+              <AppLink href={withLang(lolHome())} className={linkClass('search')} onClick={() => setMenuOpen(false)}>{t('nav.search')}</AppLink>
+              <AppLink href={withLang("/leaderboard")} className={linkClass('leaderboard')} onClick={() => setMenuOpen(false)}>{t('nav.leaderboard')}</AppLink>
+              <AppLink href={withLang("/champions")} className={linkClass('champions')} onClick={() => setMenuOpen(false)}>{t('nav.champions')}</AppLink>
+              <AppLink href={withLang("/marktwert")} className={linkClass('marktwert')} onClick={() => setMenuOpen(false)}>{t('nav.marketvalue')}</AppLink>
+              <AppLink href={withLang("/teams")} className={linkClass('teams')} onClick={() => setMenuOpen(false)}>{t('nav.proTeams')}</AppLink>
+              <AppLink href={withLang("/ligen")} className={linkClass('ligen')} onClick={() => setMenuOpen(false)}>{t('nav.leagues')}</AppLink>
+              <AppLink href={withLang("/compare")} className={linkClass('analyse')} onClick={() => setMenuOpen(false)}>{t('nav.analyse')}</AppLink>
             </>
           )}
 

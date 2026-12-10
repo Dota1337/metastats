@@ -11,6 +11,7 @@ import {
   championDetailUrl, pickChampionDetail, type ChampionData, type ChampionDetailStart,
 } from '../../lib/lol-champion-detail';
 import type { ChampionBuildsStart } from '../../lib/lol-builds-view';
+import AppLink from '../../components/AppLink';
 
 function stripHtml(html: string): string {
   return html.replace(/<[^>]*>/g, '');
@@ -161,12 +162,12 @@ export default function ChampionDetailPage({ initial = null, builds = null }: {
       {error && !loading && (
         <div className="max-w-4xl mx-auto px-6 py-20 text-center">
           <div className="text-red-400 text-xl mb-4">{error}</div>
-          <a
+          <AppLink
             href={withLang("/champions")}
             className="inline-block px-6 py-2 bg-surface-overlay text-fg-secondary rounded hover:text-white transition-colors"
           >
             &larr; {t('champDetail.back')}
-          </a>
+          </AppLink>
         </div>
       )}
 
@@ -190,12 +191,12 @@ export default function ChampionDetailPage({ initial = null, builds = null }: {
                 className="w-24 h-24 rounded-lg border-2 border-accent shadow-lg"
               />
               <div>
-                <a
+                <AppLink
                   href={withLang("/champions")}
                   className="text-fg-secondary text-xs hover:text-white transition-colors mb-2 inline-block"
                 >
                   &larr; {t('champDetail.back')}
-                </a>
+                </AppLink>
                 <h1 className="text-white text-3xl font-bold">{champion.name}</h1>
                 <p className="text-accent text-sm mt-1">{champion.title}</p>
                 <div className="flex gap-2 mt-3">

@@ -7,6 +7,7 @@ import TftHero from '../../components/tft/TftHero';
 import { useI18n, LOCALE_MAP } from '../../lib/i18n';
 import { formatPrize } from '../../lib/prize-format';
 import { queryString, sameQuery, tftTournamentsQuery, TFT_TOURNAMENTS_START } from '../../lib/page-start-queries';
+import AppLink from '../../components/AppLink';
 
 // Tournament list page. Three top-level sections — Live / Upcoming / Past —
 // each filterable by region + tier + set. The page mirrors /ligen for LoL
@@ -200,7 +201,7 @@ function TournamentRow({ t, locale }: { t: Tournament; locale: string }) {
   // westlich von Greenwich, der den Vortag zeigte.
   const dateFmt = (s: string | null) => s ? new Date(s).toLocaleDateString(locale, { day: '2-digit', month: 'short', timeZone: 'UTC' }) : '—';
   return (
-    <a
+    <AppLink
       href={withLang(`/tft/tournaments/${encodeURIComponent(t.id)}`)}
       className="block bg-surface-base border border-border-subtle rounded p-3 sm:p-4 hover:border-accent-a40 transition-colors"
     >
@@ -238,6 +239,6 @@ function TournamentRow({ t, locale }: { t: Tournament; locale: string }) {
           </div>
         )}
       </div>
-    </a>
+    </AppLink>
   );
 }

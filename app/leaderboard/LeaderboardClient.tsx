@@ -11,6 +11,7 @@ import { regionLabel } from '../lib/regions';
 import { loadProLookup, lookupPro, type ProPlayer } from '../lib/pro-players';
 import { rankTierColor } from '../lib/rank-format';
 import { lolLeaderboardQuery, queryString, sameQuery, LOL_LEADERBOARD_START } from '../lib/page-start-queries';
+import AppLink from '../components/AppLink';
 
 /** Antwort von /api/leaderboard (Startdaten: EUW Challenger Seite 1). */
 export interface LeaderboardBody {
@@ -500,7 +501,7 @@ export default function LeaderboardClient({ initial }: {
 
             {/* Rows */}
             {entries.map((entry, i) => (
-              <a
+              <AppLink
                 key={i}
                 href={withLang(makePlayerLink(entry.summonerName, entry.region, entry.puuid))}
                 className="block md:grid md:grid-cols-[3rem_2.5rem_1fr_5rem_4rem_5rem_5rem_6rem] gap-3 px-4 py-3 border-b border-border-subtle/30 hover:bg-surface-raised transition-colors items-center"
@@ -603,7 +604,7 @@ export default function LeaderboardClient({ initial }: {
                     </span>
                   </div>
                 </div>
-              </a>
+              </AppLink>
             ))}
           </div>
         )}

@@ -16,6 +16,7 @@ import { compEmblemsFromUnits } from '../../lib/tft-comp-outcome';
 import type {
   CompEmblem, CompEmblems, CompOutcome, Effect, ItemGrade, ItemGroup, ItemOutcome, UnitOutcome,
 } from '../../lib/tft-comp-outcome';
+import AppLink from '../AppLink';
 
 type T = (k: TranslationKey) => string;
 
@@ -266,12 +267,12 @@ function ItemRow({ it, assets, bucket, t, extra = false }: { it: ItemOutcome; as
       <td className="py-1.5 pr-1 sm:pr-2">
         {/* flex-wrap unter lg: das Abzeichen rutscht unter das Item, statt die
             Tabelle am Handy breiter als die Box zu machen. */}
-        <a href={withLang(`/tft/items/${encodeURIComponent(it.item)}?bucket=${bucket}`)} {...tipAttrs('item', it.item, { title: name })} aria-label={name} className="flex flex-wrap lg:flex-nowrap items-center gap-x-1.5 sm:gap-x-2 gap-y-1 hover:text-accent min-w-0">
+        <AppLink href={withLang(`/tft/items/${encodeURIComponent(it.item)}?bucket=${bucket}`)} {...tipAttrs('item', it.item, { title: name })} aria-label={name} className="flex flex-wrap lg:flex-nowrap items-center gap-x-1.5 sm:gap-x-2 gap-y-1 hover:text-accent min-w-0">
           <TftItemIcon apiName={it.item} assets={assets} className="w-7 h-7 flex-shrink-0" />
           <span className="hidden sm:inline text-white truncate sm:max-w-[14rem]">{name}</span>
           {it.perCopy >= 1.5 && <span className="text-fg-muted text-[11px] tabular-nums">×{it.perCopy.toFixed(1)}</span>}
           {it.lowData && <LowData t={t} />}
-        </a>
+        </AppLink>
       </td>
       <td className="py-1.5 px-1 sm:px-2 text-right tabular-nums text-fg-secondary">{pct(it.share)}</td>
       <td className="py-1.5 px-1 sm:px-2 text-right tabular-nums text-white">{it.avgPlacement.toFixed(2)}</td>
@@ -295,10 +296,10 @@ function EmblemRow({ e, basis, assets, bucket, t }: {
         {/* flex-wrap: Traeger rutschen bei wenig Platz unter den Namen, statt
             die Tabelle breiter als die Box zu machen. */}
         <div className="flex flex-wrap items-center gap-x-1.5 sm:gap-x-2 gap-y-1 min-w-0">
-          <a href={withLang(`/tft/items/${encodeURIComponent(e.item)}?bucket=${bucket}`)} {...tipAttrs('item', e.item, { title: name })} aria-label={name} className="flex items-center gap-1.5 sm:gap-2 hover:text-accent min-w-0">
+          <AppLink href={withLang(`/tft/items/${encodeURIComponent(e.item)}?bucket=${bucket}`)} {...tipAttrs('item', e.item, { title: name })} aria-label={name} className="flex items-center gap-1.5 sm:gap-2 hover:text-accent min-w-0">
             <TftItemIcon apiName={e.item} assets={assets} className="w-7 h-7 flex-shrink-0" />
             <span className="hidden sm:inline text-white truncate sm:max-w-[10rem]">{name}</span>
-          </a>
+          </AppLink>
           <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
             {e.holders.map(h => (
               <span key={h.characterId} className="flex items-center gap-0.5" title={tipEnabled() ? undefined : `${unitName(assets, h.characterId, lang)} ${pct(h.share)}`}>
@@ -507,11 +508,11 @@ export function OutcomeUnitEffect({ outcome, assets, bucket, t }: {
                 style={u.games < UNIT_EFFECT_SOLID_GAMES ? { opacity: 0.55 } : undefined}
               >
                 <td className="py-1.5 pr-2">
-                  <a href={withLang(`/tft/units/${encodeURIComponent(u.characterId)}?bucket=${bucket}`)} className="flex items-center gap-2 hover:text-accent">
+                  <AppLink href={withLang(`/tft/units/${encodeURIComponent(u.characterId)}?bucket=${bucket}`)} className="flex items-center gap-2 hover:text-accent">
                     <UnitTile cid={u.characterId} assets={assets} size="w-7 h-7" />
                     <span className="text-white truncate max-w-[9rem] sm:max-w-none">{unitName(assets, u.characterId, lang)}</span>
                     {u.lowData && <LowData t={t} />}
-                  </a>
+                  </AppLink>
                 </td>
                 <td className="py-1.5 px-2 text-right tabular-nums text-fg-secondary">{pct(u.presence)}</td>
                 <td className="py-1.5 px-2 text-right tabular-nums text-white">{u.avgPlacement.toFixed(2)}</td>

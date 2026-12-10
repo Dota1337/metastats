@@ -14,6 +14,7 @@ import { isRiftGame, MIN_RIFT_GAMES } from '../lib/lol-queue';
 import { lineAt, replaceLine } from '../lib/tft-player-search';
 import { usePlayerSuggest } from '../lib/usePlayerSuggest';
 import PlayerSuggestList, { RegionTag } from '../components/PlayerSuggestList';
+import AppLink from '../components/AppLink';
 
 const CompareRadar = dynamic(() => import('../components/CompareRadar'), { ssr: false });
 
@@ -669,7 +670,7 @@ function MultiSearchTab({ region, setRegion, initialQuery }: { region: string; s
             const marketValue = data?.storedMarketValue;
 
             return (
-              <a key={i} href={withLang(getPlayerLink(player))}
+              <AppLink key={i} href={withLang(getPlayerLink(player))}
                 className="bg-surface-base border border-border-subtle rounded-lg p-4 flex items-center gap-3 hover:border-accent-a40 transition-colors">
                 {summoner?.profileIconId ? (
                   <DdragonImg path={`img/profileicon/${summoner.profileIconId}.png`}
@@ -699,7 +700,7 @@ function MultiSearchTab({ region, setRegion, initialQuery }: { region: string; s
                     <span className="text-accent text-sm font-semibold">{formatMarketValue(marketValue)}</span>
                   ) : <span className="text-fg-muted text-xs">-</span>}
                 </div>
-              </a>
+              </AppLink>
             );
           })}
         </div>

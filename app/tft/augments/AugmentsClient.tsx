@@ -16,6 +16,7 @@ import {
   type AugmentStage,
   type AugmentStagesOverride,
 } from '../../lib/tft-augment-stages';
+import AppLink from '../../components/AppLink';
 
 // Pure REFERENCE catalog — Riot has restricted augment statistics, so this
 // page intentionally surfaces *only* name + description + tier from the
@@ -242,7 +243,7 @@ export default function AugmentsClient({ initial }: { initial: AugmentsStart | n
               const needsTint = iconTier !== null && iconTier !== a.tier;
               const augStages = augmentStagesFor(stagesOverride, a.apiName);
               return (
-                <a
+                <AppLink
                   key={a.apiName}
                   href={withLang(`/tft/augments/${encodeURIComponent(a.apiName)}`)}
                   className="flex items-start gap-3 p-3 bg-surface-base border border-border-subtle rounded hover:border-accent-a40 transition-colors"
@@ -287,7 +288,7 @@ export default function AugmentsClient({ initial }: { initial: AugmentsStart | n
                       <p className="text-fg-secondary text-xs mt-1.5 leading-snug line-clamp-3">{loc.desc}</p>
                     )}
                   </div>
-                </a>
+                </AppLink>
               );
             })}
           </div>

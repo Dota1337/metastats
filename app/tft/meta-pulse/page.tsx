@@ -19,6 +19,7 @@ import RegionCompare, { REGION_COMPARE_DEFAULT, parseCompareRegions } from '../.
 import { compPath } from '../../lib/tft-comp-path';
 import { tipAttrs } from '../../lib/tft-tip';
 import { UnitLockFrame } from '../../components/tft/UnitUnlockLock';
+import AppLink from '../../components/AppLink';
 
 // W5: Meta-Pulse Landing:
 //   • Trending (was bewegt sich jetzt) — fest 3 Tage (Δ-Feld ausgeblendet, User 18.10.2026)
@@ -249,7 +250,7 @@ function PulseRow({
   const augName = (augApiName && assets ? assets.items[augApiName]?.name : null) || augSlug;
 
   return (
-    <a
+    <AppLink
       href={withLang(`${compPath(clusterKey)}?bucket=${bucket}`)}
       className="block bg-surface-raised border border-border-subtle rounded p-2 hover:border-accent-a40 transition-colors"
     >
@@ -284,6 +285,6 @@ function PulseRow({
           <div className="text-[10px] tabular-nums" style={{ color: secondaryColor }}>{secondary}</div>
         </div>
       </div>
-    </a>
+    </AppLink>
   );
 }

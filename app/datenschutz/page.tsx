@@ -2,6 +2,7 @@
 import Nav from '../components/Nav';
 import Footer from '../components/Footer';
 import { useI18n } from '../lib/i18n';
+import AppLink from '../components/AppLink';
 
 // Datenschutzerklärung — DSGVO Art. 13 + 14. Lists every personal data flow:
 // what we collect, why, retention, third-party processors, and user rights.
@@ -36,7 +37,7 @@ export default function DatenschutzPage() {
           <div>
             <h2 className="text-white text-base font-medium mb-2">{t('legal.privacy.controllerHeading')}</h2>
             <p>
-              info@metastats.gg · <a href={withLang('/impressum')} className={LINK}>{t('legal.imprint')}</a>
+              info@metastats.gg · <AppLink href={withLang('/impressum')} className={LINK}>{t('legal.imprint')}</AppLink>
             </p>
           </div>
 

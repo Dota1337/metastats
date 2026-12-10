@@ -9,6 +9,7 @@ import { tftChampionTileUrl, findChampion, tftLabel, type TftAssetsBundle } from
 import { useI18n, type TranslationKey } from '../../lib/i18n';
 import { tipAttrs } from '../../lib/tft-tip';
 import { UnitLockFrame } from './UnitUnlockLock';
+import AppLink from '../AppLink';
 
 export interface FlexUnit {
   characterId: string;
@@ -63,7 +64,7 @@ export default function CompFlexUnits({
           const cost = ch?.cost ?? 1;
           const name = tftLabel(ch, lang) || u.characterId.replace(/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?/, '');
           return (
-            <a
+            <AppLink
               key={u.characterId}
               href={withLang(`/tft/units/${encodeURIComponent(u.characterId)}?bucket=${bucket}`)}
               className="flex items-center gap-3 bg-surface-sunken border border-border-subtle rounded p-1.5 hover:border-[#2a3d57] transition"
@@ -100,7 +101,7 @@ export default function CompFlexUnits({
                   </span>
                 </div>
               </div>
-            </a>
+            </AppLink>
           );
         })}
       </div>

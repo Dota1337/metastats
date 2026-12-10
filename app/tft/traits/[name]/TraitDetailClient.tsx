@@ -26,6 +26,7 @@ import { compPath } from '../../../lib/tft-comp-path';
 import { compLinkKey } from '../../../lib/tft-comp-families';
 import { tipAttrs } from '../../../lib/tft-tip';
 import { UnitLockFrame } from '../../../components/tft/UnitUnlockLock';
+import AppLink from '../../../components/AppLink';
 
 // Per-trait detail page. Combines three data sources:
 //   1) /api/tft/traits — stat rows (1 per activation level)
@@ -193,7 +194,7 @@ export default function TftTraitDetailPage({ initial }: { initial: TraitDetailIn
     <main className="min-h-screen bg-surface-page">
       <Nav active="traits" />
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6">
-        <a href={withLang(`/tft/traits${listQuery({ region, bucket })}`)} className="inline-flex items-center py-1.5 -my-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.traits')}</a>
+        <AppLink href={withLang(`/tft/traits${listQuery({ region, bucket })}`)} className="inline-flex items-center py-1.5 -my-1.5 text-accent text-sm font-bold hover:underline">← {t('nav.traits')}</AppLink>
 
         {/* Header: icon + name + tier-pill row */}
         <div className="bg-surface-base border border-border-subtle rounded-lg p-5 mb-5 mt-2">
@@ -217,7 +218,7 @@ export default function TftTraitDetailPage({ initial }: { initial: TraitDetailIn
                 </div>
               )}
             </div>
-            <a
+            <AppLink
               href={withLang(buildExplorerUrl({ traits: [unitCountName] }))}
               className="px-2.5 py-1.5 rounded text-xs bg-surface-raised border border-border-subtle text-fg-secondary hover:text-white hover:border-accent-a60 transition-colors flex items-center gap-1.5 self-start"
               title={t('tft.drill.openInExplorer')}
@@ -227,7 +228,7 @@ export default function TftTraitDetailPage({ initial }: { initial: TraitDetailIn
                 <line x1="6.6" y1="6.6" x2="9.5" y2="9.5" strokeLinecap="round" />
               </svg>
               <span className="hidden sm:inline">{t('tft.drill.openInExplorer')}</span>
-            </a>
+            </AppLink>
           </div>
           {(() => {
             // For multi-variant families we render the per-variant cards
@@ -487,7 +488,7 @@ export default function TftTraitDetailPage({ initial }: { initial: TraitDetailIn
                 const champUrl = tftChampionTileUrl(assets, champion);
                 const cost = champion?.cost ?? 1;
                 return (
-                  <a
+                  <AppLink
                     key={u.characterId}
                     href={withLang(`/tft/units/${encodeURIComponent(u.characterId)}?bucket=${bucket}`)}
                     {...tipAttrs('unit', u.characterId)}
@@ -504,7 +505,7 @@ export default function TftTraitDetailPage({ initial }: { initial: TraitDetailIn
                     <div className="text-fg-secondary text-[10px]">
                       {u.avgPlacement?.toFixed(2) ?? '—'} {t('tft.avgPlacementShort')}
                     </div>
-                  </a>
+                  </AppLink>
                 );
               })}
             </div>
@@ -532,7 +533,7 @@ export default function TftTraitDetailPage({ initial }: { initial: TraitDetailIn
                 // „7 Riftbeast“ statt „Riftbeast 3“ (Stufe), Rueckfall wie bisher.
                 const units = traitTierMinUnits(assets, traitApi, Number(levelStr));
                 return (
-                  <a
+                  <AppLink
                     key={c.slug}
                     href={withLang(`${compPath(compLinkKey(c))}?bucket=${bucket}&region=${region}`)}
                     className="flex items-center gap-3 bg-surface-raised border border-border-subtle rounded p-2.5 hover:border-accent-a40 transition-colors"
@@ -555,7 +556,7 @@ export default function TftTraitDetailPage({ initial }: { initial: TraitDetailIn
                       <div className="text-white">Ø {c.avgPlacement?.toFixed(2) ?? '—'}</div>
                       <div className="text-fg-muted">{c.games} {t('tft.gamesShort')}</div>
                     </div>
-                  </a>
+                  </AppLink>
                 );
               })}
             </div>

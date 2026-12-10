@@ -11,6 +11,7 @@ import { boardTraitCounts } from '../../../lib/tft-builder-items';
 import { isElderwoodPlant, plantName, plantRules, plantStar } from '../../../lib/tft-elderwood-plants';
 import { tipAttrs } from '../../../lib/tft-tip';
 import UnitUnlockLock from '../../../components/tft/UnitUnlockLock';
+import AppLink from '../../../components/AppLink';
 
 interface CommunityComp {
   id: string;
@@ -73,7 +74,7 @@ export default function TftCommunityGalleryPage() {
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 py-6">
         <div className="flex items-baseline justify-between mb-1">
           <h1 className="text-white text-2xl font-medium">{t('tft.community.title')}</h1>
-          <a href={withLang("/tft/builder")} className="text-[#a892ff] text-xs hover:underline">{t('tft.community.buildOwn')} →</a>
+          <AppLink href={withLang("/tft/builder")} className="text-[#a892ff] text-xs hover:underline">{t('tft.community.buildOwn')} →</AppLink>
         </div>
         <p className="text-fg-secondary text-sm mb-5">{t('tft.community.subtitle')}</p>
 
@@ -95,7 +96,7 @@ export default function TftCommunityGalleryPage() {
         {!loading && comps.length === 0 && (
           <div className="text-fg-secondary text-center py-8">
             {t('tft.community.empty')}{' '}
-            <a href={withLang("/tft/builder")} className="text-[#a892ff] hover:underline">{t('tft.community.buildFirst')}</a>
+            <AppLink href={withLang("/tft/builder")} className="text-[#a892ff] hover:underline">{t('tft.community.buildFirst')}</AppLink>
           </div>
         )}
 
@@ -111,14 +112,14 @@ export default function TftCommunityGalleryPage() {
               <div key={c.id} className="bg-surface-base border border-border-subtle rounded p-3 hover:border-accent-a30 transition-colors">
                 <div className="flex items-start gap-3 mb-2">
                   {carryUrl && c.carryUnit && (
-                    <a
+                    <AppLink
                       href={withLang(`/tft/units/${encodeURIComponent(c.carryUnit)}`)}
                       {...tipAttrs('unit', c.carryUnit, { title: tftLabel(carry, lang) || c.carryUnit })}
                       className="flex-shrink-0 hover:scale-105 transition-transform relative"
                     >
                       <img src={carryUrl} alt={tftLabel(carry, lang) || ''} className="w-10 h-10 rounded border border-[#c39bff]/60" />
                       <UnitUnlockLock assets={assets} id={c.carryUnit} />
-                    </a>
+                    </AppLink>
                   )}
                   <div className="flex-1 min-w-0">
                     <div className="text-white text-sm font-semibold truncate">{c.name}</div>
@@ -204,14 +205,14 @@ export default function TftCommunityGalleryPage() {
                               const iurl = tftIconUrl(assets, item?.icon);
                               const itemName = tftLabel(item, lang) || it;
                               return iurl ? (
-                                <a
+                                <AppLink
                                   key={j}
                                   href={withLang(`/tft/items/${encodeURIComponent(it)}`)}
                                   onClick={e => e.stopPropagation()}
                                   {...tipAttrs('item', it, { title: itemName })}
                                 >
                                   <img src={iurl} alt={itemName} className="w-[11px] h-[11px]" />
-                                </a>
+                                </AppLink>
                               ) : (
                                 <div key={j} className="w-[11px] h-[11px] bg-surface-overlay" />
                               );

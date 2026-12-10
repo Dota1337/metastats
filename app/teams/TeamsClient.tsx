@@ -5,6 +5,7 @@ import Footer from '../components/Footer';
 import ApiUnavailable from '../components/ApiUnavailable';
 import PageHero from '../components/PageHero';
 import { useI18n } from '../lib/i18n';
+import AppLink from '../components/AppLink';
 
 /**
  * Ein Eintrag aus public/pro-teams/listing.json — vorberechnet von
@@ -311,7 +312,7 @@ export default function TeamsClient({ initial }: {
               const { gold: goldCount, silver: silverCount, bronze: bronzeCount } = team.trophyCounts;
 
               return (
-                <a
+                <AppLink
                   key={team.id}
                   href={withLang(`/teams/${team.id}`)}
                   className="bg-surface-base border border-border-subtle rounded p-4 hover:border-accent-a40 transition-colors group"
@@ -370,7 +371,7 @@ export default function TeamsClient({ initial }: {
                       )}
                     </div>
                   </div>
-                </a>
+                </AppLink>
               );
             })}
           </div>

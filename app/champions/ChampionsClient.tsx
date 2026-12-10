@@ -7,6 +7,7 @@ import { useI18n, LOCALE_MAP } from '../lib/i18n';
 import ApiUnavailable from '../components/ApiUnavailable';
 import { RANK_TIER_COLOR } from '../lib/rank-format';
 import { CHAMPION_LIST_DEFAULTS, championListKey, type ChampionListPayload } from '../lib/lol-champion-filters';
+import AppLink from '../components/AppLink';
 
 // Unter dieser Spielzahl ist eine Siegrate Zufall; beim Sortieren nach Siegrate hinten.
 const MIN_WINRATE_GAMES = 30;
@@ -354,7 +355,7 @@ export default function ChampionsPage({ initial = null }: { initial?: ChampionLi
                   : 'text-red-400';
 
                 return (
-                  <a
+                  <AppLink
                     key={champ.key}
                     href={withLang(`/champions/${champ.id}`)}
                     className="block md:grid md:grid-cols-[3rem_3rem_1fr_5rem_5rem_5rem_5rem_5rem_4rem] gap-2 px-4 py-2 items-center hover:bg-surface-raised transition-colors"
@@ -407,7 +408,7 @@ export default function ChampionsPage({ initial = null }: { initial?: ChampionLi
                         {champ.games > 0 ? champ.games.toLocaleString(LOCALE_MAP[lang]) : '-'}
                       </div>
                     </div>
-                  </a>
+                  </AppLink>
                 );
               })}
             </div>

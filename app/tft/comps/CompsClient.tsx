@@ -24,6 +24,7 @@ import { useTftCompsData } from '../../lib/useTftCompsData';
 import CompFamilyListHeader from '../../components/tft/CompFamilyListHeader';
 import { tipAttrs } from '../../lib/tft-tip';
 import { UnitLockFrame } from '../../components/tft/UnitUnlockLock';
+import AppLink from '../../components/AppLink';
 
 // Filter shape and URL-sync mirror /tft/units and /tft/items so the
 // three stats pages behave identically (patch / bucket / days / region).
@@ -241,12 +242,12 @@ function CompareBanner({
             {t('tft.compare.reset')}
           </button>
           {canCompare ? (
-            <a
+            <AppLink
               href={withLang(compareHref)}
               className="bg-accent-fill hover:bg-accent-fill-hover text-white text-xs font-medium px-3 py-1.5 rounded transition-colors"
             >
               {t('tft.compare.action')} →
-            </a>
+            </AppLink>
           ) : (
             <span className="bg-surface-overlay text-fg-faint text-xs font-medium px-3 py-1.5 rounded cursor-not-allowed">
               {t('tft.compare.action')}

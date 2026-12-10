@@ -19,6 +19,7 @@ import CoreFlexGroups from './CoreFlexGroups';
 import { tipAttrs } from '../../lib/tft-tip';
 import UnitUnlockLock from './UnitUnlockLock';
 import UnitHeroBadge from './UnitHeroBadge';
+import AppLink from '../AppLink';
 
 interface CompVelocity {
   deltaAvgPlace: number | null;
@@ -208,26 +209,26 @@ export default function CompCard({
                 weiter aus den Klassen, die Basis-Styles setzen h1 zurueck. */}
             <h1 className="text-white text-sm font-medium truncate">
               {parts ? (
-                <a
+                <AppLink
                   href={withLang(traitPath(assets?.traits, parts.trait))}
                   onClick={e => e.stopPropagation()}
                   className="hover:text-accent transition-colors"
                   {...tipAttrs('trait', parts.trait, { title: traitTooltip || null })}
                 >
                   {traitDisplay}
-                </a>
+                </AppLink>
               ) : traitDisplay}
               {named.length > 0 && ' · '}{named.map((cid, i) => (
                 <span key={cid}>
                   {i > 0 && ' & '}
-                  <a
+                  <AppLink
                     href={withLang(`/tft/units/${encodeURIComponent(cid)}`)}
                     onClick={e => e.stopPropagation()}
                     className="hover:text-accent transition-colors"
                     {...tipAttrs('unit', cid, { title: tftChampionTooltip(assets, cid) || null })}
                   >
                     {carryNameOf(cid)}
-                  </a>
+                  </AppLink>
                 </span>
               ))}
               {parts?.carryStar === 3 && (
@@ -307,7 +308,7 @@ export default function CompCard({
                   key={u.characterId}
                   className="flex flex-col items-center gap-0.5 hover:scale-105 transition"
                 >
-                  <a
+                  <AppLink
                     href={withLang(`/tft/units/${encodeURIComponent(u.characterId)}`)}
                     onClick={e => e.stopPropagation()}
                     className="block"
@@ -334,14 +335,14 @@ export default function CompCard({
                         </div>
                       )}
                     </div>
-                  </a>
+                  </AppLink>
                   {items.length > 0 && (
                     <div className="flex items-center gap-[1px]">
                       {items.map(it => {
                         const meta = findItem(assets, it.apiName);
                         const iconUrl = tftIconUrl(assets, meta?.icon);
                         return (
-                          <a
+                          <AppLink
                             key={it.apiName}
                             href={withLang(`/tft/items/${encodeURIComponent(it.apiName)}`)}
                             onClick={e => e.stopPropagation()}
@@ -349,7 +350,7 @@ export default function CompCard({
                             {...tipAttrs('item', it.apiName, { title: tftLabel(meta, lang) || it.apiName })}
                           >
                             {iconUrl && <img src={iconUrl} alt={tftLabel(meta, lang) || it.apiName} className="w-full h-full object-cover" />}
-                          </a>
+                          </AppLink>
                         );
                       })}
                     </div>

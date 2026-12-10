@@ -38,6 +38,9 @@ export interface UnitExplorerState {
   retry: () => void;
 }
 
+// Begrenzt (aelteste zuerst raus): seit Links ohne Neuladen arbeiten (10.12.2026),
+// lebt eine Sitzung lange und der Zwischenspeicher wuchs sonst ohne Ende.
+const CACHE_MAX = 40;
 const cache = new Map<string, Promise<ExplorerResponse>>();
 
 // status/retryAfter: fuer die Wiederholung in useBuildExplorer (What to build).
@@ -59,6 +62,7 @@ export function fetchExplorer(q: ExplorerQuery): Promise<ExplorerResponse> {
     // Fehlschlaege nicht merken, sonst bliebe "Erneut versuchen" wirkungslos.
     p.catch(() => cache.delete(qs));
     cache.set(qs, p);
+    while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value as string);
   }
   return p;
 }

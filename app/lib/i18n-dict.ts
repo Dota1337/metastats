@@ -4773,3 +4773,16 @@ export const translations = {
 } as const;
 
 export type TranslationKey = keyof typeof translations;
+
+/**
+ * Text eines Schluessels in einer Sprache. Ein LEERES Feld ist Absicht (Satzbau:
+ * ko/zh brauchen bei champ.noDataFor und mv.buildDbEnd kein Vor-/Nachwort) und
+ * bleibt leer — bis 10.12.2026 fiel es per `||` auf Englisch zurueck, und auf
+ * /ko /zh stand „For Ahri에 대한 …“. Nur ein fehlendes Feld nimmt Englisch,
+ * ein unbekannter Schluessel kommt unveraendert zurueck.
+ */
+export function translate(key: string, lang: string): string {
+  const entry = (translations as Record<string, Record<string, string> | undefined>)[key];
+  if (!entry) return key;
+  return entry[lang] ?? entry.en ?? key;
+}

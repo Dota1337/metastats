@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseImports, isRelative, resolveSpec } from '../../scripts/lib/import-graph.mjs';
-import { translations } from './i18n-dict.ts';
+import { translations, translate } from './i18n-dict.ts';
 
 const DICT = fileURLToPath(new URL('./i18n-dict.ts', import.meta.url));
 const LANGS = ['de', 'en', 'ko', 'zh', 'es', 'fr'];
@@ -101,4 +101,26 @@ test('jeder Eintrag traegt sechs Sprachen als Text', () => {
   assert.ok(Object.keys(translations).length > 2000);
   assert.deepEqual(shapeProblems(translations), []);
   assert.deepEqual(shapeProblems({ a: { de: 'x', en: 'y', ko: 'z', zh: 'w', es: 'v' } }), ['a.fr']);
+});
+
+test('translate: Sprache, leeres Absicht-Feld bleibt leer, unbekannter Schluessel bleibt', () => {
+  assert.equal(translate('champ.noDataFor', 'de'), translations['champ.noDataFor'].de);
+  assert.equal(translate('champ.noDataFor', 'ko'), '');
+  assert.equal(translate('champ.noDataFor', 'zh'), '');
+  assert.equal(translate('nav.search', 'ko'), translations['nav.search'].ko);
+  assert.equal(translate('gibt.es.nicht', 'ko'), 'gibt.es.nicht');
+  assert.equal(translate('nav.search', 'xx'), translations['nav.search'].en);
+  // jeder Schluessel, jede Sprache: genau der eingetragene Text
+  for (const [k, v] of Object.entries(translations)) {
+    for (const l of LANGS) assert.equal(translate(k, l), v[l], `${k}.${l}`);
+  }
+});
+
+test('leere Felder nur ko/zh (Satzbau), Deutsch und Englisch nie leer', () => {
+  const empty = [];
+  for (const [k, v] of Object.entries(translations)) {
+    for (const l of LANGS) if (v[l] === '') empty.push(`${k}.${l}`);
+  }
+  assert.deepEqual(empty.filter((e) => !/\.(ko|zh)$/.test(e)), []);
+  assert.ok(empty.length <= 8, `leere Felder: ${empty.join(', ')}`);
 });

@@ -2,7 +2,7 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { DEFAULT_LANG, LANG_COOKIE, isLang, pathLangOf, switchLangPath, withLangPrefix, type Lang } from './lang-path';
-import { translations, type TranslationKey } from './i18n-dict';
+import { translations, translate, type TranslationKey } from './i18n-dict';
 
 // Sprachcodes stehen in lang-path.ts (Blatt-Modul, auch fuer die Middleware).
 export type { Lang };
@@ -118,9 +118,7 @@ export function I18nProvider({ children, initialLang = 'de', addressFollowsLang 
     return false;
   };
 
-  const t = (key: TranslationKey): string => {
-    return translations[key]?.[lang] || translations[key]?.en || key;
-  };
+  const t = (key: TranslationKey): string => translate(key, lang);
 
   const withLang = ((href: string | undefined) =>
     href === undefined ? href : withLangPrefix(pathLang, href)) as WithLang;

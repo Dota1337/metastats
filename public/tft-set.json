@@ -74,6 +74,15 @@
       "pinned": true,
       "source": "https://api-hc.metatft.com/tft-stat-api/patch",
       "detected_at": "2026-12-04T02:20:18.431Z"
+    },
+    {
+      "set": 19,
+      "patch": "19.1c",
+      "base": "19.1",
+      "from_day": "2026-12-09",
+      "pinned": true,
+      "source": "https://api-hc.metatft.com/tft-stat-api/patch",
+      "detected_at": "2026-12-10T02:20:21.120Z"
     }
   ],
   "patchStarts": [

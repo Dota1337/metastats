@@ -8,7 +8,7 @@
 // Lauf: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { familyPayloadFor, lookupCompDetailSnapshot } from './comp-detail-snapshot.ts';
+import { COMP_DETAIL_MERGE_FAILED_TAG, familyPayloadFor, lookupCompDetailSnapshot } from './comp-detail-snapshot.ts';
 import { compFamilySnapshotKey } from './snapshot-matrix.ts';
 
 const A = 'TFT18_Solar@5_TFT18_Xayah';
@@ -159,4 +159,41 @@ test('Katalog: erst Familie des Slugs, dann die Comp; kein Slug- oder Mitglieds-
 test('Notschalter: Slug-Eintrag aus dem Katalog-Modus wird nicht ausgeliefert', async () => {
   const { fn } = fakeLookup({}, { [FOREIGN]: catPayload() });
   assert.equal(await lookupCompDetailSnapshot({ ...OPTS, slug: FOREIGN }, fn), null);
+});
+
+// Zuordnung gescheitert (10.12.2026): Vorrat mit Zuordnung passt zur Sicht ohne
+// Zuordnung, wenn die Comp an keiner Zuordnung beteiligt ist (gleiche Familien
+// als Menge). Zusammengelegte Comps und fremde Grund-Staende bleiben live.
+const MERGED_ID = `${CAT.id}|m1-x`;
+const mergedStand = (families = [CAT.compKey, 'TFT18_Lunar__TFT18_Kayle']) => ({
+  hasData: true,
+  comp: {
+    clusterKey: A, compKey: CAT.compKey, catalogId: MERGED_ID,
+    mergedFamilies: families,
+    aliasedFromFamily: { anchorSlug: A, mergedFrom: [A, B] },
+  },
+});
+const MF = { ...CAT, members: ['TFT18_Lunar__TFT18_Kayle', CAT.compKey].sort() };
+
+test('Zuordnung gescheitert: gleicher Grund-Stand + gleiche Familien (andere Reihenfolge) → Treffer', () => {
+  const out = familyPayloadFor(mergedStand(['TFT18_Lunar__TFT18_Kayle', CAT.compKey]), B, MF);
+  assert.equal(out.comp.aliasedFromFamily.anchorSlug, B);
+});
+
+test('Zuordnung gescheitert: zusammengelegte Comp, anderer Grund-Stand oder ohne Familienliste → null', () => {
+  assert.equal(familyPayloadFor(mergedStand([CAT.compKey, 'TFT18_Lunar__TFT18_Kayle', 'TFT18_Star__TFT18_Zoe']), B, MF), null, 'mehr Familien = zusammengelegt');
+  assert.equal(familyPayloadFor(mergedStand([CAT.compKey]), B, MF), null, 'weniger Familien');
+  const otherBase = mergedStand();
+  otherBase.comp.catalogId = '18.4:zzz|m1-x';
+  assert.equal(familyPayloadFor(otherBase, B, MF), null);
+  assert.equal(familyPayloadFor(mergedStand(), B, CAT), null, 'ohne gescheiterte Zuordnung nur die genaue Kennung');
+  assert.equal(familyPayloadFor(mergedStand(), B, { ...MF, compKey: 'X__Y' }), null, 'andere Comp');
+});
+
+test('Zuordnung gescheitert: eigener Tag nur fuer den Treffer ueber den Grund-Stand', async () => {
+  const viaBase = fakeLookup({ [CAT.compKey]: mergedStand() }, {});
+  const hit = await lookupCompDetailSnapshot({ ...OPTS, slug: B, catalog: MF }, viaBase.fn);
+  assert.equal(hit.tag, COMP_DETAIL_MERGE_FAILED_TAG);
+  const exact = fakeLookup({ [CAT.compKey]: catPayload() }, {});
+  assert.equal((await lookupCompDetailSnapshot({ ...OPTS, slug: B, catalog: MF }, exact.fn)).tag, 'comps-detail-family');
 });

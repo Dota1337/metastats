@@ -298,3 +298,22 @@ export function applyMerges(lookup, targets, locked = null) {
  * @returns {{ lookup: Map<string, string>, partOf: Map<string, string>, parts: Map<string, string[]>, stamp: string | null }}
  */
 export const noMerges = lookup => ({ lookup, partOf: new Map(), parts: new Map(), stamp: null });
+
+/**
+ * Kennung einer Katalog-Sicht: Grund-Stand, mit Zuordnung `<Grund>|<stamp>`.
+ * Einzige Stelle fuer das Trennzeichen (Resolver baut, Vorrats-Leser prueft).
+ * @param {string} base
+ * @param {string | null} stamp
+ * @returns {string}
+ */
+export const catalogIdOf = (base, stamp) => (stamp ? `${base}|${stamp}` : base);
+
+/**
+ * Stammt `full` aus dem Grund-Stand `base`, mit Zuordnung? Fuer gescheiterte
+ * Zuordnung (10.12.2026): ein Vorrat mit Zuordnung gehoert dann zur Sicht
+ * ohne Zuordnung desselben Grund-Stands.
+ * @param {unknown} full
+ * @param {string} base
+ * @returns {boolean}
+ */
+export const catalogIdOnBase = (full, base) => typeof full === 'string' && full.startsWith(`${base}|m`);

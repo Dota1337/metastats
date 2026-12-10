@@ -285,7 +285,7 @@ export default function TftCompDetailPage({ initial, routeKey, fallbackTitle = n
   useEffect(() => {
     let cancelled = false;
     const endQ = pageEndRef.current ? `&end=${pageEndRef.current}` : '';
-    fetch(`/api/tft/comps?region=all&bucket=pro_pool&slug=${encodeURIComponent(slug)}&days=${days}&minGames=5&variant=${variantMode}${endQ}`)
+    fetch(`/api/tft/comps?region=all&bucket=pro_pool&slug=${encodeURIComponent(slug)}&days=${days}&minGames=5&variant=${variantMode}&lean=pro${endQ}`)
       .then(r => r.ok ? r.json() : { comp: null })
       .catch(() => ({ comp: null }))
       .then(pro => { if (!cancelled) setProComp(pro.comp || null); });

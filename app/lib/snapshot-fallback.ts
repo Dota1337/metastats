@@ -17,6 +17,19 @@ import type { SnapshotEndpoint } from './snapshot-matrix';
 
 export const FALLBACK_HEADER = 'x-metastats-fallback';
 
+/**
+ * Innere Comp-Detail-Antwort (Brett, Companion rufen /api/tft/comps im selben
+ * Prozess) aus einem nicht kanonischen Katalog-Stand (route.ts fallbackJson,
+ * 10.12.2026): 'degraded' = Katalog oder Zuordnung gescheitert → selbst nur
+ * kurz halten; 'short' = letzte gute Sicht → 5 min; null = normal.
+ */
+export function innerCatalogFallback(res: { headers: { get(name: string): string | null } }): 'degraded' | 'short' | null {
+  const r = res.headers.get(FALLBACK_HEADER);
+  if (r === 'catalog-failed' || r === 'merge-failed') return 'degraded';
+  if (r === 'catalog-last-good') return 'short';
+  return null;
+}
+
 export interface FallbackFilters {
   patch: string | null;
   regionLabel: string;

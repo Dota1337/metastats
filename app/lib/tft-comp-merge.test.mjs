@@ -194,3 +194,16 @@ test('Helden-Comps werden nie zusammengelegt, auch nicht ueber eine gespeicherte
   assert.equal(out.lookup.get('X__a'), 'X__b');
   assert.equal(applyMerges(lookup, targets).lookup.get('B__Kennen'), 'B__Sera', 'ohne Sperre wie bisher');
 });
+
+// Kennung der Katalog-Sicht (10.12.2026): ein Trennzeichen, eine Stelle.
+test('catalogIdOf / catalogIdOnBase: Grund-Stand mit Zuordnung erkannt, nichts anderes', async () => {
+  const { catalogIdOf, catalogIdOnBase } = await import('./tft-comp-merge.mjs');
+  assert.equal(catalogIdOf('19.1b:abc', null), '19.1b:abc');
+  assert.equal(catalogIdOf('19.1b:abc', 'm2-x'), '19.1b:abc|m2-x');
+  assert.equal(catalogIdOnBase('19.1b:abc|m2-x', '19.1b:abc'), true);
+  assert.equal(catalogIdOnBase('19.1b:abc', '19.1b:abc'), false, 'ohne Zuordnung ist es kein Stand MIT Zuordnung');
+  assert.equal(catalogIdOnBase('19.1b:abcd|m2-x', '19.1b:abc'), false, 'anderer Grund-Stand mit gleichem Anfang');
+  assert.equal(catalogIdOnBase('19.1b:zzz|m2-x', '19.1b:abc'), false);
+  assert.equal(catalogIdOnBase(null, '19.1b:abc'), false);
+  assert.equal(catalogIdOnBase(undefined, '19.1b:abc'), false);
+});

@@ -14,8 +14,10 @@
 // (Brett-Route, Companion, families) — beim Zaehlen trennen, sonst doppelt.
 
 export interface DetailUsageDiag {
-  /** Katalog-Zustand vor dem Vorrat: ok, none (null → Vorrat mit Katalog-Kennung verworfen), merge-failed. */
-  cat?: 'ok' | 'none' | 'merge-failed';
+  /** Katalog-Zustand vor dem Vorrat: ok, none (kein Katalog gewollt), failed
+   *  (gescheitert, keine letzte gute Sicht), last-good (letzte gute Sicht statt
+   *  Fehler), merge-failed (Zuordnung gescheitert, keine letzte gute Sicht). */
+  cat?: 'ok' | 'none' | 'failed' | 'last-good' | 'merge-failed';
   /** Millisekunden bis der Katalog da war (oder scheiterte). */
   catMs?: number;
   /** Vorrat: hit, skip (exact/editorial/Publisher) oder miss (kein passender Stand). */

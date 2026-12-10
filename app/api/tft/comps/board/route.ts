@@ -12,8 +12,9 @@ import { GET as compsGET } from '../route';
 import { GET as byUnitsGET } from '../../positions/by-units/route';
 import { getAvailablePatches } from '../../../../lib/tft-supabase-reader';
 import {
-  cachedJson, cacheControlForPatches, maybeRedirectByPatchAlias, DEGRADED_CACHE_CONTROL,
+  cachedJson, cacheControlForPatches, maybeRedirectByPatchAlias, DEGRADED_CACHE_CONTROL, STATS_CACHE_CONTROL_FRESH,
 } from '../../../../lib/api-cache';
+import { innerCatalogFallback } from '../../../../lib/snapshot-fallback';
 import { loadGuidesFromDisk } from '../../../../lib/tft-comp-guides-server';
 import { guideStyleFromUnits } from '../../../../lib/tft-comp-guides';
 import { parseClusterKey } from '../../../../lib/tft-cluster';
@@ -139,9 +140,11 @@ export async function GET(request: NextRequest) {
       ...(withEarly ? { early: boards.early, earlyBoardsByLevel: boards.earlyBoardsByLevel ?? {} } : {}),
     };
     // Ohne Ergebnis-Block (Zeitlimit der Abfrage) fehlen die Stufen-Reiter —
-    // dann nicht stundenlang zwischenspeichern.
-    return comp.outcome
-      ? cachedJson(out, { cache: cacheControlForPatches(patches) })
+    // dann nicht stundenlang zwischenspeichern. Ebenso, wenn die Comp-Antwort
+    // aus einem gescheiterten Katalog stammt (innerCatalogFallback).
+    const innerFb = innerCatalogFallback(res);
+    return comp.outcome && innerFb !== 'degraded'
+      ? cachedJson(out, { cache: innerFb === 'short' ? STATS_CACHE_CONTROL_FRESH : cacheControlForPatches(patches) })
       : cachedJson(out, { degraded: true });
   } catch (e) {
     return degraded(publicError('tft/comps/board', e, 'board_failed'), 503);

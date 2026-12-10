@@ -10,7 +10,7 @@ import {
   rpcWindowArgs,
   type ResolvedFilters,
 } from '../../../lib/tft-supabase-reader';
-import { cachedJson, cacheControlForPatches, maybeRedirectByPatchAlias, DEGRADED_CACHE_CONTROL } from '../../../lib/api-cache';
+import { cachedJson, cacheControlForPatches, maybeRedirectByPatchAlias, DEGRADED_CACHE_CONTROL, STATS_CACHE_CONTROL_FRESH } from '../../../lib/api-cache';
 import { FALLBACK_HEADER, lookupFallbackSnapshot } from '../../../lib/snapshot-fallback';
 import { snapshotFilterOpts, transitionCacheControl, withDisplayPatch } from '../../../lib/stats-patch-display';
 import { isExcludedUnit, isExcludedItem, setContainsExcludedItem } from '../../../lib/tft-excluded';
@@ -36,12 +36,16 @@ import { opponentsOf, remapMatchupRows, splitOpponents, type MatchupEdge } from 
 import { compRepresentatives, fetchCompMatchups } from '../../../lib/tft-comp-matchups-server';
 import {
   applyCompCatalog,
-  compCatalogForFilters,
+  catalogFallbackReason,
+  compCatalogStateForFilters,
   compKeyOf,
   compPartOf,
-  listPayloadForCatalog,
+  detailCatalogOf,
+  listPayloadForState,
   membersOfComps,
   traitsOfFamilies,
+  type CatalogFallbackReason,
+  type CatalogState,
   type CompCatalogView,
 } from '../../../lib/tft-comp-catalog-resolver';
 import {
@@ -172,6 +176,25 @@ async function loadCompTotals(filters: ResolvedFilters, timeoutMs?: number): Pro
 // nicht gemerkt.
 const PAIRS_MEMO_TTL_MS = 10 * 60_000;
 const PAIRS_MEMO_MAX = 64;
+// Besucher warten auf die Paare nur bis zu dieser Gesamtzeit der Anfrage.
+const VISITOR_PAIRS_DEADLINE_MS = 30_000;
+
+// Nicht kanonische Antworten (10.12.2026): Grund in x-metastats-fallback, wie
+// die Rueckfall-Staende der Liste. Brett und Companion lesen die Kopfzeile und
+// halten ihre Antwort dann ebenfalls kurz. catalog-last-good 5 min (Stand von
+// hoechstens 60 min), sonst 10 s.
+type CompFallbackReason = CatalogFallbackReason | 'no-pairs';
+
+function fallbackCache(reason: CompFallbackReason | null, normal: string): string {
+  if (!reason) return normal;
+  return reason === 'catalog-last-good' ? STATS_CACHE_CONTROL_FRESH : DEGRADED_CACHE_CONTROL;
+}
+
+function fallbackJson(data: unknown, reason: CompFallbackReason | null, normal: string) {
+  const resp = cachedJson(data, { cache: fallbackCache(reason, normal) });
+  if (reason) resp.headers.set(FALLBACK_HEADER, reason);
+  return resp;
+}
 const pairsMemo = new Map<string, { at: number; rows: Promise<CompPairRow[]> }>();
 function compPairsMemo(args: Record<string, unknown>, timeoutMs = 20000): Promise<CompPairRow[]> {
   const key = JSON.stringify(args);
@@ -395,7 +418,7 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
   let fallback: { payload: unknown; tag: string } | null = null;
   // Netz der Liste (snapshot-fallback.ts), falls oben kein Stand passte.
   let netFilters: ResolvedFilters | null = null;
-  let netCatalog: CompCatalogView | null = null;
+  let netCatalog: CatalogState = { view: null, failed: false };
 
   try {
     // Plan E — Per-Patch-Cache-Key. Lade die patches einmalig vorne und
@@ -436,13 +459,20 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
       // Comp zusammen, mit derselben Zuordnung wie die Liste. Familien ohne
       // Comp erscheinen dort nicht, also auch hier keine Daten.
       const catT0 = Date.now();
-      const catalog = await compCatalogForFilters(filters, { fresh: publisher });
+      const catState = await compCatalogStateForFilters(filters, { fresh: publisher });
+      const catalog = catState.view;
       diag.catMs = Date.now() - catT0;
-      diag.cat = catalog ? (catalog.mergeFailed ? 'merge-failed' : 'ok') : 'none';
+      diag.cat = catalog
+        ? (catalog.mergeFailed ? 'merge-failed' : catalog.lastGoodAgeMs != null ? 'last-good' : 'ok')
+        : (catState.failed ? 'failed' : 'none');
+      // Live gebaute Antworten: kurz am Rand, wenn der Katalog-Stand nicht
+      // kanonisch ist (10.12.2026; vorher 6 h + 24 h fuer klassisch gerechnete
+      // Zahlen waehrend einer DB-Stoerung).
+      const detailReason = catalogFallbackReason(catState);
       const compKey = catalog ? compKeyOf(catalog, slug) : null;
       if (catalog && !compKey) {
         diag.noData = 'no-comp';
-        return cachedJson({ filters, hasData: false, comp: null }, { cache: cacheControl });
+        return fallbackJson({ filters, hasData: false, comp: null }, detailReason, cacheControl);
       }
       const compCtx: { view: CompCatalogView; key: string } | null = catalog && compKey ? { view: catalog, key: compKey } : null;
       // Vorrat je Familie (E2) mit Rueckfall auf den Slug-Schluessel, dieselbe
@@ -454,7 +484,7 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
         minGames,
         slug,
         skip: snapSkip,
-        catalog: compCtx ? { id: compCtx.view.id, compKey: compCtx.key } : null,
+        catalog: compCtx ? detailCatalogOf(compCtx.view, compCtx.key) : null,
       });
       diag.snap = snapSkip ? 'skip' : detailHit ? 'hit' : 'miss';
       if (detailHit) {
@@ -488,7 +518,7 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
       const detailTrait = (familySlug ?? parseClusterKey(slug))?.trait ?? null;
       if (!detailTrait && !compCtx) {
         diag.noData = 'no-trait';
-        return cachedJson({ filters, hasData: false, comp: null }, { cache: cacheControl });
+        return fallbackJson({ filters, hasData: false, comp: null }, detailReason, cacheControl);
       }
       // Katalog-Modus: alle Familien der Comp, auch unter fremden Traits
       // (fest zugeordnete Familien). Traits als billiger Vorfilter, die
@@ -519,7 +549,7 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
         : null;
       if (compRows && compRows.reduce((s, r) => s + Number(r.games), 0) < minGames) {
         diag.noData = 'too-few';
-        return cachedJson({ filters, hasData: false, comp: null }, { cache: cacheControl });
+        return fallbackJson({ filters, hasData: false, comp: null }, detailReason, cacheControl);
       }
       const compAnchor = compRows
         ? compRows.find(r => familyKeyForMerge(r.cluster_key) === compCtx!.key) ?? compRows[0] ?? null
@@ -560,13 +590,13 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
       }
       if (!row) {
         diag.noData = 'no-row';
-        return cachedJson({ filters, hasData: false, comp: null }, { cache: cacheControl });
+        return fallbackJson({ filters, hasData: false, comp: null }, detailReason, cacheControl);
       }
       // Stale Fragment-Trait-Mega-Cluster aus pre-Fix-Daten ausblenden — siehe
       // isFragmentTraitClusterKey-Kommentar unten.
       if (isFragmentTraitClusterKey(row.cluster_key)) {
         diag.noData = 'fragment';
-        return cachedJson({ filters, hasData: false, comp: null }, { cache: cacheControl });
+        return fallbackJson({ filters, hasData: false, comp: null }, detailReason, cacheControl);
       }
       // Family-Mode (Default): mergt alle Sub-Cluster derselben Family-Identität
       // (= compFamilyKey + ~aug) zu einem Aggregat. Behebt das Listing↔Detail-
@@ -718,19 +748,26 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
       // „ohne Ergebnis-Block" fuer alle (gemessen 15.10.: 27 von 120 Staenden
       // all/3d). Die Reserve bis maxDuration 60 haelt der Paar-Rueckfall unten.
       const partMs = publisher ? 15000 : 8000;
+      // Pro-Vergleich (lean=pro, 10.12.2026): die Seite liest daraus nur Spiele,
+      // Ø, Top 4 und Sieg (CompDetailClient). Ohne Ergebnis-Bloecke, Embleme,
+      // Gegner und Vertreter — der Abruf ist nie vorgerechnet und lief bisher
+      // mit allen Nebenabfragen gegen die Datenbank. Alte Adressen ohne lean
+      // bekommen weiter die volle Antwort.
+      const leanPro = searchParams.get('lean') === 'pro' && searchParams.get('bucket') === 'pro_pool';
+      const none = Promise.resolve(null);
       const [oc, em, mu, rp] = await Promise.allSettled([
-        callRpc<CompOutcomeRaw>('get_tft_comp_outcome', outcomeArgs, partMs),
-        searchParams.get('emblems') === '0'
-          ? Promise.resolve(null)
+        leanPro ? none : callRpc<CompOutcomeRaw>('get_tft_comp_outcome', outcomeArgs, partMs),
+        leanPro || searchParams.get('emblems') === '0'
+          ? none
           : callRpc<CompEmblemsRaw>('get_tft_comp_emblems', outcomeArgs, partMs),
-        fetchCompMatchups(filters, mergedFamilyKeys, null, partMs),
-        compRepresentatives(filters, (compRows ?? rows).map(r => ({ clusterKey: r.cluster_key, games: Number(r.games) }))),
+        leanPro ? none : fetchCompMatchups(filters, mergedFamilyKeys, null, partMs),
+        leanPro ? none : compRepresentatives(filters, (compRows ?? rows).map(r => ({ clusterKey: r.cluster_key, games: Number(r.games) }))),
       ]);
       if (em.status === 'rejected') console.warn('[tft/comps] comp_emblems skipped:', (em.reason as Error)?.message);
       if (mu.status === 'rejected') console.warn('[tft/comps] comp_matchups skipped, old pairs:', (mu.reason as Error)?.message);
       if (oc.status === 'fulfilled') {
         const emblems = em.status === 'fulfilled' && em.value ? em.value : {};
-        if (outcomeHasData(oc.value)) outcome = buildCompOutcome({ ...oc.value, ...emblems });
+        if (oc.value && outcomeHasData(oc.value)) outcome = buildCompOutcome({ ...oc.value, ...emblems });
       } else {
         console.warn('[tft/comps] comp_outcome skipped:', (oc.reason as Error)?.message);
       }
@@ -776,10 +813,13 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
       // Reihenfolge aus tft-comp-matchups.ts (ab 100 Vergleichen, Abstand
       // ueber der Unsicherheit). Link-Ziel je Gegner-Familie ist ihr
       // meistgespielter cluster_key; Familien ohne Link-Ziel fallen weg.
-      const matchups = mu.status === 'fulfilled' && mu.value.days > 0 ? mu.value : null;
+      const matchups = mu.status === 'fulfilled' && mu.value && mu.value.days > 0 ? mu.value : null;
       let counters: { beats: CounterEdge[]; losesTo: CounterEdge[]; even: CounterEdge[]; source: 'matchups' | 'pairs' };
+      // Gegner fehlen, weil die Paare scheiterten oder keine Zeit mehr blieb:
+      // Antwort nur kurz am Rand, damit der Block bald wieder erscheint.
+      let countersMissing = false;
       if (matchups) {
-        const reps = rp.status === 'fulfilled' ? rp.value : new Map<string, { key: string; games: number }>();
+        const reps = rp.status === 'fulfilled' && rp.value ? rp.value : new Map<string, { key: string; games: number }>();
         const toCounters = (list: MatchupEdge[]): CounterEdge[] => list.flatMap(e => {
           const rep = reps.get(e.fam);
           return rep && !isFragmentTraitClusterKey(rep.key) ? [{ opponent: rep.key, games: e.games, winRate: e.rate }] : [];
@@ -800,14 +840,30 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
         // die Restzeit bis 55 s; reicht sie nicht, gibt es keine. Der Stand
         // gilt dann als lueckenhaft und bekommt den zweiten Versuch
         // (scripts/lib/comps-detail-stock.mjs).
-        const pairsMs = publisher ? Math.min(20000, 55_000 - (Date.now() - startedAt)) : 20000;
-        const pairs = pairsMs < 3000 ? [] : await compPairsMemo({
-          p_regions: filters.regions,
-          ...rpcWindowArgs(filters),
-          p_patch: filters.patchFilter,
-          p_set: filters.setNumber,
-          p_min_games: 10,
-        }, pairsMs);
+        // Besucher (10.12.2026): Paare nur bis 30 s Gesamtzeit, ein Fehler der
+        // Paare wird keine Fehlerseite mehr (gemessen 09./10.12.: 16 Fehlerseiten
+        // in 24 h, obwohl die Hauptzahlen fertig waren). Ohne Gegner blendet die
+        // Seite den Block aus. Der Herausgeber scheitert weiter laut und
+        // bekommt den zweiten Versuch.
+        const pairsMs = Math.min(20000, (publisher ? 55_000 : VISITOR_PAIRS_DEADLINE_MS) - (Date.now() - startedAt));
+        let pairs: CompPairRow[] = [];
+        if (!leanPro && pairsMs >= 3000) {
+          try {
+            pairs = await compPairsMemo({
+              p_regions: filters.regions,
+              ...rpcWindowArgs(filters),
+              p_patch: filters.patchFilter,
+              p_set: filters.setNumber,
+              p_min_games: 10,
+            }, pairsMs);
+          } catch (err) {
+            if (publisher) throw err;
+            console.warn('[tft/comps] comp_pairs skipped, ohne Gegner:', (err as Error)?.message ?? err);
+            countersMissing = true;
+          }
+        } else if (!leanPro && !publisher) {
+          countersMissing = true;
+        }
         // Set-Lookup statt Linear-Scan (perf-critic F6) — bei großen Familien
         // (10-15 Sub-Cluster) und 500-2000 Pairs deutlich günstiger.
         // Katalog-Modus: die ganze Comp ist „eigen", auch in der genauen Ansicht.
@@ -876,11 +932,15 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
         counters = { beats: beatsOut.slice(0, 5), losesTo: losesToOut.slice(0, 5), even: evenOut.slice(0, 5), source: 'pairs' };
       }
 
-      return cachedJson(withDisplayPatch({
+      // Ohne Gegner 10 s, ausser der Katalog-Grund ist ohnehin schon 10 s.
+      const reason: CompFallbackReason | null = countersMissing && (!detailReason || detailReason === 'catalog-last-good')
+        ? 'no-pairs'
+        : detailReason;
+      return fallbackJson(withDisplayPatch({
         filters,
         hasData: true,
-        comp: { ...comp, counters },
-      }, filters, patches), { cache: cacheControl });
+        comp: { ...comp, counters, ...(leanPro ? { lean: true } : {}) },
+      }, filters, patches), reason, cacheControl);
     }
 
     // List view: lean RPC — aggregates only the 3 jsonb columns the list
@@ -898,8 +958,9 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
     // überspringen den Snapshot bei source=editorial — das ist nicht im Bundle.
     // Comp-Katalog des Fensters (null = klassisch). Gilt fuer Vorrat und
     // Live-Weg gleich: jede Zeile bekommt ihre Comp (compKey).
-    const catalog = await compCatalogForFilters(filters, { fresh: publisher });
-    netCatalog = catalog;
+    const catState = await compCatalogStateForFilters(filters, { fresh: publisher });
+    const catalog = catState.view;
+    netCatalog = catState;
     if (source === 'data') {
       const lookup = (mg: number) => lookupSnapshot('comps', {
         ...snapshotFilterOpts(filters),
@@ -927,7 +988,8 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
       if (hit && snapshotComplete && payload?.hasData && Array.isArray(payload.comps) && payload.comps.length > 0) {
         // Vorrat von vor dem Katalog (oder mit anderem Stand): Comp je Zeile
         // hier nachtragen — billig, die Zeilen selbst bleiben gleich.
-        const resp = cachedJson(withDisplayPatch(listPayloadForCatalog(hit.payload as { comps?: unknown; catalogId?: string | null }, catalog), filters, patches), { cache: cacheControl });
+        const listed = listPayloadForState(hit.payload as { comps?: unknown; catalogId?: string | null }, catState);
+        const resp = fallbackJson(withDisplayPatch(listed.payload, filters, patches), catalogFallbackReason(catState, listed.canonical), cacheControl);
         resp.headers.set('x-snapshot', hit.tag);
         // Die Comps-Liste laedt die volle Liste zu ihren Startdaten mit deren
         // Stand nach (?sv=, useTftCompsData). Eigene Adresse je Stand, damit
@@ -944,7 +1006,7 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
       // Gleicher Zeitraum, aber mit fester statt angepasster Schwelle: als
       // Antwort zweite Wahl, als Notreserve bei DB-Ausfall besser als nichts.
       if (hit && payload?.hasData && Array.isArray(payload.comps) && payload.comps.length > 0) {
-        fallback = { payload: withDisplayPatch(listPayloadForCatalog(hit.payload as { comps?: unknown; catalogId?: string | null }, catalog), filters, patches), tag: `snapshot:${hit.tag}` };
+        fallback = { payload: withDisplayPatch(listPayloadForState(hit.payload as { comps?: unknown; catalogId?: string | null }, catState).payload, filters, patches), tag: `snapshot:${hit.tag}` };
       }
     }
 
@@ -1092,6 +1154,7 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
       }), catalog);
     dataComps.sort((a, b) => (a.avgPlacement ?? 9) - (b.avgPlacement ?? 9));
 
+    const listReason = servedStale ? null : catalogFallbackReason(catState);
     const listResp = cachedJson({
       hasData: dataComps.length > 0,
       filters: {
@@ -1121,8 +1184,9 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
       catalogId: catalog?.id ?? null,
       source,
       comps: source === 'editorial' ? [] : dataComps,
-    }, { cache: servedStale ? DEGRADED_CACHE_CONTROL : cacheControl });
+    }, { cache: servedStale ? DEGRADED_CACHE_CONTROL : fallbackCache(listReason, cacheControl) });
     if (servedStale) listResp.headers.set(FALLBACK_HEADER, 'precomputed-stale');
+    else if (listReason) listResp.headers.set(FALLBACK_HEADER, listReason);
     return listResp;
   } catch (e: any) {
     // Bei ausgelasteter DB lieber den letzten gespeicherten Stand zeigen als
@@ -1132,7 +1196,7 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
       const fb = await lookupFallbackSnapshot('comps', 'comps', netFilters);
       if (fb) {
         fallback = {
-          payload: withDisplayPatch(listPayloadForCatalog(fb.payload as { comps?: unknown; catalogId?: string | null }, netCatalog), netFilters, await getAvailablePatches()),
+          payload: withDisplayPatch(listPayloadForState(fb.payload as { comps?: unknown; catalogId?: string | null }, netCatalog).payload, netFilters, await getAvailablePatches()),
           tag: fb.tag,
         };
       }

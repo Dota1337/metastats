@@ -190,6 +190,18 @@
       ]
     },
     {
+      "name": "COMP_CATALOG_LAST_GOOD",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): scheitern Comp-Katalog oder Zuordnung, gibt es keine letzte gute Sicht (bis 60 min) mehr — Katalog-Fehler werden wieder klassisch, Zuordnungs-Fehler wieder getrennte Comps.",
+      "eingefuehrt": "2026-12-10",
+      "pruefen_ab": "2027-02-08",
+      "gruppe": "comp-katalog",
+      "memory": [
+        "reference_tft_comp_catalog"
+      ]
+    },
+    {
       "name": "COMP_CATALOG_READ",
       "art": "notschalter",
       "dauer": "laeuft-ab",

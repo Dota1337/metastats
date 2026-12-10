@@ -27,7 +27,7 @@ import { callRpc, resolveDataEnd, type ResolvedFilters } from './tft-supabase-re
 import { compTraitFamilyKey, parseFamilyKey } from './tft-cluster';
 import { foldHeroComps, isHeroComp, mergedAliasMap, type CatalogComp, type Catalog } from './tft-comp-catalog.mjs';
 import { compReadableEnabled, readableForKey, type CompNameTable } from './tft-comp-path';
-import { applyMerges, mergeRowsForWindow, mergeTargets, noMerges } from './tft-comp-merge.mjs';
+import { applyMerges, catalogIdOf, catalogIdOnBase, mergeRowsForWindow, mergeTargets, noMerges } from './tft-comp-merge.mjs';
 
 export interface CompCatalogView {
   /** Kennung des Stands (Kataloge im Fenster + Zuordnung), fuer Vorrat und Antworten. */
@@ -42,6 +42,9 @@ export interface CompCatalogView {
   partOf: Map<string, string>;
   /** Zuordnung nicht lesbar: nur kurz merken. */
   mergeFailed?: boolean;
+  /** Gesetzt, wenn statt eines gescheiterten Abrufs die letzte gute Sicht
+   *  geliefert wird (Alter in ms). Inhalt = Stand von vor hoechstens 60 min. */
+  lastGoodAgeMs?: number;
 }
 
 interface MergeRow {
@@ -68,7 +71,128 @@ interface CatalogRow {
 
 const TTL_MS = 10 * 60_000;
 const NEGATIVE_TTL_MS = 60_000;
-const cache = new Map<string, { at: number; view: Promise<CompCatalogView | null> }>();
+// Letzte gute Sicht je Fenster (10.12.2026): scheitert Katalog oder Zuordnung
+// an einer langsamen Datenbank, liefert die Instanz bis zu 60 min lang die
+// zuletzt geladene Sicht desselben Fensters statt „klassisch" bzw. „getrennt".
+// Gemessen am 09.12.: 253 Katalog- und ~100 Zuordnungs-Ausfaelle; jeder
+// verwarf den Vorrat der Detailseite und rechnete 20 s live (meist 502).
+// Der Katalog aendert sich nur im Herausgeber-Lauf, die Zuordnung kommt nur
+// dazu (reference_tft_comp_merge) — eine Stunde alte Sicht ist derselbe Stand
+// oder der direkt davor. Nie fuer den Herausgeber (fresh): sein Vorrat soll
+// keinen alten Stand einbacken. Eine erfolgreiche LEERE Antwort (Set ohne
+// Katalog) ist kein Fehler und bleibt null.
+export const LAST_GOOD_MS = 60 * 60_000;
+
+// Notschalter COMP_CATALOG_LAST_GOOD=0: Fehler wieder wie vor dem 10.12.2026
+// (Katalog → klassisch, Zuordnung → Comps getrennt, je 60 s gemerkt).
+export function compCatalogLastGoodEnabled(): boolean {
+  return process.env.COMP_CATALOG_LAST_GOOD !== '0';
+}
+
+/**
+ * Zuletzt gelesene Zuordnung je Set (10.12.2026). Zeilen kommen nur dazu
+ * (build-comp-merges.mjs: on conflict do nothing) — eine aeltere Liste kann
+ * hoechstens eine Zusammenlegung zu wenig haben, nie eine falsche.
+ */
+export function mergeRowsMemory(opts: { now?: () => number } = {}) {
+  const clock = opts.now ?? Date.now;
+  const bySet = new Map<number, { at: number; rows: MergeRow[] }>();
+  return {
+    remember(set: number, rows: MergeRow[]): void {
+      bySet.set(set, { at: clock(), rows });
+    },
+    recall(set: number): { rows: MergeRow[]; ageMs: number } | null {
+      if (!compCatalogLastGoodEnabled()) return null;
+      const m = bySet.get(set);
+      if (!m) return null;
+      const ageMs = clock() - m.at;
+      return ageMs <= LAST_GOOD_MS ? { rows: m.rows, ageMs } : null;
+    },
+  };
+}
+
+const mergeMemory = mergeRowsMemory();
+
+type CatalogLoad = () => Promise<CompCatalogView | null>;
+
+/**
+ * Sicht + ob sie aus einem Fehler stammt. `failed`: Katalog nicht lesbar und
+ * keine letzte gute Sicht → view null, obwohl es einen Katalog gaebe. Davon
+ * getrennt: view null ohne failed = Set ohne Katalog oder Notschalter (gewollt
+ * klassisch). Eine Antwort aus failed oder mergeFailed ist nicht der kanonische
+ * Stand und darf am Rand nur kurz liegen (Route: degradiert).
+ */
+export interface CatalogState { view: CompCatalogView | null; failed: boolean }
+
+const OK_EMPTY: CatalogState = { view: null, failed: false };
+
+/**
+ * Zwischenspeicher der Katalog-Sichten je Fenster-Schluessel, eine Instanz je
+ * Prozess. Eingeschleust: Uhr und Meldung (Test ohne Datenbank).
+ */
+export function catalogViewCache(opts: { now?: () => number; warn?: (msg: string) => void } = {}) {
+  const clock = opts.now ?? Date.now;
+  const warn = opts.warn ?? ((msg: string) => console.error(msg));
+  const cache = new Map<string, { at: number; state: Promise<CatalogState> }>();
+  const lastGood = new Map<string, { at: number; view: CompCatalogView }>();
+  // Fehler und Zuordnungsfehler nur 60 s merken: danach versucht die naechste
+  // Anfrage es neu.
+  const short = (at: number, s: CatalogState) => ({ at: at - TTL_MS + NEGATIVE_TTL_MS, state: Promise.resolve(s) });
+  const fallback = (key: string, at: number, why: string): CompCatalogView | null => {
+    if (!compCatalogLastGoodEnabled()) return null;
+    const lg = lastGood.get(key);
+    if (!lg || at - lg.at > LAST_GOOD_MS) return null;
+    const age = at - lg.at;
+    warn(`[comp-catalog] letzte gute Sicht (${Math.round(age / 60_000)} min alt) statt ${why}`);
+    return { ...lg.view, lastGoodAgeMs: age };
+  };
+  return function get(key: string, load: CatalogLoad, fresh: boolean): Promise<CatalogState> {
+    const now = clock();
+    const hit = cache.get(key);
+    if (!fresh && hit && now - hit.at < TTL_MS) return hit.state;
+    const state = load().then((v): CatalogState => {
+      // Leere Sicht nur kurz merken: die erste Version eines neuen Patches kommt
+      // nach dem Lauf dazu.
+      if (!v) {
+        cache.set(key, short(now, OK_EMPTY));
+        return OK_EMPTY;
+      }
+      if (v.mergeFailed) {
+        // Der Herausgeber (fresh) sieht nie eine alte Sicht.
+        const lg = fresh ? null : fallback(key, now, 'getrennter Comps');
+        const s = { view: lg ?? v, failed: false };
+        cache.set(key, short(now, s));
+        return s;
+      }
+      if (v.lastGoodAgeMs != null) {
+        // Mit gemerkter Zuordnung gebaut: nur kurz, nie als letzte gute Sicht
+        // (sonst verjuengte sie sich bei jedem Abruf).
+        const s = { view: v, failed: false };
+        cache.set(key, short(now, s));
+        return s;
+      }
+      lastGood.set(key, { at: now, view: v });
+      return { view: v, failed: false };
+    }, (err): CatalogState => {
+      warn(`[comp-catalog] Laden fehlgeschlagen, klassisch: ${(err as Error)?.message ?? err}`);
+      // Fehler kurz merken, damit nicht jede Anfrage erneut wartet.
+      const lg = fresh ? null : fallback(key, now, 'klassischer Comps');
+      const s = { view: lg, failed: !lg };
+      cache.set(key, short(now, s));
+      return s;
+    });
+    cache.set(key, { at: now, state });
+    if (cache.size > 64) {
+      for (const [k, v] of cache) if (now - v.at >= TTL_MS) cache.delete(k);
+    }
+    if (lastGood.size > 64) {
+      for (const [k, v] of lastGood) if (now - v.at > LAST_GOOD_MS) lastGood.delete(k);
+    }
+    return state;
+  };
+}
+
+const catalogViews = catalogViewCache();
 
 export function compCatalogReadEnabled(): boolean {
   return process.env.COMP_CATALOG_READ !== '0';
@@ -86,16 +210,26 @@ export function comparePatchLabels(a: string, b: string): number {
   return Number(pa[1]) - Number(pb[1]) || Number(pa[2]) - Number(pb[2]) || (pa[3] < pb[3] ? -1 : pa[3] > pb[3] ? 1 : 0);
 }
 
-async function loadView(set: number, start: string, end: string, patches: string[] | null): Promise<CompCatalogView | null> {
+async function loadView(set: number, start: string, end: string, patches: string[] | null, fresh: boolean): Promise<CompCatalogView | null> {
   // Parallel: der Seitentitel wartet hoechstens 400 ms auf diese Sicht
   // (compKeyForDefaultView). Der eigene catch verhindert eine unbehandelte
   // Ablehnung, falls der Katalog vorher scheitert.
-  const mergeRead: Promise<MergeRow[] | null> = compMergeReadEnabled()
-    ? callRpc<MergeRow[]>('get_tft_comp_merges', { p_set: set }, 4000).catch(err => {
+  // Scheitert die Zuordnung, die zuletzt gelesene desselben Sets (≤ 60 min,
+  // mergeMemory) — sie haengt nicht am Fenster und uebersteht den Tageswechsel.
+  const mergeRead: Promise<{ rows: MergeRow[]; ageMs: number | null } | null> = compMergeReadEnabled()
+    ? callRpc<MergeRow[]>('get_tft_comp_merges', { p_set: set }, 4000).then(rows => {
+      if (Array.isArray(rows)) mergeMemory.remember(set, rows);
+      return { rows, ageMs: null };
+    }, err => {
+      const kept = fresh ? null : mergeMemory.recall(set);
+      if (kept) {
+        console.error(`[comp-catalog] Zuordnung nicht lesbar, letzte gelesene (${Math.round(kept.ageMs / 60_000)} min alt):`, (err as Error)?.message ?? err);
+        return kept;
+      }
       console.error('[comp-catalog] Zuordnung nicht lesbar, Comps getrennt:', (err as Error)?.message ?? err);
       return null;
     })
-    : Promise.resolve([]);
+    : Promise.resolve({ rows: [], ageMs: null });
   const rows = await callRpc<CatalogRow[]>('get_tft_comp_catalog_window',
     { p_set: set, p_start: start, p_end: end, p_patches: patches }, 8000);
   if (!Array.isArray(rows) || rows.length === 0) return null;
@@ -120,20 +254,22 @@ async function loadView(set: number, start: string, end: string, patches: string
   const heroKeys = new Set([...comps.values()].filter(isHeroComp).map(c => c.key));
   // Comps zusammenlegen (0109): hier, damit Liste, Detail, Duelle und Vorrat
   // dieselbe Zuordnung sehen. Fehler → Comps getrennt, die Seite bleibt stehen.
-  const mergeRows = await mergeRead;
-  const mergeFailed = mergeRows === null;
+  const mergeRead_ = await mergeRead;
+  const mergeRows = mergeRead_?.rows ?? null;
+  const mergeFailed = mergeRead_ === null;
   const windowFamilies = [...new Set(sorted.map(r => r.patch.replace(/[a-z]$/, '')))];
   const merged = mergeRows
     ? applyMerges(baseLookup, mergeTargets(mergeRowsForWindow(mergeRows, windowFamilies)), heroKeys)
     : noMerges(baseLookup);
   for (const list of merged.parts.values()) for (const part of list.slice(1)) comps.delete(part);
   return {
-    id: merged.stamp ? `${baseId}|${merged.stamp}` : baseId,
+    id: catalogIdOf(baseId, merged.stamp),
     lookup: merged.lookup,
     comps,
     parts: merged.parts,
     partOf: merged.partOf,
     ...(mergeFailed ? { mergeFailed } : {}),
+    ...(mergeRead_?.ageMs != null ? { lastGoodAgeMs: mergeRead_.ageMs } : {}),
   };
 }
 
@@ -142,28 +278,9 @@ async function loadView(set: number, start: string, end: string, patches: string
  * Fehler 60 s). `fresh`: Publisher-Anfragen laden neu, damit der Vorrat nie
  * einen Stand von vor dem Lauf einbaeckt.
  */
-function compCatalogFor(set: number, start: string, end: string, patches: string[] | null, fresh: boolean): Promise<CompCatalogView | null> {
+function compCatalogFor(set: number, start: string, end: string, patches: string[] | null, fresh: boolean): Promise<CatalogState> {
   const key = `${set}|${start}|${end}|${patches ? patches.join(',') : '*'}`;
-  const now = Date.now();
-  const hit = cache.get(key);
-  if (!fresh && hit && now - hit.at < TTL_MS) return hit.view;
-  const view = loadView(set, start, end, patches).then(v => {
-    // Leere Sicht nur kurz merken: die erste Version eines neuen Patches kommt
-    // nach dem Lauf dazu.
-    if (!v) cache.set(key, { at: now - TTL_MS + NEGATIVE_TTL_MS, view: Promise.resolve(null) });
-    else if (v.mergeFailed) cache.set(key, { at: now - TTL_MS + NEGATIVE_TTL_MS, view: Promise.resolve(v) });
-    return v;
-  }, err => {
-    console.error('[comp-catalog] Laden fehlgeschlagen, klassisch:', (err as Error)?.message ?? err);
-    // Fehler kurz merken, damit nicht jede Anfrage erneut wartet.
-    cache.set(key, { at: now - TTL_MS + NEGATIVE_TTL_MS, view: Promise.resolve(null) });
-    return null;
-  });
-  cache.set(key, { at: now, view });
-  if (cache.size > 64) {
-    for (const [k, v] of cache) if (now - v.at >= TTL_MS) cache.delete(k);
-  }
-  return view;
+  return catalogViews(key, () => loadView(set, start, end, patches, fresh), fresh);
 }
 
 function isoAddDays(day: string, n: number): string {
@@ -177,16 +294,28 @@ export async function compCatalogForFilters(
   filters: Pick<ResolvedFilters, 'patchFilter' | 'setNumber' | 'startDay' | 'endDay' | 'days'>,
   opts: { fresh?: boolean } = {},
 ): Promise<CompCatalogView | null> {
-  if (!compCatalogReadEnabled() || filters.setNumber == null) return null;
+  return (await compCatalogStateForFilters(filters, opts)).view;
+}
+
+/**
+ * Wie compCatalogForFilters, zusaetzlich `failed` (Katalog gescheitert, keine
+ * letzte gute Sicht). Notschalter und Set ohne Nummer sind kein Fehler.
+ */
+export async function compCatalogStateForFilters(
+  filters: Pick<ResolvedFilters, 'patchFilter' | 'setNumber' | 'startDay' | 'endDay' | 'days'>,
+  opts: { fresh?: boolean } = {},
+): Promise<CatalogState> {
+  if (!compCatalogReadEnabled() || filters.setNumber == null) return OK_EMPTY;
   try {
     const end = filters.endDay ?? (await resolveDataEnd(null)) ?? new Date().toISOString().slice(0, 10);
     const start = filters.startDay ?? isoAddDays(end, -(Math.max(1, filters.days) - 1));
     return await compCatalogFor(filters.setNumber, start, end, filters.patchFilter ? [filters.patchFilter] : null, opts.fresh === true);
   } catch (err) {
     console.error('[comp-catalog] Fenster nicht bestimmbar, klassisch:', (err as Error)?.message ?? err);
-    return null;
+    return { view: null, failed: true };
   }
 }
+
 
 /**
  * Adress-Kennung der Comp einer Kennung in der Standardansicht (laufendes Set,
@@ -220,11 +349,23 @@ export async function compLinkForDefaultView(key: string, set: number, timeoutMs
 export async function detailCatalogFor(
   filters: Pick<ResolvedFilters, 'patchFilter' | 'setNumber' | 'startDay' | 'endDay' | 'days'>,
   slug: string,
-): Promise<{ id: string; compKey: string } | 'classic' | 'none'> {
+): Promise<{ id: string; compKey: string; members?: string[] } | 'classic' | 'none'> {
   const view = await compCatalogForFilters(filters);
   if (!view) return 'classic';
   const compKey = compKeyOf(view, slug);
-  return compKey ? { id: view.id, compKey } : 'none';
+  return compKey ? detailCatalogOf(view, compKey) : 'none';
+}
+
+/**
+ * Katalog-Angabe fuer den Vorrats-Leser (comp-detail-snapshot.ts). Bei
+ * gescheiterter Zuordnung zusaetzlich die Familien der Comp, damit ein Stand
+ * mit Zuordnung fuer unbeteiligte Comps weiter passt. Route, Startdaten und
+ * Vorschaubild nutzen diese eine Funktion.
+ */
+export function detailCatalogOf(view: CompCatalogView, compKey: string): { id: string; compKey: string; members?: string[] } {
+  return view.mergeFailed
+    ? { id: view.id, compKey, members: membersOfComps(view, [compKey]) }
+    : { id: view.id, compKey };
 }
 
 /** Comp einer Cluster- oder Familien-Kennung; null = ohne Comp (ausblenden). */
@@ -355,4 +496,41 @@ export function listPayloadForCatalog<P extends { comps?: unknown; catalogId?: s
       return rest;
     });
   return { ...payload, catalogId: want, comps };
+}
+
+/**
+ * Wie listPayloadForCatalog, mit dem Zustand der Sicht. Ist nur die Zuordnung
+ * gescheitert und stammt der Vorrat aus demselben Grund-Stand (Kennung
+ * `<Sicht>|m…`), ist er der kanonische Stand und bleibt unveraendert — sonst
+ * wuerden zusammengelegte Comps wieder getrennt. Gleiche Regel wie
+ * comp-detail-snapshot.ts (sameStandWithoutMerges). `canonical`: der Vorrat
+ * passt zur Sicht oder ist ihr Stand mit Zuordnung.
+ */
+export function listPayloadForState<P extends { comps?: unknown; catalogId?: string | null }>(
+  payload: P,
+  state: CatalogState,
+): { payload: P; canonical: boolean } {
+  const view = state.view;
+  const id = payload.catalogId ?? null;
+  if (view && id === view.id && 'catalogId' in payload) return { payload, canonical: true };
+  if (view?.mergeFailed && catalogIdOnBase(id, view.id)) return { payload, canonical: true };
+  return { payload: listPayloadForCatalog(payload, view), canonical: false };
+}
+
+/** Grund einer nicht kanonischen Antwort (Kopfzeile x-metastats-fallback). */
+export type CatalogFallbackReason = 'catalog-failed' | 'merge-failed' | 'catalog-last-good';
+
+/**
+ * Warum eine Antwort nicht der kanonische Stand ist (null = ist es). Die Route
+ * haelt catalog-failed/merge-failed 10 s am Rand, catalog-last-good 5 min
+ * (gebaut aus der letzten guten Sicht oder gemerkten Zuordnung). `canonical`:
+ * die Antwort ist ein passender Vorrat — dann zaehlt der Zustand nicht.
+ * Notschalter und Set ohne Katalog sind kein Grund (gewollt klassisch).
+ */
+export function catalogFallbackReason(state: CatalogState, canonical = false): CatalogFallbackReason | null {
+  if (canonical) return null;
+  if (state.failed) return 'catalog-failed';
+  if (state.view?.mergeFailed) return 'merge-failed';
+  if (state.view?.lastGoodAgeMs != null) return 'catalog-last-good';
+  return null;
 }

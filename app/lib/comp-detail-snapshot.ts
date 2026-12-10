@@ -31,6 +31,7 @@ import { lookupSnapshot, lookupCompDetailMemberSlugs, type LookupHit, type Looku
 import { DETAIL_MIN_GAMES } from './snapshot-matrix';
 import { familyKeyForMerge } from './tft-comp-family-merge';
 import { parseFamilyKey } from './tft-cluster';
+import { catalogIdOnBase } from './tft-comp-merge.mjs';
 
 interface DetailComp {
   clusterKey?: unknown;
@@ -41,8 +42,34 @@ interface DetailComp {
   [k: string]: unknown;
 }
 
-/** Katalog-Stand der Anfrage: Kennung + Comp des Slugs (null = klassisch). */
-export interface DetailCatalog { id: string; compKey: string }
+/** Katalog-Stand der Anfrage: Kennung + Comp des Slugs (null = klassisch).
+ *  `members` nur bei gescheiterter Zuordnung (mergeFailed): alle Familien der
+ *  Comp in dieser Sicht ohne Zuordnung (membersOfComps). */
+export interface DetailCatalog { id: string; compKey: string; members?: string[] }
+
+/** Tag eines Vorrats-Treffers, der nur ueber die gescheiterte Zuordnung passt. */
+export const COMP_DETAIL_MERGE_FAILED_TAG = 'comps-detail-family-merge-failed';
+
+/**
+ * Zuordnung gescheitert (10.12.2026): der Katalog kam, die Zuordnung nicht —
+ * die Kennung der Sicht hat dann keinen Teil `|m…` (resolver: noMerges), der
+ * Vorrat aber schon. Derselbe Stand ist es trotzdem, wenn die Grund-Kennung
+ * gleich ist und die Comp an keiner Zuordnung beteiligt ist: eine Zuordnung legt
+ * nur ganze Comps um (tft-comp-merge.mjs applyMerges), eine unbeteiligte Comp
+ * hat mit und ohne Zuordnung dieselben Familien. Geprueft als MENGE — die Route
+ * sortiert mergedFamilies nach Spielen. Zusammengelegte Comps fallen durch
+ * (ihr Vorrat hat mehr Familien) und rechnen live wie bisher.
+ */
+function sameStandWithoutMerges(comp: DetailComp, catalog: DetailCatalog): boolean {
+  if (!catalog.members) return false;
+  if (!catalogIdOnBase(comp.catalogId, catalog.id)) return false;
+  if (!Array.isArray(comp.mergedFamilies)) return false;
+  const want = new Set([catalog.compKey, ...catalog.members]);
+  const have = new Set(comp.mergedFamilies as unknown[]);
+  if (want.size !== have.size) return false;
+  for (const f of want) if (!have.has(f)) return false;
+  return true;
+}
 
 /** Familien-Stand fuer `slug` oder null, wenn der Slug kein Mitglied ist.
  *  Gibt eine Kopie zurueck — Staende werden zwischengespeichert und geteilt. */
@@ -54,7 +81,8 @@ export function familyPayloadFor(payload: unknown, slug: string, catalog: Detail
     // Die Route hat den Slug schon seiner Comp zugeordnet; jeder Slug der Comp
     // bekommt dieselbe Antwort. anchorSlug wie die Route: der Slug selbst,
     // wenn er eine eigene Zeile hat, sonst der Anker (erste Zeile).
-    if (comp.catalogId !== catalog.id || comp.compKey !== catalog.compKey) return null;
+    if (comp.compKey !== catalog.compKey) return null;
+    if (comp.catalogId !== catalog.id && !sameStandWithoutMerges(comp, catalog)) return null;
     const alias = comp.aliasedFromFamily;
     if (!alias || !Array.isArray(alias.mergedFrom) || alias.mergedFrom.length === 0) return payload;
     const anchorSlug = alias.mergedFrom.includes(slug) ? slug : alias.mergedFrom[0];
@@ -88,7 +116,13 @@ export async function lookupCompDetailSnapshot(
     for (const family of [...new Set([familyKeyForMerge(opts.slug), catalog.compKey])]) {
       const hit = await lookup('comps-detail', { ...lookupOpts, family });
       const payload = hit ? familyPayloadFor(hit.payload, opts.slug, catalog) : null;
-      if (hit && payload) return { ...hit, payload, tag: 'comps-detail-family' };
+      if (hit && payload) {
+        // Eigener Tag, wenn der Stand nur ueber die gescheiterte Zuordnung passt
+        // (x-snapshot der Route) — zum Zaehlen in den Protokollen. Die Zahlen
+        // sind der kanonische Stand, die Route haelt sie normal lange.
+        const sameId = (hit.payload as { comp?: DetailComp | null } | null)?.comp?.catalogId === catalog.id;
+        return { ...hit, payload, tag: sameId ? 'comps-detail-family' : COMP_DETAIL_MERGE_FAILED_TAG };
+      }
     }
     return null;
   }

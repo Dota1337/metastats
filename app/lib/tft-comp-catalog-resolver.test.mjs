@@ -59,3 +59,143 @@ test('applyCompCatalog: Zeilen tragen compLink, ohne Katalog fallen beide Felder
   assert.equal('compKey' in plain, false);
   assert.equal('compLink' in plain, false);
 });
+
+// ── Letzte gute Sicht, gemerkte Zuordnung, Gruende (10.12.2026) ──────────────
+// Warum: am 09.12. scheiterten Katalog (253×) und Zuordnung bei langsamer
+// Datenbank; jede Detailseite rechnete dann 20 s live und endete oft als
+// Fehlerseite. Wer hier eine alte Sicht an den Herausgeber gibt, backt einen
+// alten Stand in den Vorrat; wer „Set ohne Katalog" als Fehler wertet, haelt
+// am Set-Start jede Antwort nur 10 s.
+import {
+  catalogViewCache, catalogFallbackReason, detailCatalogOf, listPayloadForState, mergeRowsMemory, LAST_GOOD_MS,
+} from './tft-comp-catalog-resolver.ts';
+
+const goodView = (id = 'A:1|m1-x', extra = {}) => ({
+  id, lookup: new Map([[KAYLE, COMP], [COMP, COMP], ['DA_Bodyguard19__DA_Yuumi19', 'DA_Bodyguard19__DA_Yuumi19']]),
+  comps: new Map(), parts: new Map(), partOf: new Map(), ...extra,
+});
+const fakeClock = (start = 5_000_000) => { let t = start; return { now: () => t, add: ms => { t += ms; } }; };
+const boom = async () => { throw new Error('Zeitlimit'); };
+const withEnv = async (name, value, fn) => {
+  const old = process.env[name];
+  process.env[name] = value;
+  try { return await fn(); } finally { if (old === undefined) delete process.env[name]; else process.env[name] = old; }
+};
+
+test('letzte gute Sicht: Fehler → Kopie der alten Sicht mit Alter, auch fuer die naechste Anfrage', async () => {
+  const c = fakeClock();
+  const warns = [];
+  const get = catalogViewCache({ now: c.now, warn: m => warns.push(m) });
+  const v = goodView();
+  assert.deepEqual(await get('k', async () => v, false), { view: v, failed: false });
+  c.add(11 * 60_000);
+  const s1 = await get('k', boom, false);
+  assert.equal(s1.failed, false);
+  assert.equal(s1.view.id, v.id);
+  assert.equal(s1.view.lastGoodAgeMs, 11 * 60_000);
+  assert.equal('lastGoodAgeMs' in v, false, 'die geteilte Sicht bleibt unveraendert');
+  c.add(30_000);
+  let called = false;
+  const s2 = await get('k', async () => { called = true; return v; }, false);
+  assert.equal(called, false, 'Fehler 60 s gemerkt, mit der guten Sicht');
+  assert.equal(s2.view.lastGoodAgeMs, 11 * 60_000);
+  assert.ok(warns.some(w => w.includes('letzte gute Sicht')));
+});
+
+test('letzte gute Sicht: aelter als 60 min, anderer Schluessel oder Herausgeber → gescheitert', async () => {
+  const c = fakeClock();
+  const get = catalogViewCache({ now: c.now, warn: () => {} });
+  await get('k', async () => goodView(), false);
+  c.add(LAST_GOOD_MS + 1);
+  assert.deepEqual(await get('k', boom, false), { view: null, failed: true });
+  const c2 = fakeClock();
+  const get2 = catalogViewCache({ now: c2.now, warn: () => {} });
+  await get2('k', async () => goodView(), false);
+  c2.add(11 * 60_000);
+  assert.deepEqual(await get2('anders', boom, false), { view: null, failed: true });
+  assert.deepEqual(await get2('k', boom, true), { view: null, failed: true }, 'fresh sieht nie eine alte Sicht');
+});
+
+test('Zuordnung gescheitert: letzte gute Sicht statt getrennter Comps, Herausgeber bekommt die Sicht ohne Zuordnung', async () => {
+  const c = fakeClock();
+  const get = catalogViewCache({ now: c.now, warn: () => {} });
+  const v = goodView('A:1|m1-x');
+  await get('k', async () => v, false);
+  c.add(11 * 60_000);
+  const broken = goodView('A:1', { mergeFailed: true });
+  const s = await get('k', async () => broken, false);
+  assert.equal(s.view.id, 'A:1|m1-x');
+  assert.equal(s.view.mergeFailed, undefined);
+  c.add(61_000);
+  const p = await get('k', async () => broken, true);
+  assert.equal(p.view, broken);
+  const cold = catalogViewCache({ now: c.now, warn: () => {} });
+  assert.equal((await cold('k', async () => broken, false)).view, broken, 'ohne gute Sicht: wie bisher getrennt');
+});
+
+test('Set ohne Katalog ist kein Fehler; mit gemerkter Zuordnung gebaut wird nie letzte gute Sicht', async () => {
+  const c = fakeClock();
+  const get = catalogViewCache({ now: c.now, warn: () => {} });
+  assert.deepEqual(await get('leer', async () => null, false), { view: null, failed: false });
+  const rebuilt = goodView('A:1|m1-x', { lastGoodAgeMs: 5 * 60_000 });
+  assert.equal((await get('k', async () => rebuilt, false)).view, rebuilt);
+  c.add(61_000);
+  assert.deepEqual(await get('k', boom, false), { view: null, failed: true }, 'gemerkt war nur kurz, nicht als gute Sicht');
+});
+
+test('Notschalter COMP_CATALOG_LAST_GOOD=0: Fehler wie vorher', async () => {
+  await withEnv('COMP_CATALOG_LAST_GOOD', '0', async () => {
+    const c = fakeClock();
+    const get = catalogViewCache({ now: c.now, warn: () => {} });
+    await get('k', async () => goodView(), false);
+    c.add(11 * 60_000);
+    assert.deepEqual(await get('k', boom, false), { view: null, failed: true });
+    const mem = mergeRowsMemory({ now: c.now });
+    mem.remember(19, [{ patch_family: '19.1', from_key: 'a', to_key: 'b' }]);
+    assert.equal(mem.recall(19), null);
+  });
+});
+
+test('gemerkte Zuordnung je Set: bis 60 min, danach und fuer andere Sets nichts', () => {
+  const c = fakeClock();
+  const mem = mergeRowsMemory({ now: c.now });
+  const rows = [{ patch_family: '19.1', from_key: 'a', to_key: 'b' }];
+  assert.equal(mem.recall(19), null);
+  mem.remember(19, rows);
+  c.add(20 * 60_000);
+  assert.deepEqual(mem.recall(19), { rows, ageMs: 20 * 60_000 });
+  assert.equal(mem.recall(18), null);
+  c.add(LAST_GOOD_MS);
+  assert.equal(mem.recall(19), null);
+});
+
+test('catalogFallbackReason: Fehler, Zuordnungsfehler, alte Sicht; Notschalter, Set ohne Katalog und passender Vorrat nicht', () => {
+  assert.equal(catalogFallbackReason({ view: null, failed: true }), 'catalog-failed');
+  assert.equal(catalogFallbackReason({ view: goodView('A:1', { mergeFailed: true }), failed: false }), 'merge-failed');
+  assert.equal(catalogFallbackReason({ view: goodView('A:1', { lastGoodAgeMs: 1 }), failed: false }), 'catalog-last-good');
+  assert.equal(catalogFallbackReason({ view: goodView(), failed: false }), null);
+  assert.equal(catalogFallbackReason({ view: null, failed: false }), null);
+  assert.equal(catalogFallbackReason({ view: null, failed: true }, true), null);
+});
+
+test('listPayloadForState: passender oder Stand mit Zuordnung bleibt unveraendert, sonst umgelegt', () => {
+  const payload = (catalogId) => ({ catalogId, comps: [{ clusterKey: 'DA_Pentakill19@3_DA_Kayle19', compKey: 'X', compLink: 'X' }] });
+  const same = payload('B');
+  assert.deepEqual(listPayloadForState(same, { view: goodView('B'), failed: false }), { payload: same, canonical: true });
+  const merged = payload('B|m2-abc');
+  assert.deepEqual(listPayloadForState(merged, { view: goodView('B', { mergeFailed: true }), failed: false }), { payload: merged, canonical: true });
+  const other = listPayloadForState(payload('C|m2-abc'), { view: goodView('B', { mergeFailed: true }), failed: false });
+  assert.equal(other.canonical, false);
+  assert.equal(other.payload.catalogId, 'B');
+  const strict = listPayloadForState(payload('B|m2-abc'), { view: goodView('B'), failed: false });
+  assert.equal(strict.canonical, false, 'ohne gescheiterte Zuordnung zaehlt nur die genaue Kennung');
+  const failed = listPayloadForState(payload('B'), { view: null, failed: true });
+  assert.equal(failed.canonical, false);
+  assert.equal(failed.payload.catalogId, null);
+  assert.equal('compKey' in failed.payload.comps[0], false);
+});
+
+test('detailCatalogOf: Familien der Comp nur bei gescheiterter Zuordnung', () => {
+  assert.deepEqual(detailCatalogOf(goodView('B'), COMP), { id: 'B', compKey: COMP });
+  assert.deepEqual(detailCatalogOf(goodView('B', { mergeFailed: true }), COMP), { id: 'B', compKey: COMP, members: [COMP, KAYLE].sort() });
+});

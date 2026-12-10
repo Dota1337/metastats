@@ -22,11 +22,14 @@ import {
   type CellShares, type CompanionCompDetail,
 } from '../../../../lib/companion-api';
 import { TFT_DEFAULT_BUCKET } from '../../../../lib/tft-tier-bucket';
+import { innerCatalogFallback } from '../../../../lib/snapshot-fallback';
 
 export const maxDuration = 60;
 
 const NO_STORE = { cdn: 'no-store', browser: 'no-store' };
 const CACHE = { cdn: 'public, s-maxage=1800, stale-while-revalidate=21600' };
+// Comp-Antwort aus der letzten guten Katalog-Sicht (innerCatalogFallback).
+const CACHE_SHORT = { cdn: 'public, s-maxage=300, stale-while-revalidate=3600' };
 // Ab 0.9 (Filter der Liste): Fehlschlag kurz zwischenspeichern, sonst trifft
 // jeder neue Klick wieder die Datenbank (Rang ausserhalb des Vorrats).
 const FAIL_SHORT = { cdn: 'public, s-maxage=10, stale-while-revalidate=60', browser: 'no-store' };
@@ -141,5 +144,6 @@ export async function GET(request: NextRequest) {
   };
   // Ohne Ergebnis-Bloecke (Zeitlimit der Abfrage) nicht zwischenspeichern,
   // sonst fehlt der Umschalter eine halbe Stunde lang.
-  return companionJson(out, comp.outcome ? CACHE : NO_STORE);
+  const innerFb = innerCatalogFallback(res);
+  return companionJson(out, comp.outcome && innerFb !== 'degraded' ? (innerFb === 'short' ? CACHE_SHORT : CACHE) : NO_STORE);
 }

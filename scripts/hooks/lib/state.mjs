@@ -1,9 +1,10 @@
 // Gemeinsamer Zustand der Disziplin-Hooks.
 //
-// Warum unter .git/ und nicht unter .claude/: .claude/ ist auf dieser
-// Workstation ein Symlink in einen Dropbox-Ordner (siehe Kommentarkopf in
-// infra/claude-settings/hooks.json — dort ist am 28.06. schon einmal eine
-// Konfiguration in einer Conflicted Copy verschwunden). Der Freigabe-Zustand
+// Warum unter .git/ und nicht unter .claude/: .claude/ war bis Ende Oktober
+// ein Symlink in einen Dropbox-Ordner (am 28.06. verschwand dort eine
+// Konfiguration in einer Conflicted Copy); heute sind nur settings.json,
+// settings.local.json und hookify-Dateien Verweise, der Ordner selbst und
+// plan-current.md sind lokal (gemessen 10.12.2026). Der Freigabe-Zustand
 // darf NICHT zwischen Rechnern syncen: eine Freigabe gilt fuer genau eine
 // Session auf genau einer Maschine. .git/ ist garantiert lokal, wird nie
 // committed und ueberlebt `git reset --hard`.
@@ -47,8 +48,11 @@ export const MAX_PROMPTS_PER_TOPIC = 30;
  * verfaellt bei jedem Compact), ohne dass irgendwo sonst etwas zu aendern ist.
  *
  * Der urspruengliche Loeschgrund war nicht „Compact ist gefaehrlich", sondern
- * „der Plan ist danach nicht mehr im Kontext". Seit post-compact.mjs den Plan
- * wieder einspielt, faellt der Grund weg. `resume`, `startup` und `clear`
+ * „der Plan ist danach nicht mehr im Kontext". Seit 10.12.2026 spielt
+ * session-start.mjs (source compact) den aktuellen Plan-Teil wieder ein. Die
+ * Begruendung bis dahin („post-compact.mjs spielt ihn ein") war falsch: die
+ * Ausgabe des PostCompact-Hooks kommt nie im Kontext an (14 Compacts in Sitzung
+ * c2d0d0e5, 0 PostCompact-Eintraege). `resume`, `startup` und `clear`
  * loeschen weiterhin: das sind menschlich gesetzte Sessiongrenzen mit beliebig
  * langer Luecke, der Compact ist eine reine Kontextfenster-Mechanik.
  */
@@ -68,6 +72,14 @@ export const PLAN_CHANGE_BLOCKS = false;
  * (Themenbeginn, siehe topicPlanText). `false` = alter Stand ohne Modus.
  */
 export const AUTONOM_MODE = true;
+
+/**
+ * Plan-Datei je Thema archivieren (Runde 12, 10.12.2026, lib/plan-archive.mjs):
+ * bei startup/clear und bei neuem `Code:`-Thema ohne Freigabewort. `false` =
+ * kein automatisches Archivieren mehr; das Skript scripts/hooks/plan-archive.mjs
+ * bleibt nutzbar.
+ */
+export const PLAN_ARCHIVE = true;
 
 /**
  * Starten ausdrueckliche Freigaben (go, passt, los, Freigabe-Satz, `Code: … go`)

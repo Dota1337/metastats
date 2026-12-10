@@ -10,7 +10,7 @@
 // .git/metastats-discipline/test-*.json im Live-Zustand.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -94,22 +94,27 @@ test('compact loescht eine Freigabe ohne Plan-Bindung', () => {
   rmSync(project, { recursive: true, force: true });
 });
 
-test('PostCompact spielt den freigegebenen Plan wieder ein', () => {
+// Runde 12 (10.12.2026): die PostCompact-Ausgabe kommt nie im Kontext an, das
+// Nachspielen macht session-start.mjs mit source="compact".
+test('Compact spielt Kernregeln und Plan-Teil ueber session-start ein, PostCompact ist leer', () => {
   const project = makeProject({ plan: '# Plan\nEinzigartiger Marker 4711' });
   approve(project, 's4');
-  runHook('session-start.mjs', project, { session_id: 's4', source: 'compact' });
-
-  const out = runHook('post-compact.mjs', project, { session_id: 's4' });
+  const out = runHook('session-start.mjs', project, { session_id: 's4', source: 'compact' });
   const ctx = out.hookSpecificOutput?.additionalContext || '';
-  assert.match(ctx, /Einzigartiger Marker 4711/);
-  assert.doesNotMatch(ctx, /Freigabe ist verfallen/);
+  assert.match(ctx, /# Kernregeln/);
+  assert.match(ctx, /<freigegebener-plan[^>]*>\n# Plan\nEinzigartiger Marker 4711\n<\/freigegebener-plan>/);
+  assert.doesNotMatch(ctx, /KEINE gueltige Freigabe/);
+  assert.match(out.systemMessage || '', /Plan-Teil nach Compact neu eingespielt/);
+  assert.deepEqual(runHook('post-compact.mjs', project, { session_id: 's4' }), {});
   rmSync(project, { recursive: true, force: true });
 });
 
-test('PostCompact sagt ohne Freigabe klar, dass keine vorliegt', () => {
-  const project = makeProject();
-  const out = runHook('post-compact.mjs', project, { session_id: 'ohne-freigabe' });
-  assert.match(out.hookSpecificOutput?.additionalContext || '', /KEINE gueltige Freigabe/);
+test('Compact sagt ohne Freigabe klar, dass keine vorliegt, und zeigt keinen Plan', () => {
+  const project = makeProject({ plan: '# Plan\nGeheimer Marker 4712' });
+  const out = runHook('session-start.mjs', project, { session_id: 'ohne-freigabe', source: 'compact' });
+  const ctx = out.hookSpecificOutput?.additionalContext || '';
+  assert.match(ctx, /KEINE gueltige Freigabe/);
+  assert.doesNotMatch(ctx, /Geheimer Marker 4712/);
   rmSync(project, { recursive: true, force: true });
 });
 
@@ -364,7 +369,7 @@ test('kernregeln-fehlen-still: Start und Compact melden fehlende Kernregeln', ()
   rmSync(join(project, 'infra', 'claude-settings', 'discipline.md'));
   const start = runHook('session-start.mjs', project, { session_id: 's45', source: 'resume' });
   assert.match(start.hookSpecificOutput?.additionalContext || '', /discipline\.md ist nicht lesbar/);
-  const compact = runHook('post-compact.mjs', project, { session_id: 's45' });
+  const compact = runHook('session-start.mjs', project, { session_id: 's45', source: 'compact' });
   assert.match(compact.hookSpecificOutput?.additionalContext || '', /discipline\.md ist nicht lesbar/);
   assert.match(compact.systemMessage || '', /FEHLER/);
   rmSync(project, { recursive: true, force: true });
@@ -427,10 +432,26 @@ test('Runde 11: neues Code: im Autonom-Modus behaelt die Freigabe, verlangt aber
   assert.equal(s.trivial, false);
   assert.equal(gate(project, 'r3', ziel), 'deny', 'alte Verdicts duerfen das neue Thema nicht oeffnen');
 
-  writeFileSync(plan, `${PLAN_MIT_REVIEW}\n# Neues Thema\nnur Prosa ohne Verdicts\n`);
+  // Seit Runde 12 liegt der alte Plan im Archiv, die Datei traegt nur die
+  // Zeigerzeile; der neue Plan wird darunter angehaengt.
+  const zeiger = readFileSync(plan, 'utf8');
+  assert.match(zeiger, /^<!-- Vorheriger Plan archiviert: \.claude\/plan-archive\//);
+  writeFileSync(plan, `${zeiger}# Neues Thema\nnur Prosa ohne Verdicts\n`);
   assert.equal(gate(project, 'r3', ziel), 'deny');
-  writeFileSync(plan, `${PLAN_MIT_REVIEW}\n# Neues Thema\n${PLAN_MIT_REVIEW}`);
+  writeFileSync(plan, `${zeiger}# Neues Thema\n${PLAN_MIT_REVIEW}`);
   assert.equal(gate(project, 'r3', ziel), 'allow');
+  rmSync(project, { recursive: true, force: true });
+});
+
+test('Runde 12: bekannte Luecke — wer den alten Plan zurueckkopiert, oeffnet mit dessen Verdicts', () => {
+  // Kein neues Verhalten: „umgeschrieben = ganze Datei zaehlt" gilt seit Runde
+  // 11 (topicPlanText). Festgehalten, damit eine Aenderung daran auffaellt.
+  const project = makeProject({ plan: PLAN_MIT_REVIEW });
+  const plan = join(project, '.claude', 'plan-current.md');
+  runHook('prompt-submit.mjs', project, { session_id: 'r3b', prompt: 'autonom' });
+  runHook('prompt-submit.mjs', project, { session_id: 'r3b', prompt: 'Code: ganz neues Thema' });
+  writeFileSync(plan, `${PLAN_MIT_REVIEW}\n# Neues Thema\nnur Prosa\n`);
+  assert.equal(gate(project, 'r3b', { file_path: join(project, 'app', 'x.ts') }), 'allow');
   rmSync(project, { recursive: true, force: true });
 });
 
@@ -499,4 +520,167 @@ test('Runde 11: Rueckweg-Schalter existieren und stehen auf true', async () => {
   assert.equal(EXPLICIT_RESETS_TOPIC, true);
   rmSync(project, { recursive: true, force: true });
   process.env.CLAUDE_PROJECT_DIR = REAL_PROJECT;
+});
+
+// --- Runde 12: Plan-Datei je Thema archivieren (10.12.2026) -------------------
+
+const planPfad = (project) => join(project, '.claude', 'plan-current.md');
+const archivDateien = (project) => {
+  try { return readdirSync(join(project, '.claude', 'plan-archive')); } catch { return []; }
+};
+
+test('Runde 12: „Code: go" und „Code: ja" archivieren nicht — der freigegebene Plan bleibt', () => {
+  for (const prompt of ['Code: go', 'Code: ja', 'Code: go arbeite autonom weiter. du hast alle freigaben!']) {
+    const project = makeProject({ plan: PLAN_MIT_REVIEW });
+    runHook('prompt-submit.mjs', project, { session_id: 'a1', prompt });
+    assert.equal(readFileSync(planPfad(project), 'utf8'), PLAN_MIT_REVIEW, prompt);
+    assert.deepEqual(archivDateien(project), [], prompt);
+    if (!/autonom/.test(prompt)) assert.equal(gate(project, 'a1', { file_path: join(project, 'app', 'x.ts') }), 'allow', prompt);
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('Runde 12: neues „Code:"-Thema ohne Freigabewort archiviert byte-gleich, die Zeigerzeile oeffnet nichts', () => {
+  const inhalt = '# Plan: Grösse prüfen (Test)\r\n## Verdicts\r\n- metastats-architect: PASS — „ok"\r\n1. A\r\n2. B\r\n3. C\r\n';
+  const project = makeProject({ plan: inhalt });
+  approve(project, 'a2', 'go');
+  const out = runHook('prompt-submit.mjs', project, { session_id: 'a2', prompt: 'Code: etwas ganz anderes bauen' });
+  const dateien = archivDateien(project);
+  assert.equal(dateien.length, 1);
+  assert.match(dateien[0], /^\d{4}-\d{2}-\d{2}-\d{4}-groesse-pruefen\.md$/);
+  assert.ok(readFileSync(join(project, '.claude', 'plan-archive', dateien[0])).equals(Buffer.from(inhalt, 'utf8')));
+  assert.match(readFileSync(planPfad(project), 'utf8'), new RegExp(`^<!-- Vorheriger Plan archiviert: \\.claude/plan-archive/${dateien[0]} `));
+  assert.match(out.systemMessage || '', /Plan des vorigen Themas archiviert/);
+  assert.match(out.hookSpecificOutput?.additionalContext || '', /unter die Zeigerzeile/);
+  assert.equal(readSessionState(project, 'a2').approvedAt, null);
+  approve(project, 'a2', 'go');
+  assert.equal(gate(project, 'a2', { file_path: join(project, 'app', 'x.ts') }), 'deny', 'Zeigerzeile allein darf nicht oeffnen');
+  rmSync(project, { recursive: true, force: true });
+});
+
+test('Runde 12: startup und clear archivieren, resume und compact nicht; mehrfach ausgeloest = ein Archiv', () => {
+  for (const source of ['resume', 'compact']) {
+    const project = makeProject({ plan: PLAN_MIT_REVIEW });
+    approve(project, 'a3', 'go');
+    runHook('session-start.mjs', project, { session_id: 'a3', source });
+    assert.equal(readFileSync(planPfad(project), 'utf8'), PLAN_MIT_REVIEW, source);
+    assert.deepEqual(archivDateien(project), [], source);
+    rmSync(project, { recursive: true, force: true });
+  }
+  const project = makeProject({ plan: PLAN_MIT_REVIEW });
+  const out = runHook('session-start.mjs', project, { session_id: 'a3', source: 'startup' });
+  assert.match(out.hookSpecificOutput?.additionalContext || '', /<plan-archiv>.*--restore/s);
+  assert.match(out.systemMessage || '', /Plan archiviert: \.claude\/plan-archive\//);
+  runHook('session-start.mjs', project, { session_id: 'a3', source: 'clear' });
+  runHook('prompt-submit.mjs', project, { session_id: 'a3', prompt: 'Code: neues Thema' });
+  assert.equal(archivDateien(project).length, 1);
+  rmSync(project, { recursive: true, force: true });
+});
+
+test('Runde 12: „Code: trivial", „manuelle Freigabe" und Agent-Meldungen archivieren nicht', () => {
+  const prompts = [
+    'Code: trivial Tippfehler in X',
+    'Code: X umbauen, ab jetzt manuelle Freigabe',
+    'Code: neues Thema <agent-message from="a1">[Subagent hand-back] fertig</agent-message>',
+  ];
+  for (const prompt of prompts) {
+    const project = makeProject({ plan: PLAN_MIT_REVIEW });
+    runHook('prompt-submit.mjs', project, { session_id: 'a4', prompt });
+    assert.equal(readFileSync(planPfad(project), 'utf8'), PLAN_MIT_REVIEW, prompt);
+    assert.deepEqual(archivDateien(project), [], prompt);
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('Runde 12: Archiv-Ordner ist eine Datei — Plan bleibt, Hooks enden mit 0 und melden laut', () => {
+  const project = makeProject({ plan: PLAN_MIT_REVIEW });
+  writeFileSync(join(project, '.claude', 'plan-archive'), 'kein Ordner');
+  const a = runHook('prompt-submit.mjs', project, { session_id: 'a5', prompt: 'Code: neues Thema' });
+  assert.match(a.systemMessage || '', /FEHLER beim Plan-Archivieren/);
+  const b = runHook('session-start.mjs', project, { session_id: 'a5', source: 'startup' });
+  assert.match(b.systemMessage || '', /FEHLER: Plan-Archiv/);
+  assert.match(b.hookSpecificOutput?.additionalContext || '', /# Kernregeln/);
+  assert.equal(readFileSync(planPfad(project), 'utf8'), PLAN_MIT_REVIEW);
+  rmSync(project, { recursive: true, force: true });
+});
+
+test('Runde 12: ohne lib/plan-archive.mjs gibt „go" trotzdem frei und der Start bringt die Kernregeln', () => {
+  const project = makeProject({ plan: PLAN_MIT_REVIEW });
+  const kopie = join(project, 'hooks-kopie');
+  mkdirSync(join(kopie, 'lib'), { recursive: true });
+  for (const f of ['prompt-submit.mjs', 'session-start.mjs']) writeFileSync(join(kopie, f), readFileSync(join(HOOKS, f)));
+  for (const f of ['state.mjs', 'prompt-words.mjs']) writeFileSync(join(kopie, 'lib', f), readFileSync(join(HOOKS, 'lib', f)));
+  const lauf = (name, input) => JSON.parse(execFileSync(process.execPath, [join(kopie, name)], {
+    input: JSON.stringify(input), env: { ...process.env, CLAUDE_PROJECT_DIR: project }, encoding: 'utf8',
+  }) || '{}');
+  const a = lauf('prompt-submit.mjs', { session_id: 'a6', prompt: 'Code: neues Thema' });
+  assert.match(a.systemMessage || '', /Plan-Archiv nicht ladbar/);
+  lauf('prompt-submit.mjs', { session_id: 'a6', prompt: 'go' });
+  assert.ok(readSessionState(project, 'a6').approvedAt, '„go" muss trotz fehlender Bibliothek freigeben');
+  const b = lauf('session-start.mjs', { session_id: 'a6', source: 'startup' });
+  assert.match(b.hookSpecificOutput?.additionalContext || '', /# Kernregeln/);
+  assert.match(b.systemMessage || '', /Plan-Archiv nicht ladbar/);
+  assert.equal(readFileSync(planPfad(project), 'utf8'), PLAN_MIT_REVIEW);
+  rmSync(project, { recursive: true, force: true });
+});
+
+test('Runde 12: Compact mit grossem Plan bleibt unter der Zustellgrenze, mit Kernregeln und Auszug', () => {
+  const gross = `${PLAN_MIT_REVIEW}\n# Letztes Thema\n${'Zeile mit Inhalt äöü 1234567890\n'.repeat(4000)}`;
+  assert.ok(Buffer.byteLength(gross) > 120_000);
+  const project = makeProject({ plan: gross });
+  approve(project, 'a7', 'go');
+  const out = runHook('session-start.mjs', project, { session_id: 'a7', source: 'compact' });
+  const ctx = out.hookSpecificOutput?.additionalContext || '';
+  assert.ok(Buffer.byteLength(ctx) <= 10_000, `${Buffer.byteLength(ctx)} Bytes`);
+  assert.match(ctx, /# Kernregeln/);
+  assert.match(ctx, /# Letztes Thema\nZeile mit Inhalt/);
+  assert.match(ctx, /gekuerzt — Volltext/);
+  assert.doesNotMatch(ctx, /FEHLER — SessionStart-Hook/);
+  rmSync(project, { recursive: true, force: true });
+});
+
+test('Runde 12: lange Kernregeln — der Plan-Auszug faellt weg, nicht die Kernregeln', () => {
+  const project = makeProject({ plan: `# Plan\nMarker 4713\n${'x'.repeat(3000)}` });
+  writeFileSync(join(project, 'infra', 'claude-settings', 'discipline.md'), `# Kernregeln\n${'Regel.\n'.repeat(1250)}`);
+  approve(project, 'a8', 'go');
+  const out = runHook('session-start.mjs', project, { session_id: 'a8', source: 'compact' });
+  const ctx = out.hookSpecificOutput?.additionalContext || '';
+  assert.match(ctx, /# Kernregeln/);
+  assert.doesNotMatch(ctx, /Marker 4713/);
+  assert.doesNotMatch(ctx, /FEHLER — SessionStart-Hook/);
+  assert.match(out.systemMessage || '', /Plan-Auszug (passt nicht|weggelassen)/);
+  rmSync(project, { recursive: true, force: true });
+});
+
+test('Runde 12: Archiv-Skript laeuft ohne Freigabe; ein Skript mit eigenem Schreibbefehl wuerde gesperrt', () => {
+  const project = makeProject({ plan: PLAN_MIT_REVIEW });
+  const skript = join(project, 'scripts', 'hooks', 'plan-archive.mjs');
+  mkdirSync(join(project, 'scripts', 'hooks'), { recursive: true });
+  writeFileSync(skript, readFileSync(join(HOOKS, 'plan-archive.mjs')));
+  assert.equal(gate(project, 'a9', { command: 'node scripts/hooks/plan-archive.mjs' }, 'Bash'), 'allow');
+  assert.equal(gate(project, 'a9', { command: 'node scripts/hooks/plan-archive.mjs --restore' }, 'Bash'), 'allow');
+  writeFileSync(skript, "import { writeFileSync } from 'node:fs';\nwriteFileSync('app/x.ts', 'x');\n");
+  assert.equal(gate(project, 'a9', { command: 'node scripts/hooks/plan-archive.mjs' }, 'Bash'), 'deny');
+  rmSync(project, { recursive: true, force: true });
+});
+
+test('Runde 12: Archiv-Skript archiviert und holt byte-gleich zurueck, ueberschreibt nie einen laufenden Plan', () => {
+  const inhalt = '# Plan: Fortsetzung\r\nZeile mit „Umlaut" ä\r\n';
+  const project = makeProject({ plan: inhalt });
+  const lauf = (...args) => {
+    try {
+      return { code: 0, out: execFileSync(process.execPath, [join(HOOKS, 'plan-archive.mjs'), ...args], { env: { ...process.env, CLAUDE_PROJECT_DIR: project }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) };
+    } catch (err) { return { code: err.status, out: `${err.stdout}${err.stderr}` }; }
+  };
+  assert.match(lauf('--reason', 'Test').out, /archiviert: \.claude\/plan-archive\/.*-fortsetzung\.md/);
+  assert.match(readFileSync(planPfad(project), 'utf8'), /\(Test, /);
+  assert.match(lauf().out, /nichts zu tun/);
+  const r = lauf('--restore');
+  assert.equal(r.code, 0, r.out);
+  assert.ok(readFileSync(planPfad(project)).equals(Buffer.from(inhalt, 'utf8')));
+  const nochmal = lauf('--restore');
+  assert.equal(nochmal.code, 1);
+  assert.match(nochmal.out, /nicht leer/);
+  assert.ok(readFileSync(planPfad(project)).equals(Buffer.from(inhalt, 'utf8')));
+  rmSync(project, { recursive: true, force: true });
 });

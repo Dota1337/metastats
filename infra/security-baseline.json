@@ -303,7 +303,7 @@
       "ort": "scripts/hooks/post-compact.mjs, scripts/hooks/session-start.mjs",
       "schwere": "hinweis",
       "status": "behoben",
-      "belegt_mit": "session-start.mjs und post-compact.mjs melden fehlende infra/claude-settings/discipline.md als gate-warnung im Kontext und als FEHLER in der Statuszeile; beide laden lib/state.mjs dynamisch und melden auch dessen Ausfall. Test 'kernregeln-fehlen-still' in state.test.mjs.",
+      "belegt_mit": "session-start.mjs meldet fehlende infra/claude-settings/discipline.md beim Start und beim Compact (source compact) als gate-warnung im Kontext und als FEHLER in der Statuszeile, laedt lib/state.mjs dynamisch und meldet auch dessen Ausfall. post-compact.mjs ist seit 10.12.2026 leer: seine Ausgabe kam nie im Kontext an, das Nachspielen nach dem Compact macht session-start.mjs. Test 'kernregeln-fehlen-still' in state.test.mjs.",
       "seit": "2026-10-24",
       "zuletzt_gesehen": "2026-10-24",
       "befund_beleg": "post-compact.mjs Zeile 19-20 und session-start.mjs Zeile 80-83 nehmen bei fehlender infra/claude-settings/discipline.md einen leeren Text, ohne Eintrag in den Meldungen, session-start.mjs Zeile 125 ueberspringt dann auch die Kopie nach .claude/rules/00-kernregeln.md. Die Datei ist ohne Plan aenderbar (gate-policy.mjs Zeile 76, User-Entscheid 2026-08-17)."

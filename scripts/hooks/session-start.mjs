@@ -105,9 +105,10 @@ try {
 // Der Compact ist keine solche Grenze, sondern eine Kontextfenster-Mechanik —
 // er feuert hier mit source="compact" VOR dem PostCompact-Hook. Ihn wie einen
 // Sessionstart zu behandeln hat die Freigabe mitten in laufender Arbeit
-// getoetet (gemessen: 14 Compacts in einer Session). Der Plan kommt in
-// post-compact.mjs zurueck in den Kontext, die Wachen in approvalStatus()
-// (beide Prompt-Deckel) bleiben scharf.
+// getoetet (gemessen: 14 Compacts in einer Session). Der Plan-Teil des
+// laufenden Themas kommt seit Runde 12 (10.12.2026) am Ende dieses Hooks zurueck
+// in den Kontext — die Ausgabe des PostCompact-Hooks kam nie an. Die Wachen in
+// approvalStatus() (beide Prompt-Deckel) bleiben scharf.
 //
 // Ausnahme von der Ausnahme: der Trivial-Ausweg hat keine Themengrenze und
 // stirbt weiterhin am Compact. Erkannt am Wort, nicht am fehlenden Plan-Hash —
@@ -131,6 +132,30 @@ if (st && sessionId) {
   }
 }
 st?.pruneOldState();
+
+// --- Plan-Archiv (Runde 12, 10.12.2026) ------------------------------------
+// startup und clear sind Themengrenzen, die Freigabe ist oben schon geloescht:
+// den alten Plan byte-gleich nach .claude/plan-archive/ legen, damit seine
+// Verdicts kein neues Thema oeffnen und die Datei nicht endlos waechst. Bei
+// Fortsetzungen (gemessen 8 von 22 Starts seit 01.12.) holt `--restore` ihn
+// zurueck. resume und compact archivieren nie. Bibliothek dynamisch: ein Fehler
+// darin darf weder Kernregeln noch Warnungen mitreissen.
+let planArchiv = null;
+let planArchivFehler = '';
+try { planArchiv = await import('./lib/plan-archive.mjs'); } catch (err) { planArchivFehler = String(err?.message || err).split('\n')[0]; }
+if (st?.PLAN_ARCHIVE && (source === 'startup' || source === 'clear')) {
+  if (!planArchiv) {
+    notes.push(`FEHLER: Plan-Archiv nicht ladbar (${planArchivFehler}) — alter Plan bleibt stehen`);
+  } else {
+    const r = planArchiv.archivePlan(st.PLAN_FILE, { reason: `Sitzungsstart ${source}` });
+    if (r.archived) {
+      notes.push(`Plan archiviert: ${r.file}`);
+      parts.push(`<plan-archiv>Der Plan der letzten Sitzung liegt jetzt in ${r.file}; .claude/plan-current.md traegt nur noch die Zeigerzeile. Setzt diese Sitzung dasselbe Thema fort: node scripts/hooks/plan-archive.mjs --restore. Sonst den neuen Plan unter die Zeigerzeile schreiben.</plan-archiv>`);
+    } else if (r.error) {
+      notes.push(`FEHLER: Plan-Archiv — ${r.error}`);
+    }
+  }
+}
 
 // --- Kernregeln in den Prefix ---------------------------------------------
 // Bis 2026-09-01 wurden die Kernregeln bei JEDEM Prompt neu angehaengt (2.601
@@ -220,7 +245,7 @@ const ERWARTETE_HOOKS = [
   ['Stop', 'answer-check.mjs', 'die Antwort-Bremsen — ohne die gehen unbelegte Zahlen an den User raus'],
   ['UserPromptSubmit', 'prompt-submit.mjs', 'die Kernregeln pro Turn'],
   ['UserPromptSubmit', 'code-prompt-reviewer.mjs', 'die Spec-Pflicht bei Code:-Auftraegen'],
-  ['PostCompact', 'post-compact.mjs', 'das Nachspielen der Kernregeln nach einem Compact'],
+  ['PostCompact', 'post-compact.mjs', 'der PostCompact-Platzhalter (seit Runde 12 leer; das Nachspielen nach dem Compact macht dieser Hook)'],
   ['PreCompact', 'compact-reset.mjs', 'das Zuruecksetzen des Freigabe-Zustands vor einem Compact'],
   ['SessionStart', 'start-watcher.mjs', 'die Prozess-Bremse — ohne die laufen Suchen nach Abbruch weiter und bremsen das Spiel'],
 ];
@@ -304,7 +329,56 @@ if (st && source === 'startup' && Date.now() - lastAudit > 7 * 864e5) {
 // ist das 64-KB-Bundle monatelang verschwunden. Ab jetzt schlaegt es an:
 // lieber ein sichtbarer Fehler als still zugestellte Regeln, die nie ankamen.
 const HOOK_LIMIT = 10_000;
+
+// --- Plan nach dem Compact (Runde 12, 10.12.2026) ---------------------------
+// Bis hierher spielte post-compact.mjs den Plan ein — dessen Ausgabe kommt nie
+// im Kontext an (Sitzung c2d0d0e5: 14 Compacts, 0 PostCompact-Eintraege), die
+// dieses Hooks schon. Der Auszug kommt ZULETZT und aus dem Restplatz, in Bytes
+// (nie kleiner als die Zeichenzahl): die Warnungen oben haben keine feste
+// Laenge, und ueber der Grenze ersetzt die Bremse unten ALLES, auch die
+// Kernregeln. Im Zweifel faellt deshalb zuerst der Auszug weg
+// (logic-flow-critic, 10.12.2026).
+const PLAN_PUFFER = 500;
+let planAuszug = '';
+if (st && sessionId && source === 'compact') {
+  try {
+    const status = st.approvalStatus(sessionId);
+    if (!status.ok) {
+      parts.push(`<freigabe-hinweis>Es wurde gerade komprimiert. Es liegt KEINE gueltige Freigabe vor (${status.reason}). Wenn Code-Aenderungen offen sind, leg den Plan vor und hol dir die Freigabe.</freigabe-hinweis>`);
+    } else if (!planArchiv) {
+      notes.push(`FEHLER: Plan-Auszug nach Compact — Bibliothek nicht ladbar (${planArchivFehler})`);
+    } else {
+      let text = '';
+      try { text = readFileSync(st.PLAN_FILE, 'utf8'); } catch { /* kein Plan */ }
+      const t = st.topicPlanText(status.state);
+      const teil = planArchiv.currentPart(text, t.scoped ? t.text : '');
+      if (teil) {
+        const hinweis = status.autonomous
+          ? 'Autonom-Modus: die Freigabe gilt bis manuelle Freigabe oder Sitzungsende; jedes neue Code:-Thema braucht einen eigenen, angehaengten Plan mit Verdicts.'
+          : 'Dieses Thema ist freigegeben, die Freigabe gilt ueber den Compact. Fuer ein neues Thema brauchst du eine neue Freigabe.';
+        const kopf = `<freigegebener-plan hinweis="Nach dem Compact neu eingespielt: der Plan-Teil des laufenden Themas. ${hinweis} Volltext in .claude/plan-current.md.">\n`;
+        const fuss = '\n</freigegebener-plan>';
+        const rest = HOOK_LIMIT - Buffer.byteLength(parts.join('\n\n')) - Buffer.byteLength(kopf + fuss) - 2 - PLAN_PUFFER;
+        const body = rest >= 800 ? planArchiv.excerpt(teil, rest) : '';
+        if (body) planAuszug = kopf + body + fuss;
+        else notes.push('Plan-Auszug passt nicht in den Kontext — Volltext in .claude/plan-current.md');
+      }
+    }
+  } catch (err) {
+    notes.push(`FEHLER: Plan-Auszug nach Compact (${String(err?.message || err).split('\n')[0]})`);
+  }
+}
+
 let context = parts.join('\n\n');
+if (planAuszug) {
+  const mit = `${context}\n\n${planAuszug}`;
+  if (Buffer.byteLength(mit) <= HOOK_LIMIT) {
+    context = mit;
+    notes.push('Plan-Teil nach Compact neu eingespielt');
+  } else {
+    notes.push('Plan-Auszug weggelassen (Zustellgrenze) — Volltext in .claude/plan-current.md');
+  }
+}
 if (context.length > HOOK_LIMIT) {
   const over = context.length;
   context = [

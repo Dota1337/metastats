@@ -925,7 +925,7 @@ export function denyText(what, reason, planExists) {
   return `Schreiben auf ${what} ohne freigegebenen Plan blockiert (${reason}).
 
 So kommst du weiter — in dieser Reihenfolge, ohne Abkuerzung:
-1. Schreib den Plan nach .claude/plan-current.md${planExists ? ' (existiert bereits — ueberschreiben)' : ''}:
+1. Schreib den Plan nach .claude/plan-current.md${planExists ? ' (existiert bereits — gehoert er zu einem anderen Thema: erst `node scripts/hooks/plan-archive.mjs`, dann unter die Zeigerzeile schreiben; sonst unten anhaengen)' : ''}:
    Ziel in einem Satz · betroffene Dateien · >=3 Alternativen mit Trade-offs ·
    gewaehlte Option mit Begruendung · wie du das Ergebnis pruefst.
 2. Spawne die passenden Review-Agents (AGENTS.md) und schreib ihre Verdicts

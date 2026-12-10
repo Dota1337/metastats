@@ -1,6 +1,6 @@
 <!--
-Quelle der Kernregeln, die pro Turn (UserPromptSubmit) und nach jedem Compact
-(PostCompact) neu in den Kontext gespielt werden.
+Quelle der Kernregeln, die beim Sitzungsstart und nach jedem Compact
+(SessionStart, source compact) neu in den Kontext gespielt werden.
 
 Warum hier und nicht in AGENTS.md: AGENTS.md steht am KOPF des Kontexts. In
 langen Sessions verliert der Kopf gegen die Rezenz, und nach einem Auto-Compact

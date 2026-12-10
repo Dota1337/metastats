@@ -132,7 +132,7 @@ function planPruefung(status) {
     const t = st.topicPlanText(status.state);
     if (t.scoped) {
       if (!t.text.trim()) {
-        return { ok: false, why: 'Autonom-Modus: fuer das neue Code:-Thema fehlt der Plan — in .claude/plan-current.md anhaengen (Ziel, >=3 Alternativen, Verdicts)' };
+        return { ok: false, why: 'Autonom-Modus: fuer das neue Code:-Thema fehlt der Plan — in .claude/plan-current.md unten anhaengen, nach einem Archiv unter die Zeigerzeile (Ziel, >=3 Alternativen, Verdicts)' };
       }
       const r = gp.planQuality(st.PLAN_FILE, () => t.text, null);
       return r.ok ? r : { ok: false, why: `Autonom-Modus, es zaehlt nur der Plan seit dem letzten Code:-Auftrag: ${r.why}` };

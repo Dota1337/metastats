@@ -7,8 +7,13 @@
 // 2. Die Kernregeln ans Ende des Kontexts haengen. AGENTS.md steht am Kopf und
 //    verliert in langen Sessions gegen die Rezenz; hier landet der Text direkt
 //    vor der Antwort.
-import { readInput, readState, writeState, clearApproval, planHash, planSnapshot, AUTONOM_MODE, EXPLICIT_RESETS_TOPIC } from './lib/state.mjs';
+import { readInput, readState, writeState, clearApproval, planHash, planSnapshot, AUTONOM_MODE, EXPLICIT_RESETS_TOPIC, PLAN_FILE, PLAN_ARCHIVE } from './lib/state.mjs';
 import { isTrivialPrompt, isNewTopic, isMachinePrompt, approvalKind, isAutonomousPrompt, isManualPrompt, withoutManual } from './lib/prompt-words.mjs';
+// Dynamisch: ein Fehler in der Archiv-Bibliothek darf das Erteilen von
+// Freigaben nicht mitreissen (sonst bliebe die Sperre die ganze Sitzung zu).
+let planArchiv = null;
+let planArchivFehler = '';
+try { planArchiv = await import('./lib/plan-archive.mjs'); } catch (err) { planArchivFehler = String(err?.message || err).split('\n')[0]; }
 
 const input = readInput();
 const sessionId = input.session_id;
@@ -31,6 +36,25 @@ const TOPIC = !MACHINE && isNewTopic(prompt);
 const AN = '[metastats] Autonom-Modus AN — Freigabe gilt bis Sitzungsende oder „manuelle Freigabe"';
 const AUS = '[metastats] Autonom-Modus AUS — ab jetzt wieder Freigabe je Thema';
 let meldung = null;
+const archivMeldungen = [];
+
+/**
+ * Runde 12: bei einem neuen `Code:`-Thema OHNE Freigabewort den alten Plan
+ * archivieren — VOR clearApproval/freigeben/themaMerken, damit Plan-Hash und
+ * Themenbeginn die geleerte Datei abbilden. Nie bei „Code: go" (das ist die
+ * Freigabe des vorliegenden Plans), nie beim Trivial-Ausweg, nie bei
+ * „manuelle Freigabe" (logic-flow-critic + architect, 10.12.2026).
+ */
+function altenPlanArchivieren() {
+  if (!PLAN_ARCHIVE) return;
+  if (!planArchiv) {
+    archivMeldungen.push(`FEHLER: Plan-Archiv nicht ladbar (${planArchivFehler}) — alter Plan bleibt stehen`);
+    return;
+  }
+  const r = planArchiv.archivePlan(PLAN_FILE, { reason: 'neues Code:-Thema' });
+  if (r.archived) archivMeldungen.push(`Plan des vorigen Themas archiviert: ${r.file}`);
+  else if (r.error) archivMeldungen.push(`FEHLER beim Plan-Archivieren: ${r.error}`);
+}
 
 /**
  * Freigabe setzen. Ein beilaeufiges „ok/ja" erneuert nur das 8er-Fenster,
@@ -98,11 +122,13 @@ if (sessionId && !MACHINE) {
     // Autonom: die Freigabe gilt fuer folgende Aufgaben weiter (AGENTS.md).
     // Der Trivial-Ausweg gehoert zum alten Thema und faellt weg; der neue Plan
     // muss nach diesem Auftrag angehaengt werden.
+    altenPlanArchivieren();
     writeState(sessionId, { trivial: false, clearedBy: null, promptsSinceApproval: 0, promptsSinceFirstApproval: 0 });
     themaMerken();
   } else if (TOPIC) {
     // Neuer `Code:`-Task = neues Thema. Alte Freigabe verfaellt, und zwar
     // sichtbar: der Assistant sieht den Grund im Gate-Text wieder.
+    altenPlanArchivieren();
     clearApproval(sessionId, 'neuer Code:-Task — alte Freigabe verfallen');
   } else if (KIND || TRIVIAL || AUTO) {
     freigeben({ trivial: TRIVIAL, explicit: KIND === 'explicit' || AUTO, autonomous: AUTO || warAutonom });
@@ -118,8 +144,8 @@ if (sessionId && !MACHINE) {
 // Der Regeltext selbst steht seit 2026-09-01 im Prefix (.claude/rules/00-kernregeln.md,
 // von session-start.mjs dorthin gespiegelt). Hier bleibt nur ein Zeiger: kurz genug,
 // um pro Turn nicht ins Gewicht zu fallen, konkret genug, um nachschlagbar zu sein.
-// Faellt der Prefix weg — nach einem Compact —, spielt post-compact.mjs den vollen
-// Text nach.
+// Faellt der Prefix weg — nach einem Compact —, spielt session-start.mjs
+// (source compact) den vollen Text nach; die PostCompact-Ausgabe kommt nie an.
 const POINTER = [
   'Kernregeln gelten unveraendert: verifizieren vor behaupten (selbst messen, keine',
   'Subagent-Zahlen ungeprueft), Befund zuerst, kompakt und ohne Fachbegriffe, Beleg-Pflicht fuer',
@@ -138,14 +164,19 @@ const TEXT = POINTER + ZUSATZ;
 // Groessenbremse: waechst der Zeiger zum zweiten Regeltext heran, ist der Zweck
 // verfehlt. Dann lieber abschneiden als still teuer werden.
 const POINTER_LIMIT = 500;
+const systemMessage = [meldung, ...archivMeldungen.map((m) => `[metastats] ${m}`)].filter(Boolean).join(' · ');
+// Archiv-Hinweis ausserhalb des Zeiger-Deckels: er kommt nur beim Themenwechsel.
+const ARCHIV_TEXT = archivMeldungen.length
+  ? `\n${archivMeldungen.join(' ')}. Neuen Plan unter die Zeigerzeile in .claude/plan-current.md schreiben.`
+  : '';
 process.stdout.write(JSON.stringify({
   suppressOutput: true,
-  ...(meldung ? { systemMessage: meldung } : {}),
+  ...(systemMessage ? { systemMessage } : {}),
   hookSpecificOutput: {
     hookEventName: 'UserPromptSubmit',
-    additionalContext: TEXT.length > POINTER_LIMIT
+    additionalContext: (TEXT.length > POINTER_LIMIT
       ? `FEHLER: Per-Turn-Zeiger ist ${TEXT.length} Zeichen lang, erlaubt sind ${POINTER_LIMIT}. Kuerze ihn in scripts/hooks/prompt-submit.mjs.`
-      : TEXT,
+      : TEXT) + ARCHIV_TEXT,
   },
 }));
 process.exit(0);

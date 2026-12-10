@@ -4,9 +4,9 @@
 // Bis dahin loeschte dieser Hook die Plan-Freigabe, Begruendung: nach dem
 // Compact ist der Plan nicht mehr im Kontext, der Assistant weiss also nicht
 // mehr, wofuer er freigegeben wurde. Der Grund ist weggefallen —
-// post-compact.mjs spielt den Plan wieder ein, und session-start.mjs
-// (source="compact", feuert VOR PostCompact) entscheidet dort ueber den
-// Freigabe-Zustand. Zwei Stellen, die dasselbe loeschen, waren ohnehin eine
+// session-start.mjs (source="compact") spielt den Plan-Teil des laufenden
+// Themas wieder ein (seit 10.12.2026; vorher sollte das post-compact.mjs tun,
+// dessen Ausgabe nie ankam) und entscheidet dort ueber den Freigabe-Zustand. Zwei Stellen, die dasselbe loeschen, waren ohnehin eine
 // zu viel.
 //
 // Warum die Datei trotzdem bleibt und nicht aus hooks.json fliegt:

@@ -16,18 +16,20 @@
     {
       "name": "AGG_BUDGET_S",
       "art": "stellwert",
-      "dauer": "laeuft-ab",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Stellwert: Zeitbudget des Explorer-Baus fuer Teilsummen und Masken; 0 ist der einzige Weg, beide im Bau abzuschalten.",
       "zweck": "Zeitbudget in Sekunden (Vorgabe 1200) fuer Tages-Teilsummen und Platz-Masken beim Bau des Data Explorers; 0 leert beide und rechnet sie nicht.",
       "eingefuehrt": "2026-10-08",
-      "pruefen_ab": "2026-12-07"
+      "pruefen_ab": "2027-12-10"
     },
     {
       "name": "AGG_CARRY",
       "art": "notschalter",
-      "dauer": "laeuft-ab",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Reparaturweg des Explorer-Baus: Teilsummen neu rechnen statt aus der Vortagsdatei uebernehmen.",
       "zweck": "AUS (=0): der Vollaufbau des Data Explorers uebernimmt gleiche Tages-Teilsummen nicht mehr aus der vorigen Datei, sondern rechnet sie neu.",
       "eingefuehrt": "2026-10-09",
-      "pruefen_ab": "2026-12-08",
+      "pruefen_ab": "2027-12-10",
       "memory": [
         "reference_tft_data_explorer"
       ]
@@ -35,19 +37,21 @@
     {
       "name": "AGG_MASKS",
       "art": "notschalter",
-      "dauer": "laeuft-ab",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Reparaturweg des Explorer-Baus: kaputte Masken-Tabellen loeschen und neu aufbauen lassen.",
       "zweck": "AUS (=0): der Bau des Data Explorers rechnet keine Platz-Masken fuer gefilterte Ansichten und loescht vorhandene Masken-Tabellen.",
       "eingefuehrt": "2026-10-09",
-      "pruefen_ab": "2026-12-08",
+      "pruefen_ab": "2027-12-10",
       "gruppe": "explorer-masken"
     },
     {
       "name": "AGG_PART_CAP",
       "art": "stellwert",
-      "dauer": "laeuft-ab",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Stellwert: Portionsgroesse beim Nachziehen neuer Spiele in Teilsummen und Masken.",
       "zweck": "Hoechstzahl Partien je Portion (Vorgabe 200.000), in denen der Explorer-Bau neue Spiele tageweise in Teilsummen und Masken nachzieht; 0 markiert stattdessen alle betroffenen Tage zum Neurechnen (Test).",
       "eingefuehrt": "2026-10-17",
-      "pruefen_ab": "2026-12-16",
+      "pruefen_ab": "2027-12-10",
       "memory": [
         "reference_tft_data_explorer"
       ]
@@ -334,10 +338,11 @@
     {
       "name": "EXPLORER_AGG",
       "art": "notschalter",
-      "dauer": "laeuft-ab",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Notaus ohne Datenverlust: schaltet die Teilsummen beim Abfragen ab, Neustart genuegt; die Bau-Schalter loeschen stattdessen die Tabellen (Wiederaufbau mehrere Naechte). Pruefer 10.12.2026.",
       "zweck": "AUS (=0): der Explorer-Dienst beantwortet die Startansichten nicht mehr aus den Tages-Teilsummen, sondern rechnet sie live.",
       "eingefuehrt": "2026-10-08",
-      "pruefen_ab": "2026-12-07",
+      "pruefen_ab": "2027-12-10",
       "memory": [
         "reference_tft_data_explorer"
       ]
@@ -448,10 +453,11 @@
     {
       "name": "EXPLORER_LIVE_TOTAL_MS",
       "art": "stellwert",
-      "dauer": "laeuft-ab",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Stellwert: Wartefrist kurzer Explorer-Abfragen bei Last (31 Abbrueche an der 32-s-Grenze am 18.–19.11.2026).",
       "zweck": "Gesamtfrist in Millisekunden (Standard 32 s), die kurze Explorer-Abfragen ab Eingang auf einen freien Rechenplatz warten duerfen; hoechstens 15 s = altes Verhalten (Abbruch mit 504 hinter einer langen Abfrage).",
       "eingefuehrt": "2026-10-10",
-      "pruefen_ab": "2026-12-09",
+      "pruefen_ab": "2027-12-10",
       "memory": [
         "reference_tft_data_explorer"
       ]
@@ -459,10 +465,11 @@
     {
       "name": "EXPLORER_LONG_TIMEOUT_MS",
       "art": "stellwert",
-      "dauer": "laeuft-ab",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Stellwert: Zeitgrenze teurer Explorer-Ansichten.",
       "zweck": "Laengere Zeitgrenze in Millisekunden (Standard 30 s) fuer teure Explorer-Ansichten wie alle Patches mit Filter; 0 oder hoechstens 15 s schaltet die Verlaengerung ab.",
       "eingefuehrt": "2026-10-10",
-      "pruefen_ab": "2026-12-09",
+      "pruefen_ab": "2027-12-10",
       "memory": [
         "reference_tft_data_explorer"
       ]
@@ -470,10 +477,11 @@
     {
       "name": "EXPLORER_MASKS",
       "art": "notschalter",
-      "dauer": "laeuft-ab",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Notaus ohne Datenverlust: schaltet die Platz-Masken beim Abfragen ab, Neustart genuegt; AGG_MASKS=0 loescht die Tabellen (Wiederaufbau mehrere Naechte). Pruefer 10.12.2026.",
       "zweck": "AUS (=0): der Explorer-Dienst rechnet gefilterte Ansichten nicht mehr ueber die Platz-Masken, sondern auf dem bisherigen Weg.",
       "eingefuehrt": "2026-10-09",
-      "pruefen_ab": "2026-12-08",
+      "pruefen_ab": "2027-12-10",
       "gruppe": "explorer-masken"
     },
     {
@@ -1148,10 +1156,11 @@
       "dauer": "laeuft-ab",
       "zweck": "AUS (=0): die TFT-Sammlung traegt keine Spielernamen mehr ins Namensverzeichnis der Spielersuche ein.",
       "eingefuehrt": "2026-09-26",
-      "pruefen_ab": "2026-11-25",
+      "pruefen_ab": "2027-02-08",
       "memory": [
         "reference_tft_player_name_index"
-      ]
+      ],
+      "verlaengert_grund": "Notaus fuer die Schreiblast der Spielernamen auf der Besucher-Datenbank; Entscheid zur DB-Kapazitaet steht noch aus (10.12.2026)."
     },
     {
       "name": "TFT_PARTIAL_DAY",
@@ -1197,11 +1206,12 @@
       "dauer": "laeuft-ab",
       "zweck": "AUS (=off): die TFT-Spielersuche fragt bei Enter ohne Tag nicht mehr bei Riot nach allen Konten mit diesem Namen.",
       "eingefuehrt": "2026-09-27",
-      "pruefen_ab": "2026-11-26",
+      "pruefen_ab": "2027-01-08",
       "gruppe": "riot-probe",
       "memory": [
         "reference_tft_player_name_index"
-      ]
+      ],
+      "verlaengert_grund": "Gemeinsam mit LOL_SEARCH_RIOT_PROBE (Gruppe riot-probe) entscheiden; Riot-Kontingent."
     },
     {
       "name": "TFT_SLICES",

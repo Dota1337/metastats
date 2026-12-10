@@ -65,12 +65,26 @@
  * Geschrieben wird nur noch bei echter Aenderung (DO UPDATE … WHERE); der
  * LoL-Durchgang bleibt, wie er ist (Vertrag lol-marketvalue/peaks braucht
  * updated_at bei jeder Beruehrung).
+ *
+ * Seit 10.12.2026 rechnet die Box (lokale Postgres, dieselben Snapshot-Zeilen —
+ * die Box ist deren Quelle, Supabase der Spiegel) und schickt nur das Ergebnis
+ * in Paketen nach Supabase, wo das Zusammenfuehren (nur nach oben, Sperre)
+ * unveraendert bleibt. Auf Supabase lief dieselbe Rechnung vom 08.12. 16:55 MEZ
+ * an bei jedem Lauf in die 40-min-Grenze (quadratischer Plan bei seltenem Set,
+ * Einzelheiten in scripts/lib/mv-peaks-sql.mjs); auf der Box ganzes Set 18 in
+ * ~12 s. Der LoL-Durchgang bleibt auf Supabase. Schalter PEAKS_ON_BOX=0 →
+ * Rechnung direkt auf Supabase (so auch an der Workstation ohne lokale DB).
+ * Faellt die Box-Datenbank aus, scheitert der Lauf — kein stiller Rueckfall
+ * auf den Weg, der gerade die Zeitgrenze riss; Wartelisten bleiben liegen.
+ * Zwei Laeufe zugleich (Timer + Handlauf) verhindert eine Sperre auf der Box.
  */
 
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import pg from 'pg';
-import { pgStatementTimeout } from './lib/pg-url.mjs';
+import { applyStatementTimeout, connectSupabaseClient, supabasePgUrl } from './lib/pg-url.mjs';
+import { isLocalPg } from './lib/tft-set-rank-seeds.mjs';
+import { fromCalc, fromJsonPackage, notClosed, peaksCalcSql, peaksUpsertSql, PEAKS_TABLE as T } from './lib/mv-peaks-sql.mjs';
 import { ownStateDir, removeFiles } from './lib/state-dir.mjs';
 import {
   MV_SYNC_STATE_NAME, decidePeaksMode, readHeartbeat, readPending, readWindowMark, writeWindowMark,
@@ -94,14 +108,13 @@ function loadEnv() {
 loadEnv();
 
 // Die Peaks-Tabelle liegt NUR auf Supabase (auf der Box gemessen: to_regclass
-// = NULL). Auf der Box zeigt DATABASE_URL auf das lokale Postgres, deshalb hat
-// SUPABASE_DB_URL Vorrang; lokal existiert nur DATABASE_URL und der zeigt
-// bereits auf Supabase.
-const DB_URL = process.env.SUPABASE_DB_URL || process.env.DATABASE_URL;
-if (!DB_URL) {
-  console.error('Weder SUPABASE_DB_URL noch DATABASE_URL gesetzt');
-  process.exit(1);
-}
+// = NULL). supabasePgUrl: auf der Box SUPABASE_DB_URL, lokal DATABASE_URL, und
+// nie still die Box-Datenbank. Gerechnet wird auf der Box, wenn DATABASE_URL
+// dorthin zeigt und PEAKS_ON_BOX nicht 0 ist.
+let SUPA_URL;
+try { SUPA_URL = supabasePgUrl(process.env); } catch (err) { console.error(err.message); process.exit(1); }
+const ON_BOX = process.env.PEAKS_ON_BOX !== '0' && isLocalPg(process.env.DATABASE_URL);
+const PACK = 2000; // Zeilen je Paket (~1,2 MB jsonb; Supabase work_mem 3500 kB)
 
 function readSetFile() {
   const p = resolve(process.cwd(), 'public/tft-set.json');
@@ -145,48 +158,18 @@ if (!LOL_ONLY && !Number.isInteger(SET)) {
   process.exit(1);
 }
 
-const T = 'tft_player_marketvalue_peaks';
-// Peak-Spalten nur bei einem echt hoeheren Wert uebernehmen; bei Gleichstand
-// gewinnt der frueher erreichte Eintrag (dieselbe Regel wie das order by unten).
-const keepIfLower = (col) =>
-  `${col} = case when excluded.final_value > ${T}.final_value then excluded.${col} else ${T}.${col} end`;
+// Die Rechnung selbst (cand/cov/peak/rpeak in einer Gruppierung je Spieler) und
+// das Zusammenfuehren in Supabase stehen in scripts/lib/mv-peaks-sql.mjs.
+// Kurz: peak = bester Wert IM FENSTER (der historische steckt in der Zieltabelle
+// und wird nur bei einem hoeheren ersetzt), cov = Abdeckung ueber das GANZE Set
+// (sonst haenge snapshot_count vom Laufzeitpunkt ab), ueberall nur bewertete
+// Zeilen, Warteliste = nur diese Spieler (fuer sie dasselbe Ergebnis wie im Fenster).
 
-// cand: welche Spieler das Fenster ueberhaupt beruehrt hat.
-// peak: bester Wert IM FENSTER — der historische Peak steckt bereits in der
-//       Zieltabelle und wird unten nur bei einem hoeheren Wert ersetzt.
-// cov:  Abdeckung ueber das GANZE Set, nicht nur ueber das Fenster, sonst waere
-//       snapshot_count vom Laufzeitpunkt abhaengig statt idempotent. Der
-//       Set-Filter fehlte in der alten SQL — dort zaehlte sie ueber Sets hinweg.
-// Ueberall nur bewertete Zeilen: "nicht bewertet"-Tage sind kein Snapshot.
-// withList: cand zusaetzlich auf die Spieler der Warteliste ($4) beschraenkt —
-// cov und peak haengen nur an cand, fuer diese Spieler ist das Ergebnis also
-// dasselbe wie im Fenster.
-// WHERE am DO UPDATE: nur schreiben, wenn sich etwas aendert. Die Spalten aus
-// keepIfLower und frozen_at aendern sich nur bei einem hoeheren final_value,
-// das deckt die erste Stelle des Vergleichs ab; is distinct from behandelt
-// NULL in first/last_snapshot_date richtig.
-// listFilter in cov/peak aendert nichts am Ergebnis (cand ⊆ Liste), gibt dem
-// Planer aber die Indexbedingung: gemessen 23.11.2026 (nur lesend, 15.584
-// Spieler) 106 s und 204 Tsd. gelesene Bloecke statt 207 s / 554 Tsd. fuer das
-// ganze Fenster; ohne den Filter las die Liste trotzdem das ganze Set (177 s).
-const listFilter = ' and s.puuid = any($4::text[])';
-
-// Hoechster Rang des Sets (Migration 0125, User 02.12.2026): Stufe, dann
-// Division, dann LP; bei Gleichstand der frueheste Tag. Unabhaengig vom
-// Marktwert — die Marktwert-Spitze liegt bei ~11 % der Spieler nicht auf dem
-// hoechsten Rang. Nur nach oben, wie final_value.
-const TIER_IDX = (col) => `case ${col} when 'CHALLENGER' then 9 when 'GRANDMASTER' then 8 when 'MASTER' then 7 when 'DIAMOND' then 6 when 'EMERALD' then 5 when 'PLATINUM' then 4 when 'GOLD' then 3 when 'SILVER' then 2 when 'BRONZE' then 1 when 'IRON' then 0 else -1 end`;
-const DIV_IDX = (col) => `case ${col} when 'I' then 4 when 'II' then 3 when 'III' then 2 when 'IV' then 1 else 0 end`;
-const rankKey = (tier, div, lp) => `(${TIER_IDX(tier)}, ${DIV_IDX(div)}, coalesce(${lp}, 0))`;
-const RANK_HIGHER = `${rankKey('excluded.peak_rank_tier', 'excluded.peak_rank_division', 'excluded.peak_rank_lp')} > ${rankKey(`${T}.peak_rank_tier`, `${T}.peak_rank_division`, `${T}.peak_rank_lp`)}`;
-const newRank = (col) => `case when ${RANK_HIGHER} then excluded.${col} else ${T}.${col} end`;
-const RANK_COLS = ['peak_rank_tier', 'peak_rank_division', 'peak_rank_lp', 'peak_rank_date'];
-
-// Abgeschlossene Regionen sind gesperrt (Migration 0128) und fallen vorher raus.
-const notClosed = (col, closed) => (closed.length ? ` and ${col} <> all(array[${closed.map(r => `'${r}'`).join(', ')}]::text[])` : '');
+let sdb = null; // Supabase: Sperren lesen, Ergebnis zusammenfuehren, LoL
+let box = null; // Box-Postgres: rechnen (nur ON_BOX)
 
 async function closedRegions(set) {
-  const { rows } = await pool.query(
+  const { rows } = await sdb.query(
     `select coalesce(min(set_number) > $1, false) as older,
             coalesce(array_agg(region) filter (where set_number = $1 and state in ('closing', 'closed')), '{}') as closed,
             coalesce(array_agg(region) filter (where set_number = $1), '{}') as known
@@ -196,111 +179,23 @@ async function closedRegions(set) {
   return { closed, all: r.older || (r.known.length > 0 && closed.length === r.known.length) };
 }
 
-const peaksSql = (withList, closed) => `
-with cand as (
-  select distinct puuid
-    from tft_player_marketvalue_snapshots
-   where set_number = $1 and sample_size >= $2 and rated${notClosed('region', closed)}
-     and ($3::date is null or snapshot_date >= $3::date)${withList ? `
-     and puuid = any($4::text[])` : ''}
-),
-cov as (
-  select s.puuid,
-         count(*)::int        as snapshot_count,
-         min(s.snapshot_date) as first_snapshot_date,
-         max(s.snapshot_date) as last_snapshot_date
-    from tft_player_marketvalue_snapshots s
-    join cand c on c.puuid = s.puuid
-   where s.set_number = $1 and s.rated${withList ? listFilter : ''}
-   group by s.puuid
-),
-peak as (
-  select distinct on (s.puuid)
-         s.puuid, s.region, s.game_name, s.tag_line, s.snapshot_date,
-         s.tier, s.rank, s.lp, s.ladder_rank,
-         s.base_value, s.multiplier, s.final_value, s.sample_size, s.damping
-    from tft_player_marketvalue_snapshots s
-    join cand c on c.puuid = s.puuid
-   where s.set_number = $1 and s.sample_size >= $2 and s.rated${notClosed('s.region', closed)}
-     and ($3::date is null or s.snapshot_date >= $3::date)${withList ? listFilter : ''}
-   order by s.puuid, s.final_value desc, s.snapshot_date asc
-),
-rpeak as (
-  select distinct on (s.puuid)
-         s.puuid, s.tier, s.rank, s.lp, s.snapshot_date
-    from tft_player_marketvalue_snapshots s
-    join cand c on c.puuid = s.puuid
-   where s.set_number = $1 and s.rated${notClosed('s.region', closed)}
-     and ($3::date is null or s.snapshot_date >= $3::date)${withList ? listFilter : ''}
-   order by s.puuid, ${TIER_IDX('s.tier')} desc, ${DIV_IDX('s.rank')} desc,
-            coalesce(s.lp, 0) desc, s.snapshot_date asc
-)
-insert into ${T} (
-  puuid, set_number, region, game_name, tag_line, snapshot_date,
-  tier, rank, lp, ladder_rank,
-  base_value, multiplier, final_value, sample_size, damping,
-  low_confidence, snapshot_count, first_snapshot_date, last_snapshot_date,
-  ${RANK_COLS.join(', ')}
-)
-select p.puuid, $1, p.region, p.game_name, p.tag_line, p.snapshot_date,
-       p.tier, p.rank, p.lp, p.ladder_rank,
-       p.base_value, p.multiplier, p.final_value, p.sample_size, p.damping,
-       (p.damping < 1), c.snapshot_count, c.first_snapshot_date, c.last_snapshot_date,
-       r.tier, r.rank, r.lp, r.snapshot_date
-  from peak p
-  join cov c on c.puuid = p.puuid
-  left join rpeak r on r.puuid = p.puuid
-on conflict (puuid, set_number) do update set
-  ${RANK_COLS.map(c => `${c} = ${newRank(c)}`).join(',\n  ')},
-  ${[
-    'region', 'game_name', 'tag_line', 'snapshot_date', 'tier', 'rank', 'lp',
-    'ladder_rank', 'base_value', 'multiplier', 'sample_size', 'damping', 'low_confidence',
-  ].map(keepIfLower).join(',\n  ')},
-  frozen_at = case when excluded.final_value > ${T}.final_value then now() else ${T}.frozen_at end,
-  final_value = greatest(excluded.final_value, ${T}.final_value),
-  snapshot_count      = excluded.snapshot_count,
-  first_snapshot_date = least(excluded.first_snapshot_date, ${T}.first_snapshot_date),
-  last_snapshot_date  = greatest(excluded.last_snapshot_date, ${T}.last_snapshot_date)
-where (greatest(excluded.final_value, ${T}.final_value), excluded.snapshot_count,
-       least(excluded.first_snapshot_date, ${T}.first_snapshot_date),
-       greatest(excluded.last_snapshot_date, ${T}.last_snapshot_date),
-       ${RANK_COLS.map(newRank).join(',\n       ')})
-      is distinct from
-      (${T}.final_value, ${T}.snapshot_count, ${T}.first_snapshot_date, ${T}.last_snapshot_date,
-       ${RANK_COLS.map(c => `${T}.${c}`).join(', ')})${notClosed(`${T}.region`, closed)}
-`;
-
-// Bewusst kopiert statt importiert: dieselbe Funktion steht bereits in
-// db-exec.mjs, anon-lockout.mjs, daily-marketvalue-snapshot.mjs
-// und drei weiteren Scripts. Das Supabase-Passwort enthaelt Sonderzeichen; ohne
-// das Encoding wirft pg "Invalid URL".
-function encodePasswordInPgUrl(url) {
-  const schemeEnd = url.indexOf('://');
-  if (schemeEnd < 0) return url;
-  const after = url.slice(schemeEnd + 3);
-  const atIdx = after.lastIndexOf('@');
-  if (atIdx < 0) return url;
-  const userinfo = after.slice(0, atIdx);
-  const rest = after.slice(atIdx);
-  const colonIdx = userinfo.indexOf(':');
-  if (colonIdx < 0) return url;
-  return `${url.slice(0, schemeEnd + 3)}${userinfo.slice(0, colonIdx)}:${encodeURIComponent(userinfo.slice(colonIdx + 1))}${rest}`;
+async function connect() {
+  const statementMs = FULL || AUTO ? 2_400_000 : 600_000;
+  sdb = await connectSupabaseClient({
+    Client: pg.Client, connectionString: SUPA_URL, statementMs, queryMs: statementMs + 60_000, label: 'peaks',
+  });
+  if (!ON_BOX) return true;
+  // pg-timeout: lokale Box-Datenbank (127.0.0.1, isLocalPg), kein Pooler; ganzes Set 18 gemessen ~12 s
+  box = new pg.Client({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 15_000 });
+  box.on('error', (e) => console.error(`Box-DB-Verbindung verworfen: ${e.message}`));
+  await box.connect();
+  await applyStatementTimeout(box, 900_000);
+  await box.query("set work_mem = '256MB'");
+  // Ein Lauf zur Zeit (Timer, Handlauf, Kind von close-tft-set). Faellt mit der
+  // Verbindung weg, auch bei einem Absturz.
+  const { rows: [l] } = await box.query("select pg_try_advisory_lock(hashtext('metastats-freeze-marketvalue-peaks')) as ok");
+  return l.ok;
 }
-
-// pg-timeout: Abfragen bis 40 min gewollt; Obergrenze ist TimeoutStartSec=7200 der Unit metastats-marketvalue-peaks
-const pool = new pg.Pool({
-  connectionString: encodePasswordInPgUrl(DB_URL),
-  ssl: { rejectUnauthorized: false },
-  max: 2,
-  // 10 min je Abfrage per SET nach dem Verbinden — die pg-Option
-  // statement_timeout verwirft der Supabase-Pooler, dann galten 2 min und der
-  // Lauf scheiterte jedes ~3. Mal (Journal 07.–12.11.2026), siehe pg-url.mjs.
-  // Das ganze Set (--full, Nachlauf in --auto) bekommt 40 min: gemessen 02.12.2026
-  // sonst 6 min, nach grossen Kopien (Supabase-Platte gedrosselt) ueber 10.
-  ...pgStatementTimeout(FULL || AUTO ? 2_400_000 : 600_000),
-});
-// Ruhende Verbindungen, die der Server kappt (z. B. DB-Neustart), reissen sonst den Prozess.
-pool.on('error', (e) => console.error(`DB-Verbindung verworfen: ${e.message}`));
 
 // LoL-Hoechstwert je Spieler und Split aus market_value_history. Nur Zeilen,
 // die die Suche seit 0080 mit Split und Partienzahl schreibt; Altzeilen sind
@@ -329,9 +224,9 @@ on conflict (player_id, split_id) do update set
 
 async function runLolPass(since) {
   console.log(`=== LoL-Marktwert-Peaks (${since ? `ab ${since}` : 'gesamter Verlauf'}, min ${LOL_MIN_GAMES} Partien im Split) ===`);
-  const before = await pool.query(`select count(*)::int as n from ${LT}`);
+  const before = await sdb.query(`select count(*)::int as n from ${LT}`);
   if (DRY_RUN) {
-    const c = await pool.query(
+    const c = await sdb.query(
       `select count(distinct (player_id, split_id))::int as n
          from market_value_history
         where player_id is not null and split_id is not null
@@ -342,27 +237,51 @@ async function runLolPass(since) {
     console.log(`[dry-run] ${c.rows[0].n} Spieler-Splits, ${before.rows[0].n} Zeilen bereits vorhanden`);
     return;
   }
-  const res = await pool.query(LOL_SQL, [LOL_MIN_GAMES, since]);
-  const after = await pool.query(`select count(*)::int as n from ${LT}`);
+  const res = await sdb.query(LOL_SQL, [LOL_MIN_GAMES, since]);
+  const after = await sdb.query(`select count(*)::int as n from ${LT}`);
   console.log(`[lol-peaks] ${res.rowCount} Zeilen beruehrt, ${before.rows[0].n} -> ${after.rows[0].n} Zeilen`);
+}
+
+// Box: Ergebnis in eine Temp-Tabelle, dann seitenweise nach puuid als jsonb-Text
+// nach Supabase (kein Umweg ueber JS-Datumswerte). Ein Paketfehler beendet den
+// Durchgang — Wartelisten bleiben dann liegen, der naechste Lauf holt nach
+// (jedes Paket ist fuer sich idempotent: Werte nur nach oben).
+async function upsertFromBox(params, withList, closed) {
+  await box.query('drop table if exists pg_temp.peaks_calc');
+  await box.query('create temp table peaks_calc (puuid text primary key, doc jsonb not null)');
+  await box.query(`insert into peaks_calc (puuid, doc) ${peaksCalcSql({ withList, closed })}`, params);
+  const upsert = peaksUpsertSql(fromJsonPackage(), closed);
+  let rows = 0; let cand = 0; let packs = 0;
+  for (let after = ''; ;) {
+    const { rows: [p] } = await box.query(
+      `select count(*)::int as n, max(puuid) as last, coalesce(jsonb_agg(doc order by puuid), '[]'::jsonb)::text as docs
+         from (select puuid, doc from peaks_calc where puuid > $1 order by puuid limit ${PACK}) b`, [after]);
+    if (!p.n) break;
+    const res = await sdb.query(upsert, [p.docs]);
+    rows += res.rowCount; cand += p.n; packs++;
+    after = p.last;
+  }
+  await box.query('drop table if exists pg_temp.peaks_calc');
+  return { rows, cand, packs };
 }
 
 // Ein Durchgang. since = null bedeutet "ganzes Set"; list = nur diese Spieler.
 async function runPass(set, since, list = null) {
   const scope = list ? `, ${list.length} Spieler aus der Warteliste` : '';
-  console.log(`=== Marktwert-Peaks Set ${set} (${since ? `ab ${since}` : 'ganzes Set'}${scope}, min sample ${MIN_SAMPLE}) ===`);
+  console.log(`=== Marktwert-Peaks Set ${set} (${since ? `ab ${since}` : 'ganzes Set'}${scope}, min sample ${MIN_SAMPLE}, gerechnet ${ON_BOX ? 'auf der Box' : 'auf Supabase'}) ===`);
   const lock = await closedRegions(set);
   if (lock.all) { console.log(`[peaks] Set ${set} ist abgeschlossen — uebersprungen`); return; }
   if (lock.closed.length) console.log(`[peaks] abgeschlossen, ausgelassen: ${lock.closed.join(', ')}`);
-  const before = await pool.query(`select count(*)::int as n from ${T} where set_number = $1`, [set]);
+  const before = await sdb.query(`select count(*)::int as n from ${T} where set_number = $1`, [set]);
   const params = list ? [set, MIN_SAMPLE, since, list] : [set, MIN_SAMPLE, since];
 
   if (DRY_RUN) {
-    const c = await pool.query(
+    // Gezaehlt auf der Datenbank, die auch rechnet.
+    const c = await (ON_BOX ? box : sdb).query(
       `select count(distinct puuid)::int as n
          from tft_player_marketvalue_snapshots
         where set_number = $1 and sample_size >= $2 and rated
-          and ($3::date is null or snapshot_date >= $3::date)${list ? ' and puuid = any($4::text[])' : ''}`,
+          and ($3::date is null or snapshot_date >= $3::date)${notClosed('region', lock.closed)}${list ? ' and puuid = any($4::text[])' : ''}`,
       params,
     );
     console.log(`[dry-run] ${c.rows[0].n} Kandidaten, ${before.rows[0].n} Zeilen bereits vorhanden`);
@@ -370,10 +289,18 @@ async function runPass(set, since, list = null) {
   }
 
   const t0 = process.hrtime.bigint();
-  const res = await pool.query(peaksSql(Boolean(list), lock.closed), params);
+  let rows;
+  if (ON_BOX) {
+    const r = await upsertFromBox(params, Boolean(list), lock.closed);
+    rows = r.rows;
+    console.log(`[peaks] ${r.cand} Spieler gerechnet, ${r.packs} Paket(e) nach Supabase`);
+  } else {
+    const res = await sdb.query(peaksUpsertSql(fromCalc(peaksCalcSql({ withList: Boolean(list), closed: lock.closed })), lock.closed), params);
+    rows = res.rowCount;
+  }
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
-  const after = await pool.query(`select count(*)::int as n from ${T} where set_number = $1`, [set]);
-  console.log(`[peaks] ${res.rowCount} Zeilen neu oder geaendert in ${Math.round(ms)} ms`);
+  const after = await sdb.query(`select count(*)::int as n from ${T} where set_number = $1`, [set]);
+  console.log(`[peaks] ${rows} Zeilen neu oder geaendert in ${Math.round(ms)} ms`);
   console.log(`[peaks] Set ${set}: ${before.rows[0].n} -> ${after.rows[0].n} Zeilen`);
 }
 
@@ -402,7 +329,15 @@ async function runCurrentSetAuto() {
   if (n) console.log(`[peaks] ${n} Warteliste(n) abgearbeitet`);
 }
 
+async function closeAll() {
+  await Promise.allSettled([sdb?.end(), box?.end()]);
+}
+
 async function main() {
+  if (!(await connect())) {
+    console.log('[peaks] ein anderer Lauf rechnet gerade — nichts zu tun, Wartelisten bleiben');
+    return closeAll();
+  }
   // Reihenfolge im Auto-Modus: laufendes Set zuerst. Ein Fehler im
   // Nachlauf-Durchgang darf den taeglichen Normalbetrieb nicht verhindern.
   // Die Warteliste gilt nur im Timer-Modus mit dem normalen 7-Tage-Fenster;
@@ -418,11 +353,11 @@ async function main() {
   if (!LOL_ONLY && pendingAware) await runCurrentSetAuto();
   for (const p of passes) await runPass(p.set, p.since);
   if (!NO_LOL) await runLolPass(SINCE);
-  await pool.end();
+  await closeAll();
 }
 
-main().catch(err => {
+main().catch(async (err) => {
   console.error('FAIL:', err.message);
-  pool.end().catch(() => {});
+  await closeAll();
   process.exit(1);
 });

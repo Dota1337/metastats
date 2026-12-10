@@ -253,7 +253,16 @@ fi
 # neue Lint-Fehler erst nach dem Push auf — zwei Wochen rote CI-Mails ab
 # 13.09.2026. Mit Zwischenspeicher gemessen: 15,9 s beim ersten Lauf, 1,8 s danach.
 echo "[pre-push] Checking ESLint-Deckel ..."
-if ! node scripts/check-eslint-budget.mjs; then
+# --lower: liegt ein Ist-Wert unter dem Deckel, senkt das Skript den Deckel in
+# infra/eslint-budget.json und endet mit 3 (seit 10.12.2026, vorher stand der
+# Deckel wochenlang ueber dem Ist-Wert). Die CI prueft nur, sie schreibt nie.
+eslint_rc=0
+node scripts/check-eslint-budget.mjs --lower || eslint_rc=$?
+if [ "$eslint_rc" -eq 3 ]; then
+  echo ""
+  echo "ESLint-Deckel gesenkt — infra/eslint-budget.json committen, dann erneut pushen."
+  exit 1
+elif [ "$eslint_rc" -ne 0 ]; then
   echo ""
   echo "Mehr ESLint-Fehler als erlaubt — push blocked."
   exit 1

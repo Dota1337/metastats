@@ -22,11 +22,22 @@
 // 628 `any` in 111 Dateien, ESLint 645 in 110. Zwei Waechter, die sich
 // widersprechen, sind schlimmer als einer.
 //
-// Aufruf: node scripts/check-eslint-budget.mjs
+// Aufruf: node scripts/check-eslint-budget.mjs           (CI: nur pruefen)
+//         node scripts/check-eslint-budget.mjs --lower   (pre-push: Deckel selbst senken)
+//
+// Deckel stehen seit 10.12.2026 in infra/eslint-budget.json (vorher hier im
+// Code; unter scripts/ loeste jede Senkung einen Box-Deploy aus). Mit --lower
+// senkt das Skript jeden Deckel, ueber dem der Ist-Wert liegt, schreibt die
+// Datei und endet mit Exit 3 — der pre-push bricht dann ab, damit die Senkung
+// mitcommittet wird. Nicht gesenkt wird, solange Lint-Dateien ungesichert sind:
+// ESLint zaehlt das Arbeitsverzeichnis, nicht den Commit.
 
 import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { evaluateBudget, lowerBudget, lintDirtyPaths } from './lib/eslint-budget.mjs';
 
 // Nicht ueber `npx`: Node startet auf Windows seit der .cmd-Haertung keine
 // Batch-Datei mehr ohne Shell (gemessen: `spawnSync npx.cmd EINVAL`). Wir
@@ -35,26 +46,10 @@ import { dirname, join } from 'node:path';
 const require_ = createRequire(import.meta.url);
 const ESLINT_BIN = join(dirname(require_.resolve('eslint/package.json')), 'bin', 'eslint.js');
 
-// Stand 24.10.2026, gemessen mit diesem Script.
-// Beim Senken das Datum mitziehen.
-const BUDGET = {
-  '@typescript-eslint/no-explicit-any': 556,
-  // 28 -> 0 am 15.10.2026: Links laufen seitdem ueber withLang() (Sprach-Adressen),
-  // die Regel sieht nur feste Texte. Ihren Platz nimmt no-restricted-syntax ein.
-  '@next/next/no-html-link-for-pages': 0,
-  // Interne Links ohne Sprach-Adresse (eslint.config.mjs, SEO Weg C). Bleibt 0.
-  'no-restricted-syntax': 0,
-  // 24.10.2026: eslint-plugin-react-hooks 7.1.1 (mit Next 16.4.3) meldet mehr.
-  // Echte Fehler umgebaut; Fehlalarme (setState erst nach await) und bewusste
-  // Angleiche an localStorage/Adresse stehen mit Begruendung an der Zeile.
-  'react-hooks/set-state-in-effect': 26,
-  'prefer-const': 2,
-  'react-hooks/immutability': 0,
-  'react-hooks/static-components': 5,
-  'react/no-unescaped-entities': 2,
-  '@typescript-eslint/no-require-imports': 2,
-  'react-hooks/purity': 1,
-};
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const BUDGET_FILE = join(ROOT, 'infra', 'eslint-budget.json');
+const LOWER = process.argv.includes('--lower');
+const budget = JSON.parse(readFileSync(BUDGET_FILE, 'utf8'));
 
 // ESLint beendet sich mit Code 1, SOBALD ein einziger Fehler existiert — und
 // das ist hier der Normalfall. Der Exit-Code taugt also nicht als Signal, wir
@@ -105,35 +100,38 @@ for (const file of report) {
   }
 }
 
-let failed = false;
-
-for (const [rule, n] of Object.entries(counts).sort((a, b) => b[1] - a[1])) {
-  const cap = BUDGET[rule];
-  if (cap === undefined) {
-    console.error(`Neue Fehler-Regel ohne Deckel: ${rule} (${n}x)`);
-    console.error(`  z.B. ${samples[rule]}`);
-    failed = true;
-  } else if (n > cap) {
-    console.error(`${rule}: ${n} > Deckel ${cap}`);
-    console.error(`  z.B. ${samples[rule]}`);
-    failed = true;
-  }
+const { over, unknown, lowered } = evaluateBudget(counts, budget.rules);
+for (const { rule, n } of unknown) {
+  console.error(`Neue Fehler-Regel ohne Deckel: ${rule} (${n}x)`);
+  console.error(`  z.B. ${samples[rule]}`);
 }
-
-if (failed) {
+for (const { rule, n, cap } of over) {
+  console.error(`${rule}: ${n} > Deckel ${cap}`);
+  console.error(`  z.B. ${samples[rule]}`);
+}
+if (over.length || unknown.length) {
   console.error('');
   console.error('Neue Lint-Fehler beheben — oder, wenn sie bewusst sind, den Deckel in');
-  console.error('scripts/check-eslint-budget.mjs mit Begruendung anheben.');
+  console.error('infra/eslint-budget.json mit Begruendung (note) anheben.');
   process.exit(1);
 }
 
-const lowered = Object.entries(BUDGET)
-  .filter(([rule, cap]) => (counts[rule] || 0) < cap)
-  .map(([rule, cap]) => `  ${rule}: ${cap} -> ${counts[rule] || 0}`);
-
 const total = Object.values(counts).reduce((a, b) => a + b, 0);
 console.log(`ESLint-Fehler: ${total} (alle unter/auf Deckel), Dateien geprueft: ${report.length}.`);
-if (lowered.length > 0) {
-  console.log('Deckel senken in scripts/check-eslint-budget.mjs:');
-  for (const l of lowered) console.log(l);
+if (lowered.length === 0) process.exit(0);
+const lines = lowered.map(({ rule, cap, n }) => `  ${rule}: ${cap} -> ${n}`);
+if (!LOWER) {
+  console.log('Deckel senkbar (der pre-push senkt selbst, infra/eslint-budget.json):');
+  for (const l of lines) console.log(l);
+  process.exit(0);
 }
+const dirty = lintDirtyPaths(execFileSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' }));
+if (dirty.length) {
+  console.log(`Deckel nicht gesenkt: ${dirty.length} Lint-Datei(en) ungesichert (z.B. ${dirty[0]}) — ESLint zaehlt dann nicht den Commit.`);
+  process.exit(0);
+}
+const next = lowerBudget(budget, counts, new Date().toISOString().slice(0, 10));
+writeFileSync(BUDGET_FILE, `${JSON.stringify(next, null, 2)}\n`);
+console.error('Deckel gesenkt in infra/eslint-budget.json:');
+for (const l of lines) console.error(l);
+process.exit(3);

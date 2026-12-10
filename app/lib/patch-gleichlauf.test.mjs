@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import { patchListView } from './tft-supabase-reader.ts';
 import { CURRENT_SET } from './current-set.ts';
 import { compPrecomputeJobs, establishedPatches, previousPatchOf } from './snapshot-matrix.ts';
-import { resolvePublisherPatches } from '../../scripts/lib/publish-patches.mjs';
+import { resolvePublisherPatches, setGapReason } from '../../scripts/lib/publish-patches.mjs';
 
 const N = CURRENT_SET;
 const TODAY = new Date('2026-12-10T08:00:00Z');
@@ -72,8 +72,28 @@ for (const s of STATES) {
   });
 }
 
-// Bewusst NICHT festgeschrieben (data-skeptic 10.12.): Set-Datei schon auf dem
-// neuen Set, DB noch ohne Zeile davon. Seite und Herausgeber nennen dann den
-// Patch des alten Sets, alle Abfragen filtern aber auf das neue Set → leere
-// Antworten, und der Herausgeber raeumt leere Antworten aus dem Vorrat.
-test.todo('Set-Datei neuer als die Daten: Verhalten offen (Entscheid User, Nachtbericht 10.12.2026)');
+// Set-Luecke (User-Entscheid 10.12.2026): Set-Datei schon auf dem neuen Set,
+// DB noch ohne Zeile davon. Seite und Herausgeber nennen dann den Patch des
+// alten Sets (Rueckfall von establishedPatches), alle Abfragen filtern aber auf
+// das neue Set → leer. Der Herausgeber bricht ab (setGapReason); die Seite
+// verwirft alte Staende ohnehin (snapshot-lookup.ts Set-Pruefung).
+test('Gleichlauf: Set-Datei neuer als die Daten → Herausgeber erkennt die Set-Luecke', () => {
+  const raw = [...OLD];
+  const page = patchListView(raw);
+  const pageCur = page[0]?.patch ?? null;
+  assert.equal(pageCur, `${N - 1}.7`, 'Seite nennt den Patch des alten Sets');
+  const pub = resolvePublisherPatches({ probe: NO_PROBE, dbRows: raw, setNumber: N });
+  assert.equal(pub.current, pageCur, 'Herausgeber nennt denselben alten Patch');
+  const gap = setGapReason({ current: pageCur, siteSet: N });
+  assert.equal(gap?.set, N);
+  assert.equal(gap?.source, 'Seite');
+  // Probe gescheitert: Herausgeber hat nur das Set der Box.
+  assert.equal(setGapReason({ current: pub.current, boxSet: N })?.source, 'Box');
+});
+
+test('Gleichlauf: in keinem normalen Zustand eine Set-Luecke', () => {
+  for (const st of STATES) {
+    const page = patchListView(st.raw);
+    assert.equal(setGapReason({ current: page[0]?.patch ?? null, siteSet: N }), null, st.name);
+  }
+});

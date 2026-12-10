@@ -12,8 +12,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  apiPatchList, createDriftWatch, dbPatchList, DRIFT_STOP_AFTER, probeFromPayloads, resolvePublisherPatches,
+  answerSetGap, apiPatchList, createDriftWatch, dbPatchList, DRIFT_STOP_AFTER, payloadSet, probeFromPayloads,
+  resolvePublisherPatches, setGapReason,
 } from './publish-patches.mjs';
+import { readFileSync } from 'node:fs';
 
 // DB-Zeilen wie am 10.12. (Journal „Patch-Fingerabdruecke aus der DB"; 18.x
 // Spielzahlen als Annahme). pg liefert total_matches (int8) als Text.
@@ -184,4 +186,72 @@ test('Drift-Wache: Erfolg vorher oder gemischte Patches → kein Stopp', () => {
   dry.note('current', { uploaded: false, key: 'k', bytes: 1 });
   for (let i = 0; i < 10; i++) dry.note('current', drift('19.1c'));
   assert.equal(dry.stopped, false);
+});
+
+// --- Set-Luecke (User-Entscheid 10.12.2026) --------------------------------
+
+test('Set-Luecke: Seite filtert Set 19, nennt 18.7 → Abbruch mit Grund', () => {
+  const g = setGapReason({ current: '18.7', siteSet: 19, boxSet: null });
+  assert.equal(g?.set, 19);
+  assert.equal(g?.source, 'Seite');
+  assert.match(g.reason, /Seite filtert Set 19, nennt aber Patch 18\.7 \(Set 18\)/);
+});
+
+test('Set-Luecke: Seite gilt vor der Box (beide Verzugs-Richtungen)', () => {
+  // Box haengt nach (Set 18), Seite schon auf 19 → Abbruch.
+  assert.equal(setGapReason({ current: '18.7', siteSet: 19, boxSet: 18 })?.source, 'Seite');
+  // Seite noch auf 18 (Vercel-Bau gescheitert), Box schon 19 → kein Abbruch.
+  assert.equal(setGapReason({ current: '18.7', siteSet: 18, boxSet: 19 }), null);
+});
+
+test('Set-Luecke: Probe ohne Set → Box-Set als Rueckfall', () => {
+  assert.equal(setGapReason({ current: '18.7', siteSet: null, boxSet: 19 })?.source, 'Box');
+  assert.equal(setGapReason({ current: '19.1c', siteSet: null, boxSet: 19 }), null);
+});
+
+test('Set-Luecke: fail-open und Normalfaelle → null', () => {
+  assert.equal(setGapReason({ current: '18.7' }), null, 'beide Sets unbekannt');
+  assert.equal(setGapReason({ current: null, siteSet: 19 }), null, 'kein Patch');
+  assert.equal(setGapReason({ current: 'B-Patch', siteSet: 19 }), null, 'Patch ohne Set-Praefix');
+  assert.equal(setGapReason({ current: '19.1', siteSet: 19 }), null, 'Set-Start N.1 (wenige Spiele)');
+  assert.equal(setGapReason({ current: '20.1', siteSet: 19 }), null, 'Patch neuer als Set');
+  for (const bad of ['19', 0, -1, 19.5, NaN]) {
+    assert.equal(setGapReason({ current: '18.7', siteSet: bad }), null, `siteSet ${String(bad)} ignoriert`);
+  }
+  assert.equal(setGapReason(), null);
+});
+
+test('payloadSet: Liste filters.set, Detail filters.setNumber, sonst null', () => {
+  assert.equal(payloadSet({ filters: { set: 19 } }), 19);
+  assert.equal(payloadSet({ filters: { setNumber: 19 } }), 19);
+  assert.equal(payloadSet({ filters: { set: null } }), null);
+  assert.equal(payloadSet({ filters: { set: '19' } }), null);
+  assert.equal(payloadSet(null), null);
+});
+
+test('answerSetGap: leere Antwort in der Luecke → Grund; normale Antworten → null', () => {
+  assert.match(answerSetGap({ hasData: false, filters: { set: 19, patch: '18.7' } }), /Set 19/);
+  assert.match(answerSetGap({ hasData: false, comp: null, filters: { setNumber: 19, patch: '18.7' } }), /Set 19/);
+  assert.equal(answerSetGap({ hasData: true, filters: { set: 19, patch: '19.1c' } }), null);
+  assert.equal(answerSetGap({ hasData: false, filters: { set: 19, patch: '19.1c' } }), null, 'echt leer bleibt leer');
+  assert.equal(answerSetGap({ hasData: false, filters: { set: null, patch: '18.7' } }), null, 'sets=any');
+  assert.equal(answerSetGap(null), null);
+  assert.equal(answerSetGap({ hasData: false }), null);
+});
+
+// Der Treiber darf lokal nicht laufen — Reihenfolge im Quelltext pruefen.
+test('Herausgeber: Set-Pruefung je Antwort vor der Leer-Pruefung, Abbruch nach dem MERGE-Block', () => {
+  const src = readFileSync(new URL('../publish-snapshot-bundle.mjs', import.meta.url), 'utf8');
+  const fnList = src.indexOf('async function publishPermutation(');
+  const fnDet = src.indexOf('async function publishDetailPermutation(');
+  assert.ok(fnList > 0 && fnDet > fnList, 'beide Funktionen gefunden');
+  const list = src.slice(fnList, fnDet);
+  assert.ok(list.indexOf('answerSetGap(payload)') > 0, 'Liste prueft je Antwort');
+  assert.ok(list.indexOf('answerSetGap(payload)') < list.indexOf('payload.hasData === false'), 'Liste: vor der Leer-Pruefung');
+  const det = src.slice(fnDet, fnDet + 4000);
+  assert.ok(det.indexOf('answerSetGap(payload)') > 0, 'Detail prueft je Antwort');
+  assert.ok(det.indexOf('answerSetGap(payload)') < det.indexOf('payload.hasData === false'), 'Detail: vor der Leer-Pruefung');
+  const gap = src.indexOf('setGapReason({ current: patches.current, siteSet: _siteSet, boxSet: _boxSet })');
+  assert.ok(gap > src.indexOf('manifest-mode=REPLACE'), 'nach dem MERGE/REPLACE-Block');
+  assert.ok(gap < src.indexOf('const tryReuse'), 'vor jeder Arbeit');
 });

@@ -41,6 +41,53 @@ export function probeFromPayloads(cur, prev) {
   return { current, previous: prevPatch, previousKnown };
 }
 
+const validSet = (n) => (Number.isInteger(n) && n > 0 ? n : null);
+
+/**
+ * Set, auf das eine Antwort der Seite filtert — Liste: filters.set
+ * (comps/route.ts), Detail: filters.setNumber (ResolvedFilters). Sonst null.
+ */
+export function payloadSet(payload) {
+  const f = payload?.filters;
+  return validSet(f?.set ?? f?.setNumber ?? null);
+}
+
+/**
+ * Set-Luecke (User-Entscheid 10.12.2026): die Seite filtert schon auf Set N,
+ * nennt aber den Patch eines aelteren Sets — die Set-Datei ist umgestellt, die
+ * Patch-Liste hat noch keine Zeile von Set N (Rueckfall auf alle Sets,
+ * establishedPatches). Jede Antwort ist dann leer, und ein Voll-Lauf wuerde
+ * ein frisch aussehendes Manifest ohne aktuelle Daten schreiben.
+ *
+ * Massgeblich ist das Set der Seite (siteSet, aus der Probe): Vercel stellt
+ * per Push um, die Box erst ueber einen eigenen Deploy. Das Set der Box
+ * (boxSet) gilt nur, wenn die Probe keins lieferte. Ueber das Set, nicht ueber
+ * die Spielzahl: N.1 mit wenigen Spielen ist am Set-Start richtig „current".
+ * Fail-open: Set unbekannt oder Patchname ohne Set-Praefix → null.
+ * Rueckgabe { reason, set, source } oder null.
+ */
+export function setGapReason({ current = null, siteSet = null, boxSet = null } = {}) {
+  const site = validSet(siteSet);
+  const set = site ?? validSet(boxSet);
+  if (set == null) return null;
+  const curSet = setOf(current);
+  if (!Number.isFinite(curSet) || curSet >= set) return null;
+  const source = site != null ? 'Seite' : 'Box';
+  return { reason: `${source} filtert Set ${set}, nennt aber Patch ${current} (Set ${curSet})`, set, source };
+}
+
+/**
+ * Dieselbe Pruefung je Antwort: stellt die Seite mitten im Lauf um, sind ab
+ * dann alle Antworten leer, der Patchname bleibt alt. Solche Antworten zaehlt
+ * der Herausgeber als Fehler (alter Eintrag bleibt, 50-%-Wache greift), nicht
+ * als „gemessen leer". Grund oder null.
+ */
+export function answerSetGap(payload) {
+  const patch = payload?.filters?.patch;
+  if (!patch) return null;
+  return setGapReason({ current: String(patch), siteSet: payloadSet(payload) })?.reason ?? null;
+}
+
 /** Antwort von /api/tft/available-patches → Liste oder null (gescheitert, leer, kaputt). */
 export function apiPatchList(payload) {
   const list = payload?.patches;

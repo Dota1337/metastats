@@ -64,7 +64,9 @@ import { fileURLToPath } from 'node:url';
 import { isIsoDay, readDataEndHandoff, readPartialDayHandoff } from './lib/data-end-handoff.mjs';
 import { revalidateEdge } from './lib/revalidate-edge.mjs';
 import { LIST_RETRY_BUDGET_MS, applyListRetry, listManifestEntry, listRetryOutcome } from './lib/publish-retry.mjs';
-import { apiPatchList, createDriftWatch, probeFromPayloads, resolvePublisherPatches } from './lib/publish-patches.mjs';
+import {
+  answerSetGap, apiPatchList, createDriftWatch, payloadSet, probeFromPayloads, resolvePublisherPatches, setGapReason,
+} from './lib/publish-patches.mjs';
 
 // Single-Source-of-Truth: TS-Datei app/lib/snapshot-matrix.ts wird via
 // `npm run build:snapshot-matrix` (Multi-Review 2026-06-25 Option C) zu
@@ -453,6 +455,11 @@ async function fetchPayload(url, attempt = 1) {
 // timeoutet), ziehen wir die Patches aus dem existierenden Manifest — das ist
 // die Source-of-Truth, die wir gerade aktualisieren.
 let _patchInfo = null;
+// Set der Seite (aus der Probe) und der Box — nur fuer die Set-Luecke
+// (setGapReason), bewusst NICHT in _patchInfo: das landet woertlich als
+// `patches` im Manifest.
+let _siteSet = null;
+let _boxSet = null;
 
 // Eine kleine Abfrage je Lauf. Ohne DB-Zugang oder bei Fehler: {} — dann gibt
 // es keine Wiederverwendung und alles wird neu gerechnet (sicherer Rueckfall).
@@ -541,6 +548,15 @@ async function resolvePatches() {
       } catch (err) {
         console.log(`[${ts()}] Set der Box nicht lesbar (${err?.message || err}) — Patch ohne DB-Stufe`);
       }
+    }
+  }
+  _siteSet = payloadSet(cur);
+  _boxSet = setNumber;
+  if (_siteSet == null && _boxSet == null) {
+    try {
+      ({ CURRENT_SET: _boxSet } = await import('./lib/current-set.mjs'));
+    } catch (err) {
+      console.log(`[${ts()}] Set der Box nicht lesbar (${err?.message || err}) — Set-Pruefung ohne Box-Set`);
     }
   }
   const resolved = resolvePublisherPatches({ probe, apiList, dbRows, setNumber, manifest: manifestPatches });
@@ -699,6 +715,10 @@ async function publishPermutation(endpoint, apiPath, perm, patches, { retry = fa
   const t0 = Date.now();
   const payload = await fetchPayload(url);
   const fetchMs = Date.now() - t0;
+  // Vor der Leer-Pruefung: in der Set-Luecke ist jede Antwort leer — das ist
+  // ein Fehler (alter Eintrag bleibt), kein „gemessen leer" (publish-patches.mjs).
+  const setGap = answerSetGap(payload);
+  if (setGap) return { error: `Set-Luecke: ${setGap}`, fetchMs };
   if (!payload || payload.hasData === false) {
     return { skipped: true, reason: 'empty payload', fetchMs };
   }
@@ -771,6 +791,8 @@ async function publishDetailPermutation(perm, patches, { retry = false } = {}) {
   // fetchPayload wiederholt nur bei attempt < 3 (502/503/504) bzw. < 2 (Abbruch).
   const payload = await fetchPayload(url, retry ? 3 : 1);
   const fetchMs = Date.now() - t0;
+  const setGap = answerSetGap(payload);
+  if (setGap) return { error: `Set-Luecke: ${setGap}`, fetchMs };
   if (!payload || payload.hasData === false || !payload.comp) {
     return { skipped: true, reason: 'empty payload', fetchMs };
   }
@@ -954,6 +976,23 @@ async function main() {
       }
     }
   }
+  // Set-Luecke (User-Entscheid 10.12.2026, publish-patches.mjs setGapReason):
+  // gegen das endgueltige patches.current, also nach dem Anheften an die
+  // MERGE-Basis. Nichts hochladen, Manifest unveraendert; Exit 0, weil der
+  // Zustand am Set-Start erwartet ist (Exit != 0 loeste box/fehlgeschlagene-
+  // dienste an jedem Set-Start aus). Haelt er an, meldet snapshot/manifest-
+  // frische nach 30 h. Die Seite verwirft alte Staende ohnehin
+  // (snapshot-lookup.ts Set-Pruefung) — der Abbruch spart DB-Last und ein
+  // frisch aussehendes leeres Manifest. Neuer Lauf: naechster Tageslauf oder
+  // von Hand, sobald die Seite Set N nennt.
+  const setGap = setGapReason({ current: patches.current, siteSet: _siteSet, boxSet: _boxSet });
+  if (setGap) {
+    console.log(`[${ts()}] SET-LUECKE: ${setGap.reason} — nichts hochgeladen, Manifest unveraendert.`);
+    return;
+  }
+  const checkedSet = _siteSet ?? _boxSet;
+  console.log(`[${ts()}] Set-Pruefung: ${checkedSet == null ? 'uebersprungen (Set unbekannt)' : `${_siteSet != null ? 'Seite' : 'Box'} Set ${checkedSet}, Patch ${patches.current} — ok`}`);
+
   // Nur im Voll-Lauf: ein Teil-Lauf (MERGE) behaelt ohnehin die Basis.
   const tryReuse = (endpoint, perm) => {
     if (!reuseManifest || !perm || perm.patch !== 'previous' || !patches.previous) return null;

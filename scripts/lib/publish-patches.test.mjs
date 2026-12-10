@@ -14,7 +14,6 @@ import assert from 'node:assert/strict';
 import {
   apiPatchList, createDriftWatch, dbPatchList, DRIFT_STOP_AFTER, probeFromPayloads, resolvePublisherPatches,
 } from './publish-patches.mjs';
-import { establishedPatches, previousPatchOf } from '../../app/lib/snapshot-matrix.generated.mjs';
 
 // DB-Zeilen wie am 10.12. (Journal „Patch-Fingerabdruecke aus der DB"; 18.x
 // Spielzahlen als Annahme). pg liefert total_matches (int8) als Text.
@@ -137,12 +136,7 @@ test('Spielzahl als Zahl oder Text gleich', () => {
   assert.deepEqual(dbPatchList(asNumber, 19).list.map((r) => r.patch), dbPatchList(DB_1012, 19).list.map((r) => r.patch));
 });
 
-test('Gleichlauf mit der Vorab-Rechnung (precompute-comp-windows.mjs:247, :288)', () => {
-  const pre = establishedPatches(DB_1012, undefined, 19);
-  const r = resolvePublisherPatches({ probe: NO_PROBE, dbRows: DB_1012, setNumber: 19 });
-  assert.equal(r.current, pre[0].patch);
-  assert.equal(r.previous, previousPatchOf(pre, pre[0].patch)?.patch ?? null);
-});
+// Gleichlauf mit Seite und Vorab-Rechnung: app/lib/patch-gleichlauf.test.mjs.
 
 test('Patch-Liste der Seite: leer, ohne Daten oder kaputt = gescheitert', () => {
   assert.equal(apiPatchList(null), null);

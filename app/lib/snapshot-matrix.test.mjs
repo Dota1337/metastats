@@ -949,3 +949,21 @@ test('Patch-Filter aendert im Vorrats-Fenster nichts nur ohne fremde Tage', () =
   // Unbekannte Grenzen eines anderen Patches zaehlen als Ueberschneidung.
   assert.equal(cov('18.5b', '2026-10-22', 1, [...P_TRANS, { patch: '18.6', first_day: '', last_day: '' }]), false);
 });
+
+// Leere Eingaben und fremdes Set (Probe Set-Start, 10.12.2026).
+test('Set-Start: leere Patch-Liste ergibt keine Patches und keine Vorab-Auftraege', () => {
+  assert.deepEqual(establishedPatches([]), []);
+  assert.deepEqual(establishedPatches([], undefined, 19), []);
+  assert.deepEqual(compPrecomputeJobs({ patches: [], setNumber: 19, today: new Date('2026-12-10T08:00:00Z') }), []);
+});
+
+test('Set-Start: Vorab-Rechnung baut keinen Patch-Schluessel aus einem fremden Set', () => {
+  // Set-Datei schon auf 19, Daten nur aus 18: nur die ungefilterte Ansicht.
+  const old = [
+    { patch: '18.7', set_number: 18, first_day: '2026-11-17', last_day: '2026-11-30', total_matches: '2760000' },
+    { patch: '18.6', set_number: 18, first_day: '2026-11-03', last_day: '2026-11-16', total_matches: '3100000' },
+  ];
+  const jobs = compPrecomputeJobs({ patches: establishedPatches(old, undefined, 19), setNumber: 19, today: new Date('2026-12-01T08:00:00Z') });
+  assert.ok(jobs.length > 0);
+  assert.deepEqual([...new Set(jobs.map(j => j.patchKey))], ['']);
+});

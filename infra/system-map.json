@@ -1194,6 +1194,7 @@
       "schedule": [],
       "scripts": [
         "scripts/lib/ci-bot-push-drift.test.mjs",
+        "scripts/build-snapshot-matrix.mjs",
         "scripts/check-contrast.mjs",
         "scripts/check-eslint-budget.mjs",
         "scripts/check-raw-hex-utilities.mjs",

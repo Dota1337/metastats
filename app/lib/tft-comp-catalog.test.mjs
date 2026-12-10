@@ -389,3 +389,11 @@ test('Helden-Comps: Notschalter legt sie in eine Comp ihres Traits zurueck', () 
   assert.equal(lookup.get('Ion__Olaf'), 'Ion__Zeri', 'sonst die meistgespielte des Traits');
   assert.equal([...comps.values()].filter(isHeroComp).length, 0);
 });
+
+// Set-Start ohne Daten (Probe, 10.12.2026): leerer Katalog statt Platzhalter.
+test('Set-Start: leerer Katalog, keine Zuordnung', () => {
+  const cat = buildCatalog([]);
+  assert.deepEqual(cat.comps, []);
+  assert.equal(assignAny(['DA_Ezreal19', 'DA_Azir19'], cat), null);
+  assert.equal(assignAny(new Set(), cat), null);
+});

@@ -96,6 +96,11 @@ jobs:
       - name: Typecheck
         run: npx tsc --noEmit
 
+      # Erzeugte Kopie der Snapshot-Matrix (Box liest sie) passt zur Quelle.
+      # pre-push prueft das auch, Bot-Commits laufen aber nur hier.
+      - name: snapshot-matrix aktuell
+        run: node scripts/build-snapshot-matrix.mjs --check
+
       - name: Unit-Tests
         run: npm test
 

@@ -64,6 +64,7 @@ import { fileURLToPath } from 'node:url';
 import { isIsoDay, readDataEndHandoff, readPartialDayHandoff } from './lib/data-end-handoff.mjs';
 import { revalidateEdge } from './lib/revalidate-edge.mjs';
 import { LIST_RETRY_BUDGET_MS, applyListRetry, listManifestEntry, listRetryOutcome } from './lib/publish-retry.mjs';
+import { apiPatchList, createDriftWatch, probeFromPayloads, resolvePublisherPatches } from './lib/publish-patches.mjs';
 
 // Single-Source-of-Truth: TS-Datei app/lib/snapshot-matrix.ts wird via
 // `npm run build:snapshot-matrix` (Multi-Review 2026-06-25 Option C) zu
@@ -455,11 +456,13 @@ let _patchInfo = null;
 
 // Eine kleine Abfrage je Lauf. Ohne DB-Zugang oder bei Fehler: {} — dann gibt
 // es keine Wiederverwendung und alles wird neu gerechnet (sicherer Rueckfall).
+// rows: die Patch-Zeilen selbst (mit set_number) fuer die Patch-Aufloesung
+// (scripts/lib/publish-patches.mjs), sonst [].
 async function loadDbFingerprints() {
   const url = process.env.SUPABASE_DB_URL || process.env.DATABASE_URL;
   if (!url) {
     console.log(`[${ts()}] keine DB-URL — keine Wiederverwendung beendeter Patches`);
-    return {};
+    return { fingerprints: {}, rows: [] };
   }
   // Grenzen auf unserer Seite (pg-url.mjs, Vorfall 07.–09.12.2026). 120 s wie
   // bisher faktisch: die Option 60 s verwarf der Pooler, es galt der Standard 2 min.
@@ -473,7 +476,7 @@ async function loadDbFingerprints() {
     await client.connect();
     await applySessionLimits(client, { statementMs: 120_000 });
     const { rows } = await client.query(
-      'select patch, first_day::text as first_day, last_day::text as last_day, total_matches from get_tft_available_patches(30)',
+      'select patch, set_number, first_day::text as first_day, last_day::text as last_day, total_matches from get_tft_available_patches(30)',
     );
     const out = {};
     for (const info of rows) {
@@ -484,10 +487,10 @@ async function loadDbFingerprints() {
       }
     }
     console.log(`[${ts()}] Patch-Fingerabdruecke aus der DB: ${JSON.stringify(out)}`);
-    return out;
+    return { fingerprints: out, rows };
   } catch (err) {
     console.log(`[${ts()}] Patch-Fingerabdruecke nicht lesbar (${err?.message || err}) — keine Wiederverwendung`);
-    return {};
+    return { fingerprints: {}, rows: [] };
   } finally {
     await client.end().catch(() => {});
   }
@@ -505,33 +508,46 @@ async function resolvePatches() {
     fetchPayload(currentUrl).catch(() => null),
     fetchPayload(previousUrl).catch(() => null),
   ]);
-  let current = cur?.filters?.patch || null;
-  let previous = prev?.filters?.patch || null;
   _apiDataEnd = cur?.filters?.dataEnd ?? null;
+  // Antwortete die API ohne Vorpatch, GIBT es keinen (Set-Start: nur 19.1 in
+  // der Liste) — dann kein Rueckfall, sonst schrieb er jede Nacht den alten
+  // Vorpatch (18.x) wieder ins Manifest (02.12.2026). Eine Antwort mit leerer
+  // Patch-Liste (Fehlerspeicher der Instanz) zaehlt nicht (probeFromPayloads).
+  const probe = probeFromPayloads(cur, prev);
   // Fingerabdruck je Patch (Tage + Spielzahl) direkt aus der DB — NICHT aus
   // der API-Antwort: die Seite haelt ihre Patch-Liste bis zu 6 h im Speicher
   // und kann Nachzuegler-Spiele der Nacht noch nicht kennen.
-  const fingerprints = await loadDbFingerprints();
-  // Antwortete die API ohne Vorpatch, GIBT es keinen (Set-Start: nur 19.1 in
-  // der Liste) — dann kein Rueckfall, sonst schrieb er jede Nacht den alten
-  // Vorpatch (18.x) wieder ins Manifest (02.12.2026). Rueckfall nur bei
-  // gescheitertem Abruf, und nur auf einen Vorpatch desselben Sets.
-  const setOfPatch = (p) => Number(/^(\d+)\./.exec(p || '')?.[1]);
-  if (!current || (!previous && !prev)) {
-    // Manifest-Fallback: wenn Supabase-RPC fuer Patches haengt, lesen wir die
-    // patches aus dem zuletzt veroeffentlichten Manifest (shared memoized load).
-    const m = await loadOldManifest();
-    if (m?.patches) {
-      if (!current && m.patches.current) current = m.patches.current;
-      if (!previous && !prev && m.patches.previous && setOfPatch(m.patches.previous) === setOfPatch(current)) {
-        previous = m.patches.previous;
+  const { fingerprints, rows: dbRows } = await loadDbFingerprints();
+  // Rueckfall-Kette (10.12.2026, scripts/lib/publish-patches.mjs): Patch-Liste
+  // der Seite → DB-Zeilen nach der Regel der Seite → Manifest. Vorher ging die
+  // gescheiterte Probe direkt aufs Manifest — am Tag eines neuen Patches der
+  // falsche: alle Antworten verworfen, nichts veroeffentlicht.
+  let apiList = null;
+  let manifestPatches = null;
+  let setNumber = null;
+  if (!probe.current || !probe.previousKnown) {
+    // Eigene Adresse, nicht buildUrl: ohne _pub liefert die Edge bis zu 6 h +
+    // 24 h alte Listen (api-cache.ts STATS_CACHE_CONTROL); nie sets=all (das
+    // haengte fruehere Sets an — Vorpatch 18.x am Set-Start).
+    const listUrl = `${BASE}/api/tft/available-patches?days=30&_pub=${RUN_ID}`;
+    apiList = apiPatchList(await fetchPayload(listUrl).catch(() => null));
+    console.log(`[${ts()}] Patch-Liste der Seite: ${apiList ? apiList.map((p) => p.patch).join(', ') : 'nicht erhalten'}`);
+    manifestPatches = (await loadOldManifest())?.patches ?? null;
+    if (dbRows.length > 0) {
+      // Erst hier geladen: current-set bricht ohne Set-Datei beim Import ab —
+      // dann eben ohne DB-Stufe (publish-patches.mjs ueberspringt sie).
+      try {
+        ({ CURRENT_SET: setNumber } = await import('./lib/current-set.mjs'));
+      } catch (err) {
+        console.log(`[${ts()}] Set der Box nicht lesbar (${err?.message || err}) — Patch ohne DB-Stufe`);
       }
-      console.log(`[${ts()}] Manifest-fallback patches: current=${current}, previous=${previous}`);
     }
   }
-  _patchInfo = { current, previous };
+  const resolved = resolvePublisherPatches({ probe, apiList, dbRows, setNumber, manifest: manifestPatches });
+  for (const w of resolved.warnings) console.log(`[${ts()}] Patch-Aufloesung: ${w}`);
+  _patchInfo = { current: resolved.current, previous: resolved.previous };
   _patchFingerprints = fingerprints;
-  console.log(`[${ts()}] Resolved patches: current=${_patchInfo.current}, previous=${_patchInfo.previous}`);
+  console.log(`[${ts()}] Resolved patches: current=${_patchInfo.current}, previous=${_patchInfo.previous} (Quelle: ${resolved.source ?? '—'}, Vorpatch: ${resolved.previousFrom ?? '—'})`);
   return _patchInfo;
 }
 let _patchFingerprints = {};
@@ -687,7 +703,7 @@ async function publishPermutation(endpoint, apiPath, perm, patches, { retry = fa
     return { skipped: true, reason: 'empty payload', fetchMs };
   }
   const drift = patchDrift(payload, resolvedPatch);
-  if (drift) return { skipped: true, reason: drift, fetchMs };
+  if (drift) return { skipped: true, reason: drift, fetchMs, driftPatch: String(payload.filters.patch) };
   const key = snapshotKey(endpoint, { ...perm, patch: resolvedPatch });
   const body = JSON.stringify(payload);
   const bytes = Buffer.byteLength(body, 'utf8');
@@ -759,7 +775,7 @@ async function publishDetailPermutation(perm, patches, { retry = false } = {}) {
     return { skipped: true, reason: 'empty payload', fetchMs };
   }
   const drift = patchDrift(payload, resolvedPatch);
-  if (drift) return { skipped: true, reason: drift, fetchMs };
+  if (drift) return { skipped: true, reason: drift, fetchMs, driftPatch: String(payload.filters.patch) };
   // Ein Stand je Familie (E2): Blob unter der Anker-Familie, Manifest-
   // Schluessel fuer alle zusammengelegten Familien + den abgefragten Slug.
   const { blobKey, keys } = detailTargetKeys(perm, resolvedPatch, payload);
@@ -909,7 +925,7 @@ async function main() {
     // would key new listing data under X while preserved detail sits under W,
     // and the manifest's top-level patches would match only one of them.
     if (base?.patches?.current) patches = base.patches;
-    console.log(`[${ts()}] manifest-mode=MERGE — base ${Object.keys(baseEntries).length} entries preserved, patches pinned to base (current=${patches.current})`);
+    console.log(`[${ts()}] manifest-mode=MERGE — base ${Object.keys(baseEntries).length} entries preserved, patches pinned to base (current=${patches.current}, previous=${patches.previous ?? null}, Quelle: merge-base)`);
   } else {
     // Carry-Over-Basis (2026-08-17): REPLACE prunt Keys, die dieser Lauf nicht
     // regenerieren konnte. Gemessen nach dem 17:21-Lauf: Manifest 1.132 -> 685,
@@ -1015,6 +1031,13 @@ async function main() {
   let totalBytes = 0;
   // Fehlgeschlagene Listen fuer den zweiten Versuch nach der Detail-Welle.
   const listFailures = [];
+  // Antworten mit anderem Patch als erwartet (still verworfen, :patchDrift) —
+  // gezaehlt, damit ein Lauf wie am 10.12. (0 Uploads, 738 verworfen ohne
+  // Logzeile) im Journal sichtbar ist.
+  let totalDrift = 0;
+  // Drift-Wache (scripts/lib/publish-patches.mjs): die ersten Antworten nennen
+  // alle denselben anderen Patch und nichts gelang → sofort abbrechen.
+  const driftWatch = createDriftWatch();
 
   for (const [endpoint, spec] of Object.entries(MATRIX)) {
     if (ENDPOINT_FILTER && endpoint !== ENDPOINT_FILTER) continue;
@@ -1031,12 +1054,24 @@ async function main() {
 
     const results = await processWithConcurrency(
       perms,
-      async (perm) => tryReuse(endpoint, perm) ?? publishPermutation(endpoint, spec.apiPath, perm, patches),
+      async (perm) => {
+        if (driftWatch.stopped) return { skipped: true, reason: 'drift-stop' };
+        const r = await (tryReuse(endpoint, perm) ?? publishPermutation(endpoint, spec.apiPath, perm, patches));
+        driftWatch.note(perm.patch, r);
+        return r;
+      },
       CONCURRENCY,
     );
+    if (driftWatch.stopped) {
+      // Vor jedem Upload (die Wache schaltet beim ersten Erfolg ab): kein Blob,
+      // kein Manifest — der bestehende Stand bleibt. Exit 5 wie der 50-%-Waechter.
+      console.error(`[${ts()}] ABORT: die ersten ${driftWatch.seen} Antworten fuer „current" nennen Patch ${driftWatch.patch}, erwartet ${patches.current} — nichts hochgeladen, Manifest NICHT geschrieben.`);
+      process.exit(5);
+    }
 
     let endpointOk = 0;
     let endpointEmpty = 0;
+    let endpointDrift = 0;
     let endpointOptionalErrors = 0;
     for (let i = 0; i < results.length; i++) {
       const r = results[i];
@@ -1070,6 +1105,7 @@ async function main() {
       if (r?.skipped) {
         totalSkipped++;
         if (r.reason === 'empty payload') { totalEmpty++; endpointEmpty++; }
+        if (r.driftPatch) { totalDrift++; endpointDrift++; }
         continue;
       }
       if (r?.uploaded || DRY_RUN) {
@@ -1081,7 +1117,7 @@ async function main() {
     }
     const dt = ((Date.now() - t0) / 1000).toFixed(1);
     endpointStats[endpoint] = { ok: endpointOk, total: perms.length, empty: endpointEmpty, optionalErrors: endpointOptionalErrors };
-    console.log(`[${ts()}] ${endpoint}: ${endpointOk}/${perms.length} ok in ${dt}s`);
+    console.log(`[${ts()}] ${endpoint}: ${endpointOk}/${perms.length} ok in ${dt}s${endpointDrift ? `, ${endpointDrift} wegen Patch-Abweichung verworfen` : ''}`);
   }
 
   // Phase 2: Comp-Detail-Vorrat je Familie der Standardliste (SEO-Plan
@@ -1175,6 +1211,7 @@ async function main() {
         }
         if (r?.skipped) {
           totalSkipped++;
+          if (r.driftPatch) totalDrift++;
           if (r.reason === 'empty payload') {
             totalEmpty++;
             const emptyPatch = resolvePermPatch(p, patches);
@@ -1262,7 +1299,7 @@ async function main() {
     // Bei einem Voll-Lauf ist ein Einbruch unter 50% der versuchten
     // Permutationen kein "Teil-Erfolg" mehr, sondern ein Systemproblem.
     if (gauged > 0 && totalUploaded / gauged < 0.5) {
-      console.error(`[${ts()}] ABORT: nur ${totalUploaded}/${gauged} datenfuehrende Permutationen erfolgreich (<50%, ${totalEmpty} gemessen leer) — Manifest NICHT geschrieben.`);
+      console.error(`[${ts()}] ABORT: nur ${totalUploaded}/${gauged} datenfuehrende Permutationen erfolgreich (<50%, ${totalEmpty} gemessen leer, ${totalDrift} wegen Patch-Abweichung verworfen) — Manifest NICHT geschrieben.`);
       console.error(`[${ts()}]        Tote Endpoints: ${deadEndpoints.join(', ') || '(keine, breiter Ausfall)'}`);
       process.exit(5);
     }

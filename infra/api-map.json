@@ -787,7 +787,8 @@
       "usedBy": [
         "app/tft/patch/PatchListClient.tsx",
         "scripts/health-monitor.mjs",
-        "scripts/lib/revalidate-edge.mjs"
+        "scripts/lib/revalidate-edge.mjs",
+        "scripts/publish-snapshot-bundle.mjs"
       ]
     },
     {

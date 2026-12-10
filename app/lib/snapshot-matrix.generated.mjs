@@ -48,7 +48,12 @@ export const PRIMARY_BUCKETS = ['master_plus', 'all', 'diamond_plus', 'emerald_p
 //   - minGames: MUSS 30 sein (= was die Page fragt). Mit 490 publiziert
 //     verschiebt sich die Family-Aggregation messbar (12.812 → 12.402 Spiele,
 //     5 → 3 Member) und der Snapshot ankert teilweise auf einer ANDEREN Comp.
-export const DETAIL_REGIONS = ['all', 'euw1', 'na1', 'kr'];
+//   - Regionen seit 10.12.2026 nur noch `all` (User-Entscheid): 402 von 411
+//     Detail-Abrufen kamen mit Region alle, euw1/na1 0, kr 1 (Protokollzeilen
+//     [comps-detail-usage] 07:42–14:12 MEZ). euw1/na1/kr rechnet die Seite bei
+//     Bedarf live wie alle anderen Regionen. Spart 1.800 von 2.400 Laeufen und
+//     ~73 % des Manifests; Zeit nur ~20–40 %, weil `all` die schweren sind.
+export const DETAIL_REGIONS = ['all'];
 export const DETAIL_DAYS = [1, 3, 7];
 export const DETAIL_PATCHES = ['current'];
 // `all` seit 02.12.2026 und zuerst: Standard-Rang jeder Seite (TFT_DEFAULT_BUCKET,

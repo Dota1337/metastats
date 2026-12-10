@@ -57,6 +57,10 @@ import {
   compFileWant,
   compMinRowGames,
   COMP_CLASSIC_MIN_ROW_GAMES,
+  DETAIL_REGIONS,
+  DETAIL_DAYS,
+  DETAIL_BUCKETS,
+  DETAIL_PATCHES,
 } from './snapshot-matrix.ts';
 
 const TODAY = new Date('2026-09-13T08:30:00Z');
@@ -966,4 +970,13 @@ test('Set-Start: Vorab-Rechnung baut keinen Patch-Schluessel aus einem fremden S
   const jobs = compPrecomputeJobs({ patches: establishedPatches(old, undefined, 19), setNumber: 19, today: new Date('2026-12-01T08:00:00Z') });
   assert.ok(jobs.length > 0);
   assert.deepEqual([...new Set(jobs.map(j => j.patchKey))], ['']);
+});
+
+// User-Entscheid 10.12.2026: Comp-Detailseiten nur noch fuer Region „alle"
+// vorab (402 von 411 Abrufen). Eine weitere Region kostet je Familie 15 Laeufe
+// auf der Besucher-Datenbank — nur mit neuer Messung und Freigabe zurueck.
+test('Detail-Vorrat: nur Region alle, 15 Achsen je Familie', () => {
+  assert.deepEqual([...DETAIL_REGIONS], ['all']);
+  const axes = DETAIL_PATCHES.length * DETAIL_REGIONS.length * DETAIL_DAYS.length * DETAIL_BUCKETS.length;
+  assert.equal(axes, 15);
 });

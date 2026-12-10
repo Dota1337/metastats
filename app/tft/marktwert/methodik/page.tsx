@@ -4,7 +4,7 @@ import Footer from '../../../components/Footer';
 import TftHero from '../../../components/tft/TftHero';
 import { useI18n, type TranslationKey } from '../../../lib/i18n';
 
-// Order + weights mirror the skill-score model (see scripts/lib/tft-marketvalue.mjs).
+// Order + weights mirror the skill-score model (SKILL_WEIGHTS in app/lib/tft-marketvalue/skill-score.ts).
 // The `key` doubles as the anchor id so SignalRow deep-links (…/methodik#performance)
 // land on the matching card.
 const SIGNALS: { key: string; labelKey: string; weight: number }[] = [

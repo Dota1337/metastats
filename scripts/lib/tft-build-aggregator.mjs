@@ -31,8 +31,8 @@ const SHADOW_UNITS = 20;
 //
 // Hybrid items (Guinsoo's, Hextech Gunblade) and AS items (Red Buff = RFC,
 // Kraken's Fury = Runaan's) count because they only go on damage carries.
-// Die Damage-Item-Liste lebt in scripts/lib/tft-item-classes.mjs (Single-Source-
-// of-Truth, parallel zu app/lib/tft-item-classes.ts).
+// Die Damage-Item-Liste lebt nur in app/lib/tft-item-classes.ts; hier kommt
+// sie ueber die Weiterleitung scripts/lib/tft-item-classes.mjs (seit 10.12.2026).
 import { damageCarryItemsForSet, defensiveItemsForSet } from './tft-item-classes.mjs';
 import { classifyComp as classifyCompUnified } from './tft-classify-comp.mjs';
 import { familyKeyFromCluster } from './companion-positions.mjs';

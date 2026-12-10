@@ -1,3 +1,7 @@
+// box-geladen: die Box laedt diese Datei ueber scripts/lib/tft-marketvalue.mjs
+// (Weiterleitung von computeBaseValue/challengerBase, seit 10.12.2026). Nur
+// Node-taugliches TS: Importe mit Endung, kein enum, kein process.env, kein
+// next/react — prueft scripts/check-box-imports.mjs. Einzige Quelle der Kurve.
 import type { TftRanked } from './types';
 
 // TFT base value scale, Diamond II and up (Iron through Diamond III/IV → Not

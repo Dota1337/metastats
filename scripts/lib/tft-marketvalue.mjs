@@ -1,34 +1,27 @@
-// MJS port of app/lib/tft-marketvalue/base-value.ts — used by the crawler
-// scripts (scripts/collect-tft-marketvalues.mjs, scripts/lib/tft-match-cache-pg.mjs)
-// because Node ESM can't import TypeScript directly.
+// Marktwert-Helfer der Box-Skripte (scripts/collect-tft-marketvalues.mjs,
+// scripts/lib/tft-match-cache-pg.mjs, daily-marketvalue-snapshot.mjs).
 //
-// IMPORTANT: keep computeBaseValue in sync with
-// app/lib/tft-marketvalue/base-value.ts (the canonical version for the live
-// /api/tft/marktwert path). The multiplier — formerly a 6-agent product, now a
-// population-relative z-score — lives in scripts/lib/tft-skill-score.mjs ↔
-// app/lib/tft-marketvalue/skill-score.ts. The old agent model was deleted
-// 2026-05-25 (it was dead on every live path).
+// Der Grundwert (computeBaseValue, challengerBase) liegt seit 10.12.2026 nur
+// noch in app/lib/tft-marketvalue/base-value.ts und wird hier weitergereicht —
+// vorher stand er doppelt und musste von Hand gleich gehalten werden. Der
+// Multiplikator liegt in app/lib/tft-marketvalue/skill-score.ts (Weiterleitung
+// scripts/lib/tft-skill-score.mjs). The old agent model was deleted 2026-05-25
+// (it was dead on every live path).
 
 import { classifyComp as classifyCompUnified } from './tft-classify-comp.mjs';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// base-value
+// base-value (Quelle: app/lib/tft-marketvalue/base-value.ts)
 // ─────────────────────────────────────────────────────────────────────────────
 
-const TIER_VAL = {
-  IRON: 0, BRONZE: 1, SILVER: 2, GOLD: 3, PLATINUM: 4,
-  EMERALD: 5, DIAMOND: 6, MASTER: 7, GRANDMASTER: 8, CHALLENGER: 9,
-};
-
-// Roman division → number. Only used to gate Diamond (II+ rated, III/IV not).
-const DIV_VAL = { I: 1, II: 2, III: 3, IV: 4 };
+export { computeBaseValue, challengerBase } from '../../app/lib/tft-marketvalue/base-value.ts';
 
 // Bewertungsgrenze "Diamant II und hoeher" an EINER Stelle (06.12.2026). Der
 // Marktwert-Treiber waehlt damit aus, wen er bewertet
 // (scripts/daily-marketvalue-snapshot.mjs), der Laufzeit-Vertrag zaehlt damit
 // die Riot-Rangliste tft_ladder_daily (scripts/lib/contracts.mjs, minRowsRef
-// 'ladder-d2plus'). computeBaseValue unten bleibt die Wertungsregel und muss
-// dazu passen — Gleichlauf prueft scripts/lib/contracts-minrows-ref.test.mjs.
+// 'ladder-d2plus'). computeBaseValue (base-value.ts) bleibt die Wertungsregel
+// und muss dazu passen — Gleichlauf prueft scripts/lib/contracts-minrows-ref.test.mjs.
 export const D2PLUS_TIERS = Object.freeze(['DIAMOND', 'MASTER', 'GRANDMASTER', 'CHALLENGER']);
 export const D2PLUS_DIAMOND_DIVISIONS = Object.freeze(['I', 'II']);
 
@@ -51,63 +44,6 @@ export function diamond2PlusSql(tierCol = 'tier', rankCol = 'rank') {
   const list = (xs) => xs.map(x => `'${x}'`).join(', ');
   const apex = D2PLUS_TIERS.filter(t => t !== 'DIAMOND');
   return `(${tierCol} in (${list(apex)}) or (${tierCol} = 'DIAMOND' and ${rankCol} in (${list(D2PLUS_DIAMOND_DIVISIONS)})))`;
-}
-
-export function computeBaseValue(ranked, playerRank) {
-  if (!ranked || !ranked.tier) {
-    return { rated: false, baseValue: 0, notRatedReason: 'unranked' };
-  }
-  const tier = ranked.tier.toUpperCase();
-  const tierNum = TIER_VAL[tier] ?? -1;
-  if (tierNum < TIER_VAL.DIAMOND) {
-    return { rated: false, baseValue: 0, notRatedReason: 'below_diamond' };
-  }
-  const lp = Math.max(0, ranked.leaguePoints || 0);
-
-  // Diamond is rated only from division II up (D3/D4 excluded by decision —
-  // keeps the daily crawl scope sane while preserving the climb incentive).
-  // The base ramps continuously into Master's 1000 entry:
-  //   D2 0LP → 200, D2 100LP → 600, D1 0LP → 600, D1 100LP → 1000 (= Master 0).
-  if (tier === 'DIAMOND') {
-    const div = DIV_VAL[(ranked.rank || '').toUpperCase()] ?? 0;
-    if (div !== 1 && div !== 2) {
-      return { rated: false, baseValue: 0, notRatedReason: 'below_diamond2' };
-    }
-    const cappedLp = Math.min(lp, 100);
-    return div === 2
-      ? { rated: true, baseValue: 200 + (cappedLp / 100) * 400 }
-      : { rated: true, baseValue: 600 + (cappedLp / 100) * 400 };
-  }
-
-  // Calibrated relative to LoL — TFT's top pros sit below LoL's top pros.
-  // Target final-value range after multiplier:
-  //   Challenger-Grundwert: Platz 1 → 130k, Platz 100 → 60k, ab Platz 300 → 30k.
-  //   Master 0 LP → ~1k.
-  // Keep this in lockstep with app/lib/tft-marketvalue/base-value.ts.
-  if (tier === 'MASTER') {
-    const cappedLp = Math.min(lp, 200);
-    return { rated: true, baseValue: 1000 + (cappedLp / 200) * 3000 };
-  }
-  if (tier === 'GRANDMASTER') {
-    const cappedLp = Math.min(lp, 400);
-    return { rated: true, baseValue: 4000 + (cappedLp / 400) * 8000 };
-  }
-  if (tier === 'CHALLENGER') {
-    // Siehe challengerBase — User-Vorgabe 2026-10-04.
-    return { rated: true, baseValue: challengerBase(playerRank) };
-  }
-  return { rated: false, baseValue: 0, notRatedReason: 'unknown_tier' };
-}
-
-// Challenger-Grundwert nach Tabellenplatz (User-Vorgabe 2026-10-04, Stuetzwerte
-// nur mit Freigabe aendern): Platz 1 → 130k, Platz 100 → 60k (Kurve, oben
-// steiler), Platz 100–300 gerade Linie 60k → 30k, ab Platz 300 oder ohne Platz
-// → 30k. Gleichlauf mit app/lib/tft-marketvalue/base-value.ts prueft
-// app/lib/tft-marketvalue/base-value.test.mjs.
-export function challengerBase(playerRank) {
-  if (!playerRank || playerRank < 1 || playerRank >= 300) return 30000;
-  if (playerRank <= 100) return 60000 + 70000 * (1 - Math.pow((playerRank - 1) / 99, 0.6));
-  return 60000 - (playerRank - 100) * 150;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

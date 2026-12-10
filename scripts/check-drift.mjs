@@ -248,7 +248,7 @@ function read(path) {
     //     still ins Leere. Nur Warnung: die Liste laesst sich erst aus echten
     //     Daten des neuen Sets bauen.
     if (!CLASSIFIED_SETS.includes(currentSet)) {
-      console.warn(`⚠ Set ${currentSet} ohne Item-Klassen-Liste (scripts/lib/tft-item-classes.mjs + app/lib/tft-item-classes.ts)`);
+      console.warn(`⚠ Set ${currentSet} ohne Item-Klassen-Liste (app/lib/tft-item-classes.ts)`);
       console.warn('    → Carry-Erkennung nutzt bis dahin die Listen der Vorsets.');
     }
 

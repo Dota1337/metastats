@@ -14,6 +14,8 @@
 //     rot, statt dass Dienste mit kaputtem Code neu starten.
 //
 // Statische Regeln fuer jede erreichte app/-.ts (Node entfernt nur Typen):
+//   R0 Kopfvermerk „box-geladen" in den ersten 12 Zeilen — wer die Datei fuer
+//      die Seite bearbeitet, sieht, dass die Box daran haengt
 //   R1 relative Wert-Importe mit Endung (.ts/.mjs/.js/.json)
 //   R2 kein @/-Alias
 //   R3 JSON nur mit `with { type: 'json' }`
@@ -54,6 +56,9 @@ function stripLineComments(src) {
 export function staticProblems(rel, src) {
   const out = [];
   if (rel.endsWith('.tsx')) out.push(`${rel}: .tsx kann Node nicht laden (R5)`);
+  if (!/box-geladen/.test(src.split(/\r?\n/).slice(0, 12).join('\n'))) {
+    out.push(`${rel}: Kopfvermerk „box-geladen" fehlt (ersten 12 Zeilen) — die Box laedt diese Datei (R0)`);
+  }
   const code = stripLineComments(src);
   for (const imp of parseImports(src)) {
     if (imp.typeOnly) continue;

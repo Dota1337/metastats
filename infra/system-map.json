@@ -1232,7 +1232,8 @@
         "scripts/lib/tft-player-scoring.mjs",
         "scripts/lib/tft-set-state.mjs",
         "scripts/lib/tft-mv-population-guard.mjs",
-        "scripts/lib/tft-patch-day.mjs"
+        "scripts/lib/tft-patch-day.mjs",
+        "scripts/check-box-imports.mjs"
       ],
       "manualDispatch": true,
       "onPush": true

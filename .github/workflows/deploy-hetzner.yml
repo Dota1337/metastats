@@ -50,6 +50,14 @@ on:
       # tft-crawl-window.mjs leiten hierher weiter; Sammler, Treiber, Umbenennung).
       - 'app/lib/tft-patch-day.mjs'
       - 'app/lib/tft-crawl-window.mjs'
+      # TypeScript, das die Box direkt laedt (Weiterleitungen in scripts/lib,
+      # seit 10.12.2026; Ladeprobe scripts/check-box-imports.mjs). Spielerbewertung
+      # + Grundwert (Marktwert-Lauf, refresh-api), Item-Klassen und comp-
+      # definierende Augments (Klassifizierung in Sammler und Aggregator).
+      - 'app/lib/tft-marketvalue/skill-score.ts'
+      - 'app/lib/tft-marketvalue/base-value.ts'
+      - 'app/lib/tft-item-classes.ts'
+      - 'app/lib/tft-comp-defining-augments.ts'
       - 'package.json'
       - 'package-lock.json'
       - 'public/tft-graph-*.json'

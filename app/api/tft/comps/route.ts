@@ -16,6 +16,7 @@ import { snapshotFilterOpts, transitionCacheControl, withDisplayPatch } from '..
 import { isExcludedUnit, isExcludedItem, setContainsExcludedItem } from '../../../lib/tft-excluded';
 import { lookupSnapshot, isSnapshotPublisher } from '../../../lib/snapshot-lookup';
 import { lookupCompDetailSnapshot } from '../../../lib/comp-detail-snapshot';
+import { detailUsageLine, type DetailUsageDiag } from '../../../lib/comps-detail-usage';
 import { compTraitFamilyKey, parseClusterKey, parseFamilyKey } from '../../../lib/tft-cluster';
 import { COMP_ROW_FLOOR, minorCompRow, parseCompTotals, planCompTotals, type CompTotals, type CompTotalsRow } from '../../../lib/tft-comp-minor-rows';
 import { isFragmentTraitName } from '../../../lib/tft-classify-comp';
@@ -330,7 +331,33 @@ function compVariants(rows: CompRow[], set: number): CompVariant[] {
   return out.sort((a, b) => b.games - a.games).slice(0, 6);
 }
 
+// Duenne Huelle: misst den Detailpfad (comps-detail-usage.ts) und schreibt je
+// Abruf eine Protokollzeile. route.ts darf nur HTTP-Methoden exportieren,
+// darum bleibt handle() intern. Publisher nie (sein Lauf ist kein Besuch).
 export async function GET(request: NextRequest) {
+  const diag: DetailUsageDiag = {};
+  const t0 = Date.now();
+  const res = await handle(request, diag);
+  const params = new URL(request.url).searchParams;
+  // Jeder Detail-Abruf, auch wenn er vor dem Detailpfad scheitert oder
+  // umgeleitet wird (dann snap/cat „-“).
+  if (params.get('slug') && !isSnapshotPublisher(request)) {
+    try {
+      console.info(detailUsageLine({
+        params,
+        headers: request.headers,
+        status: res.status,
+        snapshotTag: res.headers.get('x-snapshot'),
+        fallbackTag: res.headers.get(FALLBACK_HEADER),
+        ms: Date.now() - t0,
+        diag,
+      }));
+    } catch { /* eine Protokollzeile kostet nie die Antwort */ }
+  }
+  return res;
+}
+
+async function handle(request: NextRequest, diag: DetailUsageDiag) {
   const startedAt = Date.now();
   const { searchParams } = new URL(request.url);
   const sourceRaw = (searchParams.get('source') || 'data').toLowerCase();
@@ -408,20 +435,28 @@ export async function GET(request: NextRequest) {
       // Comp-Katalog (null = klassisch): die Seite zaehlt dann alle Spiele der
       // Comp zusammen, mit derselben Zuordnung wie die Liste. Familien ohne
       // Comp erscheinen dort nicht, also auch hier keine Daten.
+      const catT0 = Date.now();
       const catalog = await compCatalogForFilters(filters, { fresh: publisher });
+      diag.catMs = Date.now() - catT0;
+      diag.cat = catalog ? (catalog.mergeFailed ? 'merge-failed' : 'ok') : 'none';
       const compKey = catalog ? compKeyOf(catalog, slug) : null;
-      if (catalog && !compKey) return cachedJson({ filters, hasData: false, comp: null }, { cache: cacheControl });
+      if (catalog && !compKey) {
+        diag.noData = 'no-comp';
+        return cachedJson({ filters, hasData: false, comp: null }, { cache: cacheControl });
+      }
       const compCtx: { view: CompCatalogView; key: string } | null = catalog && compKey ? { view: catalog, key: compKey } : null;
       // Vorrat je Familie (E2) mit Rueckfall auf den Slug-Schluessel, dieselbe
       // Funktion wie OG-Bild und Startdaten der Seite (comp-detail-snapshot.ts).
+      const snapSkip = detailVariantMode === 'exact' || source === 'editorial'
+        || isSnapshotPublisher(request);
       const detailHit = await lookupCompDetailSnapshot({
         ...snapshotFilterOpts(filters),
         minGames,
         slug,
-        skip: detailVariantMode === 'exact' || source === 'editorial'
-          || isSnapshotPublisher(request),
+        skip: snapSkip,
         catalog: compCtx ? { id: compCtx.view.id, compKey: compCtx.key } : null,
       });
+      diag.snap = snapSkip ? 'skip' : detailHit ? 'hit' : 'miss';
       if (detailHit) {
         const resp = cachedJson(withDisplayPatch(detailHit.payload, filters, patches), { cache: cacheControl });
         resp.headers.set('x-snapshot', detailHit.tag);
@@ -451,7 +486,10 @@ export async function GET(request: NextRequest) {
       // laese die RPC alle Cluster mit allen Spalten (s. o.) und fande nichts.
       const familySlug = parseFamilyKey(slug);
       const detailTrait = (familySlug ?? parseClusterKey(slug))?.trait ?? null;
-      if (!detailTrait && !compCtx) return cachedJson({ filters, hasData: false, comp: null }, { cache: cacheControl });
+      if (!detailTrait && !compCtx) {
+        diag.noData = 'no-trait';
+        return cachedJson({ filters, hasData: false, comp: null }, { cache: cacheControl });
+      }
       // Katalog-Modus: alle Familien der Comp, auch unter fremden Traits
       // (fest zugeordnete Familien). Traits als billiger Vorfilter, die
       // Familien als genaue Auswahl (Migration 0100) — Adaptor·Aphelios mit
@@ -480,6 +518,7 @@ export async function GET(request: NextRequest) {
         ? rows.filter(r => !isFragmentTraitClusterKey(r.cluster_key) && compKeyOf(compCtx.view, r.cluster_key) === compCtx.key).sort(byGames)
         : null;
       if (compRows && compRows.reduce((s, r) => s + Number(r.games), 0) < minGames) {
+        diag.noData = 'too-few';
         return cachedJson({ filters, hasData: false, comp: null }, { cache: cacheControl });
       }
       const compAnchor = compRows
@@ -519,10 +558,14 @@ export async function GET(request: NextRequest) {
           }
         }
       }
-      if (!row) return cachedJson({ filters, hasData: false, comp: null }, { cache: cacheControl });
+      if (!row) {
+        diag.noData = 'no-row';
+        return cachedJson({ filters, hasData: false, comp: null }, { cache: cacheControl });
+      }
       // Stale Fragment-Trait-Mega-Cluster aus pre-Fix-Daten ausblenden — siehe
       // isFragmentTraitClusterKey-Kommentar unten.
       if (isFragmentTraitClusterKey(row.cluster_key)) {
+        diag.noData = 'fragment';
         return cachedJson({ filters, hasData: false, comp: null }, { cache: cacheControl });
       }
       // Family-Mode (Default): mergt alle Sub-Cluster derselben Family-Identität

@@ -3,8 +3,10 @@
 // Woerterbuch in i18n.tsx). Reine Datei ohne React und ohne 'use client': der
 // Provider in i18n.tsx liest sie, und Server, Tests und Bau-Skripte koennen sie
 // direkt laden. Ausgelagerte Teile, die hier eingespreizt werden: i18n-tables.ts,
-// i18n-tft-stats.ts, i18n-tft-unit.ts. Texte der Overwolf-App: i18n-companion.ts.
-import { COMPANION_TRANSLATIONS } from './i18n-companion';
+// i18n-tft-stats.ts, i18n-tft-unit.ts. Texte der Overwolf-App (companion.*)
+// stehen NICHT hier, sondern nur in i18n-companion.ts: die Website nutzt keinen
+// davon, und jeder Eintrag hier landet im Browser jeder Seite (Waechter
+// i18n-dict.test.mjs).
 import { TABLES_TRANSLATIONS } from './i18n-tables';
 import { TFT_STAT_TRANSLATIONS } from './i18n-tft-stats';
 import { TFT_UNIT_CARD_TRANSLATIONS } from './i18n-tft-unit';
@@ -4768,8 +4770,6 @@ export const translations = {
     '\uC885\uB8CC', '\u5DF2\u7ED3\u675F',
     'Pasados', 'Pass\u00E9s'
   ),
-  // Overwolf-App, gepflegt in i18n-companion.ts
-  ...COMPANION_TRANSLATIONS,
 } as const;
 
 export type TranslationKey = keyof typeof translations;

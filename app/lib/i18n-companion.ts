@@ -1,8 +1,10 @@
 // Texte der Overwolf-App (apps/overwolf-app), Namensraum companion.*.
 //
-// Reine Datei ohne React: i18n.tsx ist 'use client' und haelt sein
-// Woerterbuch privat. Die Seite bindet diese Datei in i18n.tsx ein, die App
-// bundelt sie direkt — beide lesen so dieselben Texte.
+// Reine Datei ohne React; die App bundelt sie direkt. Die Website nutzt keinen
+// dieser Schluessel und bindet die Datei seit 10.12.2026 nicht mehr in ihr
+// Woerterbuch (i18n-dict.ts) ein — vorher kamen die 262 Eintraege in den
+// Browser jeder Seite mit. Gleicher Wortlaut wie die Seite: deren Schluessel
+// stehen bei den Eintraegen in Klammern.
 // Platzhalter {n} ersetzt der Aufrufer.
 
 const t6 = (de: string, en: string, ko: string, zh: string, es: string, fr: string) => ({ de, en, ko, zh, es, fr });

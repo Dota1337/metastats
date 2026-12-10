@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cronsOf, cronMatches, dueSlot, DISPATCH, loadToken } from './gh-dispatch-due.mjs';
+import { cronsOf, cronMatches, dueSlot, DISPATCH, loadToken, readState, writeStateAtomic, nextFailing } from './gh-dispatch-due.mjs';
 import { tmpdir } from 'node:os';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -93,4 +93,43 @@ test('Schluessel: eigener vor allgemeinem, aus der Env-Datei, fehlende Datei = n
       if (v === undefined) delete process.env[k]; else process.env[k] = v;
     }
   }
+});
+
+test('Stand: fehlt = leer still, kaputt = leer mit Hinweis, atomar geschrieben', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ghd-'));
+  try {
+    const f = join(dir, 'sub', 'gh-dispatch.json');
+    const logs = [];
+    assert.deepEqual(readState(f, (m) => logs.push(m)), {});
+    assert.equal(logs.length, 0);
+    writeStateAtomic(f, { 'a.yml|0 * * * *': '2026-12-10T03:00:00.000Z' });
+    assert.equal(readState(f)['a.yml|0 * * * *'], '2026-12-10T03:00:00.000Z');
+    writeFileSync(f, '{"a.yml|0 * * * *": "2026-12');
+    assert.deepEqual(readState(f, (m) => logs.push(m)), {});
+    writeFileSync(f, '[1,2]');
+    assert.deepEqual(readState(f, (m) => logs.push(m)), {});
+    assert.equal(logs.length, 2);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('Fehler bleibt gemerkt bis ein spaeterer Termin klappt (Exit 1 auch in Laeufen ohne Termin)', () => {
+  const t = (iso) => new Date(iso);
+  let r = nextFailing({}, { failures: 1, ok: 0, now: t('2026-12-10T03:00:00Z') });
+  assert.equal(r.failing, true);
+  assert.equal(r.changed, true);
+  // Lauf ohne faelligen Termin: bleibt rot, aendert nichts.
+  r = nextFailing(r.state, { failures: 0, ok: 0, now: t('2026-12-10T03:05:00Z') });
+  assert.equal(r.failing, true);
+  assert.equal(r.changed, false);
+  assert.equal(r.state._failingSince, '2026-12-10T03:00:00.000Z');
+  // Weiterer Fehler: Beginn bleibt.
+  r = nextFailing(r.state, { failures: 2, ok: 1, now: t('2026-12-10T03:15:00Z') });
+  assert.equal(r.state._failingSince, '2026-12-10T03:00:00.000Z');
+  // Ein Termin klappt ohne Fehler: geloescht.
+  r = nextFailing(r.state, { failures: 0, ok: 1, now: t('2026-12-10T03:30:00Z') });
+  assert.equal(r.failing, false);
+  assert.equal(r.changed, true);
+  assert.equal('_failingSince' in r.state, false);
+  // Gesund und nichts zu tun: unveraendert.
+  assert.equal(nextFailing({}, { failures: 0, ok: 0, now: t('2026-12-10T03:35:00Z') }).changed, false);
 });

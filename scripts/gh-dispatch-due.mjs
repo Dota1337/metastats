@@ -5,7 +5,8 @@
  * Warum: GitHub startet die Zeitplaene seit 02.11.2026 Stunden zu spaet oder gar
  * nicht (gemessen 08.11.: tft-data-refresh am 07.11. 4 statt 8 Laeufe,
  * tft-icon-mirror 5 statt 24, metatft-comps-daily 12:07 statt 05:30 UTC). Die
- * Box laeuft puenktlich. Dieses Skript laeuft dort alle 5 Minuten (cron), liest
+ * Box laeuft puenktlich. Dieses Skript laeuft dort alle 5 Minuten (Timer
+ * metastats-gh-dispatch, bis 10.12.2026 cron), liest
  * die `cron:`-Zeilen direkt aus den Workflow-Dateien des Box-Checkouts (keine
  * zweite Zeitplan-Liste) und startet jeden Workflow, dessen Termin in den
  * letzten LOOKBACK_MIN Minuten lag und fuer den seit dem Termin noch kein Lauf
@@ -17,8 +18,12 @@
  *   node scripts/gh-dispatch-due.mjs --probe     # prueft nur, ob der Schluessel anstossen darf
  *
  * Notaus: Datei /var/lib/metastats/gh-dispatch.off anlegen.
+ *
+ * Exit 1, solange ein faelliger Anstoss gescheitert ist und seitdem keiner
+ * geklappt hat (Stand-Feld _failingSince). Vorher endeten die Laeufe ohne
+ * faelligen Termin mit 0 — ein dauerhaft abgelehnter Schluessel fiel so nie auf.
  */
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadToken } from './lib/gh-workflow-dispatch.mjs';
@@ -106,6 +111,49 @@ export function dueSlot(expr, now, lookbackMin = LOOKBACK_MIN) {
 // Schluessel: GH_DISPATCH_TOKEN vor GH_TOKEN, ohne Umgebung aus der Env-Datei
 // der Box (gemeinsam mit health-monitor/vercel-build-check).
 export { loadToken };
+
+/**
+ * Stand lesen. Fehlt die Datei oder ist sie unlesbar: leer. Das ist sicher,
+ * weil vor jedem Anstoss die Laufliste geprueft wird — ohne Stand wird nichts
+ * doppelt angestossen, nur einmal mehr nachgesehen. Vorher hielt eine kaputte
+ * Datei jeden Lauf an.
+ */
+export function readState(path, log = console.error) {
+  let text;
+  try { text = readFileSync(path, 'utf8'); } catch (e) {
+    if (e.code !== 'ENOENT') log(`Stand nicht lesbar (${e.code}), beginne leer`);
+    return {};
+  }
+  try {
+    const v = JSON.parse(text);
+    if (v && typeof v === 'object' && !Array.isArray(v)) return v;
+  } catch { /* unten */ }
+  log('Stand kaputt, beginne leer');
+  return {};
+}
+
+/** Atomar schreiben (tmp + rename): ein Abbruch mitten im Schreiben laesst den alten Stand stehen. */
+export function writeStateAtomic(path, state) {
+  mkdirSync(dirname(path), { recursive: true });
+  const tmp = `${path}.tmp`;
+  writeFileSync(tmp, JSON.stringify(state, null, 2));
+  renameSync(tmp, path);
+}
+
+/**
+ * Fehler merken bis zum naechsten erfolgreichen Termin. failures: gescheiterte
+ * faellige Anstoesse dieses Laufs, ok: erfolgreich erledigte (angestossen oder
+ * schon gelaufen). Liefert { state, changed, failing }.
+ */
+export function nextFailing(state, { failures, ok, now }) {
+  const out = { ...state };
+  if (failures > 0) {
+    if (!out._failingSince) out._failingSince = now.toISOString();
+  } else if (ok > 0 && out._failingSince) {
+    delete out._failingSince;
+  }
+  return { state: out, changed: out._failingSince !== state._failingSince, failing: Boolean(out._failingSince) };
+}
 let TOKEN = null;
 
 async function gh(path, { method = 'GET', body } = {}) {
@@ -141,9 +189,10 @@ async function main() {
     else { console.log(`unklar: HTTP ${res.status}`); process.exitCode = 1; }
     return;
   }
-  const state =existsSync(STATE_FILE) ? JSON.parse(readFileSync(STATE_FILE, 'utf8')) : {};
+  let state = readState(STATE_FILE);
   let changed = false;
   let failures = 0;
+  let ok = 0;
 
   for (const [file, inputsByCron] of Object.entries(DISPATCH)) {
     const yml = readFileSync(join(ROOT, '.github', 'workflows', file), 'utf8');
@@ -174,13 +223,17 @@ async function main() {
       }
       state[key] = slot.toISOString();
       changed = true;
+      ok++;
     }
   }
-  if (changed && !DRY) {
-    mkdirSync(STATE_DIR, { recursive: true });
-    writeFileSync(STATE_FILE, JSON.stringify(state, null, 2));
+  if (DRY) return;
+  const f = nextFailing(state, { failures, ok, now: NOW });
+  state = f.state;
+  if (changed || f.changed) writeStateAtomic(STATE_FILE, state);
+  if (f.failing) {
+    console.error(`Anstoss gescheitert seit ${state._failingSince} — Exit 1 bis ein Termin wieder klappt`);
+    process.exitCode = 1;
   }
-  if (failures) process.exitCode = 1;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

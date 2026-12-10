@@ -226,6 +226,26 @@
       "persistent": true
     },
     {
+      "name": "metastats-gh-dispatch.service",
+      "kind": "service",
+      "description": "metastats faellige GitHub-Workflows puenktlich anstossen (workflow_dispatch)",
+      "scripts": [
+        "scripts/gh-dispatch-due.mjs"
+      ]
+    },
+    {
+      "name": "metastats-gh-dispatch.timer",
+      "kind": "timer",
+      "description": "metastats GitHub-Workflows anstossen alle 5 Minuten",
+      "scripts": [],
+      "onCalendar": [
+        "*-*-* *:00/5:00 UTC"
+      ],
+      "interval": [],
+      "activates": "metastats-gh-dispatch.service",
+      "persistent": false
+    },
+    {
       "name": "metastats-health.service",
       "kind": "service",
       "description": "metastats Health-Probe (API + Supabase) + Auto-Restart",
@@ -557,6 +577,46 @@
       "persistent": false
     },
     {
+      "name": "metastats-pg-backup.service",
+      "kind": "service",
+      "description": "metastats taegliche Sicherung der Box-Datenbank (pg_dump auf das Volume)",
+      "scripts": [
+        "infra/hetzner/metastats-pg-backup.sh"
+      ]
+    },
+    {
+      "name": "metastats-pg-backup.timer",
+      "kind": "timer",
+      "description": "metastats Datenbank-Sicherung taeglich 04:30 UTC",
+      "scripts": [],
+      "onCalendar": [
+        "*-*-* 04:30:00 UTC"
+      ],
+      "interval": [],
+      "activates": "metastats-pg-backup.service",
+      "persistent": false
+    },
+    {
+      "name": "metastats-pg-prune.service",
+      "kind": "service",
+      "description": "metastats alte Sets aus der Box-Datenbank loeschen (woechentlich)",
+      "scripts": [
+        "infra/hetzner/metastats-pg-prune.sh"
+      ]
+    },
+    {
+      "name": "metastats-pg-prune.timer",
+      "kind": "timer",
+      "description": "metastats alte Sets loeschen sonntags 03:00 UTC",
+      "scripts": [],
+      "onCalendar": [
+        "Sun *-*-* 03:00:00 UTC"
+      ],
+      "interval": [],
+      "activates": "metastats-pg-prune.service",
+      "persistent": false
+    },
+    {
       "name": "metastats-phase1-probe.service",
       "kind": "service",
       "description": "metastats Phase-1 Aggregator-Readiness Probe (daily monitoring)",
@@ -651,6 +711,26 @@
       "After": [
         "metastats-daily-crawl.service"
       ]
+    },
+    {
+      "name": "metastats-supa-oldset-prune.service",
+      "kind": "service",
+      "description": "metastats alte Sets aus Supabase archivieren und loeschen (naechtlich)",
+      "scripts": [
+        "infra/hetzner/metastats-supa-oldset-prune.sh"
+      ]
+    },
+    {
+      "name": "metastats-supa-oldset-prune.timer",
+      "kind": "timer",
+      "description": "metastats alte Sets aus Supabase raeumen taeglich 23:30 UTC",
+      "scripts": [],
+      "onCalendar": [
+        "*-*-* 23:30:00 UTC"
+      ],
+      "interval": [],
+      "activates": "metastats-supa-oldset-prune.service",
+      "persistent": false
     },
     {
       "name": "metastats-tft-apex.service",
@@ -907,6 +987,13 @@
       ]
     },
     {
+      "timer": "metastats-gh-dispatch.timer",
+      "activates": "metastats-gh-dispatch.service",
+      "onCalendar": [
+        "*-*-* *:00/5:00 UTC"
+      ]
+    },
+    {
       "timer": "metastats-health.timer",
       "activates": "metastats-health.service",
       "onCalendar": []
@@ -997,6 +1084,20 @@
       ]
     },
     {
+      "timer": "metastats-pg-backup.timer",
+      "activates": "metastats-pg-backup.service",
+      "onCalendar": [
+        "*-*-* 04:30:00 UTC"
+      ]
+    },
+    {
+      "timer": "metastats-pg-prune.timer",
+      "activates": "metastats-pg-prune.service",
+      "onCalendar": [
+        "Sun *-*-* 03:00:00 UTC"
+      ]
+    },
+    {
       "timer": "metastats-phase1-probe.timer",
       "activates": "metastats-phase1-probe.service",
       "onCalendar": [
@@ -1014,6 +1115,13 @@
       "timer": "metastats-position-aggregator.timer",
       "activates": "metastats-position-aggregator.service",
       "onCalendar": []
+    },
+    {
+      "timer": "metastats-supa-oldset-prune.timer",
+      "activates": "metastats-supa-oldset-prune.service",
+      "onCalendar": [
+        "*-*-* 23:30:00 UTC"
+      ]
     },
     {
       "timer": "metastats-tft-apex.timer",

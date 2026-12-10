@@ -17,7 +17,8 @@
 #   3. dieselben Zeilen loeschen; nur wenn Loeschzahl = Dateizeilen → commit,
 #      sonst rollback und Abbruch.
 # Fortschritt in STATE_FILE (Set + naechste Seite). Wechselt das Set, beginnt
-# ein neuer Durchlauf. Laeuft nachts per cron (23:30 UTC), hoert um STOP_UTC auf
+# ein neuer Durchlauf. Laeuft nachts per metastats-supa-oldset-prune.timer (23:30 UTC,
+# bis 10.12.2026 per cron), hoert um STOP_UTC auf
 # und macht in der naechsten Nacht weiter. Pausiert, wenn Supabase langsam
 # antwortet. Fertig = nichts mehr zu tun, der Lauf endet dann sofort.
 #
@@ -68,6 +69,7 @@ maxpage=$(psqlq -c "select (pg_relation_size('$TABLE') / current_setting('block_
 echo "$(date -u +%FT%TZ) Start: Set < $CUR, Seite $page von $maxpage, Schritt $STEP_PAGES"
 
 total=0
+RUN_ID=$(date -u +%Y%m%dT%H%M%SZ)
 while [ "$page" -lt "$maxpage" ]; do
   [ -e "$STATE_DIR/supa-oldset-prune.off" ] && { echo "Notaus gesetzt"; break; }
   [ "$(date -u +%s)" -lt "$deadline" ] || { echo "$(date -u +%FT%TZ) Zeitfenster vorbei"; break; }
@@ -78,7 +80,10 @@ while [ "$page" -lt "$maxpage" ]; do
   fi
 
   next=$(( page + STEP_PAGES ))
-  f="$ARCHIVE_DIR/set_lt${CUR}_p$(printf '%09d' "$page").csv.zst"
+  # Laufstempel im Namen: eine wiederholte Seite (Abbruch nach COMMIT, vor der
+  # Stand-Datei) findet 0 Zeilen und loescht ihre eigene leere Datei — ohne
+  # Stempel ueberschrieb sie vorher das gute Archiv derselben Seite (zstd -f).
+  f="$ARCHIVE_DIR/set_lt${CUR}_p$(printf '%09d' "$page")_${RUN_ID}.csv.zst"
   where="ctid >= '($page,0)'::tid and ctid < '($next,0)'::tid and set_number < $CUR"
   out=$(psql "$DB_CONN" -X -q -A -t -v ON_ERROR_STOP=1 <<SQL
 set lock_timeout = '5s';

@@ -1,0 +1,38 @@
+[Unit]
+Description=metastats taegliche Sicherung der Box-Datenbank (pg_dump auf das Volume)
+
+[Service]
+Type=oneshot
+# Bis 10.12.2026 per Root-Crontab. Skript: infra/hetzner/metastats-pg-backup.sh,
+# rollt apply-units.sh mit dieser Unit aus. Gemessen ~8,5 min (04:30:01 bis
+# 04:38:29, 1,87 GB); 2 h sind die Notbremse gegen einen haengenden Dump.
+TimeoutStartSec=7200
+ExecStart=/usr/local/bin/metastats-pg-backup.sh
+StandardOutput=journal
+StandardError=journal
+
+# --- BEGIN metastats-hardening-floor ---
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# --- END metastats-hardening-floor ---
+# Ausnahmen dieser Unit (stehen bewusst NACH dem Boden — systemd nimmt
+# bei Nicht-Listen-Direktiven die letzte Zuweisung):
+#   Dump-Ablage (700 root) + Sperre .backup.lock. Ohne "-": fehlt das Volume, scheitert die Unit sichtbar statt still.
+ReadWritePaths=/mnt/HC_Volume_105869432/backups

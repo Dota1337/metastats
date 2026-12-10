@@ -1,0 +1,15 @@
+[Unit]
+Description=metastats GitHub-Workflows anstossen alle 5 Minuten
+
+[Timer]
+# Genau auf der 5-Minuten-Grenze: gh-dispatch-due.mjs schaut nur 6 min zurueck
+# (LOOKBACK_MIN), eine Verschiebung um eine Minute kann einen Termin verpassen.
+# Deshalb AccuracySec=1s und keine Zufallsverzoegerung. Kein Nachholen nach
+# einem Neustart, der naechste Takt kommt ohnehin. Bewusst kein Requires= auf
+# den Dienst: das startete ihn beim Einschalten des Timers sofort.
+OnCalendar=*-*-* *:00/5:00 UTC
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

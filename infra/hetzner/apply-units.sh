@@ -172,10 +172,10 @@ for u in "${units[@]}"; do
   changed=$((changed + 1))
 done
 
-# --all: auch die Hilfsskripte, die keine Unit startet (Cron: pg-backup,
-# pg-prune, supa-oldset-prune). Der Vertrag box/dienst-dateien vergleicht alle
-# metastats-*.sh — ohne diesen Schritt gaebe es fuer die Cron-Skripte keinen
-# Weg auf die Box ausser scp von Hand.
+# --all: auch Hilfsskripte, die keine Unit startet. Seit 10.12.2026 starten
+# Timer-Units pg-backup, pg-prune und supa-oldset-prune (vorher cron), ihre
+# Skripte kommen also schon ueber apply_helpers mit der Unit. Der Vertrag
+# box/dienst-dateien vergleicht alle metastats-*.sh.
 if [ "$ALL" = 1 ]; then
   for f in "$DIR"/metastats-*.sh; do
     [ -e "$f" ] || continue

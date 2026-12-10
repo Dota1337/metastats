@@ -2,8 +2,9 @@
 set -euo pipefail
 # Daily pg_dump backup auf das Hetzner-Volume.
 #
-# Lebt auf der Box in /usr/local/bin/metastats-pg-backup.sh, getriggert via
-# Cron oder systemd-Timer (siehe Memory reference_tft_pipeline_ops.md).
+# Lebt auf der Box in /usr/local/bin/metastats-pg-backup.sh, gestartet seit
+# 10.12.2026 von metastats-pg-backup.timer (04:30 UTC, vorher Root-Crontab).
+# apply-units.sh metastats-pg-backup rollt Unit und Skript zusammen aus.
 #
 # WICHTIG (Memory reference_tft_pipeline_ops.md Mai 2026 + Vorfall 2026-06-25):
 # Die Reihenfolge `find` VOR `pg_dump` ist KRITISCH. Frühere Variante hatte

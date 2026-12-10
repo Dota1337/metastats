@@ -1,0 +1,12 @@
+[Unit]
+Description=metastats alte Sets loeschen sonntags 03:00 UTC
+
+[Timer]
+# Zeit wie vorher in der Root-Crontab. Kein Nachholen nach einem Neustart: ein
+# nachgeholter Lauf fiele mitten in den Tageslauf. Kein Requires= auf den Dienst.
+OnCalendar=Sun *-*-* 03:00:00 UTC
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

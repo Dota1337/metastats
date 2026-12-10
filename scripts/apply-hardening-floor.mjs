@@ -74,6 +74,27 @@ const EXCEPTIONS = {
   'metastats-health.service': [
     ['StateDirectory=metastats-health', 'Health-State.'],
   ],
+  // Bis 10.12.2026 Zeitplaene in cron (nur auf der Box). Unter dem vollen
+  // Boden gemessen: sudo -u postgres pg_dump laeuft (Wechsel root → postgres
+  // ist ein Rechte-Abbau, NoNewPrivileges sperrt ihn nicht).
+  'metastats-gh-dispatch.service': [
+    ['StateDirectory=metastats',
+      'gh-dispatch.json (Stand je Termin) + Notaus gh-dispatch.off in /var/lib/metastats.'],
+  ],
+  'metastats-pg-backup.service': [
+    ['ReadWritePaths=/mnt/HC_Volume_105869432/backups',
+      'Dump-Ablage (700 root) + Sperre .backup.lock. Ohne "-": fehlt das Volume, scheitert die Unit sichtbar statt still.'],
+  ],
+  'metastats-pg-prune.service': [
+    ['ReadWritePaths=/run/lock',
+      'flock auf /run/lock/metastats-pg-prune.lock — sonst EROFS beim Anlegen, und der Lauf endet vor dem ersten Loeschen.'],
+  ],
+  'metastats-supa-oldset-prune.service': [
+    ['StateDirectory=metastats',
+      'Fortschritt supa-oldset-prune.state, Sperre und Notaus in /var/lib/metastats.'],
+    ['ReadWritePaths=/mnt/HC_Volume_105869432/archiv-tabellen',
+      'Archiv der geloeschten Supabase-Zeilen (CSV + zstd), vor jedem Loeschen geschrieben und gezaehlt.'],
+  ],
   'metastats-build-check.service': [
     ['StateDirectory=metastats-health',
       'build-check-state.json. Ohne beschreibbares Ziel faellt das Script auf einen relativen Pfad im WorkingDirectory zurueck — und den raeumt der naechste git-Deploy weg.'],

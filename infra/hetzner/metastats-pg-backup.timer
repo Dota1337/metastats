@@ -1,0 +1,13 @@
+[Unit]
+Description=metastats Datenbank-Sicherung taeglich 04:30 UTC
+
+[Timer]
+# Zeit wie vorher in der Root-Crontab. Kein Nachholen nach einem Neustart
+# (wie cron); ein ausgefallener Tag meldet box/datenbank-sicherung nach 30 h.
+# Kein Requires= auf den Dienst: das startete die Sicherung beim Einschalten.
+OnCalendar=*-*-* 04:30:00 UTC
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

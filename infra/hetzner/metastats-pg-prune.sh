@@ -13,9 +13,9 @@
 # NOTE: this only reclaims OLD-set data. It does NOT bound current-set growth
 # from cold-fills (kr/vn2) — that's governed by --max-cold-ids in the collector.
 #
-# Installed at /usr/local/bin/metastats-pg-prune.sh, run weekly via cron.
-# NICHT automatisch ausgerollt (deploy-hetzner kopiert nur scripts/): nach
-# einer Aenderung von Hand nach /usr/local/bin kopieren.
+# Installed at /usr/local/bin/metastats-pg-prune.sh, gestartet seit 10.12.2026
+# von metastats-pg-prune.timer (So 03:00 UTC, vorher Root-Crontab). Nicht vom
+# Deploy ausgerollt: apply-units.sh metastats-pg-prune bringt Unit + Skript.
 set -euo pipefail
 
 # Sperre fuer den ganzen Lauf (08.11.2026). Vorher hielt pg_try_advisory_lock

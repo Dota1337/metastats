@@ -1,0 +1,13 @@
+[Unit]
+Description=metastats alte Sets aus Supabase raeumen taeglich 23:30 UTC
+
+[Timer]
+# Zeit wie vorher in cron.d. NIE nachholen: das Skript setzt bei einem Start
+# nach 04:30 das Ende auf 04:30 am Folgetag und loeschte dann bis zu 18 h
+# tagsueber gegen die Besucher-Datenbank. Kein Requires= auf den Dienst.
+OnCalendar=*-*-* 23:30:00 UTC
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

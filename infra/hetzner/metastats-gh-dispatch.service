@@ -1,0 +1,45 @@
+[Unit]
+Description=metastats faellige GitHub-Workflows puenktlich anstossen (workflow_dispatch)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/metastats-crawler
+EnvironmentFile=/etc/metastats-crawler/env
+# Bis 10.12.2026 per /etc/cron.d/metastats-gh-dispatch. Liest die cron:-Zeilen
+# der Workflow-Dateien im Box-Checkout und stoesst Faelliges an
+# (scripts/gh-dispatch-due.mjs). Exit 1, solange ein faelliger Anstoss
+# gescheitert ist und noch kein spaeterer geklappt hat — dann steht die Unit
+# auf failed, und box/fehlgeschlagene-dienste sieht einen Dauerfehler.
+# 4 min: schlimmster Fall 8 Workflows x 2 Abfragen x 20 s Frist.
+TimeoutStartSec=240
+ExecStart=/usr/bin/node scripts/gh-dispatch-due.mjs
+StandardOutput=journal
+StandardError=journal
+
+# --- BEGIN metastats-hardening-floor ---
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# --- END metastats-hardening-floor ---
+# Ausnahmen dieser Unit (stehen bewusst NACH dem Boden — systemd nimmt
+# bei Nicht-Listen-Direktiven die letzte Zuweisung):
+#   gh-dispatch.json (Stand je Termin) + Notaus gh-dispatch.off in /var/lib/metastats.
+StateDirectory=metastats

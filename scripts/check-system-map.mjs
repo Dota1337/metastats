@@ -165,6 +165,8 @@ const NO_CONTRACT_NEEDED = new Set([
   'metastats-daily-crawl-watchdog.service',   // Überwachung
   'metastats-marketvalue-watchdog.service',   // Überwachung
   'metastats-build-check.service',            // prüft den Vercel-Build
+  'metastats-gh-dispatch.service',            // stößt Workflows an; Fehlschlag meldet box/fehlgeschlagene-dienste
+  'metastats-supa-oldset-prune.service',      // Aufräumen; Fehlschlag meldet box/fehlgeschlagene-dienste
   'metastats-phase1-probe.service',           // Diagnose-Sonde
   'metastats-daily-crawl-catchup.service',    // Hilfsjob, startet nur den Crawl neu
   'metastats-daily-crawl-resume.service',     // Hilfsjob, deckt derselbe Vertrag ab

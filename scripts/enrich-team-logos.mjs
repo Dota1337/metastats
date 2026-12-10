@@ -2,12 +2,19 @@
  * Enriches pro-teams.json with team logos from multiple sources:
  * 1. LoL Esports API (official team images)
  * 2. Leaguepedia (team logos from wiki)
+ *
+ * Laeuft im Wochenlauf nach crawl-pro-teams.mjs (pro-teams-weekly.yml). Nur
+ * ergaenzen: Teams mit Logo bleiben, updatedAt gehoert dem Crawl, Datei
+ * einzeilig wie vom Crawl. Fehler → Exit 1, der Lauf spielt den Stand davor
+ * zurueck. Leaguepedia-Logos nur nach Bild-Pruefung (fehlende Dateien liefern
+ * dort ein graues Platzhalterbild); kein unscharfer Namensabgleich mehr — er
+ * gab z. B. Akademie-Teams das Logo des Haupt-Teams.
  */
 
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { fandomImageUrl } from './lib/fandom-image.mjs';
+import { checkFandomImage, fandomImageUrl } from './lib/fandom-image.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ESPORTS_KEY = process.env.LOLESPORTS_API_KEY || '';
@@ -150,19 +157,11 @@ async function main() {
     // Try Esports API first (better quality)
     let logo = esportsLogos[shortLC] || esportsLogos[nameLC] || esportsLogos[idLC];
 
-    // Try Leaguepedia as fallback
+    // Try Leaguepedia as fallback — nur ein echtes Bild (404 = Platzhalter).
     if (!logo) {
-      logo = leaguepediaLogos[nameLC] || leaguepediaLogos[shortLC];
-    }
-
-    // Try fuzzy matching for common name variations
-    if (!logo) {
-      for (const [key, url] of Object.entries(esportsLogos)) {
-        if (nameLC.includes(key) || key.includes(nameLC)) {
-          logo = url;
-          break;
-        }
-      }
+      const lp = leaguepediaLogos[nameLC] || leaguepediaLogos[shortLC];
+      if (lp && await checkFandomImage(lp) === 'ok') logo = lp;
+      if (lp) await sleep(200);
     }
 
     if (logo) {
@@ -171,9 +170,8 @@ async function main() {
     }
   }
 
-  // Save
-  data.updatedAt = new Date().toISOString();
-  fs.writeFileSync(teamsPath, JSON.stringify(data, null, 2));
+  // Save — einzeilig wie der Crawl, updatedAt bleibt (gehoert dem Crawl).
+  fs.writeFileSync(teamsPath, JSON.stringify(data));
 
   const withLogo = data.teams.filter(t => t.logo && t.logo.startsWith('http'));
   const withoutLogo = data.teams.filter(t => !t.logo || !t.logo.startsWith('http'));
@@ -187,4 +185,4 @@ async function main() {
   }
 }
 
-main().catch(console.error);
+main().catch(e => { console.error(e); process.exit(1); });

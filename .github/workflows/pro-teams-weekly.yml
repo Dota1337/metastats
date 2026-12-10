@@ -8,8 +8,14 @@ name: Pro-Teams weekly
 # 03.08.2026 unbemerkt still, waehrend die Seiten sie weiter ausgeliefert
 # haben. Aufgefallen ist das erst durch den Systemkarten-Check.
 #
-# Keine Secrets noetig: das Script zieht aus der oeffentlichen Leaguepedia-
-# Cargo-API und liest public/pro-players.json aus dem Repo.
+# Ablauf (seit 10.12.2026): Crawl (oeffentliche Leaguepedia-Cargo-API, liest
+# public/pro-players.json, ohne Schluessel) → Sicherung → Teamlogos →
+# Kaderbilder (lolesports + Leaguepedia; LOLESPORTS_API_KEY nur in diesen zwei
+# Schritten) → Gatter gegen den Stand nach dem Crawl → Commit. Die beiden
+# Anreicherungen liefen vorher in keinem Zeitplan; jeder Crawl verlor die
+# Bilder frisch gebauter Kader wieder (scripts/lib/pro-team-images.mjs).
+# Scheitert eine Anreicherung oder das Gatter, geht der Stand davor raus, die
+# Crawl-Daten kommen trotzdem an, und der Lauf endet rot (Fehler-Melder).
 
 on:
   schedule:
@@ -30,8 +36,9 @@ concurrency:
 jobs:
   crawl:
     runs-on: ubuntu-latest
-    # Der Lauf zieht ~96k Ergebniszeilen in ~190 Batches; 60 Min ist reichlich.
-    timeout-minutes: 60
+    # Crawl ~96k Ergebniszeilen in ~190 Batches, dazu Logos (<= 15 Min) und
+    # Kaderbilder (<= 25 Min).
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
 
@@ -47,6 +54,47 @@ jobs:
         # vorigen Stands faellt (Populations-Floor) — ein rate-limitierter
         # Lauf ueberschreibt die Live-Daten also nicht mit Muell.
         run: node scripts/crawl-pro-teams.mjs
+
+      - name: Stand nach dem Crawl sichern
+        run: cp public/pro-teams.json "$RUNNER_TEMP/pro-teams.crawl.json"
+
+      - name: Teamlogos ergaenzen
+        id: logos
+        continue-on-error: true
+        timeout-minutes: 15
+        env:
+          LOLESPORTS_API_KEY: ${{ secrets.LOLESPORTS_API_KEY }}
+        run: node scripts/enrich-team-logos.mjs
+
+      - name: Logos zuruecknehmen (Schritt gescheitert)
+        if: steps.logos.outcome != 'success'
+        run: cp "$RUNNER_TEMP/pro-teams.crawl.json" public/pro-teams.json
+
+      - name: Stand nach den Logos sichern
+        run: cp public/pro-teams.json "$RUNNER_TEMP/pro-teams.logos.json"
+
+      - name: Kaderbilder ergaenzen
+        id: images
+        continue-on-error: true
+        timeout-minutes: 25
+        env:
+          LOLESPORTS_API_KEY: ${{ secrets.LOLESPORTS_API_KEY }}
+        run: node scripts/enrich-roster-images.mjs
+
+      - name: Kaderbilder zuruecknehmen (Schritt gescheitert)
+        if: steps.images.outcome != 'success'
+        run: cp "$RUNNER_TEMP/pro-teams.logos.json" public/pro-teams.json
+
+      - name: Gatter gegen den Stand nach dem Crawl
+        id: gate
+        continue-on-error: true
+        # Nur ergaenzen: gleiche Teams und Kader, nicht weniger Logos/Bilder,
+        # keine Dateinamen, updatedAt vom Crawl, Datei einzeilig.
+        run: node scripts/pro-teams-enrich-gate.mjs "$RUNNER_TEMP/pro-teams.crawl.json" public/pro-teams.json
+
+      - name: Stand nach dem Crawl zurueckspielen (Gatter verletzt)
+        if: steps.gate.outcome != 'success'
+        run: cp "$RUNNER_TEMP/pro-teams.crawl.json" public/pro-teams.json
 
       - name: Aenderungen committen
         run: |
@@ -67,3 +115,10 @@ jobs:
             # und ein dreimal gescheiterter Push meldet einen gruenen Lauf.
             [ -n "$pushed" ] || { echo "Push nach 3 Versuchen fehlgeschlagen"; exit 1; }
           fi
+
+      - name: Anreicherung gescheitert → Lauf rot
+        if: steps.logos.outcome != 'success' || steps.images.outcome != 'success' || steps.gate.outcome != 'success'
+        run: |
+          echo "Logos: ${{ steps.logos.outcome }}, Kaderbilder: ${{ steps.images.outcome }}, Gatter: ${{ steps.gate.outcome }}"
+          echo "Die Crawl-Daten sind committet, die Anreicherung nicht (oder nur bis zum gescheiterten Schritt)."
+          exit 1

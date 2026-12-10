@@ -6,12 +6,17 @@
  * Source B (fallback): Leaguepedia Cargo `Players.Image` -> Fandom imageinfo API
  *   for staff, subs, and Tier-2/3 teams.
  *
- * Only fills missing `image` fields; never overwrites existing values.
+ * Only fills missing `image` fields; never overwrites a real photo.
+ * Ein blosser Dateiname gilt als fehlend, ein grauer Ersatzkopf von lolesports
+ * (default-headshot/silhouette) ebenso: er wird durch ein echtes Foto ersetzt,
+ * und neu geschrieben wird nie einer. updatedAt gehoert dem Crawl
+ * (pro-teams-weekly.yml: crawl → Logos → Kaderbilder → Gatter).
  */
 
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { isImageUrl, isPlaceholderImage, isRealImage } from './lib/pro-team-images.mjs';
 
 const ESPORTS_KEY = process.env.LOLESPORTS_API_KEY || '';
 if (!ESPORTS_KEY) {
@@ -156,7 +161,7 @@ async function main() {
 
   console.log('=== Roster Image Enrichment ===\n');
   const totalRoster = data.teams.reduce((s, t) => s + (t.roster || []).length, 0);
-  const startWithImg = data.teams.reduce((s, t) => s + (t.roster || []).filter((m) => m.image).length, 0);
+  const startWithImg = data.teams.reduce((s, t) => s + (t.roster || []).filter((m) => isImageUrl(m.image)).length, 0);
   console.log(`Start: ${startWithImg}/${totalRoster} mit Bild\n`);
 
   // === Phase 1: Esports API ===
@@ -173,9 +178,9 @@ async function main() {
       esportsMap.get(normalize(team.short));
     if (!candidate) continue;
     for (const m of (team.roster || [])) {
-      if (m.image) continue;
+      if (isRealImage(m.image)) continue;
       const url = candidate.get(normalize(m.name));
-      if (url) {
+      if (isRealImage(url)) {
         m.image = url;
         filledA++;
       }
@@ -188,7 +193,7 @@ async function main() {
   let filledB = 0;
   let lpQueries = 0;
   for (const team of data.teams) {
-    const missing = (team.roster || []).filter((m) => !m.image);
+    const missing = (team.roster || []).filter((m) => !isRealImage(m.image));
     if (missing.length === 0) continue;
 
     const players = await lpPlayersForTeam(team.name);
@@ -209,7 +214,7 @@ async function main() {
 
     for (const m of missing) {
       const url = lpMap.get(normalize(m.name));
-      if (url) {
+      if (isRealImage(url)) {
         m.image = url;
         filledB++;
       }
@@ -224,17 +229,17 @@ async function main() {
   }
   console.log(`  +${filledB} Bilder von Leaguepedia\n`);
 
-  // === Save ===
-  data.updatedAt = new Date().toISOString();
+  // === Save === (updatedAt bleibt, gehoert dem Crawl)
   fs.writeFileSync(filePath, JSON.stringify(data));
 
-  const endWithImg = data.teams.reduce((s, t) => s + (t.roster || []).filter((m) => m.image).length, 0);
-  console.log(`Fertig! ${endWithImg}/${totalRoster} mit Bild (+${endWithImg - startWithImg})`);
+  const endWithImg = data.teams.reduce((s, t) => s + (t.roster || []).filter((m) => isImageUrl(m.image)).length, 0);
+  const endPlaceholders = data.teams.reduce((s, t) => s + (t.roster || []).filter((m) => isPlaceholderImage(m.image)).length, 0);
+  console.log(`Fertig! ${endWithImg}/${totalRoster} mit Bild (+${endWithImg - startWithImg}), davon ${endPlaceholders} Ersatzkoepfe`);
 
   console.log('\n=== Top 30 Image Coverage ===');
   for (const t of data.teams.slice(0, 30)) {
     const all = (t.roster || []).length;
-    const imgs = (t.roster || []).filter((m) => m.image).length;
+    const imgs = (t.roster || []).filter((m) => isImageUrl(m.image)).length;
     console.log(`  ${t.name.padEnd(32)} ${imgs}/${all}`);
   }
 }

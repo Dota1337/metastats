@@ -1317,7 +1317,11 @@
         "0 4 * * 1"
       ],
       "scripts": [
-        "scripts/crawl-pro-teams.mjs"
+        "scripts/lib/pro-team-images.mjs",
+        "scripts/crawl-pro-teams.mjs",
+        "scripts/enrich-team-logos.mjs",
+        "scripts/enrich-roster-images.mjs",
+        "scripts/pro-teams-enrich-gate.mjs"
       ],
       "manualDispatch": true,
       "onPush": false

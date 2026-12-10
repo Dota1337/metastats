@@ -4,6 +4,7 @@
  */
 
 import { fandomImageUrl, checkFandomImage, repairFlatFandomLogos } from './lib/fandom-image.mjs';
+import { carryRosterImages } from './lib/pro-team-images.mjs';
 
 const CARGO_API = 'https://lol.fandom.com/wiki/Special:CargoExport';
 
@@ -169,6 +170,8 @@ async function main() {
       isPlayer: cat.isPlayer,
       order: cat.order,
       country: p.Country || '',
+      // Nur ein Dateiname, keine Adresse — carryRosterImages unten ersetzt ihn
+      // durch das Bild der Vorwoche oder null (enrich-roster-images fuellt).
       image: p.Image || null,
       // Check if validated by tournament roster
       inTournamentRoster: tournamentRosters[team]?.has(name.toLowerCase()) || false,
@@ -487,6 +490,9 @@ async function main() {
       rosterSource = 'preserved-from-existing';
       console.log(`  [PRESERVE] ${name}: kept ${existing.roster.length} existing members (no Leaguepedia data)`);
     }
+
+    // Bilder der Vorwoche behalten, Dateinamen nie ausliefern (Seite zeigte „?").
+    finalRoster = carryRosterImages(finalRoster, existing?.roster);
 
     // Trust existing logo/short over hardcoded meta — existing came from enrich-team-logos
     // and has been manually verified over many commits (commits 7a632e3, fead011).

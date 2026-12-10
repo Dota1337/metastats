@@ -65,7 +65,8 @@ const metOnce = quietPrev && quietPrev.set === quietSet ? (quietPrev.met || {}) 
 const results = [];
 for (const c of contracts) {
   const t0 = Date.now();
-  const res = { ...(await checkContract(c, { day, metOnce: Boolean(metOnce[c.id]) })), ms: Date.now() - t0 };
+  // writeState: Vertraege mit eigener Merk-Datei (unit-drift) schreiben nur im Dienstlauf.
+  const res = { ...(await checkContract(c, { day, metOnce: Boolean(metOnce[c.id]), writeState: Boolean(OUT_PATH) })), ms: Date.now() - t0 };
   results.push(res);
   if (OUT_PATH) console.error(`[vertrag] ${res.id} ${res.status} ${res.ms} ms`);
 }

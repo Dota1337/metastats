@@ -55,7 +55,11 @@ on:
       - 'public/tft-graph-*.json'
       - 'public/tft-set.json'
       - 'infra/contracts.json'
-      - 'infra/hetzner/remote-deploy.sh'
+      # Ganz infra/hetzner, nicht nur remote-deploy.sh: der Vertrag
+      # box/dienst-dateien vergleicht /etc mit dem Box-Checkout, und eine reine
+      # Unit-Aenderung kam sonst nie dort an (10.12.2026). Ausgerollt wird
+      # dadurch nichts — Units bleiben Handarbeit (apply-units.sh).
+      - 'infra/hetzner/**'
       - '.github/workflows/deploy-hetzner.yml'
   workflow_dispatch: {}
 

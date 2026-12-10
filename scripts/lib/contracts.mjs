@@ -16,7 +16,7 @@
  * Box sind. Sonst würden wir lokal Supabase messen und Hetzner draufschreiben.
  */
 
-import { readFileSync, existsSync, readdirSync, statSync, statfsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, statSync, statfsSync, lstatSync, readlinkSync, writeFileSync, renameSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -1003,6 +1003,7 @@ async function runCheck(c, ctx = {}) {
     if (c.type === 'backup-file') return checkBackupFile(c, r);
     if (c.type === 'disk-free') return checkDiskFree(c, r);
     if (c.type === 'failed-units') return checkFailedUnits(c, r);
+    if (c.type === 'unit-drift') return await checkUnitDrift(c, r, ctx);
     if (c.type === 'set-abschluss') return await checkSetAbschluss(c, r);
 
     if (c.backend === 'hetzner' && !isOnBox()) {
@@ -2231,6 +2232,71 @@ function checkFailedUnits(c, r) {
   // Ohne Journal ist die Serien-Regel blind: rot bleibt rot, sonst error.
   if (series === null && v.status === 'ok') return r('error', 'Journal nicht lesbar (Serien-Regel ungeprueft)');
   return r(v.status, v.detail);
+}
+
+// --- Dienst-Dateien Server = Projekt (unit-drift, 10.12.2026) --------------
+// Bewertung und Begruendung in scripts/lib/unit-drift.mjs; hier nur Lesen.
+// Vergleichsbasis ist der Box-Checkout (deploy-hetzner.yml zieht infra/hetzner
+// seit 10.12. mit). Karenz: rot erst, wenn dieselbe Abweichung schon im letzten
+// Dienstlauf da war — gemerkt in c.stateFile, geschrieben nur mit --out.
+async function checkUnitDrift(c, r, ctx = {}) {
+  if (!isOnBox()) return r('skipped', 'nur auf der Hetzner-Box prüfbar');
+  const ud = await import('./unit-drift.mjs');
+  const dir = resolve(REPO_ROOT, 'infra', 'hetzner');
+  const repoFiles = readdirSync(dir, { withFileTypes: true }).filter((d) => d.isFile()).map((d) => d.name);
+  const units = repoFiles.filter((f) => ud.UNIT_FILE.test(f));
+  if (units.length < 10) return r('error', `nur ${units.length} Units im Repo-Checkout — unvollstaendig?`);
+
+  if (c.check === 'zustand') {
+    const out = execFileSync('systemctl', ['show', ...units, '-p', 'Id', '-p', 'LoadState', '-p', 'UnitFileState', '-p', 'DropInPaths', '-p', 'NeedDaemonReload'], {
+      encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const show = ud.parseShow(out);
+    const res = ud.evaluateState({
+      boxOnly: readdirSync(ud.UNIT_DIR).filter((f) => ud.BOX_UNIT.test(f) && !units.includes(f)),
+      timersOff: ud.timersOff(show, units.filter((u) => u.endsWith('.timer')), c.disabledOk || []),
+      dropIns: units.filter((u) => (show.get(u)?.DropInPaths || '').trim()),
+      needReload: units.filter((u) => show.get(u)?.NeedDaemonReload === 'yes'),
+    });
+    return r(res.status, res.detail);
+  }
+
+  if (c.check !== 'dateien') return r('error', `unbekannter check "${c.check}"`);
+  const pairs = [
+    ...units.map((f) => ({ name: f, repo: f, dst: join(ud.UNIT_DIR, f) })),
+    // Skripte streng: ein # kann dort Inhalt eines Heredocs sein.
+    ...repoFiles.filter((f) => ud.HELPER_FILE.test(f)).map((f) => ({ name: f, repo: f, dst: join(ud.HELPER_DIR, f), strict: true })),
+    ...ud.sysfilesFrom(readFileSync(join(dir, 'apply-units.sh'), 'utf8')).map((s) => ({ name: s.repo, ...s })),
+    ...(c.files || []).map((s) => ({ name: s.repo, ...s })),
+  ];
+  const readBox = (dst) => {
+    let st;
+    try { st = lstatSync(dst); } catch { return { kind: 'missing' }; }
+    if (st.isSymbolicLink()) {
+      const target = readlinkSync(dst);
+      return target === '/dev/null' ? { kind: 'masked' } : { kind: 'link', target };
+    }
+    return { kind: 'file', text: readFileSync(dst, 'utf8') };
+  };
+  const items = pairs.map((p) => {
+    const repoText = readFileSync(join(dir, p.repo), 'utf8');
+    const box = readBox(p.dst);
+    let result = ud.compareFile({ repoText, box });
+    if (p.strict && result === 'comments') result = 'differs';
+    return { name: p.name, result, key: ud.driftKey({ name: p.name, repoText, box }) };
+  });
+
+  let seen = new Set();
+  try {
+    if (c.stateFile && existsSync(c.stateFile)) seen = new Set(JSON.parse(readFileSync(c.stateFile, 'utf8')).keys || []);
+  } catch { /* kaputt = leer: mehr Karenz, nie falsches Rot */ }
+  const res = ud.evaluateFiles(items, seen);
+  if (ctx.writeState && c.stateFile) {
+    const tmp = `${c.stateFile}.tmp`;
+    writeFileSync(tmp, `${JSON.stringify({ at: new Date().toISOString(), keys: res.keys })}\n`);
+    renameSync(tmp, c.stateFile);
+  }
+  return r(res.status, res.detail);
 }
 
 async function checkBoxMain(c, r) {

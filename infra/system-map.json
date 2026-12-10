@@ -1856,7 +1856,9 @@
       "box/platz-systemplatte"
     ],
     "infra/hetzner/apply-units.sh": [
-      "box/fehlgeschlagene-dienste"
+      "box/fehlgeschlagene-dienste",
+      "box/dienst-dateien",
+      "box/dienst-zustand"
     ],
     "supabase/migrations/0128_tft_set_lock.sql": [
       "set-abschluss/sperre"

@@ -13,14 +13,14 @@ import type { CompFamily } from '../../../components/tft/CompFamilyRow';
 import { useI18n, type TranslationKey } from '../../../lib/i18n';
 import { tftChampionTileUrl, tftLabel, tftTraitDisplayName, type TftAssetsBundle } from '../../../lib/tft-cdragon';
 import { namedCarries } from '../../../lib/tft-comp-roles';
-import { dedupeByCarry, familyCost, visibleFamilies, familyLinkKey, type CompApiRow, type CompSortBy } from '../../../lib/tft-comp-families';
+import { dedupeByCarry, familyCost, visibleFamilies, familyLinkKey, type CompSortBy } from '../../../lib/tft-comp-families';
 import type { PatchDeltaPair, PatchDeltaStart } from '../../../lib/tft-patch-delta';
 import { deltaTooltip } from '../../../components/tft/PatchDeltaCell';
 import { compPath } from '../../../lib/tft-comp-path';
 import { costColor, HEX_CLIP } from '../../../lib/tft-ui';
 import { familyTierLetter, TIER_COLORS, TIER_NONE_COLOR, TIER_TOOLTIP_KEY, type TierLetter } from '../../../lib/tft-tier-letter';
 import { atlasRows, type AtlasGroup } from '../../../lib/tft-atlas-core';
-import type { StatsInitial } from '../../../lib/seo/initial-data';
+import type { CompsStartData } from '../../../lib/tft-comps-start-pack';
 import { tipAttrs, tipEnabled } from '../../../lib/tft-tip';
 import UnitUnlockLock from '../../../components/tft/UnitUnlockLock';
 import type { Filters } from '../../../lib/tft-filters';
@@ -47,7 +47,7 @@ export default function AtlasClient({ initialFilters, initial, initialDelta = nu
   // Vom Server (page.tsx): Filter aus der Adresse + Standard-Rang, dazu die
   // Zeilen der 40 gezeigten Familien, falls der Zwischenstand sie hatte.
   initialFilters: Filters;
-  initial: StatsInitial<CompApiRow> | null;
+  initial: CompsStartData | null;
   // Vorpatch-Vergleich dieser Familien (Pfeile im ersten HTML).
   initialDelta?: PatchDeltaStart | null;
   // Ansicht aus der Adresse (?group=tier), damit das erste HTML schon stimmt.

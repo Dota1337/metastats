@@ -31,7 +31,9 @@ import { compactDeltaRows, loadPatchDeltaBlobs } from '../patch-delta-server';
 import { filtersFromSearchParams, filtersToApiQueryString, filtersDataKey, type Filters, type PatchInfo } from '../tft-filters';
 import { sortUnitsRareLast } from '../tft-list-sort';
 import { parseClusterKey } from '../tft-cluster';
-import { dataEndOf, leanCompRow, shownFamilyRows, type CompApiRow } from '../tft-comp-families';
+import { dataEndOf, shownFamilyRows, type CompApiRow } from '../tft-comp-families';
+import { componentCheckFromItems } from '../tft-comp-roles';
+import { startCompRow } from '../tft-comps-start-pack';
 import { listPayloadWithCatalog } from '../tft-comp-catalog-resolver';
 import { tftAssetsForLang, type TftAssetsBundle } from '../tft-cdragon';
 import { heroAugmentIdsFor } from '../tft-hero-augments';
@@ -333,9 +335,10 @@ export function compsStart<Row extends CompApiRow>(sp: URLSearchParams): Promise
     // in 48 Filter-Kombinationen x 5 Sortierungen). shownFamilyRows prueft das
     // bei jedem Aufruf nach; weicht es ab, keine Startdaten.
     // Geprueft wird auf den schlanken Zeilen — genau denen, die der Browser
-    // bekommt.
+    // bekommt (startCompRow; gepackt wird erst an der Seite, packCompsStart).
     prepare: (rows, bundle) => {
-      const shown = shownFamilyRows(rows, bundle, leanCompRow);
+      const isComponent = componentCheckFromItems(bundle.items);
+      const shown = shownFamilyRows(rows, bundle, row => startCompRow(row, isComponent));
       if (!shown) {
         console.warn('[seo] Comps-Startdaten: Teilmenge zeigt andere Familien als die volle Liste — ohne Startdaten');
         return null;

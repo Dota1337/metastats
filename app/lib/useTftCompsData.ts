@@ -32,7 +32,7 @@ import {
   type Filters,
   type PatchInfo,
 } from './tft-filters';
-import type { StatsInitial } from './seo/initial-data';
+import { unpackCompsStart, type CompsStartData } from './tft-comps-start-pack';
 import { releaseStatsPending } from './seo/stats-pending';
 import { loadTftAssets, type TftAssetsBundle } from './tft-cdragon';
 import { heroPatch } from './tft-patch-label';
@@ -64,10 +64,11 @@ interface Loaded {
 }
 
 
-export function useTftCompsData({ initialFilters, initial = null, wantFull = false, deltaAlways = false, initialDelta = null, extraQuery = '' }: {
+export function useTftCompsData({ initialFilters, initial: initialData = null, wantFull = false, deltaAlways = false, initialDelta = null, extraQuery = '' }: {
   /** Liste: Filter der Server-Ansicht (Adresse + vom Server bestimmter Rang). */
   initialFilters?: Filters;
-  initial?: StatsInitial<CompApiRow> | null;
+  /** Startdaten der Server-Seite, gepackt (tft-comps-start-pack). */
+  initial?: CompsStartData | null;
   /** Die Seite braucht die volle Liste (Suche, Vergleich aus der Adresse). */
   wantFull?: boolean;
   /** Uebersicht: Vorpatch-Vergleich immer (User 18.10.2026), nicht nur mit Δ-Filter. */
@@ -80,6 +81,8 @@ export function useTftCompsData({ initialFilters, initial = null, wantFull = fal
 } = {}) {
   const searchParams = useSearchParams();
   const pathname = usePathname();
+  // Einmal auspacken; die Prop aendert sich nach dem Mount nicht.
+  const initial = useMemo(() => unpackCompsStart(initialData), [initialData]);
 
   // Uebersicht ohne Server-Filter: wie bisher aus der Adresse; gespeicherte
   // Filter holt der Init-Effekt unten.

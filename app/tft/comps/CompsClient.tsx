@@ -15,11 +15,11 @@ import TftHero from '../../components/tft/TftHero';
 import AdvancedCompFilters from '../../components/tft/AdvancedCompFilters';
 import {
   visibleFamilies as pickVisibleFamilies, chipsFromParams, chipsToQuery, compSearchOptions, knownChips,
-  type CompApiRow, type CompSearchChip, type CompSortBy,
+  type CompSearchChip, type CompSortBy,
 } from '../../lib/tft-comp-families';
 import CompSearchBox from '../../components/tft/CompSearchBox';
 import type { Filters } from '../../lib/tft-filters';
-import type { StatsInitial } from '../../lib/seo/initial-data';
+import type { CompsStartData } from '../../lib/tft-comps-start-pack';
 import { useTftCompsData } from '../../lib/useTftCompsData';
 import CompFamilyListHeader from '../../components/tft/CompFamilyListHeader';
 import { tipAttrs } from '../../lib/tft-tip';
@@ -35,7 +35,7 @@ export default function CompsClient({ initialFilters, initial }: {
   // Zeilen der 40 gezeigten Familien, falls der Zwischenstand sie hatte.
   // Server und erstes Client-Rendern nutzen dieselben Werte.
   initialFilters: Filters;
-  initial: StatsInitial<CompApiRow> | null;
+  initial: CompsStartData | null;
 }) {
   const { t, lang } = useI18n();
   const searchParams = useSearchParams();

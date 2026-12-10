@@ -1,4 +1,5 @@
 import { compsStart, toSearchParams } from '../../lib/seo/initial-data';
+import { packCompsStart } from '../../lib/tft-comps-start-pack';
 import { STATS_PENDING_CSS } from '../../lib/seo/stats-pending';
 import type { CompApiRow } from '../../lib/tft-comp-families';
 import CompsClient from './CompsClient';
@@ -18,7 +19,7 @@ export default async function Page({ searchParams }: {
           Vorab-Skript im Wurzel-Layout ein Merkmal gesetzt hat. Als roher Text,
           damit die Anfuehrungszeichen im Selektor unveraendert ankommen. */}
       <style dangerouslySetInnerHTML={{ __html: STATS_PENDING_CSS }} />
-      <CompsClient initialFilters={start.filters} initial={start.data} />
+      <CompsClient initialFilters={start.filters} initial={packCompsStart(start.data)} />
     </>
   );
 }

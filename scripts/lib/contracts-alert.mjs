@@ -25,8 +25,20 @@ import { assignOwner, sameLogin } from './gh-issues.mjs';
 
 export const LABEL = 'contract-broken';
 export const BUNDLE_AT = 6;          // ab so vielen roten: eine Sammel-Aufgabe
-export const STALE_HOURS = 30;       // Timer 23:00 + bis 2 min Versatz + Cron-Verspaetung
+// Veraltet = der Stand stammt von vor dem letzten faelligen Pruef-Termin
+// (metastats-contracts.timer 23:00 UTC, bis 2 min Versatz, Lauf bis 10 min →
+// faellig ab 23:20). Bis 10.12.2026 galt „aelter als 30 h“: eine ausgefallene
+// Nacht fiel so erst in der zweiten Nacht auf.
+export const SLOT_UTC_HOUR = 23;
+export const SLOT_GRACE_MIN = 20;
 export const GREEN_TO_CLOSE = 2;     // gegen Flattern (tft/ladder-daily war einen Tag rot)
+
+/** Letzter faelliger Pruef-Termin (ms) vor `now`. */
+export function lastDueSlot(now) {
+  const d = new Date(now);
+  const today = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), SLOT_UTC_HOUR);
+  return now >= today + SLOT_GRACE_MIN * 60_000 ? today : today - 86_400_000;
+}
 export const SIG_WINDOW_MS = 5 * 60_000;
 
 const SENSITIVE_TYPES = new Set(['anon-lockout']);
@@ -161,10 +173,11 @@ export function decide(input, issues) {
   close(DEADMAN.unreachable.key, 'Box wieder erreichbar.');
 
   const { report, now } = input;
-  const ageH = (now - Date.parse(report.checkedAt)) / 3_600_000;
-  if (!Number.isFinite(ageH) || ageH > STALE_HOURS) {
+  const checked = Date.parse(report.checkedAt);
+  const slot = lastDueSlot(now);
+  if (!Number.isFinite(checked) || checked < slot) {
     openOrCreate(DEADMAN.stale.key, DEADMAN.stale.title,
-      `Die letzte Vertragspruefung ist aelter als ${STALE_HOURS} h (Stand ${report.checkedAt}). Laeuft metastats-contracts.timer?`);
+      `Die letzte Vertragspruefung stammt von vor dem Termin ${new Date(slot).toISOString().slice(0, 16)} UTC (Stand ${report.checkedAt}). Laeuft metastats-contracts.timer?`);
     return ops; // alter Stand: rot/gruen daraus nicht neu bewerten
   }
   close(DEADMAN.stale.key, 'Pruefung laeuft wieder.');
@@ -192,10 +205,14 @@ export function decide(input, issues) {
         level: r.status === 'warn' ? 'warn' : 'red',
       });
     } else if (r.status === 'ok' && isOpen(key)) {
+      // Derselbe Stand zaehlt nur einmal: seit die Box den Melder anstoesst,
+      // kann er mehrmals auf denselben Bericht treffen (Handlauf, Nachzuegler
+      // des Zeitplans) — zwei Laeufe waeren sonst zwei „gruene Naechte“.
       const hit = byKey.get(key);
+      if (hit.st.greenAt === report.checkedAt) continue;
       const green = (hit.st.green || 0) + 1;
       if (green >= GREEN_TO_CLOSE) ops.push({ op: 'close', number: hit.issue.number, comment: `${green} Pruefungen in Folge gruen.` });
-      else ops.push({ op: 'edit', number: hit.issue.number, body: withMarker(textOf(hit.issue.body), { ...hit.st, green }) });
+      else ops.push({ op: 'edit', number: hit.issue.number, body: withMarker(textOf(hit.issue.body), { ...hit.st, green, greenAt: report.checkedAt }) });
     }
     // skipped: weder rot noch gruen, nichts tun
   }

@@ -45,6 +45,9 @@ export const DISPATCH = {
   // Fehler-Melder, alle 15 min: faengt verlorene workflow_run-Ereignisse auf.
   // Sein Totmann ist der Vertrag github/fehler-melder (infra/contracts.json).
   'failure-watch.yml': {},
+  // Vertrags-Melder 23:30 UTC (seit 10.12.2026): GitHubs Zeitplan kam Stunden
+  // zu spaet, ein roter Vertrag wurde erst am naechsten Tag gemeldet.
+  'contracts-alert.yml': {},
 };
 
 const args = process.argv.slice(2);

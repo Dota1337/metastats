@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   decide, redactReport, sign, verifySignature, keyOf, withMarker, parseMarker, BUNDLE_AT,
-  assignTargets, assignOwner,
+  assignTargets, assignOwner, lastDueSlot,
 } from './contracts-alert.mjs';
 
 const NOW = Date.parse('2026-09-29T23:30:00Z');
@@ -78,6 +78,31 @@ test('gruen: erst nach zwei Laeufen schliessen', () => {
   assert.ok(!once.some((o) => o.op === 'close' && o.number === 7));
   const twice = decide({ kind: 'report', report: report(), now: NOW }, [issue(7, 'open', k, { green: 1 })]);
   assert.ok(twice.some((o) => o.op === 'close' && o.number === 7));
+});
+
+test('gruen: derselbe Bericht zaehlt nur einmal, ein neuer schliesst', () => {
+  const k = keyOf('daily-crawl/comp-stats');
+  const once = decide({ kind: 'report', report: report(), now: NOW }, [issue(7, 'open', k)]);
+  assert.equal(parseMarker(once.find((o) => o.number === 7).body).greenAt, AT);
+  const same = decide({ kind: 'report', report: report(), now: NOW + 600_000 }, [issue(7, 'open', k, { green: 1, greenAt: AT })]);
+  assert.ok(!same.some((o) => o.number === 7));
+  const next = { ...report(), checkedAt: '2026-09-30T23:01:00Z' };
+  const closed = decide({ kind: 'report', report: next, now: NOW + 24 * 3_600_000 }, [issue(7, 'open', k, { green: 1, greenAt: AT })]);
+  assert.ok(closed.some((o) => o.op === 'close' && o.number === 7));
+});
+
+test('veraltet am faelligen Termin: ausgefallene Nacht faellt am selben Abend auf', () => {
+  assert.equal(lastDueSlot(Date.parse('2026-09-30T23:25:00Z')), Date.parse('2026-09-30T23:00:00Z'));
+  assert.equal(lastDueSlot(Date.parse('2026-09-30T23:15:00Z')), Date.parse('2026-09-29T23:00:00Z'));
+  assert.equal(lastDueSlot(Date.parse('2026-10-01T10:00:00Z')), Date.parse('2026-09-30T23:00:00Z'));
+  // Bericht vom 29.09. 23:01: am 30.09. 23:15 noch gueltig, ab 23:20 veraltet
+  const at = (iso) => decide({ kind: 'report', report: report(), now: Date.parse(iso) }, []);
+  assert.ok(!at('2026-09-30T23:15:00Z').some((o) => /laeuft nicht/.test(o.title || '')));
+  const stale = at('2026-09-30T23:25:00Z');
+  assert.equal(stale.length, 1);
+  assert.match(stale[0].body, /vor dem Termin 2026-09-30T23:00 UTC/);
+  // kaputter Zeitstempel = veraltet
+  assert.match(decide({ kind: 'report', report: { ...report(), checkedAt: 'x' }, now: NOW }, [])[0].title, /laeuft nicht/);
 });
 
 test('wieder rot: geschlossene Aufgabe wird wiedereroeffnet statt neu angelegt', () => {

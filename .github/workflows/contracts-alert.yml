@@ -7,6 +7,10 @@ name: Contracts alert daily
 #
 # Das Repo ist oeffentlich: die Box liefert nur einen gekuerzten Status, und
 # das Skript schreibt ihn nicht ins Log.
+#
+# Seit 10.12.2026 stoesst die Box den Lauf puenktlich an (scripts/gh-dispatch-due.mjs,
+# DISPATCH). Kommt GitHubs eigener Zeitplan danach noch, ueberspringt ihn der
+# gate-Job (Fenster 23 h: hoechstens ein Zeitplan-Lauf je Tag).
 
 on:
   schedule:
@@ -22,7 +26,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.g.outputs.run }}
+    steps:
+      - id: g
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WINDOW_MIN: '1380'
+        run: |
+          run=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            since=$(date -u -d "-$WINDOW_MIN min" +%Y-%m-%dT%H:%M:%SZ)
+            n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow contracts-alert.yml --event workflow_dispatch --created ">=$since" --json databaseId -q length || echo 0)
+            if [ "${n:-0}" -gt 0 ]; then run=false; fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   alert:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

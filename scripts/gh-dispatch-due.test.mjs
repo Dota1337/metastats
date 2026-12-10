@@ -18,6 +18,15 @@ test('jede Workflow-Datei hat lesbare cron-Zeilen', () => {
   }
 });
 
+test('jeder angestossene Workflow ueberspringt den Zeitplan-Nachzuegler (gate)', () => {
+  for (const file of Object.keys(DISPATCH)) {
+    const yml = readFileSync(join(ROOT, '.github', 'workflows', file), 'utf8');
+    assert.match(yml, new RegExp(`--workflow ${file.replace('.', '\\.')} --event workflow_dispatch`), `${file}: gate fragt nicht nach eigenen Anstoessen`);
+    assert.match(yml, /needs: gate/, `${file}: kein Job haengt am gate`);
+    assert.match(yml, /^\s+actions: read\s*$/m, `${file}: gate ohne actions: read`);
+  }
+});
+
 test('jede Eingabe eines Anstosses ist im Workflow erklaert', () => {
   for (const [file, inputsByCron] of Object.entries(DISPATCH)) {
     const yml = readFileSync(join(ROOT, '.github', 'workflows', file), 'utf8');

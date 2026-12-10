@@ -981,9 +981,9 @@
       "owner": "infra/hetzner/apply-units.sh",
       "type": "failed-units",
       "pattern": "metastats-*",
-      "ignore": ["metastats-contracts.service"],
+      "ignore": ["metastats-contracts.service", "metastats-lol-matchfill.service", "metastats-mirror-lol-leaderboard.service"],
       "minFailedMinutes": 120,
-      "note": "Anlass 07.–09.12.2026: der Publisher hing 45,7 h still, und die neuen Notbremsen (TimeoutStartSec in den Units) beenden einen Lauf als 'failed' — beides sah niemand. Rot, wenn ein metastats-Dienst seit mindestens 2 h im Zustand failed steht. Dienste mit Timer im 10–30-min-Takt (Spiegel) scheitern oft kurz und setzen den Zeitpunkt beim naechsten Lauf zurueck, sie haben eigene Frische-Vertraege; liegen bleiben die taeglichen Laeufe (Nachtlauf, Publisher, Marktwert). metastats-contracts selbst ist ausgenommen (scheitert absichtlich bei jedem Rot). Rot: journalctl -u <Dienst> -n 100, systemctl status <Dienst>; nach der Ursache 'systemctl reset-failed <Dienst>' oder den naechsten Lauf abwarten. Pruefen: node scripts/check-contracts.mjs --id box/fehlgeschlagene-dienste."
+      "note": "Anlass 07.–09.12.2026: der Publisher hing 45,7 h still, und die neuen Notbremsen (TimeoutStartSec in den Units) beenden einen Lauf als 'failed' — beides sah niemand. Rot, wenn ein metastats-Dienst seit mindestens 2 h im Zustand failed steht. Seit 10.12.2026 zweite Regel (Serie): rot auch, wenn die letzten 2 Laeufe eines oneshot-Dienstes gescheitert sind und der letzte Erfolg mindestens 6 h zurueckliegt, gelesen aus dem Journal (Anlass: Marktwert-Rekorde scheiterten ab 08.12. jeden Lauf, der naechste Start setzte failed zurueck). Bewusste Stopps/Neustarts zaehlen nicht, Dienste ohne Lauf in 8 Tagen auch nicht. Dienste mit Timer im 10–30-min-Takt (Spiegel) scheitern oft kurz, sie haben eigene Frische-Vertraege. Ausgenommen fuer beide Regeln: metastats-contracts selbst (scheitert absichtlich bei jedem Rot) und, User-Entscheid 10.12.2026, lol-matchfill (scheitert taeglich am 24-h-LoL-Dev-Key) und mirror-lol-leaderboard (Riot 503). Rot: journalctl -u <Dienst> -n 100, systemctl status <Dienst>; nach der Ursache 'systemctl reset-failed <Dienst>' oder den naechsten Lauf abwarten. Pruefen: node scripts/check-contracts.mjs --id box/fehlgeschlagene-dienste."
     },
     {
       "id": "set-abschluss/sperre",

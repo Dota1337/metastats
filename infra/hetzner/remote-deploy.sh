@@ -177,11 +177,34 @@ sync_code() {
   }
 }
 
+# Ladeprobe nach dem Sync (Plan TS/MJS 10.12.2026): kann reines Node jede
+# app/-Datei laden, die ein Box-Skript erreicht, und gibt es jeden Namen, den
+# die Skripte daraus holen? npm test sieht das nicht (sein Hook loest
+# endungslose Importe auf). Scheitert die Probe, geht der Code auf den vorigen
+# Stand zurueck und der Deploy endet rot (Fehler-Melder) — sonst startete
+# refresh-api mit kaputtem Code endlos neu (Restart=on-failure) und jeder
+# Timer-Lauf braeche beim Import ab, ohne dass es jemand merkt.
+# Fehlt das Skript (Stand vor dem 10.12.2026), gibt es nichts zu pruefen.
+PREV=$(git rev-parse HEAD)
+probe_or_rollback() {
+  [ -f scripts/check-box-imports.mjs ] || return 0
+  if node scripts/check-box-imports.mjs --runtime-only --quiet; then
+    return 0
+  fi
+  echo "FEHLER: Ladeprobe gescheitert — Code zurueck auf ${PREV:0:8}, Dienste nicht neu gestartet"
+  if deps_outdated; then
+    echo "  (node_modules weicht vom Lockfile ab — fehlt ein neues Paket, den Deploy im Leerlauf erneut ausloesen)"
+  fi
+  git reset --quiet --hard "$PREV"
+  exit 1
+}
+
 if active=$(crawl_running); then
   # CODE-ONLY: update files for the next run; leave the live crawl, deps and
   # timers untouched.
   echo "crawl running ($active) — code-only sync (no clean / npm ci / restart)"
   sync_code
+  probe_or_rollback
   if deps_outdated; then
     echo "WARN: node_modules weicht von package-lock.json ab — npm ci aufgeschoben (unsafe mid-crawl). Nachgeholt durch metastats-deps-catchup.timer (05:16:30 UTC) oder den naechsten Deploy im Leerlauf."
   fi
@@ -207,6 +230,7 @@ if deps_outdated; then
   echo "node_modules weicht von package-lock.json ab — running npm ci"
   install_deps
 fi
+probe_or_rollback
 
 # Re-arm the timers so the next scheduled run uses the new code. Restarting a
 # .timer never interrupts an in-flight oneshot .service.

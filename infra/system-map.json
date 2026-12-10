@@ -1489,6 +1489,21 @@
   ],
   "scriptEdges": [
     {
+      "from": "scripts/check-box-imports.test.mjs",
+      "to": "scripts/run.mjs",
+      "via": "spawn"
+    },
+    {
+      "from": "scripts/check-box-imports.test.mjs",
+      "to": "scripts/lib/a.mjs",
+      "via": "spawn"
+    },
+    {
+      "from": "scripts/check-box-imports.test.mjs",
+      "to": "scripts/check-box-imports.mjs",
+      "via": "spawn"
+    },
+    {
       "from": "scripts/check-contrast.mjs",
       "to": "scripts/fetch-tft-tier-distribution.mjs",
       "via": "spawn"

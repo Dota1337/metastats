@@ -1,0 +1,1286 @@
+{
+  "hinweis": "Verzeichnis aller Notschalter, Opt-ins und Stellwerte, die Code ueber Umgebungsvariablen, Konstanten oder .off-Dateien liest. Pruefung: node scripts/check-kill-switches.mjs (laeuft in npm test). Faellig heisst: noch gebraucht? Datum schieben, dauerhaft erklaeren oder Schalter entfernen. Memory: reference_kill_switch_registry.",
+  "schalter": [
+    {
+      "name": "AGENTDB_AUTO_INSTALL",
+      "art": "werkzeug",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Werkzeug-Schalter der lokalen Gedaechtnis-Suche, kein Uebergang.",
+      "zweck": "AUS (=0): der Start der lokalen Gedaechtnis-Suche installiert fehlende oder unpassende Pakete nicht mehr selbst im Hintergrund, sondern bricht mit Hinweis auf die Handinstallation ab.",
+      "eingefuehrt": "2026-11-19",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "reference_agentdb_architecture"
+      ]
+    },
+    {
+      "name": "AGG_BUDGET_S",
+      "art": "stellwert",
+      "dauer": "laeuft-ab",
+      "zweck": "Zeitbudget in Sekunden (Vorgabe 1200) fuer Tages-Teilsummen und Platz-Masken beim Bau des Data Explorers; 0 leert beide und rechnet sie nicht.",
+      "eingefuehrt": "2026-10-08",
+      "pruefen_ab": "2026-12-07"
+    },
+    {
+      "name": "AGG_CARRY",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): der Vollaufbau des Data Explorers uebernimmt gleiche Tages-Teilsummen nicht mehr aus der vorigen Datei, sondern rechnet sie neu.",
+      "eingefuehrt": "2026-10-09",
+      "pruefen_ab": "2026-12-08",
+      "memory": [
+        "reference_tft_data_explorer"
+      ]
+    },
+    {
+      "name": "AGG_MASKS",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): der Bau des Data Explorers rechnet keine Platz-Masken fuer gefilterte Ansichten und loescht vorhandene Masken-Tabellen.",
+      "eingefuehrt": "2026-10-09",
+      "pruefen_ab": "2026-12-08",
+      "gruppe": "explorer-masken"
+    },
+    {
+      "name": "AGG_PART_CAP",
+      "art": "stellwert",
+      "dauer": "laeuft-ab",
+      "zweck": "Hoechstzahl Partien je Portion (Vorgabe 200.000), in denen der Explorer-Bau neue Spiele tageweise in Teilsummen und Masken nachzieht; 0 markiert stattdessen alle betroffenen Tage zum Neurechnen (Test).",
+      "eingefuehrt": "2026-10-17",
+      "pruefen_ab": "2026-12-16",
+      "memory": [
+        "reference_tft_data_explorer"
+      ]
+    },
+    {
+      "name": "ALERT_DRY",
+      "art": "eingabe",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Eingabe eines Workflows bzw. Aufrufs, kein Uebergangsschalter.",
+      "zweck": "AN (=true): der Abgleich der Gesundheits-Aufgaben auf GitHub gibt nur aus, was er tun wuerde, wie mit --dry-run.",
+      "eingefuehrt": "2026-12-10",
+      "pruefen_ab": "2027-12-10"
+    },
+    {
+      "name": "APPROVAL_SURVIVES_COMPACT",
+      "art": "konstante",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Werkzeug-Schalter der Disziplin-Hooks, stellt in einer Zeile das alte Verhalten her.",
+      "zweck": "AUS (false): eine Plan-Freigabe verfaellt wieder bei jedem Verdichten des Gespraechsverlaufs (Compact); true laesst sie bestehen.",
+      "eingefuehrt": "2026-08-16",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "reference_discipline_hooks"
+      ]
+    },
+    {
+      "name": "AUTONOM_MODE",
+      "art": "konstante",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Werkzeug-Schalter der Disziplin-Hooks, stellt in einer Zeile das alte Verhalten her.",
+      "zweck": "AUS (false): das Wort autonom vom User oeffnet die Schreibsperre nicht mehr fuer den Rest der Sitzung bis zur manuellen Freigabe.",
+      "eingefuehrt": "2026-12-06",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "reference_discipline_hooks"
+      ]
+    },
+    {
+      "name": "COMPANION_ADS",
+      "art": "notschalter",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Produkt-Entscheid des Users, nur er schaltet um.",
+      "zweck": "AUS (=0): der Server meldet der Companion-App, dass im Hauptfenster keine Werbung laeuft; wirkt nach Redeploy und bis zu 6 h Zwischenspeicher.",
+      "eingefuehrt": "2026-12-06",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "project_companion_monetization_2026_12_05",
+        "reference_companion_architecture"
+      ]
+    },
+    {
+      "name": "COMPANION_BUILD",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die What-to-build-Schnittstelle der Companion-App antwortet 404, und die App bekommt diesen Reiter als abgeschaltet gemeldet.",
+      "eingefuehrt": "2026-12-05",
+      "pruefen_ab": "2027-02-03",
+      "memory": [
+        "reference_companion_architecture"
+      ]
+    },
+    {
+      "name": "COMPANION_LIST_V2",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die Comp-Liste fuer die Companion-App ignoriert list=2 und antwortet wie bis App 0.8.5.",
+      "eingefuehrt": "2026-12-05",
+      "pruefen_ab": "2027-02-03",
+      "memory": [
+        "reference_companion_architecture"
+      ]
+    },
+    {
+      "name": "COMPANION_STATS_V2",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die Companion-Schnittstellen fuer Units und Items antworten wieder in der alten Form ohne list=2, die Delta-zum-Vorpatch-Schnittstelle antwortet 404, und die App bekommt Units, Items und Unlocks als abgeschaltet gemeldet.",
+      "eingefuehrt": "2026-12-05",
+      "pruefen_ab": "2027-02-03",
+      "memory": [
+        "reference_companion_architecture"
+      ]
+    },
+    {
+      "name": "COMPANION_TABLES",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die Loot-Tabellen-Schnittstelle der Companion-App antwortet 404, und die App bekommt diesen Reiter als abgeschaltet gemeldet.",
+      "eingefuehrt": "2026-12-05",
+      "pruefen_ab": "2027-02-03",
+      "memory": [
+        "reference_companion_architecture"
+      ]
+    },
+    {
+      "name": "COMPANION_UNIT_BUILDS",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): der Builds-Teil des Unit-Details fuer die Companion-App (Zahlen aus dem Data Explorer) antwortet 404 und wird der App als abgeschaltet gemeldet.",
+      "eingefuehrt": "2026-12-05",
+      "pruefen_ab": "2027-02-03",
+      "memory": [
+        "reference_companion_architecture"
+      ]
+    },
+    {
+      "name": "COMP_CATALOG_BUILD",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): der TFT-Nachtlauf baut nach der Sammlung keine neuen Versionen des Comp-Katalogs mehr.",
+      "eingefuehrt": "2026-10-20",
+      "pruefen_ab": "2026-12-19",
+      "gruppe": "comp-katalog",
+      "memory": [
+        "reference_tft_comp_catalog"
+      ]
+    },
+    {
+      "name": "COMP_CATALOG_COLLECT",
+      "art": "opt-in",
+      "dauer": "laeuft-ab",
+      "zweck": "AN (=1): der TFT-Nachtlauf sammelt jeden Tag mit dem Comp-Katalog, ordnet also jedes Brett einer Katalog-Comp zu, statt klassisch zu sammeln (Standard aus).",
+      "eingefuehrt": "2026-10-20",
+      "pruefen_ab": "2026-12-19",
+      "gruppe": "comp-katalog",
+      "memory": [
+        "reference_tft_comp_catalog"
+      ]
+    },
+    {
+      "name": "COMP_CATALOG_COLLECT_FROM_PATCH",
+      "art": "eingabe",
+      "dauer": "laeuft-ab",
+      "zweck": "Patch-Nummer (z. B. 18.5), ab der der TFT-Nachtlauf mit dem Comp-Katalog sammelt; Tage vor diesem Patch laufen klassisch, ein ungueltiger Wert faellt mit Logzeile auf klassisch zurueck.",
+      "eingefuehrt": "2026-10-20",
+      "pruefen_ab": "2026-12-19",
+      "gruppe": "comp-katalog",
+      "memory": [
+        "reference_tft_comp_catalog"
+      ]
+    },
+    {
+      "name": "COMP_CATALOG_READ",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): Comp-Liste und Comp-Detailseite zaehlen ohne Comp-Katalog wieder klassisch wie vorher.",
+      "eingefuehrt": "2026-10-20",
+      "pruefen_ab": "2026-12-19",
+      "gruppe": "comp-katalog",
+      "memory": [
+        "reference_tft_comp_catalog"
+      ]
+    },
+    {
+      "name": "COMP_HERO_COLLECT",
+      "art": "opt-in",
+      "dauer": "laeuft-ab",
+      "zweck": "AN (=1): neue Versionen des Comp-Katalogs bekommen Helden-Comps, und der Nachtlauf legt Helden-Bretter in diese um (Standard aus).",
+      "eingefuehrt": "2026-12-06",
+      "pruefen_ab": "2027-02-04",
+      "gruppe": "comp-helden",
+      "memory": [
+        "reference_tft_comp_catalog",
+        "reference_tft_hero_comps"
+      ]
+    },
+    {
+      "name": "COMP_HERO_READ",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die Seite legt Helden-Comps zurueck in eine Comp ihres Traits, statt sie als eigene Comps zu zeigen.",
+      "eingefuehrt": "2026-12-06",
+      "pruefen_ab": "2027-02-04",
+      "gruppe": "comp-helden",
+      "memory": [
+        "reference_tft_hero_comps"
+      ]
+    },
+    {
+      "name": "COMP_LIST_MINOR_ROWS",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die Comp-Liste nimmt die Spiele kleiner Zeilen nicht mehr in die Comp-Summe und antwortet wie vor Migration 0103 (Mindestspiele je Zeile statt je Comp).",
+      "eingefuehrt": "2026-10-20",
+      "pruefen_ab": "2026-12-19",
+      "memory": [
+        "reference_tft_comp_catalog"
+      ]
+    },
+    {
+      "name": "COMP_MERGE_READ",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): zusammengelegte Comps erscheinen wieder getrennt wie vor Migration 0109.",
+      "eingefuehrt": "2026-10-31",
+      "pruefen_ab": "2026-12-30",
+      "memory": [
+        "reference_tft_comp_merge"
+      ]
+    },
+    {
+      "name": "COMP_TREND_BLOB",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die Route fuer den Comp-Verlauf liest keine vorgerechnete Verlaufsdatei mehr und rechnet immer live.",
+      "eingefuehrt": "2026-11-22",
+      "pruefen_ab": "2027-01-21",
+      "gruppe": "comp-verlauf",
+      "memory": [
+        "reference_tft_comp_trend_files"
+      ]
+    },
+    {
+      "name": "COMP_TREND_PUBLISH",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): das Skript auf der Box schreibt keine vorgerechneten Comp-Verlaufsdateien mehr.",
+      "eingefuehrt": "2026-11-22",
+      "pruefen_ab": "2027-01-21",
+      "gruppe": "comp-verlauf",
+      "memory": [
+        "reference_tft_comp_trend_files"
+      ]
+    },
+    {
+      "name": "CONTRACT_SET_START_QUIET",
+      "art": "notschalter",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Notaus fuer die Set-Start-Ruhe der Laufzeit-Vertraege, wird bei jedem Set-Wechsel gebraucht.",
+      "zweck": "AUS (=0): die Laufzeit-Vertraege melden gemessen leere Listen auch in den ersten Tagen nach einem Set-Start als Fehler, statt sie als erwartet zu ueberspringen.",
+      "eingefuehrt": "2026-12-04",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "reference_runtime_contracts"
+      ]
+    },
+    {
+      "name": "DAILY_CRAWL_LANES",
+      "art": "opt-in",
+      "dauer": "laeuft-ab",
+      "zweck": "AN (=1): der TFT-Nachtlauf sammelt in Spuren je Weltregion (Standard aus).",
+      "eingefuehrt": "2026-12-02",
+      "pruefen_ab": "2027-01-31",
+      "memory": [
+        "reference_tft_slices"
+      ]
+    },
+    {
+      "name": "DATA_PIN",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die Statistikseiten rechnen mit current auch in der Uebergangszeit nach einem Patchwechsel mit dem neuesten Patch der Datenbank statt mit dem festgehaltenen Daten-Patch.",
+      "eingefuehrt": "2026-10-24",
+      "pruefen_ab": "2026-12-23",
+      "memory": [
+        "reference_snapshot_first_pattern",
+        "reference_tft_pipeline_ops"
+      ]
+    },
+    {
+      "name": "EXPLICIT_RESETS_TOPIC",
+      "art": "konstante",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Werkzeug-Schalter der Disziplin-Hooks, stellt in einer Zeile das alte Verhalten her.",
+      "zweck": "AUS (false): ausdrueckliche Freigaben wie go, passt oder los starten das Thema nicht mehr frisch und setzen den Prompt-Deckel des Themas nicht zurueck.",
+      "eingefuehrt": "2026-12-06",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "reference_discipline_hooks"
+      ]
+    },
+    {
+      "name": "EXPLORER_AGG",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): der Explorer-Dienst beantwortet die Startansichten nicht mehr aus den Tages-Teilsummen, sondern rechnet sie live.",
+      "eingefuehrt": "2026-10-08",
+      "pruefen_ab": "2026-12-07",
+      "memory": [
+        "reference_tft_data_explorer"
+      ]
+    },
+    {
+      "name": "EXPLORER_BOARD_COUNTS",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): der Explorer-Dienst schaltet die Brett-Zaehler-Filter ab und antwortet darauf mit 409.",
+      "eingefuehrt": "2026-10-18",
+      "pruefen_ab": "2026-12-17",
+      "memory": [
+        "reference_tft_data_explorer"
+      ]
+    },
+    {
+      "name": "EXPLORER_BUILD_WARM",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): der Explorer-Dienst rechnet die Standardansichten fuer What to build nicht mehr vorab.",
+      "eingefuehrt": "2026-11-01",
+      "pruefen_ab": "2026-12-31",
+      "memory": [
+        "reference_tft_what_to_build"
+      ]
+    },
+    {
+      "name": "EXPLORER_CARRIERS",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): der Explorer-Dienst beantwortet die Vorschlagszeile Beste Traeger je Item nicht mehr.",
+      "eingefuehrt": "2026-10-24",
+      "pruefen_ab": "2026-12-23",
+      "memory": [
+        "reference_tft_data_explorer"
+      ]
+    },
+    {
+      "name": "EXPLORER_COPLAY_WARM",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): der Explorer-Dienst rechnet nach einer Auswahl keine Vorschlags-Paare mehr im Leerlauf vor.",
+      "eingefuehrt": "2026-10-19",
+      "pruefen_ab": "2026-12-18",
+      "memory": [
+        "reference_tft_data_explorer"
+      ]
+    },
+    {
+      "name": "EXPLORER_DELTA_ONLY",
+      "art": "werkzeug",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Werkzeug-Schalter fuer Hand- und Testlaeufe, kein Uebergang.",
+      "zweck": "AN (=1): ein Hand-Lauf des Explorer-Baus macht nur einen Teil-Aufbau und endet ohne Bau, wenn ein Vollaufbau faellig waere, wie mit --delta-only.",
+      "eingefuehrt": "2026-10-24",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "reference_tft_data_explorer"
+      ]
+    },
+    {
+      "name": "EXPLORER_DISK_CHECK",
+      "art": "notschalter",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Notaus fuer die Platz-Sperre des Explorer-Baus.",
+      "zweck": "AUS (=0): der Explorer-Bau prueft vorher nicht mehr, ob auf der mit Postgres geteilten Platte genug Platz frei bleibt.",
+      "eingefuehrt": "2026-10-17",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "reference_tft_data_explorer"
+      ]
+    },
+    {
+      "name": "EXPLORER_FEED",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): der TFT-Nachtlauf schreibt keine Tagesdateien mit seinen Spielen fuer den Data Explorer mehr.",
+      "eingefuehrt": "2026-12-04",
+      "pruefen_ab": "2027-02-02",
+      "gruppe": "explorer-zufluss",
+      "memory": [
+        "reference_tft_data_explorer"
+      ]
+    },
+    {
+      "name": "EXPLORER_FEED_READ",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): der Explorer-Bau liest die Tagesdateien des Nachtlaufs nicht und rechnet wie vor dem 04.12.2026 nur aus Postgres.",
+      "eingefuehrt": "2026-12-04",
+      "pruefen_ab": "2027-02-02",
+      "gruppe": "explorer-zufluss",
+      "memory": [
+        "reference_tft_data_explorer"
+      ]
+    },
+    {
+      "name": "EXPLORER_GAMES",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): der Explorer-Dienst schaltet den Spiele-Reiter ab und antwortet darauf mit 409.",
+      "eingefuehrt": "2026-10-18",
+      "pruefen_ab": "2026-12-17",
+      "memory": [
+        "reference_tft_data_explorer"
+      ]
+    },
+    {
+      "name": "EXPLORER_LIVE_TOTAL_MS",
+      "art": "stellwert",
+      "dauer": "laeuft-ab",
+      "zweck": "Gesamtfrist in Millisekunden (Standard 32 s), die kurze Explorer-Abfragen ab Eingang auf einen freien Rechenplatz warten duerfen; hoechstens 15 s = altes Verhalten (Abbruch mit 504 hinter einer langen Abfrage).",
+      "eingefuehrt": "2026-10-10",
+      "pruefen_ab": "2026-12-09",
+      "memory": [
+        "reference_tft_data_explorer"
+      ]
+    },
+    {
+      "name": "EXPLORER_LONG_TIMEOUT_MS",
+      "art": "stellwert",
+      "dauer": "laeuft-ab",
+      "zweck": "Laengere Zeitgrenze in Millisekunden (Standard 30 s) fuer teure Explorer-Ansichten wie alle Patches mit Filter; 0 oder hoechstens 15 s schaltet die Verlaengerung ab.",
+      "eingefuehrt": "2026-10-10",
+      "pruefen_ab": "2026-12-09",
+      "memory": [
+        "reference_tft_data_explorer"
+      ]
+    },
+    {
+      "name": "EXPLORER_MASKS",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): der Explorer-Dienst rechnet gefilterte Ansichten nicht mehr ueber die Platz-Masken, sondern auf dem bisherigen Weg.",
+      "eingefuehrt": "2026-10-09",
+      "pruefen_ab": "2026-12-08",
+      "gruppe": "explorer-masken"
+    },
+    {
+      "name": "EXPLORER_MASK_ITEMN",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): Filter auf Item-Anzahl und Kaesten im Explorer laufen wieder ueber den alten Weg statt ueber die Masken.",
+      "eingefuehrt": "2026-10-17",
+      "pruefen_ab": "2026-12-16",
+      "memory": [
+        "reference_tft_data_explorer"
+      ]
+    },
+    {
+      "name": "EXPLORER_PICK_WARM",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): der Explorer-Dienst waermt die Explorer-Auswahl je Unit nicht mehr vor; davon haengt auch Beste Traeger je Item ab.",
+      "eingefuehrt": "2026-10-19",
+      "pruefen_ab": "2026-12-18",
+      "memory": [
+        "reference_tft_data_explorer"
+      ]
+    },
+    {
+      "name": "EXPLORER_UNIT_WARM",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): der Explorer-Dienst waermt die Unit-Detailseiten nicht mehr vor.",
+      "eingefuehrt": "2026-10-19",
+      "pruefen_ab": "2026-12-18",
+      "memory": [
+        "reference_tft_data_explorer",
+        "reference_tft_what_to_build"
+      ]
+    },
+    {
+      "name": "FORCE",
+      "art": "eingabe",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Eingabe eines Workflows bzw. Aufrufs, kein Uebergangsschalter.",
+      "zweck": "AN (=true, Workflow-Eingabe force): die Wochen-Sammlung EUW/KR sammelt auch dann, wenn ihre Datei juenger als 5 Tage ist.",
+      "eingefuehrt": "2026-10-01",
+      "pruefen_ab": "2027-12-10"
+    },
+    {
+      "name": "FULL_DAY_WINDOW",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): N Tage heisst auf der Seite und in der Vorab-Rechnung wieder das alte Fenster statt der letzten N vollstaendigen Tage.",
+      "eingefuehrt": "2026-10-15",
+      "pruefen_ab": "2026-12-14",
+      "gruppe": "tage-fenster"
+    },
+    {
+      "name": "HEALTH_ALERT",
+      "art": "notschalter",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Notaus fuer die Stoerungsmeldungen.",
+      "zweck": "AUS (=0): Gesundheitswaechter und Bau-Pruefung melden nichts mehr, also keine Aufgabe und keine Mail.",
+      "eingefuehrt": "2026-12-10",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "reference_hetzner_box_services",
+        "reference_supabase_outage_runbook"
+      ]
+    },
+    {
+      "name": "HEALTH_AUTO_RESTART",
+      "art": "notschalter",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Notaus fuer den automatischen Datenbank-Neustart.",
+      "zweck": "AUS (=0): der Gesundheitswaechter startet die Supabase-Datenbank bei einem Ausfall nie selbst neu, meldet aber weiter.",
+      "eingefuehrt": "2026-12-10",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "reference_hetzner_box_services",
+        "reference_supabase_outage_runbook"
+      ]
+    },
+    {
+      "name": "INTERNAL_DASHBOARD_ENABLED",
+      "art": "notschalter",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Zugangssperre fuer den internen Bereich.",
+      "zweck": "AUS (=false): der ganze interne Bereich /internal antwortet 404, ohne die Anmeldung zu pruefen.",
+      "eingefuehrt": "2026-06-16",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "reference_internal_ops_dashboard"
+      ]
+    },
+    {
+      "name": "ITEM_REDIRECT",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): alte Item-Seiten beendeter Sets leiten nicht mehr auf das gleichnamige Item des laufenden Sets um.",
+      "eingefuehrt": "2026-12-03",
+      "pruefen_ab": "2027-02-01",
+      "memory": [
+        "reference_seo_404_gate"
+      ]
+    },
+    {
+      "name": "LANG_PATHS",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): Sprach-Adressen wie /en leiten auf die deutsche Adresse um, und Metadaten und Sitemap nennen keine Sprach-Alternativen mehr.",
+      "eingefuehrt": "2026-10-15",
+      "pruefen_ab": "2026-12-14",
+      "gruppe": "sprach-adressen",
+      "memory": [
+        "reference_lang_paths"
+      ]
+    },
+    {
+      "name": "LANG_REDIRECT",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die deutsche Adresse leitet nicht mehr auf die Sprach-Adresse um, sondern zeigt wieder die Besuchersprache; die Sprach-Adressen bleiben bestehen.",
+      "eingefuehrt": "2026-10-31",
+      "pruefen_ab": "2026-12-30",
+      "gruppe": "sprach-adressen",
+      "memory": [
+        "reference_lang_paths"
+      ]
+    },
+    {
+      "name": "LOBBY_CAPTURE",
+      "art": "opt-in",
+      "dauer": "laeuft-ab",
+      "zweck": "AN (=1): die Box speichert die Lobbys aller 8 Spieler einer Partie fuer die Spieler-Bewertung (Standard aus).",
+      "eingefuehrt": "2026-10-26",
+      "pruefen_ab": "2026-12-25",
+      "memory": [
+        "reference_tft_player_scoring"
+      ]
+    },
+    {
+      "name": "LOL_BUILDS_SKIP_UNCHANGED",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die LoL-Builds-Verdichtung auf der Box schreibt wieder bei jedem Lauf nach Supabase statt nur bei geaendertem Ergebnis oder nach 20 h.",
+      "eingefuehrt": "2026-11-23",
+      "pruefen_ab": "2027-01-22",
+      "memory": [
+        "reference_box_write_only_changes"
+      ]
+    },
+    {
+      "name": "LOL_BUILDS_SNAPSHOT",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die LoL-Builds-Route rechnet live statt aus der vorgerechneten Datei, und die Champion-Seite kommt ohne Builds im ersten HTML.",
+      "eingefuehrt": "2026-10-15",
+      "pruefen_ab": "2026-12-14",
+      "memory": [
+        "reference_lol_champion_builds_pipeline"
+      ]
+    },
+    {
+      "name": "LOL_CHAMPION_STATS_BOX",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): LoL-Startseite und Champion-Liste nehmen wieder die Wochendatei statt der Champion-Zahlen aus der Rang-Stichprobe der Box.",
+      "eingefuehrt": "2026-11-08",
+      "pruefen_ab": "2027-01-07",
+      "memory": [
+        "reference_lol_champion_builds_pipeline"
+      ]
+    },
+    {
+      "name": "LOL_NAMES_LOOKUP",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die Pruefung, ob ein LoL-Spieler bekannt ist (sonst noindex), laesst das eigene LoL-Namensverzeichnis weg.",
+      "eingefuehrt": "2026-11-09",
+      "pruefen_ab": "2027-01-08",
+      "memory": [
+        "reference_seo_404_gate",
+        "reference_tft_player_name_index"
+      ]
+    },
+    {
+      "name": "LOL_NAMES_WRITE",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): Spielerprofil-Abruf und LoL-Rangliste tragen keine Namen mehr ins LoL-Namensverzeichnis ein und loeschen dort nichts.",
+      "eingefuehrt": "2026-11-09",
+      "pruefen_ab": "2027-01-08",
+      "memory": [
+        "reference_tft_player_name_index"
+      ]
+    },
+    {
+      "name": "LOL_SEARCH_RIOT_PROBE",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=off): die LoL-Spielersuche fragt bei Riot nicht mehr nach Konten mit diesem Namen ohne Tag.",
+      "eingefuehrt": "2026-11-09",
+      "pruefen_ab": "2027-01-08",
+      "gruppe": "riot-probe",
+      "memory": [
+        "reference_riot_production_key"
+      ]
+    },
+    {
+      "name": "LOL_SEASON_STATS_ENABLED",
+      "art": "opt-in",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Produkt-Entscheid des Users, nur er schaltet um.",
+      "zweck": "AN (=true): die LoL-Leistungsanalyse ueber die ganze Saison bzw. den Split liefert Daten; sonst antwortet ihre Route nur mit enabled false.",
+      "eingefuehrt": "2026-09-11",
+      "pruefen_ab": "2027-12-10"
+    },
+    {
+      "name": "MEMORY_REINDEX",
+      "art": "werkzeug",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Werkzeug-Schalter der Sitzungs-Hooks, kein Uebergang.",
+      "zweck": "AUS (=0): der Sitzungsstart stoesst die Neu-Indizierung der Memory-Dateien fuer die semantische Suche nicht mehr an.",
+      "eingefuehrt": "2026-09-01",
+      "pruefen_ab": "2027-12-10"
+    },
+    {
+      "name": "MV_SET_PER_REGION",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): Marktwerte nutzen ueberall die feste Set-Nummer statt des Sets, das in der jeweiligen Region gerade laeuft.",
+      "eingefuehrt": "2026-12-03",
+      "pruefen_ab": "set:20+14",
+      "memory": [
+        "reference_marketvalue_daily_pipeline"
+      ]
+    },
+    {
+      "name": "MV_SYNC_DIFF",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): der Marktwert-Abgleich der Box sendet wieder alle Zeilen nach Supabase statt nur neue oder geaenderte.",
+      "eingefuehrt": "2026-11-23",
+      "pruefen_ab": "2027-01-22",
+      "memory": [
+        "reference_box_write_only_changes"
+      ]
+    },
+    {
+      "name": "MV_TIMING",
+      "art": "werkzeug",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Werkzeug-Schalter fuer Hand- und Testlaeufe, kein Uebergang.",
+      "zweck": "AN (=1): die Marktwert-Pipeline misst die Dauer ihrer Abschnitte und gibt sie aus, als Stoppuhr zur Fehlersuche (Standard aus).",
+      "eingefuehrt": "2026-08-05",
+      "pruefen_ab": "2027-12-10"
+    },
+    {
+      "name": "NEXT_PUBLIC_COMP_READABLE",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): Comp-Links, canonical-Adresse, Sitemap und Weiterleitung nutzen wieder die technischen Comp-Kennungen statt lesbarer Namen.",
+      "eingefuehrt": "2026-10-15",
+      "pruefen_ab": "2026-12-14",
+      "memory": [
+        "reference_tft_comp_readable_paths"
+      ]
+    },
+    {
+      "name": "NEXT_PUBLIC_TFT_HERO_BADGE",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die Unit-Kacheln zeigen kein Helden-Augment-Bild mehr.",
+      "eingefuehrt": "2026-12-06",
+      "pruefen_ab": "2027-02-04",
+      "memory": [
+        "reference_tft_hero_badge_and_name_suffix"
+      ]
+    },
+    {
+      "name": "NEXT_PUBLIC_TFT_HOVER_CARD",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): Units, Items, Synergien und Augments bekommen beim Drueberfahren keine Infokarte mehr, sondern wieder den Browser-Titel (wirkt nach Redeploy).",
+      "eingefuehrt": "2026-12-03",
+      "pruefen_ab": "2027-02-01",
+      "memory": [
+        "reference_tft_hover_card"
+      ]
+    },
+    {
+      "name": "NEXT_PUBLIC_TFT_LOCAL_NAMES",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): Namen und Texte von Items, Units, Synergien und Augments erscheinen in allen Sprachen wieder auf Englisch.",
+      "eingefuehrt": "2026-11-01",
+      "pruefen_ab": "2026-12-31",
+      "memory": [
+        "reference_tft_localized_names"
+      ]
+    },
+    {
+      "name": "NEXT_PUBLIC_TFT_SET_START_ROWS",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): zum Set-Start erscheinen Units, Items und Synergien ohne Werte nicht mehr als Zeilen mit Strich in den Listen (wirkt nach Redeploy).",
+      "eingefuehrt": "2026-12-02",
+      "pruefen_ab": "set:20+14",
+      "memory": [
+        "reference_tft_asset_source_fallback"
+      ]
+    },
+    {
+      "name": "NEXT_PUBLIC_TFT_UNLOCK_LOCK",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): Unlock-Units zeigen kein Schloss-Symbol mehr oben rechts auf der Kachel.",
+      "eingefuehrt": "2026-12-03",
+      "pruefen_ab": "2027-02-01",
+      "memory": [
+        "reference_tft_hover_card"
+      ]
+    },
+    {
+      "name": "PATCH_CONFIRM",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die Patch-Erkennung prueft neue Patch-Termine nicht mehr gegen Riots Notes, MetaTFT und CommunityDragon; bestehende Halte-Eintraege bleiben unveraendert.",
+      "eingefuehrt": "2026-11-12",
+      "pruefen_ab": "2027-01-11",
+      "memory": [
+        "reference_tft_pipeline_ops"
+      ]
+    },
+    {
+      "name": "PEAKS_FROM_PENDING",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die Rekordwert-Rechnung des Marktwerts rechnet wieder das ganze 7-Tage-Fenster statt nur die Spieler aus der Warteliste des Abgleichs.",
+      "eingefuehrt": "2026-11-23",
+      "pruefen_ab": "2027-01-22",
+      "memory": [
+        "reference_box_write_only_changes"
+      ]
+    },
+    {
+      "name": "PEAKS_ON_BOX",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die Rekordwert-Rechnung des Marktwerts laeuft wieder direkt auf Supabase statt auf der Box-Datenbank.",
+      "eingefuehrt": "2026-12-10",
+      "pruefen_ab": "2027-02-08",
+      "memory": [
+        "reference_box_write_only_changes",
+        "reference_hetzner_supabase_db_split"
+      ]
+    },
+    {
+      "name": "PG_CLIENT_TIMEOUTS",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): Datenbank-Verbindungen der Skripte laufen wieder ohne Abfrage-Zeitlimit und Keepalive wie vor dem 09.12.2026.",
+      "eingefuehrt": "2026-12-09",
+      "pruefen_ab": "2027-02-07",
+      "memory": [
+        "reference_hetzner_box_services"
+      ]
+    },
+    {
+      "name": "PLANTS_ENABLED",
+      "art": "konstante",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Produkt-Entscheid des Users, nur er schaltet um.",
+      "zweck": "AUS (false): keine Elderwood-Pflanzen-Leiste im Comp-Builder und keine Pflanzen auf den Server-Brettern, gesetzte Pflanzen bleiben stehen.",
+      "eingefuehrt": "2026-10-18",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "reference_tft_elderwood_plants"
+      ]
+    },
+    {
+      "name": "PLAN_ARCHIVE",
+      "art": "konstante",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Werkzeug-Schalter der Disziplin-Hooks, stellt in einer Zeile das alte Verhalten her.",
+      "zweck": "AUS (false): die Plan-Datei wird bei Sitzungsstart, clear und neuem Code-Thema nicht mehr automatisch je Thema archiviert; das Hand-Skript bleibt nutzbar.",
+      "eingefuehrt": "2026-12-10",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "reference_discipline_hooks"
+      ]
+    },
+    {
+      "name": "PLAN_CHANGE_BLOCKS",
+      "art": "konstante",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Werkzeug-Schalter der Disziplin-Hooks, stellt in einer Zeile das alte Verhalten her.",
+      "zweck": "AN (true): eine Aenderung der Plan-Datei nach der Freigabe wird wieder geblockt wie vor dem 27.09.2026 (Stand: false, blockt nicht).",
+      "eingefuehrt": "2026-09-27",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "reference_discipline_hooks"
+      ]
+    },
+    {
+      "name": "PRECOMMIT_MAPS",
+      "art": "werkzeug",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Werkzeug-Schalter des Git-Hooks, kein Uebergang.",
+      "zweck": "AUS (=0 beim Commit): der pre-commit-Hook erzeugt Systemkarte und Schnittstellen-Karte nicht neu und nimmt sie nicht mit in den Commit.",
+      "eingefuehrt": "2026-12-10",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "reference_quality_gates"
+      ]
+    },
+    {
+      "name": "PRECOMPUTE_ITEMS",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die Vorab-Rechnung auf der Box rechnet die Item-Listen nicht mehr vor.",
+      "eingefuehrt": "2026-10-29",
+      "pruefen_ab": "2026-12-28",
+      "memory": [
+        "reference_snapshot_first_pattern"
+      ]
+    },
+    {
+      "name": "PRECOMPUTE_REGION_GROUPS",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die Vorab-Rechnung auf der Box rechnet die Regions-Gruppen West und Asien nicht mehr vor.",
+      "eingefuehrt": "2026-10-29",
+      "pruefen_ab": "2026-12-28",
+      "memory": [
+        "reference_snapshot_first_pattern"
+      ]
+    },
+    {
+      "name": "PROCESS_WATCHER",
+      "art": "werkzeug",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Werkzeug-Schalter der Arbeitsplatz-Bremse, kein Uebergang.",
+      "zweck": "AUS (=0): beim Sitzungsstart startet kein Aufpasser, der Claude-Prozesse auf dem Arbeits-PC drosselt und verwaiste Suchen beendet.",
+      "eingefuehrt": "2026-10-07",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "feedback_no_runaway_local_processes",
+        "reference_discipline_hooks"
+      ]
+    },
+    {
+      "name": "PUBLISH_PARTIAL_AUTO",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): bei eingeschaltetem Teiltag legt der Snapshot-Publisher jeden Lauf voll ab, statt nur den aktuellen Patch fuer alle Regionen neu.",
+      "eingefuehrt": "2026-12-02",
+      "pruefen_ab": "2027-01-31",
+      "gruppe": "tage-fenster"
+    },
+    {
+      "name": "RAN",
+      "art": "eingabe",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Eingabe eines Workflows bzw. Aufrufs, kein Uebergangsschalter.",
+      "zweck": "Eingabe des TFT-Daten-Workflows: RAN=true sagt dem Bericht, dass die Pruefung gelaufen ist; nur dann darf er ein offenes Befund-Issue schliessen.",
+      "eingefuehrt": "2026-11-01",
+      "pruefen_ab": "2027-12-10"
+    },
+    {
+      "name": "RIOT_RSO_ENABLED",
+      "art": "notschalter",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Zugangssperre fuer die Riot-Anmeldung.",
+      "zweck": "AUS (=0): die Riot-Anmeldung ist aus, es gibt keinen Anmelde-Knopf, und die Anmelde-Adressen antworten 404 (nach Redeploy).",
+      "eingefuehrt": "2026-11-14",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "reference_riot_rso"
+      ]
+    },
+    {
+      "name": "RISING_FALLBACK",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die Ranglisten-Sammlung holt am Set-Start keine zusaetzlichen Divisionen unterhalb von Smaragd, wenn eine Region weniger als 20 Master+ hat.",
+      "eingefuehrt": "2026-12-05",
+      "pruefen_ab": "set:20+14",
+      "memory": [
+        "reference_tft_rising"
+      ]
+    },
+    {
+      "name": "ROUTE_MIRRORS",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): alle Routen rechnen live statt aus den Route-Spiegeln, die die Box vorab als Datei ablegt.",
+      "eingefuehrt": "2026-10-18",
+      "pruefen_ab": "2026-12-17",
+      "memory": [
+        "reference_route_mirrors",
+        "reference_seo_page_start"
+      ]
+    },
+    {
+      "name": "ROUTE_MIRROR_TIMER_SKIP",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): ein Timer-Start der Route-Spiegel rechnet immer, statt sofort zu enden, wenn alle Spiegel der Gruppe noch frisch sind.",
+      "eingefuehrt": "2026-11-23",
+      "pruefen_ab": "2027-01-22",
+      "memory": [
+        "reference_box_write_only_changes",
+        "reference_route_mirrors"
+      ]
+    },
+    {
+      "name": "SEARCH_GATE",
+      "art": "werkzeug",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Werkzeug-Schalter der Arbeitsplatz-Bremse, nur auf Anweisung des Users.",
+      "zweck": "AUS (=0): die Suchsperre der Claude-Hooks laesst auch Suchen durch node_modules, ganze Laufwerke oder grosse Protokolle durch.",
+      "eingefuehrt": "2026-10-07",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "feedback_no_runaway_local_processes",
+        "reference_discipline_hooks"
+      ]
+    },
+    {
+      "name": "SEO_404_GATE",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): erfundene Detail-Adressen fuer Units, Items, Traits, Comps und Teams bekommen von der Middleware keine echte 404 mehr.",
+      "eingefuehrt": "2026-10-14",
+      "pruefen_ab": "2026-12-13",
+      "memory": [
+        "reference_pro_teams_derivate_pipeline",
+        "reference_seo_404_gate"
+      ]
+    },
+    {
+      "name": "SEO_PAGE_START",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die Uebersichtsseiten mit eigenen Startdaten kommen ohne Zahlen im ersten HTML und laden wie vorher im Browser.",
+      "eingefuehrt": "2026-10-26",
+      "pruefen_ab": "2026-12-25",
+      "gruppe": "seo-startdaten",
+      "memory": [
+        "reference_seo_page_start"
+      ]
+    },
+    {
+      "name": "SEO_START_DATA",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): keine Seite bekommt mehr Startdaten im ersten HTML, Listen und Detailbloecke laden wie vorher im Browser.",
+      "eingefuehrt": "2026-10-14",
+      "pruefen_ab": "2026-12-13",
+      "gruppe": "seo-startdaten",
+      "memory": [
+        "reference_seo_404_gate",
+        "reference_seo_canonical",
+        "reference_seo_page_start",
+        "reference_tft_comp_detail_snapshot"
+      ]
+    },
+    {
+      "name": "SET_DETECT_FALLBACK",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die Set-Erkennung erkennt ein Set ohne CommunityDragon nicht mehr ueber das aus der Ersatzquelle gebaute Bundle oder MetaTFT.",
+      "eingefuehrt": "2026-11-30",
+      "pruefen_ab": "set:20+14",
+      "gruppe": "ersatzquelle",
+      "memory": [
+        "reference_tft_asset_source_fallback"
+      ]
+    },
+    {
+      "name": "SET_RANK_READ",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die Spielerseite liest keine gespeicherten Raenge je Set (Hoechst- und letzter Stand) mehr.",
+      "eingefuehrt": "2026-12-02",
+      "pruefen_ab": "set:20+14",
+      "gruppe": "set-rang",
+      "memory": [
+        "reference_tft_set_lock"
+      ]
+    },
+    {
+      "name": "SET_RANK_WRITE",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): Profilaufrufe, Master+-Sammler und Ranglisten-Sammlung schreiben keine Raenge je Set mehr; der Set-Zustand wird weiter gefuehrt.",
+      "eingefuehrt": "2026-12-02",
+      "pruefen_ab": "set:20+14",
+      "gruppe": "set-rang"
+    },
+    {
+      "name": "SKIP_NET",
+      "art": "werkzeug",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Werkzeug-Schalter fuer Hand- und Testlaeufe, kein Uebergang.",
+      "zweck": "AN (=1): der Waechter fuer den Bildpool der TFT-Kopfzone ueberspringt die Netzpruefung der Bilder.",
+      "eingefuehrt": "2026-08-22",
+      "pruefen_ab": "2027-12-10"
+    },
+    {
+      "name": "TFT_ASSETS_FALLBACK",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): der Asset-Abruf nutzt MetaTFT und tactics.tools nicht mehr als Ersatzquelle, wenn CommunityDragon das neue Set nicht fuehrt.",
+      "eingefuehrt": "2026-11-30",
+      "pruefen_ab": "set:20+14",
+      "gruppe": "ersatzquelle",
+      "memory": [
+        "reference_tft_asset_source_fallback"
+      ]
+    },
+    {
+      "name": "TFT_BUILDER_CELL_STATS_ENABLED",
+      "art": "konstante",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Produkt-Entscheid des Users, nur er schaltet um.",
+      "zweck": "AUS (false): der Comp-Builder laedt keine Feld-Zahlen und zeigt beim Ziehen einer Unit keine Haeufigkeit und Top-4-Quote je Feld.",
+      "eingefuehrt": "2026-10-26",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "reference_metatft_comps"
+      ]
+    },
+    {
+      "name": "TFT_DETAIL_STORE",
+      "art": "opt-in",
+      "dauer": "laeuft-ab",
+      "zweck": "AN (=1): der TFT-Nachtlauf legt seine Spiele als Zwischenspeicher in der Rohspiel-Ablage ab, die etwa das Nachzaehlen eines Tages je Brett braucht (Standard aus).",
+      "eingefuehrt": "2026-12-02",
+      "pruefen_ab": "2027-01-31",
+      "memory": [
+        "reference_tft_comp_catalog",
+        "reference_tft_slices"
+      ]
+    },
+    {
+      "name": "TFT_IS_HOME",
+      "art": "konstante",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Produkt-Entscheid des Users, nur er schaltet um.",
+      "zweck": "AUS (false): LoL wird wieder Hauptseite, statt dass die Startadresse auf die TFT-Comps-Uebersicht leitet und LoL unter /lol steht.",
+      "eingefuehrt": "2026-10-15",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "reference_riot_production_key",
+        "reference_tft_home_switch"
+      ]
+    },
+    {
+      "name": "TFT_NAMES_WRITE",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die TFT-Sammlung traegt keine Spielernamen mehr ins Namensverzeichnis der Spielersuche ein.",
+      "eingefuehrt": "2026-09-26",
+      "pruefen_ab": "2026-11-25",
+      "memory": [
+        "reference_tft_player_name_index"
+      ]
+    },
+    {
+      "name": "TFT_PARTIAL_DAY",
+      "art": "opt-in",
+      "dauer": "laeuft-ab",
+      "zweck": "AN (=1, auf Vercel und der Box): N Tage umfasst zusaetzlich den laufenden Tag aus den 3-Stunden-Stuecken (Standard aus).",
+      "eingefuehrt": "2026-12-02",
+      "pruefen_ab": "2027-01-31",
+      "gruppe": "tage-fenster",
+      "memory": [
+        "reference_tft_comp_catalog",
+        "reference_tft_slices"
+      ]
+    },
+    {
+      "name": "TFT_PLAYER_SCORING_ENABLED",
+      "art": "konstante",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Produkt-Entscheid des Users, nur er schaltet um.",
+      "zweck": "AUS (false): die Spieler-Bewertung im Spielervergleich faellt weg, ihre Route antwortet 404.",
+      "eingefuehrt": "2026-10-26",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "project_businessplan_2026_11_24",
+        "reference_tft_player_scoring"
+      ]
+    },
+    {
+      "name": "TFT_PROS_ENABLED",
+      "art": "konstante",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Produkt-Entscheid des Users, nur er schaltet um.",
+      "zweck": "AN (true): das TFT-Pro-Verzeichnis kommt mit Nav-Link, Seite und Sitemap-Eintrag zurueck (Stand: false, die Seite antwortet 404).",
+      "eingefuehrt": "2026-08-27",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "project_tft_pro_shutdown_2026_09_01"
+      ]
+    },
+    {
+      "name": "TFT_SEARCH_RIOT_PROBE",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=off): die TFT-Spielersuche fragt bei Enter ohne Tag nicht mehr bei Riot nach allen Konten mit diesem Namen.",
+      "eingefuehrt": "2026-09-27",
+      "pruefen_ab": "2026-11-26",
+      "gruppe": "riot-probe",
+      "memory": [
+        "reference_tft_player_name_index"
+      ]
+    },
+    {
+      "name": "TFT_SLICES",
+      "art": "opt-in",
+      "dauer": "laeuft-ab",
+      "zweck": "AN (=shadow oder on): die Box sammelt den laufenden Tag in 3-Stunden-Stuecken, shadow legt sie nur ab, on schreibt sie auch nach Supabase (Standard off).",
+      "eingefuehrt": "2026-12-02",
+      "pruefen_ab": "2027-01-31",
+      "memory": [
+        "reference_tft_slices"
+      ]
+    },
+    {
+      "name": "TFT_SLICES_UNTIL",
+      "art": "eingabe",
+      "dauer": "laeuft-ab",
+      "zweck": "Letzter Sammeltag (YYYY-MM-DD), bis zu dem TFT_SLICES gilt; danach und bei ungueltigem Datum sind die 3-Stunden-Stuecke aus.",
+      "eingefuehrt": "2026-12-02",
+      "pruefen_ab": "2027-01-31",
+      "memory": [
+        "reference_tft_slices"
+      ]
+    },
+    {
+      "name": "TFT_TRAIT_TIERS_RIOT",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): der Asset-Bau setzt die Trait-Stufen wieder wie vor dem 04.12.2026, ohne Abschnitte und Quest-Stufen nach Riot.",
+      "eingefuehrt": "2026-12-04",
+      "pruefen_ab": "set:20+14",
+      "memory": [
+        "reference_tft_asset_source_fallback"
+      ]
+    },
+    {
+      "name": "TFT_TT_WHITELIST",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): der Asset-Abruf prueft Augment- und Item-Listen nicht mehr gegen tactics.tools, es gilt der alte Filter.",
+      "eingefuehrt": "2026-12-02",
+      "pruefen_ab": "set:20+14",
+      "memory": [
+        "reference_tft_asset_source_fallback"
+      ]
+    },
+    {
+      "name": "TFT_WHAT_TO_BUILD_ENABLED",
+      "art": "konstante",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Produkt-Entscheid des Users, nur er schaltet um.",
+      "zweck": "AUS (false): What to build unter Meta Pulse verschwindet aus der Navigation, und die Seite antwortet 404.",
+      "eingefuehrt": "2026-11-01",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "reference_tft_what_to_build"
+      ]
+    },
+    {
+      "name": "WRITE_GATE",
+      "art": "werkzeug",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Werkzeug-Schalter der Disziplin-Hooks, Notausgang bei kaputtem Gate.",
+      "zweck": "AUS (=0): das Schreib-Gate der Claude-Hooks laesst Schreibzugriffe ohne freigegebenen Plan durch, als Notausgang, falls das Gate selbst kaputt ist.",
+      "eingefuehrt": "2026-09-01",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "reference_discipline_hooks",
+        "reference_quality_gates"
+      ]
+    },
+    {
+      "name": "gh-dispatch.off",
+      "art": "datei",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Notaus fuer den Workflow-Anstoss der Box.",
+      "zweck": "Liegt die Datei im Zustandsordner der Box, stoesst die Box faellige GitHub-Workflows nicht mehr selbst puenktlich an.",
+      "eingefuehrt": "2026-11-08",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "reference_gh_schedule_dispatch"
+      ]
+    },
+    {
+      "name": "supa-oldset-prune.off",
+      "art": "datei",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Notaus fuer den Nacht-Raeumer alter Sets.",
+      "zweck": "Liegt die Datei im Zustandsordner der Box, sichert und loescht der Nacht-Raeumer keine Spielzeilen alter Sets mehr aus Supabase und bricht einen laufenden Durchgang ab.",
+      "eingefuehrt": "2026-11-08",
+      "pruefen_ab": "2027-12-10",
+      "memory": [
+        "reference_supabase_oldset_prune"
+      ]
+    },
+    {
+      "name": "tft-patch-relabel.off",
+      "art": "datei",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Notaus fuer die automatische Patch-Umbenennung.",
+      "zweck": "Liegt die Datei im Zustandsordner, benennt die Patch-Korrektur die Patch-Namen der TFT-Tagesstatistik nicht mehr nach Riots Terminplan um.",
+      "eingefuehrt": "2026-10-05",
+      "pruefen_ab": "2027-12-10"
+    }
+  ]
+}

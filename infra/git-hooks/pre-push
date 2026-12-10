@@ -39,8 +39,10 @@
 #                                     Quelle in assets/brand/ passen
 #
 # Ohne Riegel laufen ausserdem mit: der Memory-Reindex, der Wecker fuer die
-# vierteljaehrliche Sicherheitsdurchsicht und der Hinweis auf einen faelligen
-# Kontrast-Live-Scan. Alle drei melden nur.
+# vierteljaehrliche Sicherheitsdurchsicht, der Hinweis auf einen faelligen
+# Kontrast-Live-Scan und der Hinweis auf Notschalter mit faelligem Pruefdatum
+# (infra/kill-switches.json). Alle vier melden nur. Ob jeder Schalter im
+# Verzeichnis steht, prueft dagegen npm test (Gate oben).
 
 set -e
 
@@ -320,6 +322,11 @@ node scripts/audit-security.mjs --alarm 2>/dev/null || true
 # (Stempel infra/contrast-live-stamp.json). Text auf Bildern und berechnete
 # Farben sieht nur der Live-Scan, nicht der Check oben.
 node scripts/check-contrast.mjs --remind 2>/dev/null || true
+
+# --- Notschalter zur Pruefung faellig? (kein Gate) ------------------------
+# Eine Zeile je Schalter, dessen Pruefdatum erreicht ist: noch gebraucht,
+# Datum schieben, oder raus. Blockt bewusst nicht (siehe Wecker oben).
+node scripts/check-kill-switches.mjs --remind 2>/dev/null || true
 
 # --- Memory-Index nachziehen (kein Gate) ---------------------------------
 # Der Indexer ist inkrementell: unveraenderte Sections werden uebersprungen

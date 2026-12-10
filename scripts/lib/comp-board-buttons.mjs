@@ -1,7 +1,7 @@
 // Vertrag comp-boards/liste-gegen-knoepfe: die Knoepfe der Detailseite muessen
 // dieselben Spiele zaehlen wie die Unterzeilen der Liste (tft-comp-build-group.ts).
 // Die Regel ist durch Tests gesichert, das hier faengt den Rest: einen alten Vorrat
-// und Liste und Detailseite aus verschiedenen Staenden. Rein, IO in contracts.mjs.
+// und Liste und Detailseite aus verschiedenen Staenden. Rein, IO in contracts/tft-pages.mjs.
 
 const gamesOf = r => Number(r?.games) || 0;
 

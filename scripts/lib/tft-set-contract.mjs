@@ -1,5 +1,5 @@
 // Vertraege rund um abgeschlossene Sets (Migration 0126/0128) — Auswertung ohne
-// Datenbank, damit der Test ohne auskommt. Aufruf aus scripts/lib/contracts.mjs
+// Datenbank, damit der Test ohne auskommt. Aufruf aus scripts/lib/contracts/set-abschluss.mjs
 // (type "set-abschluss", Feld "check").
 //
 //   sperre        Ausloeser in beiden Datenbanken da und an, Funktionen gleich,

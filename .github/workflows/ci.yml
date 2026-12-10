@@ -119,7 +119,9 @@ jobs:
         run: node scripts/check-raw-hex-utilities.mjs
 
       # npm audit endet immer mit Code 1, sobald irgendetwas offen ist — das
-      # Skript parst deshalb die Ausgabe statt den Exit-Code zu lesen.
+      # Skript parst deshalb die Ausgabe statt den Exit-Code zu lesen. Seit
+      # 10.12.2026 auch scripts/agentdb + apps/overwolf-app (nur Lockfile) und
+      # Overrides, die nicht mehr gebraucht werden.
       - name: Abhaengigkeits-Warnungen
         run: node scripts/check-npm-audit.mjs
 

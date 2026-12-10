@@ -75,7 +75,7 @@
  *   --verbose
  */
 
-import { readFileSync, existsSync, unlinkSync } from 'node:fs';
+import { existsSync, unlinkSync } from 'node:fs';
 import { resolve } from 'node:path';
 import pg from 'pg';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -110,6 +110,7 @@ import { loadSetStatesIfAny, writableSet } from './lib/tft-set-state.mjs';
 import { assertContracts } from './lib/contracts.mjs';
 import { formatTimings, resetTimings, timingEnabled } from './lib/perf-timing.mjs';
 import { parseStopAt, msUntilUtc } from './lib/stop-at.mjs';
+import { BOX_ENV_FILE, fillProcessEnv } from './lib/env-file.mjs';
 
 // Env MUSS vor den Konstanten geladen sein. Bis 2026-08-04 stand der Aufruf
 // erst hinter dem Args-Block — Konstanten wie MV_MATCH_CONCURRENCY oder
@@ -117,7 +118,7 @@ import { parseStopAt, msUntilUtc } from './lib/stop-at.mjs';
 // nur über systemd `Environment=`, nie über `.env.local`. Lokal getestete
 // Overrides waren damit wirkungslos, ohne dass es auffiel.
 // (loadEnv ist eine Function-Declaration weiter unten und daher gehoisted.)
-loadEnv();
+fillProcessEnv([BOX_ENV_FILE, resolve(process.cwd(), '.env.local')]);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Konstanten
@@ -405,21 +406,6 @@ async function orderByStaleness(regions) {
 // Env-Loader (identisch zu collect-tft-marketvalues.mjs)
 // ─────────────────────────────────────────────────────────────────────────────
 
-function loadEnv() {
-  const candidates = ['/etc/metastats-crawler/env', resolve(process.cwd(), '.env.local')];
-  for (const path of candidates) {
-    if (!existsSync(path)) continue;
-    const text = readFileSync(path, 'utf8');
-    for (const line of text.split('\n')) {
-      if (!line.includes('=') || line.startsWith('#')) continue;
-      const i = line.indexOf('=');
-      const k = line.slice(0, i).trim();
-      const v = line.slice(i + 1).trim();
-      if (!process.env[k]) process.env[k] = v;
-    }
-    break;
-  }
-}
 // Aufruf steht bewusst ganz oben (siehe Kommentar dort), nicht hier.
 
 const API_KEY = process.env.RIOT_API_KEY_TFT;

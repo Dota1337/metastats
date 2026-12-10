@@ -34,19 +34,10 @@ import { dispatchWorkflow, loadToken } from './lib/gh-workflow-dispatch.mjs';
 import {
   ALERT_KIND, LOL_STATUS_URL, TFT_STATUS_URL, lolKeyVerdict, nextKeyState, probeStatus,
 } from './lib/riot-key-probe.mjs';
+import { BOX_ENV_FILE, readEnvObject } from './lib/env-file.mjs';
 
 const STATE_FILE = process.env.LOL_KEY_CHECK_STATE_PATH
   || (existsSync('/var/lib/metastats-health') ? '/var/lib/metastats-health/lol-key-check.json' : 'lol-key-check-state.json');
-
-function loadDotEnv(path) {
-  if (!existsSync(path)) return {};
-  const out = {};
-  for (const line of readFileSync(path, 'utf8').split('\n')) {
-    const m = /^([A-Z_][A-Z0-9_]*)=(.*)$/i.exec(line.trim());
-    if (m) out[m[1]] = m[2].replace(/^['"]|['"]$/g, '');
-  }
-  return out;
-}
 
 function loadState() {
   try { return JSON.parse(readFileSync(STATE_FILE, 'utf8')) || {}; }
@@ -80,7 +71,7 @@ async function report(state, failing, now, env) {
 }
 
 async function main() {
-  const env = { ...process.env, ...loadDotEnv('.env.local'), ...loadDotEnv('/etc/metastats-crawler/env') };
+  const env = { ...process.env, ...readEnvObject('.env.local', { dialect: 'dotenv' }), ...readEnvObject(BOX_ENV_FILE, { dialect: 'dotenv' }) };
   const checkOnly = process.argv.includes('--check');
   const state = loadState();
   const now = Date.now();

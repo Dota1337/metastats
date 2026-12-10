@@ -29,6 +29,7 @@ import {
   rawAlerts, applyHysteresis, activeKinds, dispatchPlan, afterDispatch, UNREADABLE,
 } from './lib/health-decide.mjs';
 import { dispatchWorkflow, loadToken } from './lib/gh-workflow-dispatch.mjs';
+import { BOX_ENV_FILE, readEnvObject } from './lib/env-file.mjs';
 
 const STATE_DIR = '/var/lib/metastats-health';
 const STATE_FILE = process.env.HEALTH_STATE_PATH
@@ -46,16 +47,6 @@ const DB_PROBE_PATH = 'tft_daily_crawl_meta?select=day&limit=1';
 function canMkdir(path) {
   try { mkdirSync(path, { recursive: true }); return true; }
   catch { return false; }
-}
-
-function loadDotEnv(path) {
-  if (!existsSync(path)) return {};
-  const out = {};
-  for (const line of readFileSync(path, 'utf8').split('\n')) {
-    const m = /^([A-Z_][A-Z0-9_]*)=(.*)$/i.exec(line.trim());
-    if (m) out[m[1]] = m[2].replace(/^['"]|['"]$/g, '');
-  }
-  return out;
 }
 
 // Fehlt die Datei: null (erster Lauf). Ist sie da, aber unlesbar: UNREADABLE
@@ -168,7 +159,7 @@ const fmtDb = (d) => (d.missing ? 'ohne-schluessel' : d.error ? `${d.error}(${d.
 const fmtMgmt = (m) => (m.off ? 'aus' : m.error ? `${m.error}/${m.ms}ms` : `${m.status}:${m.dbStatus || '-'}/${m.ms}ms`);
 
 async function main() {
-  const env = { ...process.env, ...loadDotEnv('.env.local'), ...loadDotEnv('/etc/metastats-crawler/env') };
+  const env = { ...process.env, ...readEnvObject('.env.local', { dialect: 'dotenv' }), ...readEnvObject(BOX_ENV_FILE, { dialect: 'dotenv' }) };
   const probeUrl = env.HEALTH_PROBE_URL || 'https://www.metastats.gg/api/tft/available-patches';
   const supaUrl = env.NEXT_PUBLIC_SUPABASE_URL || env.SUPABASE_URL;
   const supaRef = deriveProjectRef(supaUrl);

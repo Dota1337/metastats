@@ -188,7 +188,7 @@ test('laedt ohne Test-Hook (wie auf der Box)', () => {
 // ---------------------------------------------------------------------------
 // Umgestellte Skripte und Waechter
 
-// Diese Dateien nutzen env-file.mjs (Welle 1, 10.12.2026).
+// Diese Dateien nutzen env-file.mjs (Welle 1 und 2, 10.12.2026).
 const CONVERTED = [
   'classify-tft-pros', 'crawl-tft-pro-categories', 'crawl-tft-pro-players', 'crawl-tft-pro-portal-stats',
   'crawl-tft-tournaments', 'crawl-tft-tpc-roster', 'enrich-tft-esportsearnings', 'enrich-tft-pro-history',
@@ -197,21 +197,18 @@ const CONVERTED = [
   'anon-lockout', 'db-exec',
   'deploy-revalidate-secret', 'rotate-refresh-token', 'supabase-restart',
   'check-companion-data',
+  // Welle 2: Sammler und Waechter auf der Box
+  'build-comp-catalog', 'close-tft-set', 'collect-tft-low', 'freeze-marketvalue-peaks', 'precompute-comp-windows',
+  'build-player-scoring-population', 'collect-tft-apex', 'collect-tft-ladder',
+  'collect-tft-marketvalues', 'daily-marketvalue-snapshot', 'sync-marketvalue-to-supabase',
+  'aggregate-lol-builds', 'collect-lol-matches', 'aggregate-position-observations', 'fetch-tft-live-standings',
+  'backfill-companion-placements', 'health-monitor', 'lol-key-check', 'vercel-build-check',
+  'refresh-riot-key', 'relabel-tft-bpatch',
 ].map((n) => `scripts/${n}.mjs`);
 
 // Dateien, die NOCH eine eigene Kopie tragen. Darf nur schrumpfen: eine neue
 // Kopie macht den Test rot, eine umgestellte Datei muss hier raus.
 const KNOWN_COPIES = new Set([
-  // Welle 2 (Zweig env-lader-box, nach dem Lauf 11.12. einzuspielen)
-  'scripts/aggregate-lol-builds.mjs', 'scripts/aggregate-position-observations.mjs',
-  'scripts/backfill-companion-placements.mjs', 'scripts/build-comp-catalog.mjs',
-  'scripts/build-player-scoring-population.mjs', 'scripts/close-tft-set.mjs',
-  'scripts/collect-lol-matches.mjs', 'scripts/collect-tft-apex.mjs', 'scripts/collect-tft-ladder.mjs',
-  'scripts/collect-tft-low.mjs', 'scripts/collect-tft-marketvalues.mjs',
-  'scripts/daily-marketvalue-snapshot.mjs', 'scripts/fetch-tft-live-standings.mjs',
-  'scripts/freeze-marketvalue-peaks.mjs', 'scripts/health-monitor.mjs', 'scripts/lol-key-check.mjs',
-  'scripts/precompute-comp-windows.mjs', 'scripts/refresh-riot-key.mjs', 'scripts/relabel-tft-bpatch.mjs',
-  'scripts/sync-marketvalue-to-supabase.mjs', 'scripts/vercel-build-check.mjs',
   // bleibt: refresh-api darf nur feste Namen aus process.env lesen (refresh-api-env.test.mjs)
   'scripts/refresh-api-server.mjs',
   // andere Bauart (eigene Funktionsnamen oder ohne Funktion), noch nicht umgestellt

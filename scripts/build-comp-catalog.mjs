@@ -16,13 +16,13 @@
 // Ohne --replace bleibt ein vorhandener Katalog unveraendert (ON CONFLICT DO
 // NOTHING): die Seite und der Vorrat duerfen nicht still umspringen.
 
-import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import pg from 'pg';
 import { CURRENT_SET } from './lib/current-set.mjs';
 import { applyStatementTimeout, supabasePgUrl } from './lib/pg-url.mjs';
 import { buildCatalog, catalogHash, aliasMap, CATALOG_RULES } from '../app/lib/tft-comp-catalog.mjs';
 import { createCatalogStore, unitCheckForSet } from './lib/comp-catalog-store.mjs';
+import { BOX_ENV_FILE, fillProcessEnv } from './lib/env-file.mjs';
 
 const args = process.argv.slice(2);
 const argOf = name => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
@@ -31,19 +31,6 @@ const ONE_PATCH = argOf('--patch');
 const ALL = args.includes('--all');
 const REPLACE = args.includes('--replace');
 const DRY = args.includes('--dry-run');
-
-function loadEnv() {
-  for (const path of ['/etc/metastats-crawler/env', resolve(process.cwd(), '.env.local')]) {
-    if (!existsSync(path)) continue;
-    for (const line of readFileSync(path, 'utf8').split('\n')) {
-      if (!line.includes('=') || line.startsWith('#')) continue;
-      const i = line.indexOf('=');
-      const k = line.slice(0, i).trim();
-      if (!process.env[k]) process.env[k] = line.slice(i + 1).trim();
-    }
-    break;
-  }
-}
 
 // Patches aus crawl_meta (nach der Umbenennung), aelteste zuerst.
 async function patchesOf(client, set) {
@@ -104,7 +91,7 @@ async function main() {
     console.error('[comp-catalog] --patch <P> oder --all angeben');
     process.exit(2);
   }
-  loadEnv();
+  fillProcessEnv([BOX_ENV_FILE, resolve(process.cwd(), '.env.local')]);
   // pg-timeout: Handwerkzeug (kein Dienst ruft es auf), laeuft nur von Hand
   const client = new pg.Client({ connectionString: supabasePgUrl(process.env), ssl: { rejectUnauthorized: false } });
   await client.connect();

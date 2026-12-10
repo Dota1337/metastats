@@ -44,23 +44,9 @@ import {
   pseudonym, isPseudonym, shouldSeal, isFinalClass, classColumns, storedClass, collidingIds,
   MIN_PSEUDONYM_KEY, PRIVACY_DEADLINE_MS,
 } from './lib/companion-positions.mjs';
+import { BOX_ENV_FILE, fillProcessEnv } from './lib/env-file.mjs';
 
-function loadEnv() {
-  const candidates = ['/etc/metastats-crawler/env', resolve(process.cwd(), '.env.local')];
-  for (const path of candidates) {
-    if (!existsSync(path)) continue;
-    const text = readFileSync(path, 'utf8');
-    for (const line of text.split('\n')) {
-      if (!line.includes('=') || line.startsWith('#')) continue;
-      const i = line.indexOf('=');
-      const k = line.slice(0, i).trim();
-      const v = line.slice(i + 1).trim().replace(/^"|"$/g, '');
-      if (!process.env[k]) process.env[k] = v;
-    }
-    break;
-  }
-}
-loadEnv();
+fillProcessEnv([BOX_ENV_FILE, resolve(process.cwd(), '.env.local')], { dialect: 'plain-unquote' });
 
 const DRY_RUN = process.argv.includes('--dry-run');
 const SUPA_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;

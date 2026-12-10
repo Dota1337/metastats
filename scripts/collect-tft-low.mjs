@@ -8,23 +8,12 @@
 //   --force A|B   Lauf ohne Termin; B zaehlt als Endstand wie ein geplanter Lauf
 //   --no-mark     low_run nicht setzen (Test)
 
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import pg from 'pg';
+import { BOX_ENV_FILE, fillProcessEnv } from './lib/env-file.mjs';
 
-function loadEnv() {
-  for (const path of ['/etc/metastats-crawler/env', resolve(process.cwd(), '.env.local')]) {
-    if (!existsSync(path)) continue;
-    for (const line of readFileSync(path, 'utf8').split('\n')) {
-      if (!line.includes('=') || line.startsWith('#')) continue;
-      const i = line.indexOf('=');
-      const k = line.slice(0, i).trim();
-      if (!process.env[k]) process.env[k] = line.slice(i + 1).trim();
-    }
-    break;
-  }
-}
-loadEnv();
+fillProcessEnv([BOX_ENV_FILE, resolve(process.cwd(), '.env.local')]);
 
 const { createRiotClient } = await import('./lib/riot-client.mjs');
 const { leagueWindow } = await import('./lib/riot-limits.mjs');

@@ -54,6 +54,7 @@ import { getRegionalRouting, normalizeRegion, isValidRegion } from './lib/region
 import { tryAcquire, releaseLock, wantPending } from './lib/advisory-lock.mjs';
 import { recentPatches } from './lib/lol-items.mjs';
 import { isTransientDbError, createDbOutageBudget, withDbRetry } from './lib/db-transient.mjs';
+import { BOX_ENV_FILE, fillProcessEnv } from './lib/env-file.mjs';
 
 const args = process.argv.slice(2);
 const getArg = (k, def = null) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : def; };
@@ -92,19 +93,7 @@ const log = (msg) => console.log(`[lol-matches ${new Date().toISOString()}] ${ms
 // Umgebung. Auf der Box liegt die Konfiguration in /etc/metastats-crawler/env,
 // lokal in .env.local — dasselbe Muster wie scripts/freeze-marketvalue-peaks.mjs.
 // --------------------------------------------------------------------------
-function loadEnv() {
-  for (const path of ['/etc/metastats-crawler/env', resolve(process.cwd(), '.env.local')]) {
-    if (!existsSync(path)) continue;
-    for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
-      if (!line.includes('=') || line.startsWith('#')) continue;
-      const i = line.indexOf('=');
-      const k = line.slice(0, i).trim();
-      if (!process.env[k]) process.env[k] = line.slice(i + 1).trim();
-    }
-    break;
-  }
-}
-loadEnv();
+fillProcessEnv([BOX_ENV_FILE, resolve(process.cwd(), '.env.local')]);
 
 // Auf der Box zeigt DATABASE_URL auf das lokale Postgres, die Match-Ablage liegt
 // aber auf Supabase. Deshalb hat SUPABASE_DB_URL Vorrang; lokal existiert nur

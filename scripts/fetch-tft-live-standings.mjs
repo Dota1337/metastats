@@ -27,25 +27,12 @@
  * Exit ≠ 0 nur, wenn Quellen da waren und ALLE gescheitert sind.
  */
 
-import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { inLiveWindow, liveStarted, num, parseBracketGrid, sheetTabs, stageName, staleStages } from './lib/tft-live-standings.mjs';
+import { BOX_ENV_FILE, fillProcessEnv } from './lib/env-file.mjs';
 
-function loadEnv() {
-  const candidates = ['/etc/metastats-crawler/env', resolve(process.cwd(), '.env.local')];
-  for (const path of candidates) {
-    if (!existsSync(path)) continue;
-    for (const line of readFileSync(path, 'utf8').split('\n')) {
-      if (!line.includes('=') || line.startsWith('#')) continue;
-      const i = line.indexOf('=');
-      const k = line.slice(0, i).trim();
-      if (!process.env[k]) process.env[k] = line.slice(i + 1).trim().replace(/^"|"$/g, '');
-    }
-    break;
-  }
-}
-loadEnv();
+fillProcessEnv([BOX_ENV_FILE, resolve(process.cwd(), '.env.local')], { dialect: 'plain-unquote' });
 
 const args = process.argv.slice(2);
 const arg = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };

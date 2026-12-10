@@ -19,13 +19,13 @@
 //   node scripts/refresh-riot-key.mjs --skip-deploy # don't trigger a deploy
 //   node scripts/refresh-riot-key.mjs --skip-box    # don't touch the Hetzner box
 
-import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { request as httpsRequest } from 'node:https';
 import { lookup as dnsLookup } from 'node:dns';
 import sodium from 'libsodium-wrappers';
 import { createVercelDeploy, acquireLock, PROD_DOMAIN } from './lib/vercel-deploy.mjs';
 import { probeLive } from './lib/live-probe.mjs';
+import { readEnvObject } from './lib/env-file.mjs';
 
 const REPO = 'Dota1337/metastats';
 const LOL_STATUS_URL = 'https://euw1.api.riotgames.com/lol/status/v4/platform-data';
@@ -87,16 +87,6 @@ async function fetchIPv4(url, init = {}) {
     if (init.body) req.write(init.body);
     req.end();
   });
-}
-
-function readEnv() {
-  const text = readFileSync('.env.local', 'utf8');
-  const env = {};
-  for (const line of text.split(/\r?\n/)) {
-    const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
-    if (m) env[m[1]] = m[2];
-  }
-  return env;
 }
 
 async function validateRiotKey(key, url, label) {
@@ -286,7 +276,7 @@ function kickBoxMarketvalue(env) {
 }
 
 async function main() {
-  const env = readEnv();
+  const env = readEnvObject('.env.local', { dialect: 'strict', missing: 'throw' });
   const ghToken = env.GH_TOKEN;
   if (!ghToken || !ghToken.startsWith('github_pat_')) throw new Error('GH_TOKEN missing in .env.local');
 

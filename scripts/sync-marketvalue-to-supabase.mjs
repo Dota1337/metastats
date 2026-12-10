@@ -21,7 +21,6 @@
  * Schalter: MV_SYNC_DIFF=0 in /etc/metastats-crawler/env sendet wieder alles.
  */
 
-import { readFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import pg from 'pg';
 import { assertContracts } from './lib/contracts.mjs';
@@ -31,6 +30,7 @@ import {
   FP_MAX_AGE_MS, loadState, pruneState, recordSent, rowFingerprint, rowKey, selectChanged, targetId,
 } from './lib/mv-sync-diff.mjs';
 import { MV_SYNC_STATE_NAME, writeHeartbeat, writePending } from './lib/mv-peaks-pending.mjs';
+import { BOX_ENV_FILE, fillProcessEnv } from './lib/env-file.mjs';
 
 const args = process.argv.slice(2);
 const arg = (k, def) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : def; };
@@ -50,22 +50,7 @@ const VERBOSE = args.includes('--verbose');
 const LOWER_BOUND = SINCE || new Date(Date.parse(DATE) - WINDOW_DAYS * 86_400_000)
   .toISOString().slice(0, 10);
 
-function loadEnv() {
-  const candidates = ['/etc/metastats-crawler/env', resolve(process.cwd(), '.env.local')];
-  for (const path of candidates) {
-    if (!existsSync(path)) continue;
-    const text = readFileSync(path, 'utf8');
-    for (const line of text.split('\n')) {
-      if (!line.includes('=') || line.startsWith('#')) continue;
-      const i = line.indexOf('=');
-      const k = line.slice(0, i).trim();
-      const v = line.slice(i + 1).trim();
-      if (!process.env[k]) process.env[k] = v;
-    }
-    break;
-  }
-}
-loadEnv();
+fillProcessEnv([BOX_ENV_FILE, resolve(process.cwd(), '.env.local')]);
 
 const DATABASE_URL = process.env.DATABASE_URL;
 const SUPA_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;

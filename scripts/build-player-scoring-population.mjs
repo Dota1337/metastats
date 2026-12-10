@@ -21,24 +21,11 @@
 //   --max-players N    Bezugsspieler (Standard 1200, Speichergrenze der Unit 2 GB)
 //   --max-lobbies N    Lobbys fuer das Lobby-Modell (Standard 80000)
 
-import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import pg from 'pg';
+import { BOX_ENV_FILE, fillProcessEnv } from './lib/env-file.mjs';
 
-function loadEnv() {
-  const candidates = ['/etc/metastats-crawler/env', resolve(process.cwd(), '.env.local')];
-  for (const path of candidates) {
-    if (!existsSync(path)) continue;
-    for (const line of readFileSync(path, 'utf8').split('\n')) {
-      if (!line.includes('=') || line.startsWith('#')) continue;
-      const i = line.indexOf('=');
-      const k = line.slice(0, i).trim();
-      if (!process.env[k]) process.env[k] = line.slice(i + 1).trim();
-    }
-    break;
-  }
-}
-loadEnv();
+fillProcessEnv([BOX_ENV_FILE, resolve(process.cwd(), '.env.local')]);
 
 const { loadCurrentSet, loadSetStartDate } = await import('./lib/current-set.mjs');
 const S = await import('./lib/tft-player-scoring.mjs');

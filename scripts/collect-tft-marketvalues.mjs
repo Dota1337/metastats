@@ -25,7 +25,6 @@
  * players (rank/LP fetched fresh via tft/league/v1/by-puuid).
  */
 
-import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import pg from 'pg';
 import { createRiotClient } from './lib/riot-client.mjs';
@@ -48,6 +47,7 @@ import {
 } from './lib/tft-marketvalue-pipeline.mjs';
 import { shouldPersistPopulation } from './lib/tft-mv-population-guard.mjs';
 import { rankChallengers, fetchChallengerLadder } from './lib/tft-league-entries.mjs';
+import { BOX_ENV_FILE, fillProcessEnv } from './lib/env-file.mjs';
 
 const args = process.argv.slice(2);
 const arg = (k, def) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : def; };
@@ -87,22 +87,7 @@ const REGIONAL = getRegionalCluster(REGION);
 
 // Load .env style file from /etc/metastats-crawler/env (production) or
 // .env.local (local dev) — supports either as the env source.
-function loadEnv() {
-  const candidates = ['/etc/metastats-crawler/env', resolve(process.cwd(), '.env.local')];
-  for (const path of candidates) {
-    if (!existsSync(path)) continue;
-    const text = readFileSync(path, 'utf8');
-    for (const line of text.split('\n')) {
-      if (!line.includes('=') || line.startsWith('#')) continue;
-      const i = line.indexOf('=');
-      const k = line.slice(0, i).trim();
-      const v = line.slice(i + 1).trim();
-      if (!process.env[k]) process.env[k] = v;
-    }
-    break;
-  }
-}
-loadEnv();
+fillProcessEnv([BOX_ENV_FILE, resolve(process.cwd(), '.env.local')]);
 
 const API_KEY = process.env.RIOT_API_KEY_TFT;
 if (!API_KEY) { console.error('RIOT_API_KEY_TFT env var required'); process.exit(1); }

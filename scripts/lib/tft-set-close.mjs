@@ -15,6 +15,7 @@
 // sind unbekannt: last_tier = MASTER, last_lp leer, last_src = 'master-gekappt'.
 
 import { LOW_TIERS, lowRunIsEnd } from './tft-low-ranks.mjs';
+import { PEAK_MIN_SAMPLE } from './mv-peaks-sql.mjs';
 
 export const MASTER_CAP = 10_000;
 export const CAPPED_SRC = 'master-gekappt';
@@ -216,17 +217,23 @@ export async function loadPeakValues(supaDb, set, page = 20_000) {
  * (02.12.2026: 21 s fuer 14 Regionen; dieselbe Rechnung auf Supabase ueber 40 min,
  * wenn deren Platte gedrosselt ist). Hoeher als die Box ist in Ordnung: ein
  * Hoechstwert sinkt nie. Regel wie freeze-marketvalue-peaks (ab minSample Spielen).
+ * `until` (YYYY-MM-DD, optional): nur Marktwert-Tage bis einschliesslich diesem
+ * Tag — der Vertrag marketvalue/rekorde laesst die juengsten Tage weg, die die
+ * Rekord-Rechnung noch nicht gesehen haben kann. Der Set-Abschluss prueft alles.
  */
-export async function peakGaps(db, { set, region, peaks, minSample = 40 }) {
+export async function peakGaps(db, { set, region, peaks, minSample = PEAK_MIN_SAMPLE, until = null }) {
   const { rows } = await db.query(
     `select puuid, max(final_value) as v from tft_player_marketvalue_snapshots
-      where set_number = $1 and region = $2 and rated and sample_size >= $3 group by puuid`, [set, region, minSample]);
-  let gaps = 0;
+      where set_number = $1 and region = $2 and rated and sample_size >= $3
+        and ($4::date is null or snapshot_date <= $4::date) group by puuid`, [set, region, minSample, until]);
+  let missing = 0;
+  let low = 0;
   for (const r of rows) {
     const have = peaks.get(r.puuid);
-    if (have === undefined || Number(r.v) > have) gaps++;
+    if (have === undefined) missing++;
+    else if (Number(r.v) > have) low++;
   }
-  return { players: rows.length, gaps };
+  return { players: rows.length, gaps: missing + low, missing, low };
 }
 
 /** Was Profilaufrufe in Supabase eingetragen haben, auf die Box holen. */

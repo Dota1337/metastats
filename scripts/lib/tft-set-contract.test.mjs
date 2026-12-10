@@ -85,3 +85,33 @@ test('Eisen–Platin: Termin fehlt zu lange, Erfassung fehlt am Starttag, la1-Na
   assert.equal(evaluateLowRun([{ ...kr, low_run: { ...done, complete: false } }], ps2, at('2027-03-25')).ok, false);
   assert.equal(evaluateLowRun([{ ...kr, set_number: 18, region: 'la1' }], ps, at('2026-12-02')).ok, true);
 });
+
+test('Rekorde: geprueft wird, wo noch geschrieben werden darf (wie die Sperre 0128)', async () => {
+  const { peakCheckTargets } = await import('./tft-set-contract.mjs');
+  const rows = [
+    { set_number: 19, region: 'kr', state: 'open' },
+    { set_number: '19', region: 'euw1', state: 'reset_pending' },
+    { set_number: 18, region: 'kr', state: 'ended' },
+    { set_number: 18, region: 'na1', state: 'closing' },
+    { set_number: 18, region: 'euw1', state: 'closed' },
+  ];
+  assert.deepEqual(peakCheckTargets(rows), [{ set: 18, region: 'kr' }, { set: 19, region: 'euw1' }, { set: 19, region: 'kr' }]);
+  const lock = readFileSync(new URL('../../supabase/migrations/0128_tft_set_lock.sql', import.meta.url), 'utf8');
+  assert.ok(lock.includes("s.state in ('open', 'reset_pending', 'ended')"), 'Sperre 0128 hat andere Schreib-Zustaende');
+});
+
+test('Rekorde: gruen ohne Luecke und ohne Kandidaten, rot ab einer Luecke, nur Zahlen im Text', async () => {
+  const { evaluatePeakGaps } = await import('./tft-set-contract.mjs');
+  const ok = evaluatePeakGaps([{ set: 19, region: 'kr', players: 143, missing: 0, low: 0 }, { set: 19, region: 'me1', players: 0, missing: 0, low: 0 }], '2026-12-08');
+  assert.equal(ok.ok, true);
+  assert.match(ok.detail, /^143 Spieler in 2 Regionen/);
+  assert.equal(evaluatePeakGaps([], '2026-12-08').ok, true);
+  assert.match(evaluatePeakGaps([{ set: 19, region: 'kr', players: 0, missing: 0, low: 0 }], '2026-12-08').detail, /keine Spieler/);
+  const one = evaluatePeakGaps([{ set: 19, region: 'euw1', players: 84, missing: 1, low: 0 }], '2026-12-08');
+  assert.equal(one.ok, false);
+  assert.equal(one.detail, 'euw1/19: 1 fehlen, 0 zu niedrig (von 84) — Marktwert-Tage bis 2026-12-08');
+  const low = evaluatePeakGaps([{ set: 19, region: 'kr', players: 5, missing: 0, low: 2 }], '2026-12-08');
+  assert.equal(low.ok, false);
+  const many = evaluatePeakGaps(Array.from({ length: 8 }, (_, i) => ({ set: 19, region: `r${i}`, players: 9, missing: 1, low: 0 })), 'x');
+  assert.match(many.detail, /… \+2 Regionen/);
+});

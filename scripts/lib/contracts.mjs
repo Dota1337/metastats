@@ -490,6 +490,27 @@ async function checkSetAbschluss(c, r) {
   const box = await pool.connect();
   try {
     await applyStatementTimeout(supa, 180_000);
+    if (c.check === 'rekorde') {
+      // Box-Kandidaten gegen Supabase-Rekorde (tft-set-close.mjs peakGaps, dieselbe
+      // Regel wie der Set-Abschluss). Stichtag heute-2: Marktwert-Zeilen eines Tages
+      // entstehen spaetestens am Folgetag (Regionen mit langem Lauf bis ~05:15 UTC),
+      // bis zum Vertrag um 23:00 liegen dann mindestens vier Rekord-Laeufe dazwischen.
+      // Gesamtfrist, weil der Lauf alle Vertraege nacheinander prueft.
+      const maxMs = c.maxMs ?? 120_000;
+      const deadline = Date.now() + maxMs;
+      await applyStatementTimeout(box, 60_000);
+      const { loadPeakValues, peakGaps } = await import('./tft-set-close.mjs');
+      const until = utcDay(-2);
+      const targets = k.peakCheckTargets(rows);
+      const peaksBySet = new Map();
+      const results = [];
+      for (const t of targets) {
+        if (Date.now() > deadline) return r('error', `nach ${Math.round(maxMs / 1000)} s abgebrochen, ${results.length} von ${targets.length} Regionen geprueft`);
+        if (!peaksBySet.has(t.set)) peaksBySet.set(t.set, await loadPeakValues(supa, t.set));
+        results.push({ ...t, ...(await peakGaps(box, { set: t.set, region: t.region, peaks: peaksBySet.get(t.set), until })) });
+      }
+      return done(k.evaluatePeakGaps(results, until));
+    }
     if (c.check === 'sperre') {
       const [b, s] = [await box.query(k.LOCK_SQL, [k.LOCK_FUNCTIONS]), await supa.query(k.LOCK_SQL, [k.LOCK_FUNCTIONS])];
       return done(k.evaluateLock({ box: b.rows[0], supa: s.rows[0], rejectsSeen: c.rejectsSeen }));

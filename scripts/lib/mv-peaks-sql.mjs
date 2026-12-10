@@ -17,6 +17,12 @@
 
 export const PEAKS_TABLE = 'tft_player_marketvalue_peaks';
 
+// Ab so vielen Spielen zaehlt eine Marktwert-Zeile fuer den Hoechstwert
+// (Herkunft: Kopf von freeze-marketvalue-peaks.mjs, --min-sample). Eine Quelle
+// fuer die Rechnung, den Set-Abschluss (peakGaps) und den Vertrag
+// marketvalue/rekorde: wichen sie ab, meldeten die Pruefungen falsche Luecken.
+export const PEAK_MIN_SAMPLE = 40;
+
 // Eine Liste fuer Insert-Spalten UND jsonb-Deklaration. Typen wie in Supabase
 // (information_schema, 10.12.2026).
 export const PEAK_COLS = [

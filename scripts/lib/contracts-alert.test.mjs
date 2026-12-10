@@ -95,7 +95,7 @@ test('veraltet am faelligen Termin: ausgefallene Nacht faellt am selben Abend au
   assert.equal(lastDueSlot(Date.parse('2026-09-30T23:25:00Z')), Date.parse('2026-09-30T23:00:00Z'));
   assert.equal(lastDueSlot(Date.parse('2026-09-30T23:15:00Z')), Date.parse('2026-09-29T23:00:00Z'));
   assert.equal(lastDueSlot(Date.parse('2026-10-01T10:00:00Z')), Date.parse('2026-09-30T23:00:00Z'));
-  // Bericht vom 29.09. 23:01: am 30.09. 23:15 noch gueltig, ab 23:20 veraltet
+  // Bericht vom 29.09. 23:01: am 30.09. 23:15 noch gueltig, ab 23:25 veraltet
   const at = (iso) => decide({ kind: 'report', report: report(), now: Date.parse(iso) }, []);
   assert.ok(!at('2026-09-30T23:15:00Z').some((o) => /laeuft nicht/.test(o.title || '')));
   const stale = at('2026-09-30T23:25:00Z');
@@ -268,4 +268,30 @@ test('assignOwner: still verworfene Zuweisung wird gemeldet', async () => {
 test('assignOwner: GitHub-Fehler wirft nicht, sondern nennt den Grund', async () => {
   const gh = async () => { throw new Error('GitHub POST /issues/26/assignees → HTTP 403'); };
   assert.match(await assignOwner(gh, 26, OWNER), /HTTP 403/);
+});
+
+// Die Kette Termin → Lauf → Nachfrist → Melder steht in vier Dateien. Reisst
+// eine Zahl die Kette, meldet der Melder eine laufende Nacht als „laeuft nicht“
+// oder einen ausgefallenen Lauf erst einen Tag spaeter (10.12.2026).
+test('Vertragslauf endet vor der Nachfrist, die Nachfrist liegt vor dem Melder', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { SLOT_UTC_HOUR, SLOT_GRACE_MIN } = await import('./contracts-alert.mjs');
+  const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
+  const val = (text, key) => (text.match(new RegExp(`^${key}=(.+)$`, 'm')) || [])[1]?.trim();
+  const timer = read('infra/hetzner/metastats-contracts.timer');
+  const unit = read('infra/hetzner/metastats-contracts.service');
+  const cal = val(timer, 'OnCalendar').match(/(\d{2}):(\d{2}):00 UTC$/);
+  assert.ok(cal, 'OnCalendar nicht lesbar');
+  assert.equal(Number(cal[1]), SLOT_UTC_HOUR);
+  assert.equal(Number(cal[2]), 0);
+  const delayS = Number(val(timer, 'RandomizedDelaySec') ?? 0);
+  const accuracyS = val(timer, 'AccuracySec') ? Number.parseInt(val(timer, 'AccuracySec'), 10) : 60; // systemd-Standard 1 min
+  const timeoutS = Number(val(unit, 'TimeoutStartSec'));
+  assert.ok(Number.isFinite(delayS) && Number.isFinite(accuracyS) && timeoutS > 0, 'Werte nicht lesbar');
+  assert.ok(delayS + accuracyS + timeoutS <= SLOT_GRACE_MIN * 60,
+    `Lauf kann bis ${SLOT_UTC_HOUR}:${String(Math.ceil((delayS + accuracyS + timeoutS) / 60)).padStart(2, '0')} gehen, Nachfrist endet ${SLOT_UTC_HOUR}:${SLOT_GRACE_MIN}`);
+  const cron = read('.github/workflows/contracts-alert.yml').match(/cron:\s*'(\d+) (\d+) \* \* \*'/);
+  assert.ok(cron, 'Melder-Zeitplan nicht lesbar');
+  assert.equal(Number(cron[2]), SLOT_UTC_HOUR);
+  assert.ok(Number(cron[1]) > SLOT_GRACE_MIN, `Melder ${cron[2]}:${cron[1]} vor dem Ende der Nachfrist`);
 });

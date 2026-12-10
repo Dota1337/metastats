@@ -1,0 +1,50 @@
+[Unit]
+Description=metastats beendete TFT-Sets je Region abschliessen (Raenge, Pruefsummen, Archiv)
+Wants=network-online.target
+# Eigener Dienst seit 10.12.2026. Vorher zweiter ExecStart von
+# metastats-marketvalue-peaks.service: scheiterte die Rekord-Rechnung (08./09.12.
+# sechsmal), lief der Abschluss gar nicht. After= ordnet nur, falls beide Timer
+# nach einem Neustart gleichzeitig nachholen — ein gescheiterter Rekord-Lauf
+# haelt den Abschluss nicht auf. Gegen doppelte Laeufe schuetzt die Sperre im
+# Skript (pg_try_advisory_lock), nicht systemd.
+After=network-online.target metastats-marketvalue-peaks.service
+# Kein OnSuccess= und keine Kette (gleiche Begruendung wie bei den Marktwert-Diensten).
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/metastats-crawler
+EnvironmentFile=/etc/metastats-crawler/env
+# Meist "nichts faellig" in Sekunden. Am Set-Ende hoechstens vier Regionen je
+# Lauf (--max 4), jede mit Abgleich Box/Supabase, Pruefsummen und Archivdatei;
+# zwischen 22 und 05 UTC beginnt das Skript keine neue Region.
+TimeoutStartSec=7200
+ExecStart=/usr/bin/node scripts/close-tft-set.mjs --close
+StandardOutput=journal
+StandardError=journal
+# Archivdateien abgeschlossener Sets.
+ReadWritePaths=-/mnt/HC_Volume_105869432/archiv-tabellen
+
+# --- BEGIN metastats-hardening-floor ---
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# --- END metastats-hardening-floor ---
+
+[Install]
+WantedBy=multi-user.target

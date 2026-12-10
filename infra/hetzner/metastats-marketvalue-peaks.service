@@ -25,16 +25,14 @@ TimeoutStartSec=7200
 # Hoechstwert beim Set-Wechsel von selbst weiter, ohne dass ein einzelner
 # Stichtags-Lauf gelingen muss.
 ExecStart=/usr/bin/node scripts/freeze-marketvalue-peaks.mjs --auto
-# Danach: beendete Sets je Region abschliessen (Migration 0128). Meist "nichts
-# faellig"; am Set-Ende hoechstens vier Regionen je Lauf, dafuer das lange Limit.
-ExecStart=/usr/bin/node scripts/close-tft-set.mjs --close
+# Der Set-Abschluss (close-tft-set.mjs --close) war bis 10.12.2026 ein zweiter
+# ExecStart hier und fiel mit jedem gescheiterten Rekord-Lauf aus. Jetzt eigener
+# Dienst: metastats-tft-set-close.service/.timer.
 StandardOutput=journal
 StandardError=journal
 # Gemeinsam mit metastats-marketvalue-sync.service (Warteliste + Herzschlag).
 # Fehlt der Ordner oder ist der Herzschlag alt, rechnet Peaks das Fenster.
 StateDirectory=metastats-mv-sync
-# Archivdateien abgeschlossener Sets (close-tft-set.mjs).
-ReadWritePaths=-/mnt/HC_Volume_105869432/archiv-tabellen
 
 # --- BEGIN metastats-hardening-floor ---
 NoNewPrivileges=yes

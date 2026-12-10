@@ -148,3 +148,41 @@ export function evaluateDigest(row, got) {
     ? { ok: false, detail: `${where} hat sich nach dem Abschluss geaendert: ${bad.join('; ')}` }
     : { ok: true, detail: `${where} unveraendert seit dem Abschluss${sl ? `, Supabase-Stichtag ${sl.day}` : ''}` };
 }
+
+/**
+ * Marktwert-Rekorde vollstaendig (Vertrag marketvalue/rekorde, seit 10.12.2026).
+ * Anlass: die Rekord-Rechnung scheiterte 08./09.12. sechsmal in Folge, und
+ * niemand pruefte, ob jeder Spieler seinen Rekord hat.
+ * Geprueft werden Regionen, in die noch Marktwerte geschrieben werden duerfen —
+ * dieselbe Menge wie die Sperre (Migration 0128): in 'closing' und 'closed'
+ * schreibt die Rekord-Rechnung bewusst nicht mehr.
+ */
+export const PEAK_CHECK_STATES = ['open', 'reset_pending', 'ended'];
+
+/** Welche Paare (Set, Region) der Vertrag prueft, Set aus dem Zustand je Region. */
+export function peakCheckTargets(rows) {
+  return rows
+    .filter(r => PEAK_CHECK_STATES.includes(r.state))
+    .map(r => ({ set: Number(r.set_number), region: r.region }))
+    .sort((a, b) => a.set - b.set || (a.region < b.region ? -1 : 1));
+}
+
+/**
+ * @param results [{ set, region, players, missing, low }]
+ * Rot ab dem ersten fehlenden oder zu niedrigen Rekord. Nur Zahlen im Text: er
+ * landet in einer oeffentlichen GitHub-Aufgabe.
+ */
+export function evaluatePeakGaps(results, until) {
+  const players = results.reduce((s, r) => s + r.players, 0);
+  const bad = results.filter(r => r.missing + r.low > 0);
+  if (!bad.length) {
+    return { ok: true, detail: players
+      ? `${players} Spieler in ${results.length} Regionen haben ihren Rekord (Marktwert-Tage bis ${until})`
+      : `keine Spieler mit Rekord-Anspruch bis ${until} (${results.length} Regionen)` };
+  }
+  const parts = bad.map(r => `${r.region}/${r.set}: ${r.missing} fehlen, ${r.low} zu niedrig (von ${r.players})`);
+  return {
+    ok: false,
+    detail: `${parts.slice(0, 6).join('; ')}${parts.length > 6 ? ` … +${parts.length - 6} Regionen` : ''} — Marktwert-Tage bis ${until}`,
+  };
+}

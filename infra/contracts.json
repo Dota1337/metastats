@@ -1011,6 +1011,14 @@
       "note": "Eine abgeschlossene Region je Tag, reihum: Zeilenzahl und Pruefsumme von Raengen, Marktwerten, Marktwert-Hoechstwerten und Saisonwerten muessen dem Stand beim Schliessen gleichen. Marktwert-Zeilen in Supabase: Anzahl der Region plus Inhalt eines Tages gegen die Box."
     },
     {
+      "id": "marketvalue/rekorde",
+      "owner": "metastats-marketvalue-peaks.service",
+      "type": "set-abschluss",
+      "check": "rekorde",
+      "backend": "hetzner",
+      "note": "Seit 10.12.2026 (Anlass: die Rekord-Rechnung scheiterte 08./09.12. sechsmal in Folge, nichts pruefte das Ergebnis). Jeder Spieler mit bewertetem Marktwert ab 40 Spielen (PEAK_MIN_SAMPLE) muss in Supabase tft_player_marketvalue_peaks einen Rekord haben, der mindestens so hoch ist wie sein bester Marktwert auf der Box. Geprueft werden alle Regionen, in die noch geschrieben werden darf (open, reset_pending, ended — wie die Sperre 0128), das Set je Region aus tft_set_region_state, Marktwert-Tage bis heute-2 (juengere hat die Rechnung evtl. noch nicht gesehen). Rot heisst: Rekord-Laeufe fallen aus oder rechnen falsch. Erst journalctl -u metastats-marketvalue-peaks -n 100. Laeuft er wieder: Luecken juenger als 7 Tage zieht der naechste Lauf nach; aeltere (z. B. nach Handkorrekturen alter Marktwert-Zeilen) nur node scripts/freeze-marketvalue-peaks.mjs --set N --full --no-lol auf der Box. Bekannter Sonderfall: liegt der bisherige Rekord eines Spielers in einer schon geschlossenen Region, steigt er nie mehr (Sperre) — dann bleiben dieser Vertrag und der Abschluss der anderen Region rot; klaeren nur von Hand und nur mit Freigabe des Users (Entsperren, reference_tft_set_lock). Pruefen: node scripts/check-contracts.mjs --id marketvalue/rekorde (auf der Box, ohne --out)."
+    },
+    {
       "id": "set-abschluss/eisen-platin",
       "owner": "metastats-tft-low.service",
       "type": "set-abschluss",

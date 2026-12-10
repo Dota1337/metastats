@@ -10,15 +10,18 @@
 //   node scripts/close-tft-set.mjs --copy --set 18 [--regions …]
 //       gleicht Box und Supabase ab (beide Richtungen, nur Unterschiede).
 //   node scripts/close-tft-set.mjs --close [--max 4] [--after-hours 24]
-//       Job nach den Marktwert-Hoechstwerten (zweites ExecStart von
-//       metastats-marketvalue-peaks.service). Schliesst jede Region, deren Set seit
-//       24 h beendet und nicht angehalten (hold) ist:
+//       Eigener Dienst metastats-tft-set-close (Timer 06/12/18:45 UTC; bis
+//       10.12.2026 zweites ExecStart des Rekord-Dienstes). Schliesst jede Region,
+//       deren Set seit 24 h beendet und nicht angehalten (hold) ist:
 //         1. Marktwert-Hoechstwerte vollstaendig? Nur sonst nachrechnen (freeze-marketvalue-peaks)
 //         2. Raenge bauen, Profilaufrufe aus Supabase dazuholen, Endrang setzen, kopieren
 //         3. Marktwert-Zeilen in beiden Datenbanken gleich viele?
 //         4. closing → Pruefsummen beider Seiten gleich? → Archivdatei →
 //            Supabase closed → Box closed
 //       Stimmt etwas nicht, bleibt die Region beendet und der Grund steht in note.
+//
+// Ein Lauf zur Zeit: Sperre pg_try_advisory_lock('metastats-close-tft-set') auf
+// der Box, auch fuer --build/--copy. Belegt → Hinweis, Exit 0.
 
 import { spawnSync } from 'node:child_process';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
@@ -68,6 +71,17 @@ const SUPA = { url: process.env.NEXT_PUBLIC_SUPABASE_URL, key: process.env.SUPAB
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 2, ...pgStatementTimeout(900_000) });
 pool.on('error', (e) => console.error(`DB-Verbindung verworfen: ${e.message}`));
 const sec = (t) => `${((Date.now() - t) / 1000).toFixed(1)} s`;
+
+// Zwischen 22 und 05 UTC beginnt kein Lauf und keine neue Region: nachts sind
+// Supabase und Box mit den Nachtlaeufen voll, um 23:00 laeuft die
+// Vertragspruefung. Bis 10.12.2026 nur beim Start geprueft (23–05) — ein Lauf
+// ueber vier Regionen ging dann bis nach 23 Uhr. Der Timer liegt ganz im Fenster,
+// das hier ist das Netz fuer Handlaeufe und das Nachholen nach einem Neustart.
+const QUIET_FROM_UTC = 22;
+const QUIET_UNTIL_UTC = 5;
+const quietNow = () => { const h = new Date().getUTCHours(); return h >= QUIET_FROM_UTC || h < QUIET_UNTIL_UTC; };
+/** Exit-Code der Rekord-Rechnung, wenn deren Sperre belegt ist (--busy-exit). */
+const FREEZE_BUSY_EXIT = 75;
 
 async function buildRegion(states, region, set = SET) {
   const t = Date.now();
@@ -190,29 +204,44 @@ async function closeRegion(supaDb, set, region) {
 
 const peaksBySet = new Map();
 const refrozen = new Set();
-/** Hoechstwerte der Region vollstaendig? Bei Luecken einmal je Set nachrechnen. */
+const busySets = new Set();
+const peakNote = (set, region, text) => pool.query(
+  "update tft_set_region_state set note = $3, updated_at = now() where set_number = $1 and region = $2 and state in ('ended', 'closing')", [set, region, text]);
+/**
+ * Hoechstwerte der Region vollstaendig? Bei Luecken einmal je Set nachrechnen.
+ * 'ok' | 'gaps' | 'busy' — 'busy': die Rekord-Rechnung laeuft gerade in einem
+ * anderen Lauf (Sperre). Das ist kein Fehler, die Region wartet auf den naechsten
+ * Abschluss-Lauf; bis 10.12.2026 zaehlte es als Luecke und endete mit Exit 1.
+ */
 async function peaksComplete(supaDb, set, region) {
   if (!peaksBySet.has(set)) peaksBySet.set(set, await loadPeakValues(supaDb, set));
   let g = await peakGaps(pool, { set, region, peaks: peaksBySet.get(set) });
   if (g.gaps > 0 && !refrozen.has(set)) {
     refrozen.add(set);
     console.log(`[${region}] ${g.gaps} Hoechstwerte fehlen oder sind zu niedrig — Set ${set} wird nachgerechnet`);
-    const r = spawnSync(process.execPath, ['scripts/freeze-marketvalue-peaks.mjs', '--set', String(set), '--full', '--no-lol'], { stdio: 'inherit' });
+    const r = spawnSync(process.execPath,
+      ['scripts/freeze-marketvalue-peaks.mjs', '--set', String(set), '--full', '--no-lol', '--busy-exit', String(FREEZE_BUSY_EXIT)], { stdio: 'inherit' });
+    if (r.status === FREEZE_BUSY_EXIT) busySets.add(set);
     if (r.status === 0) {
       peaksBySet.set(set, await loadPeakValues(supaDb, set));
       g = await peakGaps(pool, { set, region, peaks: peaksBySet.get(set) });
     }
   }
-  if (g.gaps === 0) { console.log(`[${region}] Hoechstwerte Set ${set} vollstaendig (${g.players} Spieler)`); return true; }
+  if (g.gaps === 0) { console.log(`[${region}] Hoechstwerte Set ${set} vollstaendig (${g.players} Spieler)`); return 'ok'; }
+  if (busySets.has(set)) {
+    const text = `${g.gaps} Hoechstwerte fehlen, die Rekord-Rechnung laeuft gerade — naechster Abschluss-Lauf`;
+    console.log(`[${region}] Set ${set} wartet: ${text}`);
+    await peakNote(set, region, text);
+    return 'busy';
+  }
   const text = `${g.gaps} Hoechstwerte fehlen oder sind zu niedrig`;
   console.error(`[${region}] Set ${set} bleibt offen: ${text}`);
-  await pool.query("update tft_set_region_state set note = $3, updated_at = now() where set_number = $1 and region = $2 and state in ('ended', 'closing')", [set, region, text]);
-  return false;
+  await peakNote(set, region, text);
+  return 'gaps';
 }
 
 async function runClose() {
-  const hour = new Date().getUTCHours();
-  if (hour >= 23 || hour < 5) { console.log('[abschluss] 23–05 UTC: Supabase und Box sind voll — naechster Lauf'); return 0; }
+  if (quietNow()) { console.log(`[abschluss] ${QUIET_FROM_UTC}–0${QUIET_UNTIL_UTC} UTC: Supabase und Box sind voll — naechster Lauf`); return 0; }
   const states = await loadSetStates(pool);
   const due = states
     .filter(s => ['ended', 'closing'].includes(s.state) && !s.hold && s.ended_at && Date.now() - new Date(s.ended_at).getTime() >= CLOSE_AFTER_MS)
@@ -227,8 +256,11 @@ async function runClose() {
   try {
     await applyStatementTimeout(supaDb, 600_000);
     for (const d of due) {
+      if (quietNow()) { console.log(`[abschluss] ab ${QUIET_FROM_UTC} UTC keine neue Region — Rest im naechsten Lauf`); break; }
       try {
-        if (!(await peaksComplete(supaDb, Number(d.set_number), d.region))) { bad++; continue; }
+        const peaks = await peaksComplete(supaDb, Number(d.set_number), d.region);
+        if (peaks === 'busy') continue;
+        if (peaks !== 'ok') { bad++; continue; }
         await closeRegion(supaDb, Number(d.set_number), d.region);
       } catch (err) {
         bad++;
@@ -242,19 +274,33 @@ async function runClose() {
 }
 
 let failed = 0;
+// pg-timeout: lokale Box-Datenbank (127.0.0.1, oben geprueft), nur die Sperre
+const lockDb = new pg.Client({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 15_000 });
+lockDb.on('error', (e) => console.error(`Sperr-Verbindung verworfen: ${e.message}`));
 try {
-  if (CLOSE) failed = await runClose();
-  const states = CLOSE ? [] : await loadSetStates(pool);
-  for (const region of CLOSE ? [] : REGIONS) {
-    try {
-      if (BUILD) await buildRegion(states, region);
-      if (COPY) await copyRegion(region);
-    } catch (err) {
-      failed++;
-      console.error(`[${region}] FEHLER: ${String(err?.message || err).slice(0, 300)}`);
+  // Ein Lauf zur Zeit (Timer, Handlauf, Nachholen nach Neustart). Ohne die Sperre
+  // setzte ein Handlauf das 'closing' eines laufenden Abschlusses zurueck
+  // (closeRegion), Box und Supabase stuenden dann verschieden. Faellt mit der
+  // Verbindung weg, auch bei einem Absturz oder einem Abbruch durch systemd.
+  await lockDb.connect();
+  const { rows: [lock] } = await lockDb.query("select pg_try_advisory_lock(hashtext('metastats-close-tft-set')) as ok");
+  if (!lock.ok) {
+    console.log('[abschluss] ein anderer Abschluss-Lauf ist gerade aktiv — nichts zu tun');
+  } else {
+    if (CLOSE) failed = await runClose();
+    const states = CLOSE ? [] : await loadSetStates(pool);
+    for (const region of CLOSE ? [] : REGIONS) {
+      try {
+        if (BUILD) await buildRegion(states, region);
+        if (COPY) await copyRegion(region);
+      } catch (err) {
+        failed++;
+        console.error(`[${region}] FEHLER: ${String(err?.message || err).slice(0, 300)}`);
+      }
     }
   }
 } finally {
   await pool.end();
+  await lockDb.end().catch(() => {});
 }
 process.exit(failed ? 1 : 0);

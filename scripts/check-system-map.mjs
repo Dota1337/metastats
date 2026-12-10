@@ -190,13 +190,10 @@ const NO_CONTRACT_NEEDED = new Set([
   'metastats-tft-pro-tpc-roster.service',
   'metastats-tft-pro-fullsync.service',
   'metastats-tft-pro-validator.service',
-  // Peak-Festschreibung: die Tabelle waechst nur, wenn ein Spieler einen neuen
-  // Hoechstwert erreicht. Gegen Set-Ende sind null neue Zeilen pro Tag der
-  // Normalfall, nicht der Ausfall — ein minRows-Vertrag stuende dann dauerhaft
-  // auf Rot. Der Ausfall dieses Laufs ist ausserdem nicht dringend: der Peak
-  // wird beim naechsten Lauf nachgezogen, weil das Fenster sieben Tage
-  // zurueckreicht und ein beendetes Set 14 Tage lang voll nachgefahren wird.
-  'metastats-marketvalue-peaks.service',
+  // metastats-marketvalue-peaks.service stand bis 10.12.2026 hier („ein
+  // minRows-Vertrag stuende dauerhaft rot“). Er hat inzwischen zwei Vertraege,
+  // die nicht an der Zeilenzahl haengen: lol-marketvalue/peaks und
+  // marketvalue/rekorde (jeder Spieler hat seinen Rekord).
 ]);
 
 const owners = new Set(Object.keys(map.contractsByOwner));

@@ -67,6 +67,8 @@ export const OPS_SERVICES: Record<string, OpsService> = {
     'Waechter fuer den Marktwert. Prueft am Abend je Region, ob ein aktueller Marktwert-Tag da ist, und startet sonst den Marktwert-Lauf fuer die fehlenden Regionen.' },
   'metastats-marketvalue-peaks.service': { kind: 'oneshot', maxAgeMs: 8 * H, text:
     'Haelt alle 6 Stunden die Hoechstwerte fest: je Spieler den besten Marktwert eines TFT-Sets bzw. LoL-Splits, samt der ganzen Rechnung dahinter.' },
+  'metastats-tft-set-close.service': { kind: 'oneshot', maxAgeMs: 14 * H, text:
+    'Schliesst dreimal am Tag beendete TFT-Sets je Region ab: Endraenge festhalten, Box und Supabase abgleichen, Pruefsummen vergleichen, Archivdatei schreiben. Meist ist nichts faellig. Bis 10.12.2026 Teil des Hoechstwert-Laufs.' },
   'metastats-crawler.service': { kind: 'retired', text:
     'Alter Marktwert-Durchlauf. Seit Juni 2026 abgeschaltet (Zeitplan gesperrt), abgeloest durch den taeglichen Marktwert-Lauf. Bleibt nur fuer Hand-Tests.' },
 

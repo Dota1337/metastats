@@ -26,11 +26,13 @@ import { assignOwner, sameLogin } from './gh-issues.mjs';
 export const LABEL = 'contract-broken';
 export const BUNDLE_AT = 6;          // ab so vielen roten: eine Sammel-Aufgabe
 // Veraltet = der Stand stammt von vor dem letzten faelligen Pruef-Termin
-// (metastats-contracts.timer 23:00 UTC, bis 2 min Versatz, Lauf bis 10 min →
-// faellig ab 23:20). Bis 10.12.2026 galt „aelter als 30 h“: eine ausgefallene
-// Nacht fiel so erst in der zweiten Nacht auf.
+// (metastats-contracts.timer 23:00 UTC, bis 2 min Versatz + 1 min Genauigkeit,
+// Lauf bis 20 min (TimeoutStartSec=1200) → faellig ab 23:25, Melder 23:30).
+// Bis 10.12.2026 galt „aelter als 30 h“: eine ausgefallene Nacht fiel so erst
+// in der zweiten Nacht auf. contracts-alert.test.mjs prueft die Kette aus den
+// Unit-Dateien und dem Workflow.
 export const SLOT_UTC_HOUR = 23;
-export const SLOT_GRACE_MIN = 20;
+export const SLOT_GRACE_MIN = 25;
 export const GREEN_TO_CLOSE = 2;     // gegen Flattern (tft/ladder-daily war einen Tag rot)
 
 /** Letzter faelliger Pruef-Termin (ms) vor `now`. */

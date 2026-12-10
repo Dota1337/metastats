@@ -58,8 +58,17 @@ try {
 }
 const metOnce = quietPrev && quietPrev.set === quietSet ? (quietPrev.met || {}) : {};
 
+// Laufzeit je Vertrag (ms) steht im Ergebnis. Im Dienstlauf (--out) kommt je
+// Vertrag sofort eine Zeile ins Journal: reisst der Lauf die Frist, sieht man
+// dort, welcher Vertrag haengt — die Status-Datei entsteht erst am Ende
+// (10.12.2026, Lauf 9:09 min bei 10 min Frist). stderr, damit --json sauber bleibt.
 const results = [];
-for (const c of contracts) results.push(await checkContract(c, { day, metOnce: Boolean(metOnce[c.id]) }));
+for (const c of contracts) {
+  const t0 = Date.now();
+  const res = { ...(await checkContract(c, { day, metOnce: Boolean(metOnce[c.id]) })), ms: Date.now() - t0 };
+  results.push(res);
+  if (OUT_PATH) console.error(`[vertrag] ${res.id} ${res.status} ${res.ms} ms`);
+}
 await closePools();
 
 if (QUIET_PATH && quietSet != null) {

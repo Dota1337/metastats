@@ -1,0 +1,15 @@
+[Unit]
+Description=metastats beendete TFT-Sets abschliessen (06/12/18:45 UTC)
+
+[Timer]
+# Ganz im erlaubten Fenster (05–22 UTC, close-tft-set.mjs): nachts sind Supabase
+# und Box mit den Nachtlaeufen voll, um 23:00 laeuft die Vertragspruefung. Auf
+# :45, weit weg von den Rekord-Laeufen (03/09/15/21:15, metastats-marketvalue-
+# peaks.timer): die Nachrechnung aus dem Abschluss traefe sonst auf deren Sperre.
+# Groesste Luecke 12 h (Frist in app/lib/ops-services.ts).
+OnCalendar=*-*-* 06,12,18:45:00 UTC
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

@@ -310,8 +310,7 @@
       "kind": "service",
       "description": "metastats Marktwert-Hoechstwerte je TFT-Set und LoL-Split festschreiben",
       "scripts": [
-        "scripts/freeze-marketvalue-peaks.mjs",
-        "scripts/close-tft-set.mjs"
+        "scripts/freeze-marketvalue-peaks.mjs"
       ],
       "After": [
         "metastats-marketvalue-sync.service"
@@ -808,6 +807,29 @@
       "persistent": true
     },
     {
+      "name": "metastats-tft-set-close.service",
+      "kind": "service",
+      "description": "metastats beendete TFT-Sets je Region abschliessen (Raenge, Pruefsummen, Archiv)",
+      "scripts": [
+        "scripts/close-tft-set.mjs"
+      ],
+      "After": [
+        "metastats-marketvalue-peaks.service"
+      ]
+    },
+    {
+      "name": "metastats-tft-set-close.timer",
+      "kind": "timer",
+      "description": "metastats beendete TFT-Sets abschliessen (06/12/18:45 UTC)",
+      "scripts": [],
+      "onCalendar": [
+        "*-*-* 06,12,18:45:00 UTC"
+      ],
+      "interval": [],
+      "activates": "metastats-tft-set-close.service",
+      "persistent": true
+    },
+    {
       "name": "metastats-tft-slice.service",
       "kind": "service",
       "description": "metastats TFT-Tagessammler in 3-Stunden-Stuecken (laufender Tag, Teil 3)",
@@ -1043,6 +1065,13 @@
       ]
     },
     {
+      "timer": "metastats-tft-set-close.timer",
+      "activates": "metastats-tft-set-close.service",
+      "onCalendar": [
+        "*-*-* 06,12,18:45:00 UTC"
+      ]
+    },
+    {
       "timer": "metastats-tft-slice.timer",
       "activates": "metastats-tft-slice.service",
       "onCalendar": [
@@ -1059,6 +1088,7 @@
         "scripts/lib/ci-bot-push-drift.test.mjs",
         "scripts/check-contrast.mjs",
         "scripts/check-eslint-budget.mjs",
+        "scripts/check-raw-hex-utilities.mjs",
         "scripts/check-npm-audit.mjs",
         "scripts/verify-classifications.mjs",
         "scripts/check-drift.mjs",
@@ -1796,7 +1826,8 @@
       "lol-marketvalue/last-pass"
     ],
     "metastats-marketvalue-peaks.service": [
-      "lol-marketvalue/peaks"
+      "lol-marketvalue/peaks",
+      "marketvalue/rekorde"
     ],
     "metastats-lol-matchfill.service": [
       "lol-matchfill/match-cache",

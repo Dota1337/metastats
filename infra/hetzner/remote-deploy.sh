@@ -102,7 +102,8 @@ crawl_running() {
            metastats-tft-pro-fullsync.service \
            metastats-snapshot-publisher.service \
            metastats-explorer-build.service \
-           metastats-player-scoring.service; do
+           metastats-player-scoring.service \
+           metastats-tft-set-close.service; do
     state=$(systemctl is-active "$u" 2>/dev/null || true)
     if [ "$state" = active ] || [ "$state" = activating ] || [ "$state" = reloading ]; then
       echo "$u is $state"

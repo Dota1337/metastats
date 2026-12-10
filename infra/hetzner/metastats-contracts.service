@@ -10,7 +10,12 @@ EnvironmentFile=/etc/metastats-crawler/env
 # 600 statt 300 (03.11.2026): gemessen 130-251 s, und der Status wird erst ganz am
 # Ende geschrieben. Reisst der Lauf das Limit, gibt es fuer diese Nacht keinen
 # Stand, und der Ausfall faellt erst am zweiten Tag auf.
-TimeoutStartSec=600
+# 1200 seit 10.12.2026: 08.12. 7:28 min, 09.12. 9:09 min (davon nur 4-6 s
+# Rechenzeit, der Rest Warten auf HTTP 502/Zeitlimits einzelner Vertraege).
+# Obergrenze: Start bis 23:03 + 20 min = 23:23 muss vor der Nachfrist des
+# Melders liegen (SLOT_GRACE_MIN = 25 in scripts/lib/contracts-alert.mjs,
+# Melder 23:30). contracts-alert.test.mjs prueft das aus den Dateien.
+TimeoutStartSec=1200
 # Exit != 0 bei Vertragsbruch ist hier ERWUENSCHT: die Unit taucht dann in
 # `systemctl --failed` auf, das ist der Sichtbarkeits-Mechanismus. Deshalb darf
 # an dieser Unit NIEMALS ein OnSuccess= haengen und sie darf in keiner Kette

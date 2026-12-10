@@ -40,6 +40,7 @@
  *   node scripts/freeze-marketvalue-peaks.mjs --since 2026-08-26 --dry-run
  *   node scripts/freeze-marketvalue-peaks.mjs --auto         # Timer-Modus, siehe unten
  *   node scripts/freeze-marketvalue-peaks.mjs --lol-only --full   # nur LoL, ganzer Verlauf
+ *   ... --busy-exit 75   # Sperre belegt → Exit 75 statt 0 (nur close-tft-set.mjs)
  *
  * Nach den TFT-Durchgaengen laeuft immer ein LoL-Durchgang (Hoechstwert je
  * Spieler und Split aus market_value_history, siehe runLolPass); --no-lol
@@ -84,7 +85,7 @@ import { resolve } from 'node:path';
 import pg from 'pg';
 import { applyStatementTimeout, connectSupabaseClient, supabasePgUrl } from './lib/pg-url.mjs';
 import { isLocalPg } from './lib/tft-set-rank-seeds.mjs';
-import { fromCalc, fromJsonPackage, notClosed, peaksCalcSql, peaksUpsertSql, PEAKS_TABLE as T } from './lib/mv-peaks-sql.mjs';
+import { fromCalc, fromJsonPackage, notClosed, peaksCalcSql, peaksUpsertSql, PEAK_MIN_SAMPLE, PEAKS_TABLE as T } from './lib/mv-peaks-sql.mjs';
 import { ownStateDir, removeFiles } from './lib/state-dir.mjs';
 import {
   MV_SYNC_STATE_NAME, decidePeaksMode, readHeartbeat, readPending, readWindowMark, writeWindowMark,
@@ -139,12 +140,17 @@ function recentlyEndedSets(days = 14) {
 }
 
 const SET = parseInt(arg('--set', String(currentSet() ?? NaN)), 10);
-const MIN_SAMPLE = parseInt(arg('--min-sample', '40'), 10);
+const MIN_SAMPLE = parseInt(arg('--min-sample', String(PEAK_MIN_SAMPLE)), 10);
 const FULL = args.includes('--full');
 const AUTO = args.includes('--auto');
 const DRY_RUN = args.includes('--dry-run');
 const LOL_ONLY = args.includes('--lol-only');
 const NO_LOL = args.includes('--no-lol');
+// Ist die Sperre belegt (ein anderer Lauf rechnet), endet der Lauf normal mit 0.
+// close-tft-set.mjs braucht den Unterschied zu „nachgerechnet“ und gibt deshalb
+// --busy-exit 75 mit (75 = „spaeter nochmal“, wie DEFER_EXIT_CODE der Tageslaeufe).
+// Der Timer-Lauf setzt es nicht: fuer ihn ist ein belegter Lauf kein Fehler.
+const BUSY_EXIT = Number.parseInt(arg('--busy-exit', '0'), 10) || 0;
 // LoL: Partien im Split, nicht Snapshot-Tage wie bei TFT. 20 statt der 10, ab
 // denen /api/summoner ueberhaupt einen Wert schreibt — ein Hoechstwert haelt
 // den ganzen Split, er soll nicht aus dem ersten Dutzend Spiele stammen.
@@ -336,7 +342,9 @@ async function closeAll() {
 async function main() {
   if (!(await connect())) {
     console.log('[peaks] ein anderer Lauf rechnet gerade — nichts zu tun, Wartelisten bleiben');
-    return closeAll();
+    await closeAll();
+    if (BUSY_EXIT) process.exit(BUSY_EXIT);
+    return;
   }
   // Reihenfolge im Auto-Modus: laufendes Set zuerst. Ein Fehler im
   // Nachlauf-Durchgang darf den taeglichen Normalbetrieb nicht verhindern.

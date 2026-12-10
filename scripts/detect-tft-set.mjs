@@ -345,6 +345,14 @@ async function main() {
     console.log('      --dry-run: nichts geschrieben');
     return;
   }
+  // lastCheckedAt nur mit einer echten Aenderung (seit 10.12.2026): vorher
+  // schrieb jeder Lauf einen neuen Zeitstempel, und tft-bpatch-detect committete
+  // eine Datei, in der sich sonst nichts geaendert hatte (12 von 15 Bot-Commits
+  // vom 25.11. bis 10.12.). Gelesen wird das Feld von keinem Code.
+  if (stored && JSON.stringify({ ...next, lastCheckedAt: stored.lastCheckedAt ?? null }) === JSON.stringify(stored)) {
+    console.log('      unveraendert — nichts geschrieben');
+    return;
+  }
   writeFileSync(OUT, JSON.stringify(next, null, 2) + '\n');
   console.log(`      -> ${OUT}`);
 }

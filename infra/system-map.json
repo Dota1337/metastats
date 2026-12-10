@@ -1056,6 +1056,7 @@
       "name": "CI",
       "schedule": [],
       "scripts": [
+        "scripts/lib/ci-bot-push-drift.test.mjs",
         "scripts/check-contrast.mjs",
         "scripts/check-eslint-budget.mjs",
         "scripts/check-npm-audit.mjs",
@@ -1076,6 +1077,7 @@
       ],
       "scripts": [
         "scripts/lib/contracts-alert.mjs",
+        "scripts/gh-dispatch-due.mjs",
         "scripts/contracts-alert.mjs"
       ],
       "manualDispatch": true,

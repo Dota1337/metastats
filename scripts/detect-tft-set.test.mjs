@@ -99,6 +99,19 @@ test('Sammeltag 10-05: 18.3 aus dem Terminplan, fremde Schluessel bleiben', () =
   assert.deepEqual(out(r, 'set-bump-gated'), []);
 });
 
+test('nichts geaendert: Datei bleibt Byte fuer Byte gleich, auch lastCheckedAt (kein Nur-Zeitstempel-Commit)', () => {
+  const first = run(stored(), { now: '2026-10-05T10:00:00Z' });
+  assert.equal(first.status, 0, first.stderr);
+  const again = run(first.json, { now: '2026-10-05T13:00:00Z' });
+  assert.equal(again.status, 0, again.stderr);
+  assert.equal(again.raw, first.raw);
+  assert.match(again.stdout, /unveraendert/);
+  // eine echte Aenderung schreibt und zieht den Zeitstempel mit
+  const changed = run({ ...first.json, ddragonVersion: '16.18.1' }, { now: '2026-10-05T13:00:00Z' });
+  assert.equal(changed.json.ddragonVersion, '16.19.1');
+  assert.equal(changed.json.lastCheckedAt, '2026-10-05T13:00:00.000Z');
+});
+
 test('Go-Live 18.4 gehoert zum Sammeltag 10-07, der um 05:00 UTC beginnt — ddragon hin oder her', () => {
   // ddragon steht noch auf 16.19.1: genau der Fall vom 23./24.09.
   const after = run(stored(), { now: '2026-10-07T06:00:00Z' });

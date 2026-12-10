@@ -1,10 +1,18 @@
 name: CI
 
 # Sicherheitsnetz fuer die Faelle, in denen der pre-push-Hook NICHT laeuft:
-#   • Commits der woechentlichen Daten-Workflows (Bot pusht direkt nach main)
+#   • Commits der Daten-Workflows (Bot pusht direkt nach main)
 #   • `git push --no-verify`
 #   • Pushes von einer Maschine ohne `npm run setup-hooks`
 # Genau so kam die Slug-Map-Drift vom 01.08.2026 unbemerkt herein.
+#
+# Bot-Commits: ein Push mit GITHUB_TOKEN startet KEINEN push-Lauf (GitHub-Regel,
+# gegen Endlosschleifen). Bis 10.12.2026 lief die CI deshalb auf keinem einzigen
+# Bot-Commit, obwohl dieser Kopf das behauptete. Seitdem weckt jeder pushende
+# Workflow die CI per workflow_run; der gate-Job prueft main-HEAD nur, wenn es
+# fuer diesen Commit noch keinen (nicht abgebrochenen) CI-Lauf gibt. Die Liste
+# unten muss jeden Workflow mit `git push` oder push-generated enthalten — Test
+# scripts/lib/ci-bot-push-drift.test.mjs.
 #
 # Bewusst NICHT hier: `next build` und die DB-abhaengigen Verifier.
 # Den Build faehrt Vercel bei jedem Push ohnehin (next.config setzt kein
@@ -17,18 +25,61 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch: {}
+  workflow_run:
+    workflows:
+      - 'MetaTFT-Comps daily'
+      - 'Pro-Teams weekly'
+      - 'TFT Daily Crawl'
+      - 'TFT Data Refresh'
+      - 'TFT Patch-Erkennung daily'
+      - 'TFT Tournament Weekly Crawl'
+      - 'TFT Weekly Crawl'
+      - 'Weekly Data Crawl (EUW)'
+      - 'Weekly Data Crawl (KR)'
+    types: [completed]
+    branches: [main]
 
 # Ohne diesen Block bekommt GITHUB_TOKEN die Repo-Defaults — je nach
 # Einstellung Schreibrechte auf Code, Issues und Packages. Die CI liest nur.
 permissions:
   contents: read
 
+# Eigene Gruppe fuer die Bot-Pruefung: sonst brache ein endender Daten-Workflow
+# den laufenden CI-Lauf eines echten Pushs ab, und der gate-Job saehe danach
+# einen (abgebrochenen) Lauf fuer den Commit.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'workflow_run' && 'bot' || github.ref }}
   cancel-in-progress: true
 
 jobs:
+  gate:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.event != 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.g.outputs.run }}
+    steps:
+      # GITHUB_SHA ist bei workflow_run der aktuelle Stand von main, also auch
+      # ein Commit, den der Daten-Workflow gerade gepusht hat.
+      - id: g
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --limit 20 \
+                --json databaseId,conclusion \
+                -q "[.[] | select(.databaseId != $GITHUB_RUN_ID and .conclusion != \"cancelled\")] | length" || echo 0)
+          if [ "${n:-0}" -gt 0 ]; then echo "run=false" >> "$GITHUB_OUTPUT"; echo "main ${GITHUB_SHA::8} hat schon einen CI-Lauf";
+          else echo "run=true" >> "$GITHUB_OUTPUT"; echo "main ${GITHUB_SHA::8} ohne CI-Lauf — pruefe"; fi
+
   verify:
+    needs: gate
+    if: ${{ !cancelled() && (github.event_name != 'workflow_run' || needs.gate.outputs.run == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

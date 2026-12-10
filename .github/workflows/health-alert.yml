@@ -1,0 +1,64 @@
+name: Health alert
+
+# Meldungen der Box-Waechter als Aufgabe mit Mail. Die Box stoesst den Lauf an
+# (scripts/health-monitor.mjs: Datenbank/Seite, scripts/vercel-build-check.mjs:
+# Bau), sobald sich die Liste aktiver Arten aendert, bei aktiven Arten zusaetzlich
+# alle 6 h. Der Lauf gleicht die Aufgaben mit Label health-alert ab: neue Art =
+# Aufgabe + Zuweisung (= Mail), wieder aufgetreten = wieder offen + Kommentar,
+# vorbei = still schliessen. Logik: scripts/lib/health-alert.mjs.
+#
+# Das Repo ist oeffentlich: die Eingaben sind nur feste Art-Namen und ein
+# Zeitpunkt, beides wird vor jeder Verwendung geprueft; Texte stehen fest im Repo.
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: 'Quelle: health oder build'
+        required: true
+        type: string
+      active:
+        description: 'Aktive Arten, Komma-getrennt (leer = alles in Ordnung)'
+        required: false
+        type: string
+        default: ''
+      at:
+        description: 'Zeitpunkt der Meldung (ISO, UTC)'
+        required: false
+        type: string
+        default: ''
+      dry:
+        description: 'Nur ausgeben, nichts aendern'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+# Je Quelle nacheinander; die Box sendet immer den ganzen Endzustand, ein
+# wartender neuerer Lauf ersetzt einen aelteren.
+concurrency:
+  group: health-alert-${{ inputs.source }}
+  cancel-in-progress: false
+
+jobs:
+  alert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Aufgaben abgleichen
+        env:
+          ALERT_SOURCE: ${{ inputs.source }}
+          ALERT_ACTIVE: ${{ inputs.active }}
+          ALERT_AT: ${{ inputs.at }}
+          ALERT_DRY: ${{ inputs.dry }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/health-alert.mjs

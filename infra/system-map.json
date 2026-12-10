@@ -1144,6 +1144,19 @@
       "onPush": false
     },
     {
+      "file": "health-alert.yml",
+      "name": "Health alert",
+      "schedule": [],
+      "scripts": [
+        "scripts/health-monitor.mjs",
+        "scripts/vercel-build-check.mjs",
+        "scripts/lib/health-alert.mjs",
+        "scripts/health-alert.mjs"
+      ],
+      "manualDispatch": true,
+      "onPush": false
+    },
+    {
       "file": "metatft-comps-daily.yml",
       "name": "MetaTFT-Comps daily",
       "schedule": [

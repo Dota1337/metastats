@@ -21,6 +21,7 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadToken } from './lib/gh-workflow-dispatch.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = 'Dota1337/metastats';
@@ -102,21 +103,9 @@ export function dueSlot(expr, now, lookbackMin = LOOKBACK_MIN) {
   return null;
 }
 
-// Schluessel: GH_DISPATCH_TOKEN (eigener, Actions: write) vor GH_TOKEN; ohne
-// Umgebung aus der Env-Datei der Box gelesen, damit die cron-Zeile nichts
-// sourcen muss. Der Wert wird nie ausgegeben.
-export function loadToken() {
-  const fromEnv = process.env.GH_DISPATCH_TOKEN || process.env.GH_TOKEN;
-  if (fromEnv) return fromEnv;
-  const f = process.env.GH_DISPATCH_ENV_FILE || '/etc/metastats-crawler/env';
-  if (!existsSync(f)) return null;
-  const env = {};
-  for (const line of readFileSync(f, 'utf8').split(/\r?\n/)) {
-    const m = line.match(/^\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
-    if (m) env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
-  }
-  return env.GH_DISPATCH_TOKEN || env.GH_TOKEN || null;
-}
+// Schluessel: GH_DISPATCH_TOKEN vor GH_TOKEN, ohne Umgebung aus der Env-Datei
+// der Box (gemeinsam mit health-monitor/vercel-build-check).
+export { loadToken };
 let TOKEN = null;
 
 async function gh(path, { method = 'GET', body } = {}) {

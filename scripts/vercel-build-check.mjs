@@ -1,27 +1,44 @@
 #!/usr/bin/env node
 // Vercel-Build-Health-Check: alle 10 min (systemd-Timer). Liest den letzten
-// GitHub-Commit + dessen Vercel-Deployment-Status via GitHub-Checks-API. Wenn
+// GitHub-Commit + dessen Vercel-Status (Commit-Status, Kontext „Vercel"). Wenn
 // der Status "failure"/"error" ist UND der Commit jünger als 30 min, wird per
 // empty-commit + push ein Redeploy getriggert.
 //
+// Bis 10.12.2026 las die Pruefung die Check-Suite der Vercel-App — die bleibt
+// dauerhaft „queued" (Box-Journal 60 Tage: 4.016x queued, 9x unknown, nie ein
+// Ergebnis), die Pruefung war also blind. Vercel meldet das Ergebnis als
+// Commit-Status (gemessen: 76 von 100 Commits „Vercel=SUCCESS", 24 ohne).
+//
 // Anti-Loop:
 //   - max 1 re-trigger pro 30 min (gate über state.json)
-//   - max 3 re-triggers pro 24 h (sonst nur Notification)
+//   - max 3 re-triggers pro 24 h (danach nur Meldung)
 //   - Nur re-trigger wenn der jüngste Commit der gefailte ist (=> kein
 //     Eingriff bei Builds die der User gerade explizit angestoßen hat)
 //
 // Config (.env.local oder Hetzner-env):
 //   GH_TOKEN                       (Pflicht — Fine-grained PAT mit repo write)
-//   HEALTH_NOTIFY_WEBHOOK          (optional — Discord/Slack)
+//   HEALTH_ALERT=0                 (Notschalter: nichts melden)
+//
+// Meldung (seit 10.12.2026, vorher ein nie gesetzter Webhook): nur ein
+// gescheiterter Bau, der nicht selbst geheilt wird (Commit zu alt, Tageslimit,
+// Neustart gescheitert) → Workflow health-alert.yml, Quelle build, Art
+// build-failed (Aufgabe + Mail). Ein angestossener Neustart meldet nichts.
+// Gleiche Verzoegerung beim Ausschalten wie die Gesundheitspruefung
+// (scripts/lib/health-decide.mjs).
 //   VERCEL_CHECK_REPO              (default: Dota1337/metastats)
 //   VERCEL_CHECK_BRANCH            (default: main)
+//
+// Exit: 0 ok · 1 GH_TOKEN fehlt (Unit: SuccessExitStatus=0 1) · 2 GitHub
+// nicht lesbar · 3 Meldung nicht zustellbar.
 //
 // Usage:
 //   node scripts/vercel-build-check.mjs              # check + ggf. retrigger
 //   node scripts/vercel-build-check.mjs --check      # nur status, kein push
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { applyHysteresis, activeKinds, dispatchPlan, afterDispatch } from './lib/health-decide.mjs';
+import { dispatchWorkflow, loadToken } from './lib/gh-workflow-dispatch.mjs';
 
 const STATE_FILE = process.env.BUILD_CHECK_STATE_PATH
   || (existsSync('/var/lib/metastats-health') ? '/var/lib/metastats-health/build-check.json' : 'build-check-state.json');
@@ -50,7 +67,9 @@ function loadState() {
 function saveState(s) {
   try {
     mkdirSync(dirname(STATE_FILE), { recursive: true });
-    writeFileSync(STATE_FILE, JSON.stringify(s, null, 2));
+    const tmp = `${STATE_FILE}.tmp`;
+    writeFileSync(tmp, JSON.stringify(s, null, 2));
+    renameSync(tmp, STATE_FILE);
   } catch (e) {
     console.error(`[state] write failed: ${e.message}`);
   }
@@ -76,42 +95,45 @@ async function ghApi(method, path, token, body) {
   return data;
 }
 
-async function notify(webhook, payload) {
-  if (!webhook) return false;
-  try {
-    const res = await fetch(webhook, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ content: payload, text: payload }),
-      signal: AbortSignal.timeout(8000),
-    });
-    return res.ok;
-  } catch { return false; }
+// Meldung: gewuenschter Endzustand (build-failed an oder aus), Zustellung erst
+// nach 204 gemerkt. Aendert state.alerts/state.dispatch.
+async function report(state, failing, now, env) {
+  state.alerts = applyHysteresis(state.alerts || {}, new Set(failing ? ['build-failed'] : []), now);
+  const prev = { sent: '', sentAt: 0, failedAt: 0, failedFp: null, ...(state.dispatch || {}) };
+  const fp = dispatchPlan(prev, activeKinds(state.alerts), now);
+  if (fp == null || env.HEALTH_ALERT === '0') return;
+  const d = await dispatchWorkflow({
+    file: 'health-alert.yml',
+    token: loadToken(env),
+    inputs: { source: 'build', active: fp, at: new Date(now).toISOString() },
+  });
+  state.dispatch = afterDispatch(prev, fp, d.ok, now);
+  console.log(`[meldung] ${fp || 'Bau in Ordnung'} → ${d.ok ? 'angestossen' : `nicht zugestellt (${d.status || d.error})`}`);
+  if (!d.ok) process.exitCode = 3;
 }
 
-// Liest den jüngsten Commit + sucht in der Check-Suite-Liste nach dem
-// Vercel-Eintrag. GitHub's deployments-API würde auch gehen, aber check-suites
-// liefert konsistent den Vercel-Build-Status für jeden Commit.
+/**
+ * Vercel-Ergebnis aus den Commit-Status-Eintraegen (Kontext „Vercel" bzw.
+ * „Vercel – <Projekt>"). Mehrere: der schlechteste gewinnt. Ohne Eintrag
+ * (Bau uebersprungen oder noch nicht gemeldet): none.
+ * @returns {{conclusion: 'failure'|'pending'|'success'|'none', state: string, found: number}}
+ */
+export function vercelConclusion(statuses) {
+  const mine = (statuses || []).filter((x) => x?.context === 'Vercel' || String(x?.context || '').startsWith('Vercel – '));
+  const states = mine.map((x) => x.state);
+  if (states.some((st) => st === 'failure' || st === 'error')) return { conclusion: 'failure', state: states.find((st) => st === 'failure' || st === 'error'), found: mine.length };
+  if (states.includes('pending')) return { conclusion: 'pending', state: 'pending', found: mine.length };
+  if (states.includes('success')) return { conclusion: 'success', state: 'success', found: mine.length };
+  return { conclusion: 'none', state: 'none', found: mine.length };
+}
+
 async function fetchLatestBuildStatus(token, repo, branch) {
   const commit = await ghApi('GET', `/repos/${repo}/commits/${branch}`, token);
   const sha = commit.sha;
   const commitDate = new Date(commit.commit.committer.date).getTime();
-  const suites = await ghApi('GET', `/repos/${repo}/commits/${sha}/check-suites`, token);
-  // Vercel posiert als app-slug "vercel". Wir suchen die suite und prüfen
-  // conclusion/status. Wenn mehrere Suites existieren, gewinnt die nicht-
-  // erfolgreichste (failure > timed_out > cancelled > success).
-  const vercelSuites = (suites.check_suites || []).filter(s => s.app?.slug === 'vercel');
-  let conclusion = 'none';
-  let status = 'unknown';
-  for (const s of vercelSuites) {
-    status = s.status;
-    if (s.conclusion === 'failure' || s.conclusion === 'cancelled' || s.conclusion === 'timed_out') {
-      conclusion = s.conclusion;
-      break;
-    }
-    if (s.conclusion === 'success' && conclusion === 'none') conclusion = 'success';
-  }
-  return { sha, commitDate, conclusion, status, suitesFound: vercelSuites.length };
+  const combined = await ghApi('GET', `/repos/${repo}/commits/${sha}/status?per_page=100`, token);
+  const v = vercelConclusion(combined?.statuses);
+  return { sha, commitDate, conclusion: v.conclusion, status: v.state, suitesFound: v.found };
 }
 
 async function triggerRetrigger(token, repo, branch) {
@@ -144,7 +166,6 @@ async function main() {
   if (!token) { console.error('FAIL: GH_TOKEN missing'); process.exit(1); }
   const repo = env.VERCEL_CHECK_REPO || REPO_DEFAULT;
   const branch = env.VERCEL_CHECK_BRANCH || BRANCH_DEFAULT;
-  const webhook = env.HEALTH_NOTIFY_WEBHOOK;
   const checkOnly = process.argv.includes('--check');
 
   const state = loadState();
@@ -158,17 +179,14 @@ async function main() {
   }
 
   const ageMin = Math.floor((now - status.commitDate) / 60_000);
-  console.log(`[check] HEAD=${status.sha.slice(0, 7)} (${ageMin}m ago) · vercel-suites=${status.suitesFound} · status=${status.status} · conclusion=${status.conclusion}`);
+  console.log(`[check] HEAD=${status.sha.slice(0, 7)} (${ageMin}m ago) · vercel-status=${status.suitesFound} · status=${status.status} · conclusion=${status.conclusion}`);
 
   if (checkOnly) return;
 
-  const isFailure = status.conclusion === 'failure' || status.conclusion === 'timed_out';
-  const wasJustNotified = state.lastSeenSha === status.sha && state.lastSeenState === status.conclusion;
+  const isFailure = status.conclusion === 'failure';
 
   if (!isFailure) {
-    if (state.lastSeenState === 'failure' || state.lastSeenState === 'timed_out') {
-      await notify(webhook, `:white_check_mark: Vercel-Build wieder grün (${status.sha.slice(0, 7)} · ${status.conclusion})`);
-    }
+    await report(state, false, now, env);
     state.lastSeenSha = status.sha;
     state.lastSeenState = status.conclusion;
     saveState(state);
@@ -178,9 +196,7 @@ async function main() {
   // Commit muss frisch sein
   if (now - status.commitDate > COMMIT_MAX_AGE_MS) {
     console.log(`[skip] commit ${ageMin}m alt — kein retrigger für ältere Commits`);
-    if (!wasJustNotified) {
-      await notify(webhook, `:warning: Vercel-Build failure auf ${status.sha.slice(0, 7)} (${ageMin}m alt). Kein Auto-Retrigger, manuell prüfen.`);
-    }
+    await report(state, true, now, env);
     state.lastSeenSha = status.sha;
     state.lastSeenState = status.conclusion;
     saveState(state);
@@ -193,12 +209,14 @@ async function main() {
   const rateLimited = state.retriggersLast24h.length >= MAX_RETRIGGERS_PER_DAY;
 
   if (inCoolDown) {
+    // Ein Neustart des Baus laeuft noch — Meldestand unveraendert lassen.
     console.log('[skip] in cool-down');
+    saveState(state);
     return;
   }
   if (rateLimited) {
-    await notify(webhook,
-      `:no_entry: Vercel-Build failure auf ${status.sha.slice(0, 7)} + Retrigger-Limit (${MAX_RETRIGGERS_PER_DAY}/24h) erreicht. Manuelles Eingreifen nötig.`);
+    console.log(`[skip] Retrigger-Limit (${MAX_RETRIGGERS_PER_DAY}/24h) erreicht`);
+    await report(state, true, now, env);
     state.lastSeenSha = status.sha;
     state.lastSeenState = status.conclusion;
     saveState(state);
@@ -210,15 +228,18 @@ async function main() {
     const newSha = await triggerRetrigger(token, repo, branch);
     state.lastRetriggerAt = now;
     state.retriggersLast24h.push(now);
-    await notify(webhook,
-      `:rotating_light: Vercel-Build failure auf ${status.sha.slice(0, 7)} (${status.conclusion}) — Empty-Commit-Retrigger ausgelöst: ${newSha.slice(0, 7)}. #${state.retriggersLast24h.length}/24h`);
+    console.log(`[action] Retrigger ${newSha.slice(0, 7)} · #${state.retriggersLast24h.length}/24h`);
+    await report(state, false, now, env);
   } catch (e) {
-    await notify(webhook,
-      `:rotating_light: Vercel-Build failure auf ${status.sha.slice(0, 7)} — Retrigger fehlgeschlagen: ${e.message}`);
+    console.error(`[action] Retrigger fehlgeschlagen: ${e.message}`);
+    await report(state, true, now, env);
   }
   state.lastSeenSha = status.sha;
   state.lastSeenState = status.conclusion;
   saveState(state);
 }
 
-main().catch(e => { console.error('FAILED:', e.message); process.exit(1); });
+// Nur als Skript starten, nicht beim Import (Test von vercelConclusion).
+if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('vercel-build-check.mjs')) {
+  main().catch(e => { console.error('FAILED:', e.message); process.exit(1); });
+}

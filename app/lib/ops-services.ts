@@ -116,9 +116,9 @@ export const OPS_SERVICES: Record<string, OpsService> = {
   'metastats-contracts.service': { kind: 'oneshot', maxAgeMs: 26 * H, text:
     'Naechtlicher Waechter. Prueft fuer jede Pipeline, ob sie geliefert hat, was sie verspricht (frische Tage, genug Zeilen, richtige Saison), Bei einer Abweichung schlaegt der Dienst fehl.' },
   'metastats-health.service': { kind: 'oneshot', maxAgeMs: 10 * MIN, text:
-    'Alle 5 Minuten. Prueft, ob die Seite und die Datenbank antworten. Faellt die Datenbank zweimal in Folge aus, stoesst er dort einen Neustart an (hoechstens viermal am Tag) und meldet es.' },
+    'Alle 5 Minuten. Prueft Seite und Datenbank direkt. Antwortet die Datenbank zweimal in Folge nicht und meldet auch Supabase keinen gesunden Zustand, stoesst er einen Neustart an (hoechstens viermal am Tag, nie bei nur langsamer Datenbank). Was sich nicht selbst loest, kommt als Aufgabe mit Mail.' },
   'metastats-build-check.service': { kind: 'oneshot', maxAgeMs: 20 * MIN, text:
-    'Alle 10 Minuten. Prueft, ob der letzte Bau der Seite geklappt hat. Ist er gescheitert und frisch, startet er ihn einmal neu (hoechstens dreimal am Tag).' },
+    'Alle 10 Minuten. Prueft, ob der letzte Bau der Seite geklappt hat. Ist er gescheitert und frisch, startet er ihn einmal neu (hoechstens dreimal am Tag); sonst kommt eine Aufgabe mit Mail.' },
   'metastats-deps-catchup.service': { kind: 'oneshot', maxAgeMs: 26 * H, text:
     'Taeglich vor dem Tageslauf. Spielt neue Programm-Pakete auf der Box nach, wenn sich die Paketliste geaendert hat — aber nur, wenn gerade nichts laeuft.' },
   'metastats-phase1-probe.service': { kind: 'oneshot', maxAgeMs: 26 * H, text:

@@ -26,6 +26,7 @@ on:
       - 'Contracts alert daily'
       - 'Deploy crawler to Hetzner'
       - 'Geheimnis-Suche'
+      - 'Health alert'
       - 'MetaTFT-Comps daily'
       - 'Pro-Teams weekly'
       - 'TFT-Bilder-Kopie'

@@ -1,37 +1,47 @@
 #!/usr/bin/env node
-// Health-Monitor: alle 5 min (via systemd-Timer) checkt die metastats Vercel-API
-// + Supabase. Bei 2× Fail in Folge wird Supabase-DB-Restart via Management-API
-// getriggert + Discord/Slack/Webhook-Notification verschickt.
+// Gesundheitspruefung: alle 5 min (systemd-Timer metastats-health). Misst
+// Seite, Datenbank und Supabase-Verwaltung und startet die Datenbank nur bei
+// einem echten Ausfall neu. Regel und Begruendung: scripts/lib/health-decide.mjs.
 //
-// Anti-Spam:
-//   - Cool-Down 15 min nach jedem Auto-Restart (kein Loop wenn Restart hängt)
-//   - max 4 Restarts pro 24h (sonst nur Notification, keine weiteren Restarts)
-//   - Recovery-Notification wenn nach Fail wieder healthy
+// Messung je Lauf (parallel):
+//   Seite       HEALTH_PROBE_URL (Standard /api/tft/available-patches) — sieht
+//               einen DB-Ausfall NICHT (Zwischenspeicher), zaehlt nur fuer „Seite"
+//   Datenbank   kleine Abfrage per PostgREST mit dem Server-Schluessel
+//   Verwaltung  api.supabase.com …/health (bestaetigt, loest nie allein aus)
 //
-// State liegt in /var/lib/metastats-health/state.json (oder
-// HEALTH_STATE_PATH env override für lokale Tests).
+// Meldungen: Liste aktiver Arten → Workflow health-alert.yml (Aufgabe + Mail),
+// nur Faelle, die sich nicht selbst geloest haben. Notschalter:
+//   HEALTH_AUTO_RESTART=0   nie neu starten, Meldungen laufen weiter
+//   HEALTH_ALERT=0          nichts melden
 //
-// Config (.env.local oder Hetzner /etc/metastats-crawler/env):
-//   SUPABASE_MANAGEMENT_TOKEN    (Pflicht für Auto-Restart)
-//   NEXT_PUBLIC_SUPABASE_URL     (für project-ref-Ableitung)
-//   HEALTH_NOTIFY_WEBHOOK        (optional — Discord/Slack-Webhook-URL)
-//   HEALTH_PROBE_URL             (default: https://www.metastats.gg/api/tft/available-patches)
+// Zustand: /var/lib/metastats-health/state.json (HEALTH_STATE_PATH fuer Tests).
+// Exit 1 heisst „der Waechter selbst ist kaputt" (Zustand nicht schreibbar,
+// Schluessel fehlt/abgelehnt, Neustart abgelehnt, Meldung nicht zustellbar),
+// nicht „die Datenbank ist krank".
 //
-// Usage:
-//   node scripts/health-monitor.mjs                # eine probe + ggf. Aktion
-//   node scripts/health-monitor.mjs --check        # nur Probe, keine Aktion
+//   node scripts/health-monitor.mjs           # ein Lauf
+//   node scripts/health-monitor.mjs --check   # nur messen und einordnen
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from 'node:fs';
 import { dirname } from 'node:path';
+import {
+  classifyDb, classifyMgmt, classifyWeb, normalizeState, toFileState, step, recordAttempt, recordOutcome,
+  rawAlerts, applyHysteresis, activeKinds, dispatchPlan, afterDispatch, UNREADABLE,
+} from './lib/health-decide.mjs';
+import { dispatchWorkflow, loadToken } from './lib/gh-workflow-dispatch.mjs';
 
 const STATE_DIR = '/var/lib/metastats-health';
 const STATE_FILE = process.env.HEALTH_STATE_PATH
   || (existsSync(STATE_DIR) || canMkdir(STATE_DIR) ? `${STATE_DIR}/state.json` : 'health-state.json');
 
-const PROBE_TIMEOUT_MS = 15_000;
-const COOL_DOWN_MS = 15 * 60 * 1000;
-const MAX_RESTARTS_PER_DAY = 4;
-const FAILS_BEFORE_RESTART = 2;
+const WEB_TIMEOUT_MS = 15_000;
+// Deutlich ueber der 20-s-Grenze der Server-Rolle plus Wartezeit auf eine
+// freie Verbindung: eine nur langsame DB antwortet dann mit 57014/PGRST003
+// (= langsam), erst echtes Schweigen wird zur Zeitueberschreitung (Review
+// 10.12.: 25 s waren zu knapp). Laufzeit hoechstens 40 + 15 + 20 s < 180 s.
+const DB_TIMEOUT_MS = 40_000;
+const MGMT_TIMEOUT_MS = 10_000;
+const DB_PROBE_PATH = 'tft_daily_crawl_meta?select=day&limit=1';
 
 function canMkdir(path) {
   try { mkdirSync(path, { recursive: true }); return true; }
@@ -48,86 +58,87 @@ function loadDotEnv(path) {
   return out;
 }
 
-function loadState() {
-  try { return JSON.parse(readFileSync(STATE_FILE, 'utf8')); }
-  catch { return { consecutiveFails: 0, lastRestartAt: 0, restartsLast24h: [], lastNotifiedState: 'healthy' }; }
+// Fehlt die Datei: null (erster Lauf). Ist sie da, aber unlesbar: UNREADABLE
+// → Tageslimit gilt als erreicht, und es kommt eine Meldung.
+function loadStateRaw() {
+  let text;
+  try { text = readFileSync(STATE_FILE, 'utf8'); }
+  catch (e) { return e.code === 'ENOENT' ? null : UNREADABLE; }
+  try {
+    const v = JSON.parse(text);
+    return v && typeof v === 'object' ? v : UNREADABLE;
+  } catch { return UNREADABLE; }
 }
 
-// Gibt false zurueck, wenn der State nicht geschrieben werden konnte. Das ist
-// ein Monitor-INTERNER Fehler (siehe Exit-Code-Regel unten): ohne State zaehlt
-// der naechste Lauf wieder bei 0 und der MAX_RESTARTS_PER_DAY-Guard verliert
-// sein Gedaechtnis.
+// Atomar (tmp + rename): ein halb geschriebener Zustand liest sich als leer
+// und hebelte das Tageslimit aus (Audit M4, 2026-06-28). false = nicht
+// geschrieben → Exit 1.
 function saveState(s) {
   try {
     mkdirSync(dirname(STATE_FILE), { recursive: true });
-    // Atomic tmp+rename: a truncated state.json reads back as defaults
-    // (restartsLast24h=[]), which silently bypasses the MAX_RESTARTS_PER_DAY
-    // guard — the DB could be restarted past the cap. Audit M4, 2026-06-28.
     const tmp = `${STATE_FILE}.tmp`;
-    writeFileSync(tmp, JSON.stringify(s, null, 2));
+    writeFileSync(tmp, JSON.stringify(toFileState(s), null, 2));
     renameSync(tmp, STATE_FILE);
     return true;
   } catch (e) {
-    console.error(`[state] write failed: ${e.message}`);
+    console.error(`[zustand] nicht geschrieben: ${e.code || e.name}`);
     return false;
   }
 }
 
-async function probe(url, timeoutMs = PROBE_TIMEOUT_MS) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+const transport = (r) => Boolean(r.error);
+const netError = (e) => (e?.name === 'TimeoutError' || e?.name === 'AbortError' ? 'timeout' : 'net');
+const netCode = (e) => e?.cause?.code || e?.name || 'Fehler';
+
+async function probeWeb(url) {
   const start = Date.now();
   try {
-    const res = await fetch(url, { signal: ctrl.signal, cache: 'no-store' });
-    const ms = Date.now() - start;
-    // Bis 2026-08-16 galt alles unter 500 als gesund — ein 404 (Route umbenannt),
-    // ein 401 oder ein 429 liefen also als "healthy" durch. Jetzt ist nur 2xx/3xx
-    // gesund. Die Schwere entscheidet mit, ob der DB-Restart-Pfad ueberhaupt in
-    // Frage kommt: ein 404 der Vercel-API ist durch keinen DB-Restart heilbar,
-    // wuerde aber einen der 4 Restart-Slots pro 24 h verbrennen und den Cooldown
-    // setzen — genau dann blockend, wenn kurz darauf ein echter Outage kommt.
-    const severity = res.status < 400 ? 'ok' : res.status < 500 ? 'client' : 'server';
-    return { ok: severity === 'ok', severity, status: res.status, ms };
+    const res = await fetch(url, { signal: AbortSignal.timeout(WEB_TIMEOUT_MS), cache: 'no-store' });
+    await res.arrayBuffer().catch(() => {});
+    return { status: res.status, ms: Date.now() - start, error: null };
   } catch (e) {
-    // Timeout / Netzwerkfehler: der Server antwortet gar nicht — das ist der
-    // Fall, fuer den der Auto-Restart gebaut wurde.
-    return { ok: false, severity: 'server', status: 0, ms: Date.now() - start, error: e.name === 'AbortError' ? 'timeout' : e.message };
-  } finally {
-    clearTimeout(timer);
+    return { status: 0, ms: Date.now() - start, error: netError(e), why: netCode(e) };
   }
 }
 
-async function supabaseHealth(token, ref) {
-  if (!token || !ref) return null;
+async function probeDb(base, key) {
+  if (!base || !key) return { status: 0, ms: 0, code: null, error: null, missing: true };
+  const start = Date.now();
   try {
-    const res = await fetch(`https://api.supabase.com/v1/projects/${ref}/health?services=db,pooler,rest`, {
+    const res = await fetch(`${base}/rest/v1/${DB_PROBE_PATH}`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(DB_TIMEOUT_MS),
+    });
+    const text = await res.text().catch(() => '');
+    let code = null;
+    if (!res.ok) {
+      try { code = String(JSON.parse(text)?.code ?? '') || null; } catch { /* kein JSON (Gateway) */ }
+    }
+    return { status: res.status, ms: Date.now() - start, code, error: null };
+  } catch (e) {
+    return { status: 0, ms: Date.now() - start, code: null, error: netError(e), why: netCode(e) };
+  }
+}
+
+async function probeMgmt(token, ref) {
+  if (!token || !ref) return { off: true };
+  const start = Date.now();
+  try {
+    const res = await fetch(`https://api.supabase.com/v1/projects/${ref}/health?services=db`, {
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(MGMT_TIMEOUT_MS),
     });
-    if (!res.ok) return { ok: false, status: res.status };
-    const data = await res.json();
-    const db = Array.isArray(data) ? data.find(s => s.name === 'db') : null;
-    return { ok: db?.status === 'ACTIVE_HEALTHY', dbStatus: db?.status || 'unknown', services: data };
+    let dbStatus = null;
+    if (res.ok) {
+      const data = await res.json().catch(() => null);
+      dbStatus = Array.isArray(data) ? (data.find((x) => x.name === 'db')?.status || 'unknown') : 'unknown';
+    } else {
+      await res.arrayBuffer().catch(() => {});
+    }
+    return { status: res.status, dbStatus, ms: Date.now() - start, error: null };
   } catch (e) {
-    return { ok: false, error: e.name === 'TimeoutError' ? 'timeout' : e.message };
+    return { status: 0, dbStatus: null, ms: Date.now() - start, error: netError(e) };
   }
-}
-
-async function notify(webhook, payload) {
-  if (!webhook) return false;
-  try {
-    // Discord + Slack share a simple text-payload shape ({"content":"..."} vs
-    // {"text":"..."}). Wir senden beides — der jeweils unbekannte Key wird
-    // ignoriert vom Empfänger.
-    const body = JSON.stringify({ content: payload, text: payload });
-    const res = await fetch(webhook, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body,
-      signal: AbortSignal.timeout(8000),
-    });
-    return res.ok;
-  } catch { return false; }
 }
 
 function deriveProjectRef(url) {
@@ -136,116 +147,103 @@ function deriveProjectRef(url) {
   return m ? m[1] : null;
 }
 
+// POST /restart ohne Rumpf (das alte /restart-services liefert 404, Ausfall
+// 2026-06-28). Synchron halten mit scripts/supabase-restart.mjs. Wirft nie.
 async function triggerRestart(token, ref) {
-  // Correct Management-API endpoint is POST /restart WITHOUT a body. The old
-  // /restart-services returns HTTP 404 — verified in the 2026-06-28 live outage
-  // (see scripts/supabase-restart.mjs). This is the auto-restart path, so a 404
-  // here means the health monitor detects the outage but never recovers it.
-  // Keep in sync with supabase-restart.mjs.
-  const res = await fetch(`https://api.supabase.com/v1/projects/${ref}/restart`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-    signal: AbortSignal.timeout(15_000),
-  });
-  return { ok: res.ok, status: res.status };
+  try {
+    const res = await fetch(`https://api.supabase.com/v1/projects/${ref}/restart`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      signal: AbortSignal.timeout(15_000),
+    });
+    await res.arrayBuffer().catch(() => {});
+    return { ok: res.ok, status: res.status };
+  } catch (e) {
+    return { ok: false, status: 0, why: netError(e) };
+  }
 }
+
+const fmtWeb = (w) => (w.error ? `${w.error}(${w.why})/${w.ms}ms` : `${w.status}/${w.ms}ms`);
+const fmtDb = (d) => (d.missing ? 'ohne-schluessel' : d.error ? `${d.error}(${d.why})/${d.ms}ms` : `${d.status}${d.code ? `:${d.code}` : ''}/${d.ms}ms`);
+const fmtMgmt = (m) => (m.off ? 'aus' : m.error ? `${m.error}/${m.ms}ms` : `${m.status}:${m.dbStatus || '-'}/${m.ms}ms`);
 
 async function main() {
   const env = { ...process.env, ...loadDotEnv('.env.local'), ...loadDotEnv('/etc/metastats-crawler/env') };
   const probeUrl = env.HEALTH_PROBE_URL || 'https://www.metastats.gg/api/tft/available-patches';
-  const supaToken = env.SUPABASE_MANAGEMENT_TOKEN;
-  const supaRef = deriveProjectRef(env.NEXT_PUBLIC_SUPABASE_URL);
-  const webhook = env.HEALTH_NOTIFY_WEBHOOK;
+  const supaUrl = env.NEXT_PUBLIC_SUPABASE_URL || env.SUPABASE_URL;
+  const supaRef = deriveProjectRef(supaUrl);
+  const mgmtToken = env.SUPABASE_MANAGEMENT_TOKEN;
+  const cfg = { autoRestart: env.HEALTH_AUTO_RESTART !== '0', canRestart: Boolean(mgmtToken && supaRef) };
   const checkOnly = process.argv.includes('--check');
-
-  const state = loadState();
   const now = Date.now();
 
-  // 1) API-Probe
-  const apiResult = await probe(probeUrl);
-  // 2) Supabase Management-API parallel
-  const supaResult = supaToken && supaRef ? await supabaseHealth(supaToken, supaRef) : null;
+  const [webR, dbR, mgmtR] = await Promise.all([
+    probeWeb(probeUrl),
+    probeDb(supaUrl, env.SUPABASE_SERVICE_ROLE_KEY),
+    probeMgmt(mgmtToken, supaRef),
+  ]);
+  const probes = {
+    web: classifyWeb(webR),
+    db: dbR.missing ? 'config' : classifyDb(dbR),
+    mgmt: classifyMgmt(mgmtR),
+  };
+  console.log(`[probe] web=${fmtWeb(webR)}→${probes.web} · db=${fmtDb(dbR)}→${probes.db} · verwaltung=${fmtMgmt(mgmtR)}→${probes.mgmt}`);
 
-  const apiHealthy = apiResult.ok;
-  const supaHealthy = supaResult == null || supaResult.ok !== false;
-  const overallHealthy = apiHealthy && supaHealthy;
-
-  console.log(`[probe] api=${apiResult.status}/${apiResult.ms}ms${apiResult.error ? ` err=${apiResult.error}` : ''} · supa=${supaResult?.dbStatus || 'skip'} · healthy=${overallHealthy}`);
-
+  // Box-Netz: Seite und DB ohne Transport (Verbindungsfehler ODER eigene
+  // Frist) und die Verwaltung ebenso (oder aus) — dann liegt es an der Box.
+  // Zwei schnelle Verbindungsfehler (Seite + DB) reichen allein.
+  const boxNet = (transport(webR) && transport(dbR) && (mgmtR.off || transport(mgmtR)))
+    || (webR.error === 'net' && dbR.error === 'net');
+  const raw0 = loadStateRaw();
+  if (raw0 === UNREADABLE) console.error('[zustand] Datei unlesbar — Tageslimit gilt als erreicht');
+  const prev = normalizeState(raw0, now);
+  const st = step(prev, { ...probes, boxNet }, now, cfg);
+  if (st.boxNet) console.log('[netz] Seite und Datenbank ohne Verbindung — Box-Netz gestoert, nichts gezaehlt');
+  if (st.why) console.log(`[kein Neustart] ${st.why} (keine Antwort ${st.state.dbDownStreak}x in Folge)`);
   if (checkOnly) return;
 
-  if (overallHealthy) {
-    if (state.consecutiveFails > 0 || state.lastNotifiedState === 'unhealthy') {
-      await notify(webhook,
-        `:white_check_mark: metastats wieder healthy (api ${apiResult.status} in ${apiResult.ms}ms, db ${supaResult?.dbStatus || 'n/a'})`);
-      state.lastNotifiedState = 'healthy';
-    }
-    state.consecutiveFails = 0;
-    if (!saveState(state)) process.exitCode = 1;
-    return;
-  }
-
-  // Unhealthy
-  state.consecutiveFails = (state.consecutiveFails || 0) + 1;
-  console.log(`[unhealthy] consecutive=${state.consecutiveFails}`);
-
-  // Garbage-collect restart-Timestamps älter als 24h
-  state.restartsLast24h = (state.restartsLast24h || []).filter(t => now - t < 86_400_000);
-
-  const inCoolDown = now - (state.lastRestartAt || 0) < COOL_DOWN_MS;
-  const rateLimited = state.restartsLast24h.length >= MAX_RESTARTS_PER_DAY;
-
-  // Ein DB-Restart hilft nur gegen 5xx/Timeout oder eine als unhealthy
-  // gemeldete Supabase-DB. Ein 4xx der Vercel-API meldet sich per Webhook,
-  // fasst den Restart-Pfad aber nicht an.
-  const restartWouldHelp = apiResult.severity === 'server' || supaResult?.ok === false;
-
-  if (!restartWouldHelp) {
-    await notify(webhook,
-      `:warning: metastats unhealthy, aber kein DB-Fall: api=${apiResult.status} (${apiResult.ms}ms), db=${supaResult?.dbStatus || 'n/a'}. Kein Auto-Restart — das muss ein Mensch anschauen.`);
-    state.lastNotifiedState = 'unhealthy';
-    if (!saveState(state)) process.exitCode = 1;
-    return;
-  }
-
-  if (state.consecutiveFails >= FAILS_BEFORE_RESTART && !inCoolDown && !rateLimited) {
-    if (!supaToken || !supaRef) {
-      await notify(webhook,
-        `:warning: metastats unhealthy (api=${apiResult.status} supa=${supaResult?.dbStatus}). Auto-Restart skipped: SUPABASE_MANAGEMENT_TOKEN/ref missing.`);
-      // Fehlender Token ist eine kaputte Monitor-Konfiguration, nicht ein
-      // kaputtes Zielsystem — das darf laut sein.
-      saveState(state);
-      process.exitCode = 1;
-      return;
-    }
-    console.log('[action] triggering Supabase restart');
-    const rr = await triggerRestart(supaToken, supaRef);
-    if (rr.ok) {
-      state.lastRestartAt = now;
-      state.restartsLast24h.push(now);
-      await notify(webhook,
-        `:rotating_light: metastats DB-Restart ausgelöst (api=${apiResult.status} ${apiResult.ms}ms, db=${supaResult?.dbStatus}). #${state.restartsLast24h.length}/24h`);
+  // Erst den Zaehlerstand sichern: ist der Zustand nicht schreibbar, gibt es
+  // keinen Neustart (das Tageslimit waere nicht gesichert), aber eine Meldung.
+  let state = st.state;
+  let saveFailed = !saveState(state);
+  let restartFailed = false;
+  if (st.action === 'restart') {
+    const attempt = recordAttempt(state, now);
+    if (saveFailed || !saveState(attempt)) {
+      saveFailed = true;
+      console.error('[aktion] Versuch nicht speicherbar — kein Neustart');
     } else {
-      await notify(webhook,
-        `:rotating_light: metastats unhealthy — Restart-API antwortete HTTP ${rr.status}`);
-      // Der Remediationsweg selbst ist kaputt: der Monitor sieht den Ausfall,
-      // kann ihn aber nicht mehr heilen. Monitor-interner Fehler → Exit 1.
-      process.exitCode = 1;
+      state = attempt;
+      console.log(`[aktion] Datenbank-Neustart (keine Antwort ${state.dbDownStreak}x, Verwaltung ${probes.mgmt}, Versuch ${state.restarts.length}/24h)`);
+      const rr = await triggerRestart(mgmtToken, supaRef);
+      state = recordOutcome(state, rr.ok);
+      console.log(`[aktion] Verwaltung: ${rr.ok ? 'angenommen' : `abgelehnt (${rr.status || rr.why})`} HTTP ${rr.status}`);
+      restartFailed = !rr.ok;
     }
-    state.lastNotifiedState = 'unhealthy';
-  } else if (state.consecutiveFails === FAILS_BEFORE_RESTART && rateLimited) {
-    await notify(webhook,
-      `:no_entry: metastats unhealthy + Auto-Restart-Limit (${MAX_RESTARTS_PER_DAY}/24h) erreicht. Manuelles Eingreifen nötig.`);
-    state.lastNotifiedState = 'unhealthy';
   }
 
-  if (!saveState(state)) process.exitCode = 1;
+  const raw = rawAlerts({ state, probes, stepResult: st, now, cfg, saveFailed });
+  state.alerts = applyHysteresis(state.alerts, raw, now);
+  const active = activeKinds(state.alerts);
+  let fp = dispatchPlan(state.dispatch, active, now);
+  // Ohne schreibbaren Zustand merkt sich der Waechter keine Zustellung: dann
+  // hoechstens einmal je Stunde anstossen statt alle 5 min.
+  if (saveFailed && new Date(now).getUTCMinutes() >= 5) fp = null;
+  let dispatchFailed = false;
+  if (fp != null && env.HEALTH_ALERT !== '0') {
+    const d = await dispatchWorkflow({
+      file: 'health-alert.yml',
+      token: loadToken(env),
+      inputs: { source: 'health', active: fp, at: new Date(now).toISOString() },
+    });
+    state.dispatch = afterDispatch(state.dispatch, fp, d.ok, now);
+    console.log(`[meldung] ${fp || 'alles in Ordnung'} → ${d.ok ? 'angestossen' : `nicht zugestellt (${d.status || d.error})`}`);
+    dispatchFailed = !d.ok;
+  }
+
+  if (!saveState(state)) saveFailed = true;
+  if (saveFailed || restartFailed || dispatchFailed) process.exitCode = 1;
+  if (probes.db === 'config' || probes.mgmt === 'config' || !cfg.canRestart) process.exitCode = 1;
 }
 
-// Exit-Code-Regel (2026-08-16): Exit 1 heisst "der Monitor selbst ist kaputt"
-// (State nicht schreibbar, Restart-API unerreichbar, fehlende Konfiguration,
-// Crash) — NICHT "das Zielsystem ist unhealthy". Dafuer gibt es den Webhook.
-// Sonst waere im Ops-Dashboard nicht unterscheidbar, ob der Waechter oder das
-// Bewachte ausgefallen ist. `process.exitCode` statt `process.exit()`, damit
-// saveState() in jedem Pfad vorher durchlaeuft.
-main().catch(e => { console.error('FAILED:', e.message); process.exitCode = 1; });
+main().catch((e) => { console.error('FEHLER:', e?.message || e?.name || 'Error'); process.exitCode = 1; });

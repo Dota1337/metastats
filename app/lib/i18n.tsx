@@ -2,7 +2,9 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { DEFAULT_LANG, LANG_COOKIE, isLang, pathLangOf, switchLangPath, withLangPrefix, type Lang } from './lang-path';
-import { translations, translate, type TranslationKey } from './i18n-dict';
+// Nur Typen: das Woerterbuch kommt als Prop (eine Sprache, layout.tsx dictFor).
+// Ein Wert-Import zoege alle sechs Sprachen in jede Seite (Waechter i18n-dict.test.mjs).
+import type { Dict, TranslationKey } from './i18n-dict';
 
 // Sprachcodes stehen in lang-path.ts (Blatt-Modul, auch fuer die Middleware).
 export type { Lang };
@@ -43,14 +45,16 @@ type WithLang = {
 const I18nContext = createContext<I18nContextType>({
   lang: 'de',
   setLang: () => false,
-  t: (key) => translations[key]?.de || key,
+  t: (key) => key,
   pathLang: 'de',
   withLang: ((href: string | undefined) => href) as WithLang,
 });
 
-export function I18nProvider({ children, initialLang = 'de', addressFollowsLang = false }: {
+export function I18nProvider({ children, initialLang = 'de', dict, addressFollowsLang = false }: {
   children: ReactNode;
   initialLang?: Lang;
+  /** Woerterbuch von initialLang (layout.tsx, dictFor) — die einzige Sprache im Browser. */
+  dict: Dict;
   /** langRedirectEnabled() vom Server: der Schalter ist im Browser nicht lesbar. */
   addressFollowsLang?: boolean;
 }) {
@@ -61,6 +65,20 @@ export function I18nProvider({ children, initialLang = 'de', addressFollowsLang 
   const prefixed = pathLang !== DEFAULT_LANG;
   const [chosen, setChosen] = useState<Lang>(initialLang);
   const lang = prefixed ? pathLang : chosen;
+
+  // Texte der gezeigten Sprache. Weicht sie vom Server-Woerterbuch ab (Wechsel
+  // ohne Neuladen: Seiten ohne Sprach-Adresse, LANG_REDIRECT=0, Abgleich mit
+  // dem Speicher), laedt der Browser das volle Woerterbuch einmal nach; bis
+  // dahin bleiben die bisherigen Texte stehen, nie rohe Schluessel.
+  const [shown, setShown] = useState<{ lang: Lang; dict: Dict }>({ lang: initialLang, dict });
+  useEffect(() => {
+    if (shown.lang === lang) return;
+    let live = true;
+    import('./i18n-dict')
+      .then(m => { if (live) setShown({ lang, dict: m.dictFor(lang) }); })
+      .catch(() => { /* Netzfehler: alte Texte bleiben, naechster Wechsel versucht es neu */ });
+    return () => { live = false; };
+  }, [lang, shown.lang]);
 
   useEffect(() => {
     // Keep <html lang="..."> in sync with current language (SEO + screen readers)
@@ -118,7 +136,7 @@ export function I18nProvider({ children, initialLang = 'de', addressFollowsLang 
     return false;
   };
 
-  const t = (key: TranslationKey): string => translate(key, lang);
+  const t = (key: TranslationKey): string => shown.dict[key] ?? key;
 
   const withLang = ((href: string | undefined) =>
     href === undefined ? href : withLangPrefix(pathLang, href)) as WithLang;

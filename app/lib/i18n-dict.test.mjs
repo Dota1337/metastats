@@ -5,17 +5,23 @@
 //    Tests und Bau-Skripte es laden (Grundlage fuer „eine Sprache je Datei").
 //    Geprueft ueber alle Umwege (jede relativ erreichte Datei), nicht nur die
 //    erste Ebene.
-// 2. Keine Texte der Overwolf-App (companion.*): die Website nutzt keinen davon,
-//    und jeder Eintrag hier geht in den Browser jeder Seite. Sie stehen nur in
-//    i18n-companion.ts, das die App direkt bundelt.
+// 2. Keine Texte der Overwolf-App (companion.*): die Website nutzt keinen davon.
+//    Sie stehen nur in i18n-companion.ts, das die App direkt bundelt.
 // 3. Jeder Eintrag traegt alle sechs Sprachen als Text.
+// 4. Eine Sprache im Browser (seit 10.12.2026): layout.tsx gibt dictFor(lang)
+//    an den Provider; dictFor muss Wert fuer Wert translate entsprechen. Mit
+//    Wert laden duerfen das Woerterbuch nur layout.tsx (Server) und Tests,
+//    per import() nur i18n.tsx (Wechsel ohne Neuladen). Jeder andere Import
+//    zoege alle sechs Sprachen (151 KB br) wieder in jede Seite.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { join, relative } from 'node:path';
 import { parseImports, isRelative, resolveSpec } from '../../scripts/lib/import-graph.mjs';
-import { translations, translate } from './i18n-dict.ts';
+import { dictFor, translations, translate } from './i18n-dict.ts';
 
 const DICT = fileURLToPath(new URL('./i18n-dict.ts', import.meta.url));
 const LANGS = ['de', 'en', 'ko', 'zh', 'es', 'fr'];
@@ -123,4 +129,67 @@ test('leere Felder nur ko/zh (Satzbau), Deutsch und Englisch nie leer', () => {
   }
   assert.deepEqual(empty.filter((e) => !/\.(ko|zh)$/.test(e)), []);
   assert.ok(empty.length <= 8, `leere Felder: ${empty.join(', ')}`);
+});
+
+// ---------- 4. Eine Sprache im Browser ----------
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const rel = (abs) => relative(ROOT, abs).split('\\').join('/');
+const STATIC_OK = new Set(['app/layout.tsx']);
+const DYNAMIC_OK = new Set(['app/lib/i18n.tsx']);
+
+/** Wer laedt i18n-dict.ts mit Wert? files: [{ abs, src }]. Tests zaehlen nicht. */
+export function dictImportProblems(files, { resolve = resolveSpec } = {}) {
+  const out = [];
+  for (const { abs, src } of files) {
+    const name = rel(abs);
+    if (/\.test\.m?[jt]sx?$/.test(name)) continue;
+    for (const imp of parseImports(src)) {
+      if (imp.typeOnly || !isRelative(imp.spec)) continue;
+      if (resolve(abs, imp.spec) !== DICT) continue;
+      if (imp.dynamic ? !DYNAMIC_OK.has(name) : !STATIC_OK.has(name)) {
+        out.push(`${name}:${imp.line} laedt i18n-dict ${imp.dynamic ? 'per import()' : 'mit Wert'}`);
+      }
+    }
+  }
+  return out;
+}
+
+test('dictFor: jede Sprache, jeder Schluessel gleich translate; je Sprache einmal gebaut', () => {
+  const keys = Object.keys(translations);
+  for (const l of LANGS) {
+    const d = dictFor(l);
+    assert.equal(Object.keys(d).length, keys.length, l);
+    const off = keys.filter((k) => d[k] !== translate(k, l));
+    assert.deepEqual(off, [], l);
+  }
+  assert.equal(dictFor('de'), dictFor('de'));
+  assert.equal(dictFor('ko')['champ.noDataFor'], translate('champ.noDataFor', 'ko'), 'leeres Absicht-Feld bleibt leer');
+  assert.notEqual(dictFor('fr')['nav.search'], dictFor('de')['nav.search']);
+});
+
+test('Woerterbuch mit Wert nur aus layout.tsx, per import() nur aus i18n.tsx', () => {
+  const listed = execFileSync('git', ['ls-files', '-z', '--', 'app', 'middleware.ts', 'lib', 'components'], { cwd: ROOT, encoding: 'utf8' })
+    .split('\0').filter((f) => /\.(?:tsx?|mjs|js)$/.test(f));
+  const files = listed.map((f) => ({ abs: join(ROOT, f), src: readFileSync(join(ROOT, f), 'utf8') }));
+  assert.ok(files.length > 500, `nur ${files.length} Dateien gelesen`);
+  assert.deepEqual(dictImportProblems(files), []);
+});
+
+test('Gegenprobe: Wert-Import aus einer Komponente und import() ausserhalb i18n.tsx fallen auf', () => {
+  const at = (p) => join(ROOT, p);
+  const files = [
+    { abs: at('app/components/Foo.tsx'), src: "'use client';\nimport { translations } from '../lib/i18n-dict';\n" },
+    { abs: at('app/lib/bar.ts'), src: "const m = await import('./i18n-dict');\n" },
+    { abs: at('app/lib/i18n.tsx'), src: "import { translate } from './i18n-dict';\n" },
+    { abs: at('app/lib/ok.ts'), src: "import type { TranslationKey } from './i18n-dict';\n" },
+    { abs: at('app/lib/ok2.ts'), src: "import { type Dict, type TranslationKey } from './i18n-dict';\n" },
+    { abs: at('app/layout.tsx'), src: "import { dictFor } from './lib/i18n-dict';\n" },
+  ];
+  const problems = dictImportProblems(files, { resolve: (from, spec) => (spec.endsWith('i18n-dict') ? DICT : null) });
+  assert.deepEqual(problems, [
+    'app/components/Foo.tsx:2 laedt i18n-dict mit Wert',
+    'app/lib/bar.ts:1 laedt i18n-dict per import()',
+    'app/lib/i18n.tsx:1 laedt i18n-dict mit Wert',
+  ]);
 });

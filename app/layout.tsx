@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { I18nProvider } from "./lib/i18n";
+import { dictFor } from "./lib/i18n-dict";
 import { AuthProvider } from "./lib/auth-context";
 import { getServerLang } from "./lib/server-lang";
 import { langRedirectEnabled } from "./lib/lang-path";
@@ -110,7 +111,7 @@ export default async function RootLayout({
             },
           }) }}
         />
-        <I18nProvider initialLang={initialLang} addressFollowsLang={langRedirectEnabled()}>
+        <I18nProvider initialLang={initialLang} dict={dictFor(initialLang)} addressFollowsLang={langRedirectEnabled()}>
           <AuthProvider>
             <PrototypeBanner />
             <GameStrip />

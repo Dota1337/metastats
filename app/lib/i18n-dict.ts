@@ -5,8 +5,11 @@
 // direkt laden. Ausgelagerte Teile, die hier eingespreizt werden: i18n-tables.ts,
 // i18n-tft-stats.ts, i18n-tft-unit.ts. Texte der Overwolf-App (companion.*)
 // stehen NICHT hier, sondern nur in i18n-companion.ts: die Website nutzt keinen
-// davon, und jeder Eintrag hier landet im Browser jeder Seite (Waechter
-// i18n-dict.test.mjs).
+// davon (Waechter i18n-dict.test.mjs).
+// Im Browser landet seit 10.12.2026 nur die Sprache der Seite: layout.tsx gibt
+// dictFor(lang) an den Provider. Mit Wert laden duerfen diese Datei nur
+// layout.tsx und Tests, i18n.tsx nur per import() beim Wechsel ohne Neuladen —
+// sonst kaemen wieder alle sechs Sprachen in jede Seite (Waechter ebd.).
 import { TABLES_TRANSLATIONS } from './i18n-tables';
 import { TFT_STAT_TRANSLATIONS } from './i18n-tft-stats';
 import { TFT_UNIT_CARD_TRANSLATIONS } from './i18n-tft-unit';
@@ -4785,4 +4788,21 @@ export function translate(key: string, lang: string): string {
   const entry = (translations as Record<string, Record<string, string> | undefined>)[key];
   if (!entry) return key;
   return entry[lang] ?? entry.en ?? key;
+}
+
+export type Dict = Readonly<Record<string, string>>;
+const dictCache = new Map<string, Dict>();
+
+/**
+ * Woerterbuch einer Sprache (Schluessel → Text), Wert fuer Wert gleich
+ * translate(key, lang). Der Server gibt es an den Provider (layout.tsx), damit
+ * der Browser nur diese eine Sprache bekommt. Je Sprache einmal gebaut.
+ */
+export function dictFor(lang: string): Dict {
+  let dict = dictCache.get(lang);
+  if (!dict) {
+    dict = Object.fromEntries(Object.keys(translations).map(key => [key, translate(key, lang)]));
+    dictCache.set(lang, dict);
+  }
+  return dict;
 }

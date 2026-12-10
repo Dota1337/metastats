@@ -11,28 +11,38 @@
 //   2. RATSCHE fuer alles andere (Accent, Win/Loss, Einzelfarben). Die sind
 //      noch nicht migriert; ein Deckel auf der Gesamtzahl verhindert, dass die
 //      Menge weiter waechst, ohne den offenen Rest zu blocken. Wenn Commit B
-//      oder C landet, sinkt die Zahl und der Deckel wird mitgesenkt -- der
-//      Check sagt selbst, auf welchen Wert.
+//      oder C landet, sinkt die Zahl, und der pre-push senkt den Deckel seit
+//      10.12.2026 selbst (--lower, gemeinsamer Ablauf mit dem ESLint-Deckel in
+//      scripts/lib/cap-ratchet.mjs). Der Deckel steht in infra/raw-hex-budget.json.
 //
 // Nur *.tsx: das Markup. In *.ts stehen Hexe als Datenwerte (Chart-Farben,
 // Sprite-Paletten) und haben dort nichts mit Utilities zu tun.
 
-import { execSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { execFileSync, execSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { evaluateBudget, runLower } from './lib/cap-ratchet.mjs';
 
-// Deckel fuer Stufe 2. Beim Senken auch dieses Kommentar-Datum mitziehen.
-// Stand nach Welle 2 / Commit B (2026-08-09): 321. Seit 2026-09-02: 313 —
-// der Zeigezustand auf --surface-overlay ist jetzt ein Token. Seit 2026-10-08:
-// 297 — die Levelplan-Chips nutzen --surface-level-chip. Seit 2026-10-10: 296
-// — das 3★-Abzeichen nutzt --star3-badge. Seit 2026-10-25: 259 — Kontrast-Welle
-// (Hover-Lila, rote und graue Schrift auf Tokens).
+// Deckel fuer Stufe 2: infra/raw-hex-budget.json (Verlauf im note-Feld).
+// Bis 10.12.2026 stand er hier als Konstante, und das Skript meldete nur
+// „senken“ — er lag dann 13 ueber dem Ist-Wert (259 gegen 246).
 //
 // Warum die Accent-Familie NICHT in MIGRATED (harte Null) steht, obwohl sie
 // jetzt Tokens hat: es bleiben bewusst Roh-Hexe stehen, die kein Token
 // bekommen duerfen -- Gold im Root-Chrome (Nav/Footer, 43x) und zwei
 // Fundstellen in Dateien, die keine Route erreicht. Eine harte Null wuerde
 // genau die melden. Sie kommt, wenn diese Reste geklaert sind.
-const BASELINE = 259;
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const BUDGET_FILE = join(ROOT, 'infra', 'raw-hex-budget.json');
+const RULE = 'roh-hex-utilities';
+const LOWER = process.argv.includes('--lower');
+const budget = JSON.parse(readFileSync(BUDGET_FILE, 'utf8'));
+const BASELINE = budget.rules?.[RULE]?.cap;
+if (!Number.isInteger(BASELINE) || BASELINE < 0) {
+  console.error(`infra/raw-hex-budget.json: rules["${RULE}"].cap fehlt oder ist keine Zahl >= 0.`);
+  process.exit(1);
+}
 
 // Die Farben aus app/globals.css, die ein Token haben (10 seit Commit A, 3 Textgraus seit 2026-09-27).
 const MIGRATED = new Set([
@@ -52,7 +62,7 @@ const MIGRATED = new Set([
 // nackten JS-Strings ('#141c2e'), die legitim sind und nicht mitzaehlen.
 const RE = /-\[#([0-9a-fA-F]{3,8})\]/g;
 
-const files = execSync('git ls-files app', { encoding: 'utf8' })
+const files = execSync('git ls-files app', { cwd: ROOT, encoding: 'utf8' })
   .split('\n')
   .filter((f) => f.endsWith('.tsx'));
 
@@ -60,7 +70,7 @@ const violations = [];
 let rest = 0;
 
 for (const file of files) {
-  const lines = readFileSync(file, 'utf8').split('\n');
+  const lines = readFileSync(join(ROOT, file), 'utf8').split('\n');
   lines.forEach((line, i) => {
     for (const m of line.matchAll(RE)) {
       if (MIGRATED.has(m[1].toLowerCase())) {
@@ -92,9 +102,25 @@ if (rest > BASELINE) {
 
 if (failed) process.exit(1);
 
-if (rest < BASELINE) {
-  console.log(`Roh-Hex-Utilities: ${rest} (Deckel ${BASELINE}).`);
-  console.log(`Deckel senken: BASELINE in scripts/check-raw-hex-utilities.mjs auf ${rest}.`);
-} else {
+if (rest === BASELINE) {
   console.log(`Roh-Hex-Utilities: ${rest} (= Deckel), migrierte Farben: 0.`);
+  process.exit(0);
 }
+console.log(`Roh-Hex-Utilities: ${rest} (Deckel ${BASELINE}).`);
+if (!LOWER) {
+  console.log(`Deckel senkbar auf ${rest} (der pre-push senkt selbst, infra/raw-hex-budget.json).`);
+  process.exit(0);
+}
+// Gezaehlt werden versionierte app/**/*.tsx aus dem Arbeitsverzeichnis — ist
+// davon etwas ungesichert, entspricht die Zahl nicht dem Commit.
+const counts = { [RULE]: rest };
+if (evaluateBudget(counts, budget.rules).unknown.length) process.exit(1);
+process.exit(runLower({
+  budget, counts, label: 'Roh-Hex', file: 'infra/raw-hex-budget.json',
+  relevant: (p) => p.startsWith('app/') && p.endsWith('.tsx'),
+  today: new Date().toISOString().slice(0, 10),
+  status: () => execFileSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' }),
+  write: (text) => writeFileSync(BUDGET_FILE, text),
+  log: (m) => console.log(m),
+  warn: (m) => console.error(m),
+}));

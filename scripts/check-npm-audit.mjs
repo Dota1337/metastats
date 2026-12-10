@@ -8,8 +8,9 @@
 // 4.6.7; die letzte Ausnahme (braces) wurde am 23.10. zurueckgezogen.
 //
 // Warum der Ausnahme-Block eine Konstante ist und keine Datei, die sich selbst
-// schreibt: gleiche Begruendung wie in check-eslint-budget.mjs. Ein Stand, den
-// der Waechter selbst fortschreiben darf, ist kein Waechter. Jede Ausnahme
+// schreibt: eine Ausnahme-Liste erlaubt etwas, und erlauben darf nur ein
+// Mensch. Die Zaehl-Deckel (ESLint, Roh-Hex, scripts/lib/cap-ratchet.mjs)
+// senken sich seit 10.12.2026 selbst — senken ja, erlauben nie. Jede Ausnahme
 // steht hier mit Begruendung im Klartext und muss von Hand entfernt werden.
 //
 // Zwei Haerten, bewusst unterschiedlich:
@@ -21,7 +22,7 @@
 // npm wird ueber process.execPath + npm-cli.js gestartet, nicht ueber `npx`
 // oder `npm.cmd`: spawn ohne Shell kann .cmd auf Windows nicht starten (EINVAL),
 // mit Shell frisst ein Zeitlimit nur die cmd.exe. Siehe der gleiche Trick in
-// check-eslint-budget.mjs:28-31.
+// check-eslint-budget.mjs (Absatz „Nicht ueber npx“).
 
 import { spawnSync } from 'node:child_process';
 import { findNpmCli, npmCliCandidates } from './lib/npm-cli.mjs';

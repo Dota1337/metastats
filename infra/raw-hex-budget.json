@@ -1,0 +1,9 @@
+{
+  "note": "Deckel fuer Roh-Hex-Utilities im Markup (-[#hex] in app/**/*.tsx, ohne die migrierten Farben, die hart auf 0 stehen). Gelesen von scripts/check-raw-hex-utilities.mjs (CI + pre-push). Faellt der Ist-Wert unter den Deckel, senkt der pre-push den Deckel hier selbst (--lower) und bricht ab, damit die Senkung mitcommittet wird. Anheben nur von Hand mit Begruendung im note-Feld. Liegt unter infra/, weil scripts/** den Box-Deploy ausloest. Verlauf: 321 (09.08.2026), 313 (02.09.), 297 (08.10.), 296 (10.10.), 259 (25.10., Kontrast-Welle), 246 (10.12., erste Selbstsenkung).",
+  "updated": "2026-12-10",
+  "rules": {
+    "roh-hex-utilities": {
+      "cap": 246
+    }
+  }
+}

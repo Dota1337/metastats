@@ -19,9 +19,9 @@
 //
 // Grob heisst: sie kann eine Route melden, die in Wahrheit sicher ist. Das ist
 // die gewollte Richtung — ein Eintrag mit Begruendung kostet zwei Minuten, eine
-// uebersehene offene Schreibroute kostet die Datenbank. Gleiches Muster wie der
-// Deckel in check-eslint-budget.mjs: die Liste steht hier im Code, nicht in
-// einer Datei, die sich selbst fortschreibt.
+// uebersehene offene Schreibroute kostet die Datenbank. Die Liste steht hier
+// im Code und schreibt sich nie selbst fort: sie erlaubt etwas. Anders die
+// Zaehl-Deckel (scripts/lib/cap-ratchet.mjs), die sich nur nach unten bewegen.
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, sep, basename } from 'node:path';

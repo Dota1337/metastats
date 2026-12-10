@@ -30,14 +30,15 @@
 // senkt das Skript jeden Deckel, ueber dem der Ist-Wert liegt, schreibt die
 // Datei und endet mit Exit 3 — der pre-push bricht dann ab, damit die Senkung
 // mitcommittet wird. Nicht gesenkt wird, solange Lint-Dateien ungesichert sind:
-// ESLint zaehlt das Arbeitsverzeichnis, nicht den Commit.
+// ESLint zaehlt das Arbeitsverzeichnis, nicht den Commit. Der Senk-Ablauf ist
+// derselbe wie beim Roh-Hex-Deckel (scripts/lib/cap-ratchet.mjs).
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { evaluateBudget, lowerBudget, lintDirtyPaths } from './lib/eslint-budget.mjs';
+import { evaluateBudget, runLower, LINT_EXT } from './lib/cap-ratchet.mjs';
 
 // Nicht ueber `npx`: Node startet auf Windows seit der .cmd-Haertung keine
 // Batch-Datei mehr ohne Shell (gemessen: `spawnSync npx.cmd EINVAL`). Wir
@@ -125,13 +126,13 @@ if (!LOWER) {
   for (const l of lines) console.log(l);
   process.exit(0);
 }
-const dirty = lintDirtyPaths(execFileSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' }));
-if (dirty.length) {
-  console.log(`Deckel nicht gesenkt: ${dirty.length} Lint-Datei(en) ungesichert (z.B. ${dirty[0]}) — ESLint zaehlt dann nicht den Commit.`);
-  process.exit(0);
-}
-const next = lowerBudget(budget, counts, new Date().toISOString().slice(0, 10));
-writeFileSync(BUDGET_FILE, `${JSON.stringify(next, null, 2)}\n`);
-console.error('Deckel gesenkt in infra/eslint-budget.json:');
-for (const l of lines) console.error(l);
-process.exit(3);
+// Senk-Ablauf gemeinsam mit dem Roh-Hex-Deckel (scripts/lib/cap-ratchet.mjs).
+process.exit(runLower({
+  budget, counts, label: 'ESLint', file: 'infra/eslint-budget.json',
+  relevant: (p) => LINT_EXT.test(p),
+  today: new Date().toISOString().slice(0, 10),
+  status: () => execFileSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' }),
+  write: (text) => writeFileSync(BUDGET_FILE, text),
+  log: (m) => console.log(m),
+  warn: (m) => console.error(m),
+}));

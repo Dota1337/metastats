@@ -107,10 +107,16 @@ jobs:
 
       # ESLint lief bis 02.09.2026 nirgends — nicht hier, nicht im pre-push,
       # und Next 16 lintet beim Build nicht mehr. Der Deckel friert den Bestand
-      # ein (Details im Skript-Kopf). Bewusst nur hier und nicht im Hook: der
-      # volle Lauf kostet ~44 s, der Hook braucht heute ~14 s.
+      # ein (Details im Skript-Kopf). Seit 28.09.2026 auch im pre-push (mit
+      # Zwischenspeicher); dort senkt sich der Deckel, hier wird nur geprueft.
       - name: Lint-Deckel
         run: node scripts/check-eslint-budget.mjs
+
+      # Roh-Hex-Utilities im Markup: migrierte Farben hart 0, der Rest unter dem
+      # Deckel aus infra/raw-hex-budget.json. Bis 10.12.2026 nur im pre-push.
+      # Bot-Commits fassen app/**/*.tsx nicht an. Hier wird nur geprueft.
+      - name: Roh-Hex-Deckel
+        run: node scripts/check-raw-hex-utilities.mjs
 
       # npm audit endet immer mit Code 1, sobald irgendetwas offen ist — das
       # Skript parst deshalb die Ausgabe statt den Exit-Code zu lesen.

@@ -126,16 +126,6 @@ if ! node scripts/check-drift.mjs; then
 fi
 echo "  region-list drift check passed."
 
-echo "[pre-push] Checking raw-hex utilities in markup ..."
-# Ratsche, kein Verbot: die migrierten 10 Farben sind hart auf Null, der noch
-# offene Rest (Accent, Win/Loss) darf nur nicht wachsen. Siehe Kommentarkopf
-# in scripts/check-raw-hex-utilities.mjs.
-if ! node scripts/check-raw-hex-utilities.mjs; then
-  echo ""
-  echo "Roh-Hex-Utilities im Markup — push blocked."
-  exit 1
-fi
-
 echo "[pre-push] Checking angeschweisste Alpha-Suffixe ..."
 # Harte Null, keine Ratsche: `${farbe}20` ist erst dann ein Fehler, wenn die
 # Farbe ein Token wird — und dann verwirft der Browser die Deklaration still,
@@ -248,23 +238,44 @@ if ! node scripts/check-migration-rls.mjs; then
   exit 1
 fi
 
-# --- ESLint-Deckel ---------------------------------------------------------
-# Dieselbe Pruefung wie in der CI (.github/workflows/ci.yml). Ohne sie fielen
+# --- Deckel: Roh-Hex-Utilities + ESLint -------------------------------------
+# Dieselben Pruefungen wie in der CI (.github/workflows/ci.yml). Ohne sie fielen
 # neue Lint-Fehler erst nach dem Push auf — zwei Wochen rote CI-Mails ab
-# 13.09.2026. Mit Zwischenspeicher gemessen: 15,9 s beim ersten Lauf, 1,8 s danach.
-echo "[pre-push] Checking ESLint-Deckel ..."
+# 13.09.2026. ESLint mit Zwischenspeicher gemessen: 15,9 s beim ersten Lauf, 1,8 s danach.
+# Roh-Hex: die migrierten Farben sind hart auf Null, der offene Rest (Accent,
+# Win/Loss) darf nur nicht wachsen (Kopf von scripts/check-raw-hex-utilities.mjs).
+#
 # --lower: liegt ein Ist-Wert unter dem Deckel, senkt das Skript den Deckel in
-# infra/eslint-budget.json und endet mit 3 (seit 10.12.2026, vorher stand der
-# Deckel wochenlang ueber dem Ist-Wert). Die CI prueft nur, sie schreibt nie.
+# infra/*-budget.json und endet mit 3 (seit 10.12.2026, vorher stand er
+# wochenlang ueber dem Ist-Wert). Beide laufen direkt hintereinander und erst
+# danach wird entschieden: so haelt der Push hoechstens EINMAL an, und ein
+# echter Fehler (Exit 1) geht vor einer Senkung (Exit 3). Die CI prueft nur.
+echo "[pre-push] Checking Deckel (Roh-Hex, ESLint) ..."
+hex_rc=0
+node scripts/check-raw-hex-utilities.mjs --lower || hex_rc=$?
 eslint_rc=0
 node scripts/check-eslint-budget.mjs --lower || eslint_rc=$?
-if [ "$eslint_rc" -eq 3 ]; then
+if [ "$hex_rc" -ne 0 ] && [ "$hex_rc" -ne 3 ]; then
   echo ""
-  echo "ESLint-Deckel gesenkt — infra/eslint-budget.json committen, dann erneut pushen."
+  echo "Roh-Hex-Utilities im Markup — push blocked."
   exit 1
-elif [ "$eslint_rc" -ne 0 ]; then
+fi
+if [ "$eslint_rc" -ne 0 ] && [ "$eslint_rc" -ne 3 ]; then
   echo ""
   echo "Mehr ESLint-Fehler als erlaubt — push blocked."
+  exit 1
+fi
+if [ "$hex_rc" -eq 3 ] || [ "$eslint_rc" -eq 3 ]; then
+  echo ""
+  echo "Deckel gesenkt — infra/raw-hex-budget.json bzw. infra/eslint-budget.json committen, dann erneut pushen."
+  exit 1
+fi
+# Eine gesenkte, aber nicht committete Deckel-Datei ginge sonst still verloren:
+# beim naechsten Push ist Ist = Deckel, das Skript meldet nichts mehr.
+if ! git diff --quiet -- infra/raw-hex-budget.json infra/eslint-budget.json; then
+  echo ""
+  echo "Deckel-Datei mit nicht committeter Aenderung — push blocked."
+  echo "Run: git add infra/raw-hex-budget.json infra/eslint-budget.json && git commit"
   exit 1
 fi
 

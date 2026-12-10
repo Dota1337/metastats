@@ -97,7 +97,7 @@ Nach abgeschlossenem Thema `/clear` vorschlagen. Nicht über Themengrenzen weite
 ## 4. Was NICHT hilft (gemessen, nicht vermutet)
 
 Bewusst dokumentiert, damit hier niemand Zeit verliert:
-- **Prefix kürzen** (Memory-Bundle 17k Tok, AGENTS.md 1,7k Tok, MCP-Schemas): zusammen ~5 % des Median-Kontexts. Wirkungslos.
+- **Prefix kürzen — als Kostenhebel klein, aber nicht mehr ~5 %** (Nachmessung 10.12.2026, perf-critic über Haupt- und Subagent-Protokolle; die Messung vom 04.08. nannte 17k Tok Memory-Bundle, AGENTS.md 1,7k Tok, ~5 %): die Regeln in `.claude/rules` (~87 KB gesendet, ~2 Bytes je Token ≈ 42–44k Tok) sind heute ~18–21 % der Last, AGENTS.md ~5k Tok. 12 KB weniger sparen trotzdem nur ~2,5 % je Aufruf. Gekürzt wird deshalb aus Inhaltsgründen und wegen der Push-Sperre ab 32.000 Bytes je Regeldatei (`scripts/memory-health.mjs`) — Details wortgleich nach Tier 2 verschieben, nie löschen.
 - **Reads verkleinern** (offset/limit, Output kürzen): Median-Read 748 Tok, p90 2.170 Tok, Top-10 = nur 15 % des Volumens. Keine Ausreißer — das Volumen kommt aus der MENGE (356 Reads). Der Fix ist Delegation, nicht Verkleinerung.
 - **Kürzere Antworten / niedrigerer Effort**: Output war 11 % der Kosten. Kostet Qualität, spart fast nichts.
 

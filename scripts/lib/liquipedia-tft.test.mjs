@@ -12,7 +12,7 @@
  * normales Rate-Limiting (kurz warten, weitermachen) und einen echten Block
  * (lange Sperre). Beide Richtungen sind hier abgedeckt.
  *
- *   node scripts/test-liquipedia-429.mjs
+ *   node scripts/lib/liquipedia-tft.test.mjs   (laeuft seit 10.12.2026 in npm test)
  */
 import { mkdtempSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -26,9 +26,10 @@ process.env.METASTATS_LIQ_COOLDOWN_FILE = join(dir, 'cooldown');
 process.env.METASTATS_LIQ_STRIKE_FILE = join(dir, 'strikes');
 process.env.METASTATS_LIQ_CACHE_DIR = join(dir, 'cache');
 process.env.METASTATS_LIQ_429_MIN_WAIT_MS = '10';
+process.env.METASTATS_LIQ_MIN_DELAY_MS = '10';
 process.env.METASTATS_LIQ_429_MAX_WAIT_MS = '20';
 
-const lib = await import('./lib/liquipedia-tft.mjs');
+const lib = await import('./liquipedia-tft.mjs');
 const { liquipediaJson, cooldownStatus, clearCooldown, readStrikes, resetStrikes, LiquipediaCooldownError } = lib;
 
 let failed = 0;
@@ -110,8 +111,9 @@ console.log('=== 429-Staffel ===\n');
   check('grosses Retry-After fuehrt trotzdem zum Retry', r, { hit: 5 });
   // Deckel steht im Test auf 20ms — ohne Deckel waere die Wartezeit 99999s.
   // Die Schwelle liegt bewusst ueber 5s: zwischen zwei Requests greift
-  // zusaetzlich das regulaere Rate-Gate (DEFAULT_MIN_DELAY_MS = 5s), das mit
-  // dem 429-Deckel nichts zu tun hat.
+  // zusaetzlich das regulaere Rate-Gate (DEFAULT_MIN_DELAY_MS, im Betrieb 5s,
+  // hier per METASTATS_LIQ_MIN_DELAY_MS 10 ms), das mit dem 429-Deckel nichts
+  // zu tun hat.
   check('  Wartezeit ist gedeckelt', waited < 20_000, true);
 }
 

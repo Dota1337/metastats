@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// T2 aus infra/specs/2026-08-02-marktwert-inkrementell.md
+// T2 aus infra/specs/2026-08-02-marktwert-inkrementell.md (seit 10.12.2026 in npm test)
 // Aktivitaetserkennung isoliert — inklusive der Faelle, die wehtun.
 // Kein Riot, keine DB: reine Logik, laeuft in Millisekunden.
 
-import { splitByActivity, rankChallengers, fetchD2PlusEntriesDetailed, __testables } from './lib/tft-league-entries.mjs';
+import { splitByActivity, rankChallengers, fetchD2PlusEntriesDetailed, __testables } from './tft-league-entries.mjs';
 
 let failed = 0;
 function check(name, actual, expected) {

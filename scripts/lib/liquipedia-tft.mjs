@@ -25,7 +25,9 @@ const LIQUIPEDIA_BASE = 'https://liquipedia.net';
 // "at least 2 seconds"; we run with 2.5x headroom because our pipeline
 // occasionally double-counts when subprocess boundaries reset the in-process
 // counter. With the cross-process lock below this becomes globally enforced.
-const DEFAULT_MIN_DELAY_MS = 5000;
+// METASTATS_LIQ_MIN_DELAY_MS nur fuer den Test (liquipedia-tft.test.mjs: 10 ms,
+// sonst warten seine ~7 Abrufe 35 s); im Betrieb nie gesetzt, nie unter 2000.
+const DEFAULT_MIN_DELAY_MS = Number(process.env.METASTATS_LIQ_MIN_DELAY_MS) || 5000;
 // Liquipedias API-Bedingungen nennen ZWEI Grenzen, und die zweite haben wir
 // jahrelang verletzt:
 //   "Rate limit all HTTP requests to no more than 1 request per 2 seconds."

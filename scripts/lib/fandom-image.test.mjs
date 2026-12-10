@@ -79,7 +79,9 @@ test('repairFlatFandomLogos: repariert, setzt null, laesst gute Logos in Ruhe', 
   assert.equal(teams[1].logo, `${FANDOM_IMAGE_BASE}7/77/G2_Esportslogo_square.png/revision/latest`);
   assert.equal(teams[2].logo, null);
   assert.equal(teams[3].logo, null);
-  assert.equal(calls.length, 2);
+  // G2: HEAD 200; Weg: HEAD 404, dann die Wiki-Schnittstelle (hier 404 → error → null).
+  assert.equal(calls.length, 3);
+  assert.ok(calls[2].startsWith(FANDOM_API), calls[2]);
 });
 
 // ---------- Zweiter Weg ueber die Wiki-Schnittstelle (11.12.2026) ----------
@@ -129,11 +131,44 @@ test('fandomFileNameOf: Name aus Adresse mit Unterordner, dekodiert; sonst null'
   assert.equal(fandomFileNameOf(null), null);
 });
 
-test('HEAD 200 oder 404: keine Schnittstelle gefragt', async () => {
-  const { f, calls } = fakeNet({ head: { [T1]: { status: 200, type: 'image/png' }, [KDA]: { status: 404, type: 'image/jpeg' } } });
+test('HEAD 200: keine Schnittstelle gefragt', async () => {
+  const { f, calls } = fakeNet({ head: { [T1]: { status: 200, type: 'image/png' } } });
   assert.equal(await checkFandomImage(T1, { fetchImpl: f }), 'ok');
-  assert.equal(await checkFandomImage(KDA, { fetchImpl: f }), 'missing');
   assert.equal(calls.api, 0);
+});
+
+test('HEAD 404 (so antwortet der Bildserver dem GitHub-Rechner): Schnittstelle entscheidet', async () => {
+  const gone = fandomImageUrl('Gibtsnichtlogo_square.png');
+  const { f, calls } = fakeNet({
+    head: { [T1]: { status: 404, type: 'image/jpeg' }, [KDA]: { status: 404, type: 'image/jpeg' }, [gone]: { status: 404, type: 'image/jpeg' } },
+    api: {
+      'File:T1logo_square.png': { body: okPage('File:T1logo square.png', `${T1}?cb=1`) },
+      'File:Kiwoom_DRX_Academylogo_square.png': { body: okPage('File:Kiwoom DRX Academylogo square.png', fandomImageUrl('Kiwoom_DRXlogo_square.png')) },
+      'File:Gibtsnichtlogo_square.png': { body: page('File:Gibtsnichtlogo square.png', { missing: true, imagerepository: '' }) },
+    },
+  });
+  assert.equal(await checkFandomImage(T1, { fetchImpl: f }), 'ok', 'vorhanden trotz 404');
+  assert.equal(await checkFandomImage(KDA, { fetchImpl: f }), 'error', 'Weiterleitung');
+  assert.equal(await checkFandomImage(gone, { fetchImpl: f }), 'missing');
+  assert.equal(calls.api, 3);
+});
+
+test('andere Bildserver: HEAD-Ergebnis wie bisher, keine Schnittstelle', async () => {
+  const other = 'https://static.lolesports.com/teams/t1.png';
+  const { f, calls } = fakeNet({ head: { [other]: { status: 404, type: 'text/html' } } });
+  assert.equal(await checkFandomImage(other, { fetchImpl: f }), 'missing');
+  assert.equal(calls.api, 0);
+});
+
+test('Pruefer: nach 3 HEAD-404 in Folge nur noch Schnittstelle (GitHub-Fall)', async () => {
+  const { f, calls } = fakeNet({
+    head: { [T1]: { status: 404, type: 'image/jpeg' } },
+    api: { 'File:T1logo_square.png': { body: okPage('File:T1logo square.png', T1) } },
+  });
+  const check = createFandomImageCheck({ fetchImpl: f });
+  for (let i = 0; i < 5; i++) assert.equal(await check(T1), 'ok');
+  assert.equal(calls.head, 3);
+  assert.match(check.summary(), /HEAD 404×3, uebersprungen 2; Schnittstelle ok 5/);
 });
 
 test('HEAD gesperrt: Schnittstelle bestaetigt nur die genau gleiche Adresse', async () => {

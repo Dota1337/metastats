@@ -122,31 +122,36 @@ export async function checkFandomImageViaApi(url, { fetchImpl = fetch, timeoutMs
 
 /**
  * Pruefer mit Gedaechtnis fuer Schleifen ueber viele Dateien (crawl-pro-teams,
- * enrich-team-logos). Erst HEAD auf den Bildserver; nur bei 'error' und nur fuer
- * Leaguepedia-Adressen die Wiki-Schnittstelle. Vom GitHub-Rechner scheitert HEAD
- * (Wochenlauf 07./10.12.2026: 0 von ~88 Logos), dort zaehlt der zweite Weg.
- * Nach `maxHeadErrors` HEAD-Fehlern in Folge wird HEAD uebersprungen, nach
- * `budgetMs` gibt es sofort 'error' (der Logo-Schritt hat 15 Min).
- * check.summary() fuer das Protokoll: so wird die Ursache im Lauf messbar.
+ * enrich-team-logos). Erst HEAD auf den Bildserver: nur „200 + Bild" gilt
+ * sofort. Sonst entscheidet fuer Leaguepedia-Adressen die Wiki-Schnittstelle —
+ * gemessen im Wochenlauf 48661496925 (10.12.2026): der Bildserver antwortet dem
+ * GitHub-Rechner mit 404 auch fuer vorhandene Dateien (39× 404, lokal 21 davon
+ * 200). Ein 404 ist dort also kein Beleg fuer „fehlt".
+ * Nach `maxHeadMisses` HEAD-Antworten ohne Bild in Folge wird HEAD
+ * uebersprungen, nach `budgetMs` gibt es sofort 'error' (Logo-Schritt: 15 Min).
+ * check.summary() fuer das Protokoll: so bleibt die Ursache im Lauf messbar.
  */
 export function createFandomImageCheck({
   fetchImpl = fetch, headTimeoutMs = 15000, apiTimeoutMs = 10000,
-  maxHeadErrors = 3, budgetMs = Infinity, now = Date.now,
+  maxHeadMisses = 3, budgetMs = Infinity, now = Date.now,
 } = {}) {
   const stats = { head: {}, headSkipped: 0, api: { ok: 0, missing: 0, error: 0 }, overBudget: 0 };
   const started = now();
-  let headErrorsInRow = 0;
+  let headMissesInRow = 0;
   const check = async (url) => {
     if (now() - started > budgetMs) { stats.overBudget++; return 'error'; }
-    if (headErrorsInRow < maxHeadErrors) {
+    let headResult = 'error';
+    if (headMissesInRow < maxHeadMisses) {
       const { result, status } = await headProbe(url, fetchImpl, headTimeoutMs);
       stats.head[status] = (stats.head[status] || 0) + 1;
-      if (result !== 'error') { headErrorsInRow = 0; return result; }
-      headErrorsInRow++;
+      if (result === 'ok') { headMissesInRow = 0; return 'ok'; }
+      headMissesInRow++;
+      headResult = result;
     } else {
       stats.headSkipped++;
     }
-    if (typeof url !== 'string' || !url.startsWith(FANDOM_IMAGE_BASE)) return 'error';
+    // Andere Bildserver: HEAD-Ergebnis wie bisher (404 = fehlt).
+    if (typeof url !== 'string' || !url.startsWith(FANDOM_IMAGE_BASE)) return headResult;
     const res = await checkFandomImageViaApi(url, { fetchImpl, timeoutMs: apiTimeoutMs });
     stats.api[res]++;
     return res;
@@ -164,7 +169,8 @@ export function createFandomImageCheck({
  * Prueft, ob Fandom unter der Adresse ein echtes Bild hat (einzeln, ohne Gedaechtnis).
  * Ergebnis: 'ok' (200 + image/*), 'missing' (404 — Platzhalter), 'error' (alles andere,
  * z. B. Netzfehler, 403, 429, 5xx — vorlaeufig, nicht als „Datei fehlt" werten).
- * Bei 'error' fragt sie fuer Leaguepedia-Adressen zusaetzlich die Wiki-Schnittstelle.
+ * Ohne „200 + Bild" entscheidet fuer Leaguepedia-Adressen die Wiki-Schnittstelle
+ * (createFandomImageCheck: dem GitHub-Rechner antwortet der Bildserver mit 404).
  */
 export async function checkFandomImage(url, { fetchImpl = fetch, timeoutMs = 15000 } = {}) {
   return createFandomImageCheck({ fetchImpl, headTimeoutMs: timeoutMs })(url);

@@ -57,20 +57,117 @@ export function flatFandomFileName(url) {
   try { return decodeURIComponent(rest); } catch { return rest; }
 }
 
-/**
- * Prueft, ob Fandom unter der Adresse ein echtes Bild hat.
- * Ergebnis: 'ok' (200 + image/*), 'missing' (404 — Platzhalter), 'error' (alles andere,
- * z. B. Netzfehler, 403, 429, 5xx — vorlaeufig, nicht als „Datei fehlt" werten).
- */
-export async function checkFandomImage(url, { fetchImpl = fetch, timeoutMs = 15000 } = {}) {
+/** HEAD auf den Bildserver: { result, status } — status ist der HTTP-Code oder 'netz'. */
+async function headProbe(url, fetchImpl, timeoutMs) {
   try {
     const r = await fetchImpl(url, { method: 'HEAD', headers: FANDOM_HEADERS, signal: AbortSignal.timeout(timeoutMs) });
-    if (r.status === 200 && String(r.headers.get('content-type') || '').startsWith('image/')) return 'ok';
-    if (r.status === 404) return 'missing';
+    if (r.status === 200 && String(r.headers.get('content-type') || '').startsWith('image/')) return { result: 'ok', status: 200 };
+    if (r.status === 404) return { result: 'missing', status: 404 };
+    return { result: 'error', status: r.status };
+  } catch {
+    return { result: 'error', status: 'netz' };
+  }
+}
+
+export const FANDOM_API = 'https://lol.fandom.com/api.php';
+// Bot-Kennung wie enrich-roster-images.mjs: mit ihr antwortet api.php auch dem
+// GitHub-Rechner (Wochenlauf 10.12.2026: +7 Kaderbilder aus Leaguepedia).
+const FANDOM_API_HEADERS = Object.freeze({ 'User-Agent': 'metastats.gg' });
+const withoutQuery = u => String(u ?? '').split('?')[0];
+
+/**
+ * Dateiname (dekodiert) einer Adresse MIT md5-Unterordner
+ * (`…/images/a/a2/T1logo_square.png/revision/latest?cb=…`), sonst null.
+ */
+export function fandomFileNameOf(url) {
+  if (typeof url !== 'string' || !url.startsWith(FANDOM_IMAGE_BASE)) return null;
+  const m = withoutQuery(url).slice(FANDOM_IMAGE_BASE.length)
+    .match(/^[0-9a-f]\/[0-9a-f]{2}\/([^/]+)(?:\/revision\/latest)?$/);
+  if (!m) return null;
+  try { return decodeURIComponent(m[1]); } catch { return null; }
+}
+
+/**
+ * Zweiter Weg ueber die Wiki-Schnittstelle (imageinfo). Streng, weil Fandom
+ * Weiterleitungen still aufloest (Kiwoom DRX Academy → Logo von Kiwoom DRX)
+ * und manche Dateien auf ein graues Bild eines fremden Wikis zeigen:
+ * 'ok' nur bei lokaler Datei, image/*-Typ und GENAU unserer Adresse;
+ * 'missing' nur, wenn die Schnittstelle die Datei ausdruecklich nicht kennt;
+ * alles andere (Fehlerantwort, 429, HTML, Weiterleitung) 'error'.
+ */
+export async function checkFandomImageViaApi(url, { fetchImpl = fetch, timeoutMs = 10000 } = {}) {
+  const name = fandomFileNameOf(url);
+  if (!name) return 'error';
+  try {
+    const p = new URLSearchParams({
+      action: 'query', format: 'json', formatversion: '2',
+      prop: 'imageinfo', iiprop: 'url|mime', titles: `File:${name}`,
+    });
+    const r = await fetchImpl(`${FANDOM_API}?${p}`, { headers: FANDOM_API_HEADERS, signal: AbortSignal.timeout(timeoutMs) });
+    if (r.status !== 200 || !String(r.headers.get('content-type') || '').includes('json')) return 'error';
+    const d = await r.json();
+    if (d?.error) return 'error';
+    const pages = d?.query?.pages;
+    if (!Array.isArray(pages) || pages.length !== 1) return 'error';
+    const page = pages[0];
+    if (page.missing === true && page.imagerepository === '' && !page.imageinfo) return 'missing';
+    const info = page.imageinfo?.[0];
+    if (page.imagerepository === 'local' && String(info?.mime || '').startsWith('image/')
+      && withoutQuery(info?.url) === withoutQuery(url)) return 'ok';
     return 'error';
   } catch {
     return 'error';
   }
+}
+
+/**
+ * Pruefer mit Gedaechtnis fuer Schleifen ueber viele Dateien (crawl-pro-teams,
+ * enrich-team-logos). Erst HEAD auf den Bildserver; nur bei 'error' und nur fuer
+ * Leaguepedia-Adressen die Wiki-Schnittstelle. Vom GitHub-Rechner scheitert HEAD
+ * (Wochenlauf 07./10.12.2026: 0 von ~88 Logos), dort zaehlt der zweite Weg.
+ * Nach `maxHeadErrors` HEAD-Fehlern in Folge wird HEAD uebersprungen, nach
+ * `budgetMs` gibt es sofort 'error' (der Logo-Schritt hat 15 Min).
+ * check.summary() fuer das Protokoll: so wird die Ursache im Lauf messbar.
+ */
+export function createFandomImageCheck({
+  fetchImpl = fetch, headTimeoutMs = 15000, apiTimeoutMs = 10000,
+  maxHeadErrors = 3, budgetMs = Infinity, now = Date.now,
+} = {}) {
+  const stats = { head: {}, headSkipped: 0, api: { ok: 0, missing: 0, error: 0 }, overBudget: 0 };
+  const started = now();
+  let headErrorsInRow = 0;
+  const check = async (url) => {
+    if (now() - started > budgetMs) { stats.overBudget++; return 'error'; }
+    if (headErrorsInRow < maxHeadErrors) {
+      const { result, status } = await headProbe(url, fetchImpl, headTimeoutMs);
+      stats.head[status] = (stats.head[status] || 0) + 1;
+      if (result !== 'error') { headErrorsInRow = 0; return result; }
+      headErrorsInRow++;
+    } else {
+      stats.headSkipped++;
+    }
+    if (typeof url !== 'string' || !url.startsWith(FANDOM_IMAGE_BASE)) return 'error';
+    const res = await checkFandomImageViaApi(url, { fetchImpl, timeoutMs: apiTimeoutMs });
+    stats.api[res]++;
+    return res;
+  };
+  check.stats = stats;
+  check.summary = () => {
+    const head = Object.entries(stats.head).map(([s, n]) => `${s}×${n}`).join(' ') || '–';
+    return `HEAD ${head}, uebersprungen ${stats.headSkipped}; Schnittstelle ok ${stats.api.ok}, fehlt ${stats.api.missing}, Fehler ${stats.api.error}`
+      + (stats.overBudget ? `; ${stats.overBudget} nach Zeitgrenze nicht geprueft` : '');
+  };
+  return check;
+}
+
+/**
+ * Prueft, ob Fandom unter der Adresse ein echtes Bild hat (einzeln, ohne Gedaechtnis).
+ * Ergebnis: 'ok' (200 + image/*), 'missing' (404 — Platzhalter), 'error' (alles andere,
+ * z. B. Netzfehler, 403, 429, 5xx — vorlaeufig, nicht als „Datei fehlt" werten).
+ * Bei 'error' fragt sie fuer Leaguepedia-Adressen zusaetzlich die Wiki-Schnittstelle.
+ */
+export async function checkFandomImage(url, { fetchImpl = fetch, timeoutMs = 15000 } = {}) {
+  return createFandomImageCheck({ fetchImpl, headTimeoutMs: timeoutMs })(url);
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));

@@ -14,7 +14,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { checkFandomImage, fandomImageUrl } from './lib/fandom-image.mjs';
+import { createFandomImageCheck, fandomImageUrl } from './lib/fandom-image.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ESPORTS_KEY = process.env.LOLESPORTS_API_KEY || '';
@@ -135,8 +135,10 @@ async function main() {
           // (ohne ihn liefert Fandom ein graues Platzhalterbild statt eines Fehlers).
           const imgUrl = fandomImageUrl(t.Image);
           if (!imgUrl) continue;
-          leaguepediaLogos[t.Name.toLowerCase()] = imgUrl;
-          if (t.Short) leaguepediaLogos[t.Short.toLowerCase()] = imgUrl;
+          // String() ist Pflicht: Cargo liefert Zahlen-Namen ("300", Kuerzel 19) als
+          // Number; .toLowerCase() warf, das catch brach die Schleife nach 23 Eintraegen ab.
+          leaguepediaLogos[String(t.Name).toLowerCase()] = imgUrl;
+          if (t.Short) leaguepediaLogos[String(t.Short).toLowerCase()] = imgUrl;
         }
       }
       offset += 500;
@@ -147,6 +149,8 @@ async function main() {
 
   // Apply logos to our teams
   console.log('Applying logos...');
+  // HEAD zuerst, auf GitHub die Wiki-Schnittstelle; hoechstens 10 Min (Schritt hat 15).
+  const checkImage = createFandomImageCheck({ budgetMs: 10 * 60_000 });
   for (const team of data.teams) {
     if (team.logo && team.logo.startsWith('http')) continue; // already has logo
 
@@ -160,7 +164,7 @@ async function main() {
     // Try Leaguepedia as fallback — nur ein echtes Bild (404 = Platzhalter).
     if (!logo) {
       const lp = leaguepediaLogos[nameLC] || leaguepediaLogos[shortLC];
-      if (lp && await checkFandomImage(lp) === 'ok') logo = lp;
+      if (lp && await checkImage(lp) === 'ok') logo = lp;
       if (lp) await sleep(200);
     }
 
@@ -177,6 +181,7 @@ async function main() {
   const withoutLogo = data.teams.filter(t => !t.logo || !t.logo.startsWith('http'));
 
   console.log(`\nDone! Updated ${updated} team logos`);
+  console.log(`Leaguepedia-Pruefung: ${checkImage.summary()}`);
   console.log(`Total with logos: ${withLogo.length}/${data.teams.length}`);
 
   if (withoutLogo.length > 0) {

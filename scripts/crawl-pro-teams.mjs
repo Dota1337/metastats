@@ -3,7 +3,7 @@
  * Sources: Leaguepedia Players + TournamentRosters + existing pro-players.json
  */
 
-import { fandomImageUrl, checkFandomImage, repairFlatFandomLogos } from './lib/fandom-image.mjs';
+import { fandomImageUrl, createFandomImageCheck, repairFlatFandomLogos } from './lib/fandom-image.mjs';
 import { carryRosterImages } from './lib/pro-team-images.mjs';
 
 const CARGO_API = 'https://lol.fandom.com/wiki/Special:CargoExport';
@@ -571,15 +571,17 @@ async function main() {
       await sleep(500);
     }
     let enriched = 0;
+    // HEAD zuerst, auf GitHub die Wiki-Schnittstelle (lib/fandom-image.mjs); hoechstens 10 Min.
+    const checkImage = createFandomImageCheck({ budgetMs: 10 * 60_000 });
     for (const t of teamsMissingLogo) {
       const url = leaguepediaLogos[(t.name || '').toLowerCase()] || leaguepediaLogos[(t.short || '').toLowerCase()];
       if (!url) continue;
       // Nur ein echtes Bild uebernehmen (Fandom antwortet bei fehlender Datei
       // mit 404 + Platzhalter). Nacheinander, mit Pause.
-      if (await checkFandomImage(url) === 'ok') { t.logo = url; enriched++; }
+      if (await checkImage(url) === 'ok') { t.logo = url; enriched++; }
       await sleep(200);
     }
-    console.log(`  ${enriched}/${teamsMissingLogo.length} Logos via Leaguepedia ergaenzt`);
+    console.log(`  ${enriched}/${teamsMissingLogo.length} Logos via Leaguepedia ergaenzt (${checkImage.summary()})`);
   }
 
   // Stats

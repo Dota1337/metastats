@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   fandomImagePath, fandomImageUrl, flatFandomFileName, normalizeFileName,
   checkFandomImage, repairFlatFandomLogos, FANDOM_IMAGE_BASE,
+  FANDOM_API, fandomFileNameOf, createFandomImageCheck,
 } from './fandom-image.mjs';
 
 // Bekannte, live funktionierende Logos aus public/pro-teams.json — der berechnete
@@ -79,4 +80,141 @@ test('repairFlatFandomLogos: repariert, setzt null, laesst gute Logos in Ruhe', 
   assert.equal(teams[2].logo, null);
   assert.equal(teams[3].logo, null);
   assert.equal(calls.length, 2);
+});
+
+// ---------- Zweiter Weg ueber die Wiki-Schnittstelle (11.12.2026) ----------
+// Vom GitHub-Rechner scheitert HEAD auf den Bildserver (Wochenlauf: 0 von ~88
+// Logos), die Wiki-Schnittstelle antwortet dort. Sie loest Weiterleitungen still
+// auf — darum zaehlt nur die genau gleiche Adresse.
+
+const T1 = fandomImageUrl('T1logo_square.png');
+const KDA = fandomImageUrl('Kiwoom_DRX_Academylogo_square.png');
+const SPECIAL = fandomImageUrl("Anyone's Legendlogo square.png");
+
+/** Attrappe: HEAD nach Tabelle, Schnittstelle nach Titel (File:…). Zaehlt Aufrufe. */
+function fakeNet({ head = {}, api = {} } = {}) {
+  const calls = { head: 0, api: 0, titles: [] };
+  const res = (status, type, body) => ({
+    status,
+    headers: new Map([['content-type', type]]),
+    json: async () => (typeof body === 'string' ? JSON.parse(body) : body),
+  });
+  const f = async (url, init = {}) => {
+    if (String(url).startsWith(FANDOM_API)) {
+      calls.api++;
+      const title = new URL(url).searchParams.get('titles');
+      calls.titles.push(title);
+      const a = api[title];
+      if (a instanceof Error) throw a;
+      if (!a) return res(404, 'text/html', '');
+      return res(a.status ?? 200, a.type ?? 'application/json; charset=utf-8', a.body);
+    }
+    assert.equal(init.method, 'HEAD');
+    calls.head++;
+    const h = head[url];
+    if (h instanceof Error) throw h;
+    return res(h?.status ?? 403, h?.type ?? 'text/html', '');
+  };
+  return { f, calls };
+}
+const page = (title, extra) => ({ query: { pages: [{ ns: 6, title, ...extra }] } });
+const okPage = (title, url) => page(title, { imagerepository: 'local', imageinfo: [{ url, mime: 'image/png' }] });
+
+test('fandomFileNameOf: Name aus Adresse mit Unterordner, dekodiert; sonst null', () => {
+  assert.equal(fandomFileNameOf(T1), 'T1logo_square.png');
+  assert.equal(fandomFileNameOf(`${T1}?cb=1`), 'T1logo_square.png');
+  assert.equal(fandomFileNameOf(SPECIAL), "Anyone's_Legendlogo_square.png");
+  assert.equal(fandomFileNameOf(`${FANDOM_IMAGE_BASE}T1logo_square.png`), null, 'ohne Unterordner');
+  assert.equal(fandomFileNameOf('https://static.lolesports.com/teams/t1.png'), null);
+  assert.equal(fandomFileNameOf(null), null);
+});
+
+test('HEAD 200 oder 404: keine Schnittstelle gefragt', async () => {
+  const { f, calls } = fakeNet({ head: { [T1]: { status: 200, type: 'image/png' }, [KDA]: { status: 404, type: 'image/jpeg' } } });
+  assert.equal(await checkFandomImage(T1, { fetchImpl: f }), 'ok');
+  assert.equal(await checkFandomImage(KDA, { fetchImpl: f }), 'missing');
+  assert.equal(calls.api, 0);
+});
+
+test('HEAD gesperrt: Schnittstelle bestaetigt nur die genau gleiche Adresse', async () => {
+  const { f, calls } = fakeNet({ api: {
+    'File:T1logo_square.png': { body: okPage('File:T1logo square.png', `${T1}?cb=20230512040747`) },
+    'File:Kiwoom_DRX_Academylogo_square.png': { body: okPage('File:Kiwoom DRX Academylogo square.png',
+      `${fandomImageUrl('Kiwoom_DRXlogo_square.png')}?cb=1`) },
+    "File:Anyone's_Legendlogo_square.png": { body: okPage("File:Anyone's Legendlogo square.png", SPECIAL) },
+  } });
+  assert.equal(await checkFandomImage(T1, { fetchImpl: f }), 'ok');
+  assert.equal(await checkFandomImage(KDA, { fetchImpl: f }), 'error', 'Weiterleitung aufs Hauptteam');
+  assert.equal(await checkFandomImage(SPECIAL, { fetchImpl: f }), 'ok');
+  assert.ok(calls.titles.includes("File:Anyone's_Legendlogo_square.png"), calls.titles.join(','));
+});
+
+test('Schnittstelle: fremdes Wiki, falscher Typ, fehlt, Fehlerantworten', async () => {
+  const foreign = 'https://static.wikia.nocookie.net/ucp-internal-test-commons-esports/images/3/3f/Unknown_Infobox_Image_-_Team.png/revision/latest';
+  const cases = [
+    ['fremdes Wiki', { body: page('File:T1logo square.png', { imagerepository: 'shared', imageinfo: [{ url: foreign, mime: 'image/png' }] }) }, 'error'],
+    ['gleiche Adresse, aber nicht lokal', { body: page('File:T1logo square.png', { imagerepository: 'shared', imageinfo: [{ url: T1, mime: 'image/png' }] }) }, 'error'],
+    ['Typ text/html', { body: page('File:T1logo square.png', { imagerepository: 'local', imageinfo: [{ url: T1, mime: 'text/html' }] }) }, 'error'],
+    ['fehlt', { body: page('File:T1logo square.png', { missing: true, imagerepository: '' }) }, 'missing'],
+    ['fehlt, aber Fremdablage', { body: page('File:T1logo square.png', { missing: true, imagerepository: 'shared' }) }, 'error'],
+    ['ungueltiger Titel', { body: page('File:T1logo square.png', { invalid: true }) }, 'error'],
+    ['Fehler-JSON bei 200', { body: { error: { code: 'maxlag' } } }, 'error'],
+    ['ohne pages', { body: { batchcomplete: true } }, 'error'],
+    ['429', { status: 429, body: {} }, 'error'],
+    ['HTML statt JSON', { type: 'text/html', body: '<html>' }, 'error'],
+    ['kaputtes JSON', { body: '{kaputt' }, 'error'],
+    ['Netzfehler', new Error('netz'), 'error'],
+  ];
+  for (const [name, api, want] of cases) {
+    const { f } = fakeNet({ api: { 'File:T1logo_square.png': api } });
+    assert.equal(await checkFandomImage(T1, { fetchImpl: f }), want, name);
+  }
+});
+
+test('Schnittstelle nur fuer Leaguepedia-Adressen', async () => {
+  const other = 'https://static.lolesports.com/teams/t1.png';
+  const { f, calls } = fakeNet();
+  assert.equal(await checkFandomImage(other, { fetchImpl: f }), 'error');
+  assert.equal(await checkFandomImage(`${FANDOM_IMAGE_BASE}T1logo_square.png`, { fetchImpl: f }), 'error', 'ohne Unterordner');
+  assert.equal(calls.api, 0);
+});
+
+test('Pruefer: nach 3 HEAD-Fehlern in Folge nur noch Schnittstelle; Zaehler im Protokoll', async () => {
+  const api = { 'File:T1logo_square.png': { body: okPage('File:T1logo square.png', T1) } };
+  const { f, calls } = fakeNet({ api });
+  const check = createFandomImageCheck({ fetchImpl: f });
+  for (let i = 0; i < 5; i++) assert.equal(await check(T1), 'ok');
+  assert.equal(calls.head, 3);
+  assert.equal(calls.api, 5);
+  assert.equal(check.stats.headSkipped, 2);
+  assert.match(check.summary(), /HEAD 403×3, uebersprungen 2; Schnittstelle ok 5, fehlt 0, Fehler 0/);
+});
+
+test('Pruefer: HEAD-Erfolg setzt die Fehlerserie zurueck', async () => {
+  const { f, calls } = fakeNet({ head: { [T1]: { status: 200, type: 'image/png' } } });
+  const check = createFandomImageCheck({ fetchImpl: f });
+  for (const u of [KDA, KDA, T1, KDA, KDA, T1]) await check(u);
+  assert.equal(calls.head, 6, 'nie uebersprungen');
+});
+
+test('Pruefer: nach der Zeitgrenze sofort error, ohne Abfrage', async () => {
+  let t = 0;
+  const { f, calls } = fakeNet({ head: { [T1]: { status: 200, type: 'image/png' } } });
+  const check = createFandomImageCheck({ fetchImpl: f, budgetMs: 1000, now: () => t });
+  assert.equal(await check(T1), 'ok');
+  t = 1001;
+  assert.equal(await check(T1), 'error');
+  assert.equal(calls.head, 1);
+  assert.match(check.summary(), /1 nach Zeitgrenze nicht geprueft/);
+});
+
+test('Reparatur: HEAD-Fehler + Schnittstelle ok repariert, beide Fehler setzen null', async () => {
+  const flatOk = `${FANDOM_IMAGE_BASE}T1logo_square.png`;
+  const flatBad = `${FANDOM_IMAGE_BASE}Kiwoom_DRX_Academylogo_square.png`;
+  const { f } = fakeNet({ api: { 'File:T1logo_square.png': { body: okPage('File:T1logo square.png', T1) } } });
+  const teams = [{ name: 'A', logo: flatOk }, { name: 'B', logo: flatBad }];
+  const s = await repairFlatFandomLogos(teams, { fetchImpl: f, pauseMs: 0 });
+  assert.equal(teams[0].logo, T1);
+  assert.equal(teams[1].logo, null);
+  assert.deepEqual([s.repaired, s.nulled], [1, 1]);
 });

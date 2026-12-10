@@ -1,7 +1,7 @@
 // Texte der Faehigkeits-Karte der Unit-Seite (UnitAbilityCard), die auch die
 // Companion-Huelle units?list=2&id= fertig je Sprache liefert.
 //
-// Reine Datei ohne React: i18n.tsx bindet sie ein (wie i18n-tft-stats.ts).
+// Reine Datei ohne React: i18n-dict.ts bindet sie ein (wie i18n-tft-stats.ts).
 
 const t6 = (de: string, en: string, ko: string, zh: string, es: string, fr: string) => ({ de, en, ko, zh, es, fr });
 

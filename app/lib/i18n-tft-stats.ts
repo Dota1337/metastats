@@ -1,6 +1,6 @@
 // Werte-Namen der Items (tft.stat.<Symbol>), Schluessel = Symbol %i:<key>.
 //
-// Reine Datei ohne React: i18n.tsx bindet sie ein, die Companion-Huelle
+// Reine Datei ohne React: i18n-dict.ts bindet sie ein, die Companion-Huelle
 // lookups?v=2 schreibt damit die Werte-Zeile eines Items fertig je Sprache.
 
 const t6 = (de: string, en: string, ko: string, zh: string, es: string, fr: string) => ({ de, en, ko, zh, es, fr });

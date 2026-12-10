@@ -11,7 +11,7 @@ import {
 const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
 const marketvalue = read('./marketvalue.ts');
 const statsCategories = read('./stats-categories.ts');
-const i18n = read('./i18n.tsx');
+const i18n = read('./i18n-dict.ts');
 
 test('jede Marktwert-Kategorie und jedes Label hat einen Schluessel', () => {
   const calls = [...marketvalue.matchAll(/add\('([^']+)', '([^']+)'/g)];
@@ -28,7 +28,7 @@ test('jeder Detailname der Coach-Kategorien hat einen Schluessel', () => {
   for (const n of names) assert.ok(LOL_STAT_LABEL_KEYS[n], `Detailname fehlt: ${n}`);
 });
 
-test('jeder Schluessel existiert in i18n.tsx', () => {
+test('jeder Schluessel existiert in i18n-dict.ts', () => {
   const keys = [
     ...Object.values(MV_CATEGORY_KEYS), ...Object.values(LOL_STAT_LABEL_KEYS),
     ...MV_STAT_FRAGMENTS.map(([, k]) => k),

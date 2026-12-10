@@ -7,8 +7,8 @@
 // es bewusst nicht (404) — eine zweite Adresse fuer dieselbe deutsche Seite
 // waere doppelter Inhalt.
 //
-// Blatt-Modul: importiert nichts. i18n.tsx (466 KB, 'use client') importiert
-// von hier, nie umgekehrt — die Middleware darf das Woerterbuch nicht laden.
+// Blatt-Modul: importiert nichts. i18n.tsx ('use client') importiert von hier,
+// nie umgekehrt — die Middleware darf das Woerterbuch (i18n-dict.ts) nicht laden.
 
 export const LANGS = ['de', 'en', 'ko', 'zh', 'es', 'fr'] as const;
 export type Lang = (typeof LANGS)[number];

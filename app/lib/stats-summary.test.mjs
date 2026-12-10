@@ -1,5 +1,5 @@
 // Drift-Waechter: die Kurztexte unter den Kategorien der Spielerseite kommen in
-// ko/zh/es/fr aus den Vorlagen statSum.<id> (i18n.tsx) plus summaryVals
+// ko/zh/es/fr aus den Vorlagen statSum.<id> (i18n-dict.ts) plus summaryVals
 // (stats-categories.ts). Passen Vorlage und Zahlen-Reihenfolge nicht mehr
 // zusammen, stuende dort eine falsche Zahl. Die de/en-Vorlagen muessen deshalb
 // exakt den fertigen Satz summary/summaryEn ergeben.
@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { calculateStatsOverview } from './stats-categories.ts';
 
-const i18n = readFileSync(new URL('./i18n.tsx', import.meta.url), 'utf8');
+const i18n = readFileSync(new URL('./i18n-dict.ts', import.meta.url), 'utf8');
 const templates = {};
 for (const [, id, args] of i18n.matchAll(/^\s*'statSum\.([a-z_]+)': t6\((.*)\),\s*$/gm)) {
   templates[id] = new Function(`return [${args}]`)();

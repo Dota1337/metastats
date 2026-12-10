@@ -1,5 +1,5 @@
 // Drift-Waechter: jeder deutsche Coach-Text aus ai-coach-categories.ts hat einen
-// Uebersetzungs-Eintrag in i18n.tsx, dessen deutsche Spalte exakt gleich ist.
+// Uebersetzungs-Eintrag in i18n-dict.ts, dessen deutsche Spalte exakt gleich ist.
 // Sonst zeigt die englische/koreanische/... Seite einen veralteten Text oder
 // faellt still auf Deutsch zurueck.
 import { test } from 'node:test';
@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ROLE_CATEGORIES, ROLE_TIPS, TIP_NONE, TIP_FOCUS, getImprovementTip } from './ai-coach-categories.ts';
 
-const i18n = readFileSync(new URL('./i18n.tsx', import.meta.url), 'utf8');
+const i18n = readFileSync(new URL('./i18n-dict.ts', import.meta.url), 'utf8');
 const ROLES = ['TOP', 'JUNGLE', 'MID', 'BOTTOM', 'SUPPORT'];
 
 // DE-Spalte eines Schluessels aus dem Quelltext lesen (\uXXXX zurueckwandeln)

@@ -160,7 +160,7 @@ test('PAGE_ROOTS deckt jede Seiten-Wurzel in app/ ab (und nur die)', () => {
 test('Sprachlisten stimmen mit dem Woerterbuch ueberein', () => {
   assert.deepEqual([...PREFIX_LANGS], LANGS.filter(l => l !== 'de'));
   assert.deepEqual(Object.keys(HREFLANG).sort(), [...LANGS].sort());
-  // i18n.tsx ist zu gross zum Importieren im Test; die Codes stehen dort als Literale.
+  // i18n.tsx ist 'use client' mit React (.tsx, in Node nicht ladbar); die Codes stehen dort als Literale.
   const src = readFileSync(join(import.meta.dirname, 'i18n.tsx'), 'utf8');
   const head = src.slice(0, src.indexOf('export const LOCALE_MAP'));
   const codes = [...head.matchAll(/\{ code: '([a-z]+)'/g)].map(m => m[1]);

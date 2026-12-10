@@ -95,7 +95,7 @@ Antwort-Optionen:
 
 Mechanisch — nicht LLM-Judgement. Spec ist NUR nötig wenn KEINE dieser Bedingungen zutrifft:
 - Prompt enthält explizit `Code: trivial` oder `Code: spot-fix`
-- Diff betrifft NUR `app/lib/i18n.tsx` (i18n-Strings)
+- Diff betrifft NUR `app/lib/i18n-dict.ts` (i18n-Strings; bis 10.12.2026 `i18n.tsx`)
 - Diff ist Konstanten-Wert-Change in einer einzelnen Zeile
 - Bug-Fix in einer einzelnen Funktion ohne Pattern-Implikation
 - Typo-Fix

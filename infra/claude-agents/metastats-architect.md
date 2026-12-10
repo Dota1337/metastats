@@ -63,7 +63,7 @@ Before any change that:
 - **Cache-Header:** `STATS_CACHE_CONTROL = s-maxage=21600, swr=86400`. Alle Stats-Routes nutzen das. Patch-Fresh-Boost auf 5min in den ersten 4h.
 - **Filter-Resolution:** `resolveFilters()` in `tft-supabase-reader.ts` zentral. Pro Route NICHT eigenständig Patch / Region / Bucket parsen.
 - **Crawler-Lifecycle:** Daily-Crawl 00:00 UTC → OnSuccess kettet Snapshot-Publisher + Catchup. Kein zweiter Crawler-Timer.
-- **i18n:** Jeder neue UI-String in `app/lib/i18n.tsx` mit 6 Sprachen. Sofort, nicht später.
+- **i18n:** Jeder neue UI-String in `app/lib/i18n-dict.ts` (Wörterbuch, seit 10.12.2026; `i18n.tsx` hält nur noch Provider + `useI18n`) mit 6 Sprachen. Sofort, nicht später.
 
 ## Verdict format
 

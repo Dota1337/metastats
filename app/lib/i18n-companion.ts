@@ -154,7 +154,7 @@ export const COMPANION_TRANSLATIONS = {
   'companion.tier.master': t6('Master', 'Master', '마스터', '大师', 'Maestro', 'Maître'),
   'companion.tier.grandmaster': t6('Grandmaster', 'Grandmaster', '그랜드마스터', '宗师', 'Gran Maestro', 'Grand Maître'),
   'companion.tier.challenger': t6('Challenger', 'Challenger', '챌린저', '最强王者', 'Aspirante', 'Challenger'),
-  // Ab 0.9: Filterleiste der Comp-Liste (Wortlaut wie die Seite, i18n.tsx tft.filter.* / tft.cost.* / tft.adv.*).
+  // Ab 0.9: Filterleiste der Comp-Liste (Wortlaut wie die Seite, i18n-dict.ts tft.filter.* / tft.cost.* / tft.adv.*).
   'companion.filter.patch': t6('Patch', 'Patch', '패치', '版本', 'Parche', 'Patch'),
   'companion.filter.current': t6('Aktueller Patch', 'Current patch', '현재 패치', '当前版本', 'Parche actual', 'Patch actuel'),
   'companion.filter.previous': t6('Voriger Patch', 'Previous patch', '이전 패치', '上个版本', 'Parche anterior', 'Patch précédent'),
@@ -195,7 +195,7 @@ export const COMPANION_TRANSLATIONS = {
   'companion.settings.nudgeY': t6('Senkrecht', 'Vertical', '세로', '垂直', 'Vertical', 'Vertical'),
   'companion.settings.nudgeScale': t6('Größe', 'Size', '크기', '大小', 'Tamaño', 'Taille'),
 
-  // Ab 0.10: Reiter der Website. Wortlaut wie die Seite (Schluessel in i18n.tsx in Klammern).
+  // Ab 0.10: Reiter der Website. Wortlaut wie die Seite (Schluessel in i18n-dict.ts in Klammern).
   'companion.tab.unlocks': t6('Unlocks', 'Unlocks', '해금', '解锁', 'Desbloqueos', 'Déblocages'), // nav.unlocks
   'companion.tab.tables': t6('Tabellen', 'Tables', '표', '表格', 'Tablas', 'Tableaux'), // nav.tables
   'companion.tab.build': t6('What to build', 'What to build', '무엇을 만들까', '出什么装备', 'Qué construir', 'Que construire'), // tft.build.title

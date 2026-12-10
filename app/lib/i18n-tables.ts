@@ -1,6 +1,6 @@
 // Texte der Loot-Tabellen (/tft/tools/tables), Namensraum tft.tables.*.
 //
-// Reine Datei ohne React, wie i18n-companion.ts: i18n.tsx bindet sie ein, und
+// Reine Datei ohne React, wie i18n-companion.ts: i18n-dict.ts bindet sie ein, und
 // die Companion-Huelle /api/companion/v1/tables rechnet damit die Texte je
 // Sprache am Server (tft-loot-text.ts). Platzhalter {n}/{v}/{c} ersetzt lootFill.
 

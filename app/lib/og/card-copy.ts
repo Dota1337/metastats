@@ -1,5 +1,5 @@
-// Texte der drei festen Vorschaubilder je Sprache. Eigene kleine Datei: i18n.tsx
-// (466 KB, 'use client') gehoert nicht in ein Bild. Begriffe wie im Woerterbuch
+// Texte der drei festen Vorschaubilder je Sprache. Eigene kleine Datei: das
+// Woerterbuch (i18n-dict.ts, ~540 KB) gehoert nicht in ein Bild. Begriffe wie im Woerterbuch
 // (nav.units, nav.proTeams …) und in seo/copy.ts (Marktwert-Titel).
 import { LANGS, isLang, type Lang } from '../lang-path';
 

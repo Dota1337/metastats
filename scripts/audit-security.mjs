@@ -10,9 +10,11 @@
 // loescht die Funktion und legt sie neu an — und enthaelt keine einzige grant-
 // oder revoke-Zeile (gemessen: grep -ciE "grant|revoke" 0060*.sql = 0). Damit ist
 // das Recht wieder da. Der taegliche Vertrags-Check sieht das NICHT: Migration 0056
-// stuft Funktionen mit Aufruferrechten als "nur-grant" ein, und
-// scripts/lib/contracts.mjs Zeile 235 schlaegt nur bei "offen" an — "nur-grant"
-// wandert als Zahl in den Erfolgstext (Zeile 286). Genau dafuer ist die Durchsicht da.
+// stuft Funktionen mit Aufruferrechten als "nur-grant" ein, und der Vertrag
+// schlug damals nur bei "offen" an — "nur-grant" wanderte als Zahl in den
+// Erfolgstext. Seit 0104 (24.10.2026) ist auch "nur-grant" ein Bruch
+// (scripts/lib/contracts/anon.mjs, checkAnonLockout). Die Durchsicht bleibt fuer
+// alles, was der Vertrag nicht sieht.
 //
 // Fuenf Aufrufe:
 //   --surface        die Pruefflaeche als JSON (der Nenner der Vollstaendigkeit)

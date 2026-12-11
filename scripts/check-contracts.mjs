@@ -45,7 +45,7 @@ if (contracts.length === 0) {
   process.exit(1);
 }
 
-// Set-Start-Ruhe (contracts.mjs): „im neuen Set einmal erfuellt“ je Vertrag,
+// Set-Start-Ruhe (contracts/set-start.mjs): „im neuen Set einmal erfuellt“ je Vertrag,
 // gemerkt neben der Status-Datei. Ohne --out (Handlauf) nichts merken.
 const QUIET_PATH = OUT_PATH ? join(dirname(OUT_PATH), 'contracts-quiet.json') : null;
 const day = setStartDay();

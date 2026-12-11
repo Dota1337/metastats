@@ -19,7 +19,7 @@ export { computeBaseValue, challengerBase } from '../../app/lib/tft-marketvalue/
 // Bewertungsgrenze "Diamant II und hoeher" an EINER Stelle (06.12.2026). Der
 // Marktwert-Treiber waehlt damit aus, wen er bewertet
 // (scripts/daily-marketvalue-snapshot.mjs), der Laufzeit-Vertrag zaehlt damit
-// die Riot-Rangliste tft_ladder_daily (scripts/lib/contracts.mjs, minRowsRef
+// die Riot-Rangliste tft_ladder_daily (scripts/lib/contracts/min-rows-ref.mjs, minRowsRef
 // 'ladder-d2plus'). computeBaseValue (base-value.ts) bleibt die Wertungsregel
 // und muss dazu passen — Gleichlauf prueft scripts/lib/contracts-minrows-ref.test.mjs.
 export const D2PLUS_TIERS = Object.freeze(['DIAMOND', 'MASTER', 'GRANDMASTER', 'CHALLENGER']);

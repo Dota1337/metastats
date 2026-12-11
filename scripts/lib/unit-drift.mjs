@@ -4,7 +4,7 @@
 // (infra/hetzner/apply-units.sh, fuer sshd/journald per scp laut Dateikopf).
 // Am 10.12.2026 wichen 9 Dateien ab, und nichts hatte es gemeldet. Hier steht
 // die reine Bewertung; das Lesen der Dateien macht checkUnitDrift in
-// contracts.mjs.
+// contracts/box-main.mjs.
 //
 // Zwei Vertraege, damit gelbe Hinweise nie die Stufe einer roten Aufgabe
 // aendern (jede Aenderung von Stufe oder Grund schickt eine Mail):

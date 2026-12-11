@@ -52,7 +52,7 @@ const isoDay = d => (d instanceof Date
 
 /**
  * Wie wird ein Tag gezaehlt? Gemeinsame Regel von Treiber (decideDay) und Vertrag
- * (contracts.mjs catalogDayExpected). `prev` = juengste Tages-Version des Sets vor
+ * (contracts/catalog.mjs catalogDayExpected). `prev` = juengste Tages-Version des Sets vor
  * dem ersten Tag der Familie.
  * @param {{ family: string, priorDays: number, prev?: { scope?: string, family?: string|null, rulesVersion?: unknown } | null }} o
  * @returns {'catalog' | 'warmup-prev' | 'warmup'}

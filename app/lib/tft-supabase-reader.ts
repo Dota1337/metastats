@@ -177,8 +177,11 @@ const _patchCache = new Map<number, { ts: number; rows: PatchInfo[] }>();
 // per-cluster min-games threshold, so the page rendered "Noch keine Daten" for
 // the ~1 partial day after every patch drop. Drop patches below this volume so
 // "current"/"previous" + the patch dropdown resolve to the newest ESTABLISHED
-// patch. total_matches = sum(comp games) from get_tft_available_patches; a full
-// crawl day is ~250k while a partial patch-drop day is ~10k.
+// patch. total_matches = Spielerbretter aus get_tft_available_patches (0045:
+// sum(participants), 8 je Spiel, pro_pool doppelt) — gemessen 11.12.2026 je
+// vollem Sammeltag ~583.000 Bretter (19.1b: 3.498.072 in 6 Tagen) bei ~71.000
+// Spielen. PATCH_MIN_GAMES ist in Brettern gemessen. Echte Spiele fuer die
+// Anzeige: tft-patch-games.ts (0132), nie fuer diese Grenze.
 // Wert + Filter liegen in snapshot-matrix.ts (das Box-Skript braucht dieselbe Liste).
 
 // get_tft_available_patches scans the whole comp-stats day window (~148k rows)

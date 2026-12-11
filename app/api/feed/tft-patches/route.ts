@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { getAvailablePatches, ALL_REGIONS } from '../../../lib/tft-supabase-reader';
+import { getPatchGames, patchGamesKey } from '../../../lib/tft-patch-games';
 import { loadPatchDiff } from '../../../lib/meta-pulse-diff-snapshot';
 import { PATCH_DIFF_BUCKETS, PATCH_DIFF_MIN_GAMES } from '../../../lib/snapshot-matrix';
 import { SITE_URL } from '../../../lib/site';
@@ -22,7 +23,11 @@ function escapeXml(s: string): string {
 }
 
 export async function GET(_request: NextRequest) {
-  const patches = await getAvailablePatches(120, { allSets: true });
+  // Spiele je Patch (0132) statt total_matches (Spielerbretter, 8 je Spiel).
+  const [patches, games] = await Promise.all([
+    getAvailablePatches(120, { allSets: true }),
+    getPatchGames(120),
+  ]);
   const items: string[] = [];
 
   // Ein Blob je Patch, auch fuer den Vorgaenger des letzten gezeigten Patches.
@@ -63,7 +68,7 @@ export async function GET(_request: NextRequest) {
       <link>${SITE}/tft/patch/winners</link>
       <guid isPermaLink="false">tft-patch-${escapeXml(p.patch)}</guid>
       <pubDate>${new Date(p.last_day).toUTCString()}</pubDate>
-      <description><![CDATA[${bullets || `Patch ${p.patch} data updated. ${p.total_matches} matches analyzed.`}]]></description>
+      <description><![CDATA[${bullets || `Patch ${p.patch} data updated.${games.has(patchGamesKey(p.patch, p.set_number)) ? ` ${games.get(patchGamesKey(p.patch, p.set_number))} matches analyzed.` : ''}`}]]></description>
     </item>`);
   }
 

@@ -17,6 +17,8 @@ export interface PatchInfo {
   first_day: string;
   last_day: string;
   total_matches: number;
+  // Echte Spiele (0132, tft-patch-games.ts); total_matches sind Spielerbretter.
+  games?: number | null;
 }
 
 export default function PatchListClient({ initialPatches }: {
@@ -34,7 +36,7 @@ export default function PatchListClient({ initialPatches }: {
 
   useEffect(() => {
     if (initialPatches) return;
-    fetch('/api/tft/available-patches?days=180&sets=all')
+    fetch('/api/tft/available-patches?days=180&sets=all&games=1')
       .then(r => r.json())
       .then(d => { setPatches(d.patches || []); setLoading(false); })
       .catch(() => setLoading(false));
@@ -97,7 +99,7 @@ export default function PatchListClient({ initialPatches }: {
                     </a>
                     <div className="text-right">
                       <div className="text-accent text-sm font-medium tabular-nums">
-                        {p.total_matches.toLocaleString(locale)}
+                        {p.games != null ? p.games.toLocaleString(locale) : '—'}
                       </div>
                       <div className="text-fg-muted text-[10px] uppercase tracking-widest">
                         {t('tft.patchNotes.matches')}

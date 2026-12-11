@@ -12,6 +12,7 @@ import { tftPlayableChampions, type TftAssetsBundle, type TftAugment } from '../
 import type { AugmentStagesOverride } from '../tft-augment-stages';
 import { assetsForVisitor, subsetBundle } from './initial-data';
 import { getAvailablePatches, expandBuckets, ALL_REGIONS, type PatchInfo } from '../tft-supabase-reader';
+import { getPatchGames, withPatchGames } from '../tft-patch-games';
 import { previousPatchOf, sumPatchDiffLevels } from '../snapshot-matrix';
 import { loadPatchDiff } from '../meta-pulse-diff-snapshot';
 import { patchDiffEntries, type PatchDiffEntry } from '../tft-patch-winners';
@@ -129,13 +130,17 @@ export async function builderStart(): Promise<TftAssetsBundle | null> {
 
 // ---------- Patch-Liste ----------
 
-export async function patchListStart(): Promise<PatchInfo[] | null> {
+export async function patchListStart(): Promise<Array<PatchInfo & { games: number | null }> | null> {
   if (!pageStartOn()) return null;
   // Wie /api/tft/available-patches?days=180&sets=all — Patchliste je Prozess 6 h
   // zwischengespeichert (tft-supabase-reader.ts), beim Seitenaufbau schon von
   // den Listen genutzt (initial-data.ts). Archiv: auch fruehere Sets.
-  const patches = await withTimeout(getAvailablePatches(180, { allSets: true }), PAGE_START_BUDGET_MS);
-  return patches && patches.length > 0 ? patches : null;
+  // Dazu echte Spiele je Patch (tft-patch-games.ts); fehlen sie, zeigt die Seite „—“.
+  const [patches, games] = await Promise.all([
+    withTimeout(getAvailablePatches(180, { allSets: true }), PAGE_START_BUDGET_MS),
+    withTimeout(getPatchGames(180), PAGE_START_BUDGET_MS),
+  ]);
+  return patches && patches.length > 0 ? withPatchGames(patches, games ?? new Map()) : null;
 }
 
 // ---------- Patch-Gewinner ----------

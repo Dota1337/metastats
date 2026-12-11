@@ -9,9 +9,9 @@
     "routes": 91,
     "groups": 28,
     "tables": 49,
-    "rpcs": 43,
+    "rpcs": 44,
     "files": 15,
-    "edges": 493,
+    "edges": 496,
     "unused": 2,
     "unresolved": 1
   },
@@ -480,6 +480,7 @@
         "app/lib/current-set.ts",
         "app/lib/meta-pulse-diff-snapshot.ts",
         "app/lib/snapshot-lookup.ts",
+        "app/lib/tft-patch-games.ts",
         "app/lib/tft-supabase-reader.ts"
       ],
       "used": true,
@@ -782,6 +783,7 @@
       "via": [
         "app/lib/current-set.ts",
         "app/lib/snapshot-lookup.ts",
+        "app/lib/tft-patch-games.ts",
         "app/lib/tft-supabase-reader.ts"
       ],
       "used": true,
@@ -2263,6 +2265,12 @@
       "declared": true
     },
     {
+      "id": "fn:get_tft_patch_games",
+      "kind": "rpc",
+      "label": "get_tft_patch_games",
+      "declared": true
+    },
+    {
       "id": "fn:get_tft_pros_classified",
       "kind": "rpc",
       "label": "get_tft_pros_classified",
@@ -2877,6 +2885,11 @@
       "kind": "calls"
     },
     {
+      "from": "api:/api/feed/tft-patches",
+      "to": "fn:get_tft_patch_games",
+      "kind": "calls"
+    },
+    {
       "from": "api:/api/homepage-stats",
       "to": "blob:manifest",
       "kind": "fetches"
@@ -3139,6 +3152,11 @@
     {
       "from": "api:/api/tft/available-patches",
       "to": "fn:get_tft_available_patches",
+      "kind": "calls"
+    },
+    {
+      "from": "api:/api/tft/available-patches",
+      "to": "fn:get_tft_patch_games",
       "kind": "calls"
     },
     {
@@ -4704,6 +4722,11 @@
     {
       "from": "fn:get_tft_marketvalue_sparklines",
       "to": "db:tft_player_marketvalue_snapshots",
+      "kind": "reads"
+    },
+    {
+      "from": "fn:get_tft_patch_games",
+      "to": "db:tft_daily_crawl_meta",
       "kind": "reads"
     },
     {

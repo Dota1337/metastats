@@ -61,5 +61,19 @@ test('keine Kopfzeile mit Personen- oder Standortbezug erlaubt', () => {
 test('alte Schalter und Grundeinstellungen', () => {
   assert.equal('sendDefaultPii' in sentryBaseOptions, false, 'sendDefaultPii gibt es in Sentry 11 nicht mehr');
   assert.equal(sentryBaseOptions.attachStacktrace, false);
-  assert.equal(sentryBaseOptions.tracesSampleRate, 0);
+});
+
+// Tracing aus = Option WEGLASSEN (12.12.2026). Sentry prueft `!= null`: mit 0
+// zeichnete es Spans auf und lud 62 statt 28 Integrationen (gemessen 12.12.).
+// Gefragt wird Sentry selbst, nicht unser Objekt allein.
+test('Tracing aus: keine Sampler-Option, Integrationen wie ohne Einstellung', () => {
+  assert.equal('tracesSampleRate' in sentryBaseOptions, false, '0 schaltet Tracing EIN — weglassen');
+  assert.equal('tracesSampler' in sentryBaseOptions, false);
+  const names = (o) => Sentry.getDefaultIntegrations(o).map((i) => i.name).sort();
+  assert.deepEqual(names(sentryBaseOptions), names({}));
+  // Gegenprobe: mit 0 kommen die Tracing-Integrationen dazu (z. B. Postgres).
+  const mitNull = names({ ...sentryBaseOptions, tracesSampleRate: 0 });
+  assert.ok(mitNull.length > names({}).length, `mit 0: ${mitNull.length}`);
+  assert.ok(mitNull.includes('Postgres'));
+  assert.equal(names(sentryBaseOptions).includes('Postgres'), false);
 });

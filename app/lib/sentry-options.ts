@@ -40,7 +40,14 @@ export const sentryBaseOptions = {
   // Error-Only, kein Performance-Tracing. Web-Vitals und Page-Views deckt
   // @vercel/analytics ab (app/layout.tsx) — ein zweiter Sampler würde dieselbe
   // Metrik doppelt instrumentieren, ohne einen zweiten Erkenntnisgewinn.
-  tracesSampleRate: 0,
+  //
+  // Aus-Schalter ist das WEGLASSEN von tracesSampleRate/tracesSampler, nicht 0:
+  // Sentry prueft `tracesSampleRate != null` (@sentry/core hasSpansEnabled) —
+  // mit 0 zeichnet es Spans auf und laedt rund 34 Tracing-Integrationen mehr
+  // (Postgres, Redis, OpenAI …; bis 12.12.2026 so live). Nicht „zur Klarheit"
+  // wieder 0 eintragen. Achtung: die Umgebungsvariable SENTRY_TRACES_SAMPLE_RATE
+  // wuerde Tracing still wieder einschalten (Sentry liest sie, wenn die Option
+  // fehlt) — in Vercel ist sie nicht gesetzt. Waechter: sentry-options.test.mjs.
 
   // Datenschutz (User 10.12.2026: „Auf 11, Datenschutz wie heute"). Sentry 11
   // kennt sendDefaultPii nicht mehr; ohne diese Angabe sammelt es Nutzer-

@@ -68,6 +68,7 @@ test('applyCompCatalog: Zeilen tragen compLink, ohne Katalog fallen beide Felder
 // am Set-Start jede Antwort nur 10 s.
 import {
   catalogViewCache, catalogFallbackReason, detailCatalogOf, listPayloadForState, mergeRowsMemory, LAST_GOOD_MS,
+  manifestMergeRows,
 } from './tft-comp-catalog-resolver.ts';
 
 const goodView = (id = 'A:1|m1-x', extra = {}) => ({
@@ -195,7 +196,35 @@ test('listPayloadForState: passender oder Stand mit Zuordnung bleibt unveraender
   assert.equal('compKey' in failed.payload.comps[0], false);
 });
 
-test('detailCatalogOf: Familien der Comp nur bei gescheiterter Zuordnung', () => {
-  assert.deepEqual(detailCatalogOf(goodView('B'), COMP), { id: 'B', compKey: COMP });
-  assert.deepEqual(detailCatalogOf(goodView('B', { mergeFailed: true }), COMP), { id: 'B', compKey: COMP, members: [COMP, KAYLE].sort() });
+test('detailCatalogOf: Familien der Comp immer, Merker bei gescheiterter Zuordnung', () => {
+  assert.deepEqual(detailCatalogOf(goodView('B'), COMP), { id: 'B', compKey: COMP, members: [COMP, KAYLE].sort() });
+  assert.deepEqual(detailCatalogOf(goodView('B', { mergeFailed: true }), COMP), { id: 'B', compKey: COMP, members: [COMP, KAYLE].sort(), mergeFailed: true });
+});
+
+// Zuordnung aus dem Manifest (Welle 1, 11.12.2026).
+const ROWS = [{ patch_family: '19.1', from_key: 'A__x', to_key: 'B__y' }];
+const MANI = { builtAt: '2026-12-11T10:00:00.000Z', compMerges: { set: 19, hash: 'h1', rows: ROWS } };
+const yes = () => true;
+
+test('manifestMergeRows: frisches Manifest mit Zuordnung des Sets → Zeilen + Kennung', () => {
+  assert.deepEqual(manifestMergeRows(MANI, 19, yes), { rows: ROWS, hash: 'h1' });
+  assert.deepEqual(manifestMergeRows({ ...MANI, compMerges: { set: 19, hash: 'h0', rows: [] } }, 19, yes), { rows: [], hash: 'h0' }, 'leere Zuordnung gilt');
+});
+
+test('manifestMergeRows: sonst die DB (Negativfaelle)', () => {
+  assert.equal(manifestMergeRows(null, 19, yes), null, 'kein Manifest');
+  assert.equal(manifestMergeRows({ builtAt: MANI.builtAt }, 19, yes), null, 'Manifest ohne Feld (alter Publisher)');
+  assert.equal(manifestMergeRows(MANI, 18, yes), null, 'anderes Set');
+  assert.equal(manifestMergeRows(MANI, 19, () => false), null, 'Manifest aelter als 50 h');
+  assert.equal(manifestMergeRows({ ...MANI, compMerges: { set: 19, hash: '', rows: ROWS } }, 19, yes), null, 'ohne Kennung');
+  assert.equal(manifestMergeRows({ ...MANI, compMerges: { set: 19, hash: 'h', rows: null } }, 19, yes), null);
+  assert.equal(manifestMergeRows({ ...MANI, compMerges: { set: 19, hash: 'h', rows: [{ patch_family: '19.1', from_key: 1, to_key: 'x' }] } }, 19, yes), null, 'kaputte Zeile');
+  assert.equal(manifestMergeRows({ ...MANI, compMerges: { set: '19', hash: 'h1', rows: ROWS } }, 19, yes), null, 'Set als Text');
+});
+
+test('manifestMergeRows: Standard-Frische ist die 50-h-Regel des Endtags', () => {
+  const old = { ...MANI, builtAt: new Date(Date.now() - 51 * 3600_000).toISOString() };
+  const fresh = { ...MANI, builtAt: new Date(Date.now() - 49 * 3600_000).toISOString() };
+  assert.equal(manifestMergeRows(old, 19), null);
+  assert.deepEqual(manifestMergeRows(fresh, 19)?.hash, 'h1');
 });

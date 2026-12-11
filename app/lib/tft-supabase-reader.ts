@@ -542,7 +542,8 @@ export async function resolveDataEnd(
   return base;
 }
 
-function manifestFresh(m: ManifestWindow | null): boolean {
+/** Manifest hoechstens 50 h alt (Bauzeit) — dann gelten seine Kopfwerte fuer die Besucher. */
+export function manifestFresh(m: Pick<ManifestWindow, 'builtAt'> | null): boolean {
   const built = m?.builtAt ? Date.parse(m.builtAt) : NaN;
   return Number.isFinite(built) && Date.now() - built <= MANIFEST_DATA_END_MAX_AGE_MS;
 }

@@ -23,7 +23,8 @@
 // Notschalter COMP_CATALOG_READ=0 → kein Katalog, alles klassisch wie vorher.
 // Ohne Katalog fuer das Fenster (Set ohne Kataloge, RPC-Fehler) ebenfalls
 // klassisch; `catalogId` in den Antworten verraet, welcher Stand gilt.
-import { callRpc, resolveDataEnd, type ResolvedFilters } from './tft-supabase-reader';
+import { callRpc, manifestFresh, resolveDataEnd, type ResolvedFilters } from './tft-supabase-reader';
+import { loadManifestWindow, type ManifestWindow } from './snapshot-lookup';
 import { compTraitFamilyKey, parseFamilyKey } from './tft-cluster';
 import { foldHeroComps, isHeroComp, mergedAliasMap, type CatalogComp, type Catalog } from './tft-comp-catalog.mjs';
 import { compReadableEnabled, readableForKey, type CompNameTable } from './tft-comp-path';
@@ -56,6 +57,32 @@ interface MergeRow {
 // Notschalter COMP_MERGE_READ=0 → Comps getrennt wie vor 0109.
 export function compMergeReadEnabled(): boolean {
   return process.env.COMP_MERGE_READ !== '0';
+}
+
+// Zuordnung aus dem Manifest (Welle 1, 11.12.2026). build-comp-merges schreibt
+// neue Zusammenlegungen zu Beginn jedes Herausgeber-Laufs in die DB; las die
+// Seite sie dort, passte ab dann kein gespeicherter Detail-Stand mehr zur
+// Kennung (|m14 → |m20 am 10.12.), jede Detailseite rechnete live — bis das
+// neue Manifest kam (am 10.12. nie). Aus dem Manifest wechseln Liste, Detail
+// und Zuordnung gemeinsam. Nie fuer den Herausgeber (fresh: er rechnet mit der
+// DB, also dem Stand, den er ins Manifest schreibt). Manifest > 50 h alt oder
+// ohne Feld → DB wie bisher.
+// Notschalter COMP_MERGE_MANIFEST=0 → Zuordnung wieder je Sicht aus der DB.
+export function compMergeManifestEnabled(): boolean {
+  return process.env.COMP_MERGE_MANIFEST !== '0';
+}
+
+/** Zuordnung des Manifests fuer `set`, oder null (dann die DB). */
+export function manifestMergeRows(
+  m: Pick<ManifestWindow, 'builtAt' | 'compMerges'> | null,
+  set: number,
+  isFresh: (m: Pick<ManifestWindow, 'builtAt'>) => boolean = manifestFresh,
+): { rows: MergeRow[]; hash: string } | null {
+  const cm = m?.compMerges;
+  if (!m || !cm || cm.set !== set || typeof cm.hash !== 'string' || !cm.hash || !Array.isArray(cm.rows)) return null;
+  if (!isFresh(m)) return null;
+  const ok = cm.rows.every(r => r && typeof r.patch_family === 'string' && typeof r.from_key === 'string' && typeof r.to_key === 'string');
+  return ok ? { rows: cm.rows, hash: cm.hash } : null;
 }
 
 interface CatalogRow {
@@ -210,14 +237,21 @@ export function comparePatchLabels(a: string, b: string): number {
   return Number(pa[1]) - Number(pb[1]) || Number(pa[2]) - Number(pb[2]) || (pa[3] < pb[3] ? -1 : pa[3] > pb[3] ? 1 : 0);
 }
 
-async function loadView(set: number, start: string, end: string, patches: string[] | null, fresh: boolean): Promise<CompCatalogView | null> {
+async function loadView(
+  set: number, start: string, end: string, patches: string[] | null, fresh: boolean,
+  manifestRows: MergeRow[] | null = null,
+): Promise<CompCatalogView | null> {
   // Parallel: der Seitentitel wartet hoechstens 400 ms auf diese Sicht
   // (compKeyForDefaultView). Der eigene catch verhindert eine unbehandelte
   // Ablehnung, falls der Katalog vorher scheitert.
   // Scheitert die Zuordnung, die zuletzt gelesene desselben Sets (≤ 60 min,
   // mergeMemory) — sie haengt nicht am Fenster und uebersteht den Tageswechsel.
-  const mergeRead: Promise<{ rows: MergeRow[]; ageMs: number | null } | null> = compMergeReadEnabled()
-    ? callRpc<MergeRow[]>('get_tft_comp_merges', { p_set: set }, 4000).then(rows => {
+  // Zuordnung aus dem Manifest (manifestMergeRows): kein DB-Abruf.
+  const mergeRead: Promise<{ rows: MergeRow[]; ageMs: number | null } | null> = !compMergeReadEnabled()
+    ? Promise.resolve({ rows: [], ageMs: null })
+    : manifestRows
+    ? Promise.resolve({ rows: manifestRows, ageMs: null })
+    : callRpc<MergeRow[]>('get_tft_comp_merges', { p_set: set }, 4000).then(rows => {
       if (Array.isArray(rows)) mergeMemory.remember(set, rows);
       return { rows, ageMs: null };
     }, err => {
@@ -228,8 +262,7 @@ async function loadView(set: number, start: string, end: string, patches: string
       }
       console.error('[comp-catalog] Zuordnung nicht lesbar, Comps getrennt:', (err as Error)?.message ?? err);
       return null;
-    })
-    : Promise.resolve({ rows: [], ageMs: null });
+    });
   const rows = await callRpc<CatalogRow[]>('get_tft_comp_catalog_window',
     { p_set: set, p_start: start, p_end: end, p_patches: patches }, 8000);
   if (!Array.isArray(rows) || rows.length === 0) return null;
@@ -278,9 +311,15 @@ async function loadView(set: number, start: string, end: string, patches: string
  * Fehler 60 s). `fresh`: Publisher-Anfragen laden neu, damit der Vorrat nie
  * einen Stand von vor dem Lauf einbaeckt.
  */
-function compCatalogFor(set: number, start: string, end: string, patches: string[] | null, fresh: boolean): Promise<CatalogState> {
-  const key = `${set}|${start}|${end}|${patches ? patches.join(',') : '*'}`;
-  return catalogViews(key, () => loadView(set, start, end, patches, fresh), fresh);
+async function compCatalogFor(set: number, start: string, end: string, patches: string[] | null, fresh: boolean): Promise<CatalogState> {
+  // Zuordnung des Manifests (5 min je Instanz gemerkt, resolveFilters hat es
+  // meist schon geladen). Ihr hash geht in den Schluessel — nie die Bauzeit,
+  // sonst verfiele jede Sicht bei jedem Zwischenstand (perf-critic 11.12.).
+  const fromManifest = !fresh && compMergeReadEnabled() && compMergeManifestEnabled()
+    ? manifestMergeRows(await loadManifestWindow().catch(() => null), set)
+    : null;
+  const key = `${set}|${start}|${end}|${patches ? patches.join(',') : '*'}|${fromManifest ? `m:${fromManifest.hash}` : 'db'}`;
+  return catalogViews(key, () => loadView(set, start, end, patches, fresh, fromManifest?.rows ?? null), fresh);
 }
 
 function isoAddDays(day: string, n: number): string {
@@ -362,10 +401,15 @@ export async function detailCatalogFor(
  * mit Zuordnung fuer unbeteiligte Comps weiter passt. Route, Startdaten und
  * Vorschaubild nutzen diese eine Funktion.
  */
-export function detailCatalogOf(view: CompCatalogView, compKey: string): { id: string; compKey: string; members?: string[] } {
+export function detailCatalogOf(
+  view: CompCatalogView, compKey: string,
+): { id: string; compKey: string; members: string[]; mergeFailed?: true } {
+  // members immer (Welle 1, 11.12.2026): ein Vorrat mit anderer Zuordnung gilt
+  // fuer Comps, die an keiner neuen Zusammenlegung beteiligt sind
+  // (comp-detail-snapshot.ts sameStandWithoutMerges).
   return view.mergeFailed
-    ? { id: view.id, compKey, members: membersOfComps(view, [compKey]) }
-    : { id: view.id, compKey };
+    ? { id: view.id, compKey, members: membersOfComps(view, [compKey]), mergeFailed: true }
+    : { id: view.id, compKey, members: membersOfComps(view, [compKey]) };
 }
 
 /** Comp einer Cluster- oder Familien-Kennung; null = ohne Comp (ausblenden). */

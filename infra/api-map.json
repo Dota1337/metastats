@@ -244,6 +244,7 @@
       "file": "app/api/companion/v1/comp/route.ts",
       "via": [
         "app/lib/cdragon-base.ts",
+        "app/lib/comp-detail-snapshot.ts",
         "app/lib/current-set.ts",
         "app/lib/snapshot-fallback.ts",
         "app/lib/snapshot-lookup.ts",
@@ -838,6 +839,7 @@
       "group": "tft/comps",
       "file": "app/api/tft/comps/board/route.ts",
       "via": [
+        "app/lib/comp-detail-snapshot.ts",
         "app/lib/current-set.ts",
         "app/lib/snapshot-fallback.ts",
         "app/lib/snapshot-lookup.ts",
@@ -1017,6 +1019,7 @@
       "group": "tft",
       "file": "app/api/tft/items/route.ts",
       "via": [
+        "app/lib/comp-detail-snapshot.ts",
         "app/lib/current-set.ts",
         "app/lib/snapshot-fallback.ts",
         "app/lib/snapshot-lookup.ts",
@@ -1546,6 +1549,7 @@
       "group": "tft",
       "file": "app/api/tft/traits/route.ts",
       "via": [
+        "app/lib/comp-detail-snapshot.ts",
         "app/lib/current-set.ts",
         "app/lib/snapshot-fallback.ts",
         "app/lib/snapshot-lookup.ts",
@@ -1586,6 +1590,7 @@
       "group": "tft",
       "file": "app/api/tft/units/route.ts",
       "via": [
+        "app/lib/comp-detail-snapshot.ts",
         "app/lib/current-set.ts",
         "app/lib/snapshot-fallback.ts",
         "app/lib/snapshot-lookup.ts",

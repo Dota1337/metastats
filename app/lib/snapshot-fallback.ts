@@ -13,9 +13,16 @@
 //   Anfrage den Stand unter dem Patch des Manifests — nach einem Patchwechsel,
 //   wenn der Daten-Pin nicht greift (Manifest > 50 h alt). Eigener Tag.
 import { lookupSnapshot, type LookupOptions } from './snapshot-lookup';
-import type { SnapshotEndpoint } from './snapshot-matrix';
+import { addDays, DETAIL_MIN_GAMES, type SnapshotEndpoint } from './snapshot-matrix';
+import { familyPayloadFor, type DetailCatalog } from './comp-detail-snapshot';
+import { familyKeyForMerge } from './tft-comp-family-merge';
 
 export const FALLBACK_HEADER = 'x-metastats-fallback';
+
+/** Kopfwert der Comp-Detail-Antwort aus dem Netz (lookupDetailLastGood). */
+export const DETAIL_NET_TAG = 'detail-last-good';
+/** Hoechstens so viele Tage aelter als das Fenster der Anfrage (User 11.12.2026). */
+export const DETAIL_NET_MAX_AGE_DAYS = 2;
 
 /**
  * Innere Comp-Detail-Antwort (Brett, Companion rufen /api/tft/comps im selben
@@ -26,7 +33,65 @@ export const FALLBACK_HEADER = 'x-metastats-fallback';
 export function innerCatalogFallback(res: { headers: { get(name: string): string | null } }): 'degraded' | 'short' | null {
   const r = res.headers.get(FALLBACK_HEADER);
   if (r === 'catalog-failed' || r === 'merge-failed') return 'degraded';
-  if (r === 'catalog-last-good') return 'short';
+  if (r === 'catalog-last-good' || r === DETAIL_NET_TAG) return 'short';
+  return null;
+}
+
+/**
+ * Netz der Comp-Detailseite (Welle 1, 11.12.2026): scheitert die Live-Rechnung
+ * (DB ueberlastet, 20-s-Abbruch → bisher 502, am 10.12. 160-mal), liefert die
+ * Route den zuletzt gespeicherten Stand derselben Comp — gleicher Patch, gleiches
+ * Set, gleiche Region/Tage/Rang (lookupSnapshot), Datenende hoechstens
+ * DETAIL_NET_MAX_AGE_DAYS Tage vor dem der Anfrage. Ohne sichtbaren Hinweis
+ * (User 11.12.). Nur die Route, nie der Publisher, nie OG-Bild oder Startdaten
+ * (die bleiben bei lookupCompDetailSnapshot, streng).
+ *
+ * Zuordnung lockerer als im Vorrat: die Kennung des Katalogs haengt am Fenster
+ * und an den Zusammenlegungen, beide aendern sich von Tag zu Tag. Es zaehlt die
+ * Comp: mit Katalog dieselbe compKey, Katalog gescheitert → die Familie des
+ * Slugs steht in den Familien des Stands, klassisch (Notschalter) nur Staende
+ * ohne Katalog.
+ */
+export interface DetailNetOptions extends Omit<LookupOptions, 'family' | 'skip'> {
+  slug: string;
+  catalog: DetailCatalog | null;
+  catalogFailed: boolean;
+}
+
+export function detailNetPayload(payload: unknown, opts: Pick<DetailNetOptions, 'slug' | 'catalog' | 'catalogFailed' | 'endDay'>): unknown | null {
+  const p = payload as { hasData?: unknown; filters?: { endDay?: unknown } | null; comp?: Record<string, unknown> | null } | null;
+  const comp = p?.comp;
+  if (!p || p.hasData !== true || !comp || !opts.endDay) return null;
+  const pe = p.filters?.endDay;
+  if (typeof pe !== 'string' || pe < addDays(opts.endDay, -DETAIL_NET_MAX_AGE_DAYS) || pe > addDays(opts.endDay, 1)) return null;
+  const catalogId = typeof comp.catalogId === 'string' && comp.catalogId ? comp.catalogId : null;
+  if (opts.catalog) {
+    if (!catalogId || comp.compKey !== opts.catalog.compKey) return null;
+    return familyPayloadFor(payload, opts.slug, { id: catalogId, compKey: opts.catalog.compKey });
+  }
+  if (opts.catalogFailed && catalogId) {
+    const fams = comp.mergedFamilies;
+    if (typeof comp.compKey !== 'string' || !Array.isArray(fams) || !fams.includes(familyKeyForMerge(opts.slug))) return null;
+    return familyPayloadFor(payload, opts.slug, { id: catalogId, compKey: comp.compKey });
+  }
+  return catalogId ? null : familyPayloadFor(payload, opts.slug);
+}
+
+export async function lookupDetailLastGood(
+  opts: DetailNetOptions,
+  lookup: typeof lookupSnapshot = lookupSnapshot,
+): Promise<{ payload: unknown; snapshotTag: string } | null> {
+  if (opts.minGames !== DETAIL_MIN_GAMES || !opts.endDay) return null;
+  const { slug, catalog, catalogFailed, ...rest } = opts;
+  const families = [...new Set([familyKeyForMerge(slug), ...(catalog ? [catalog.compKey] : [])])];
+  try {
+    for (const family of families) {
+      // Ohne Endtag: der Fenster-Waechter liesse nur E/E+1 durch.
+      const hit = await lookup('comps-detail', { ...rest, endDay: null, family });
+      const payload = hit ? detailNetPayload(hit.payload, { slug, catalog, catalogFailed, endDay: opts.endDay }) : null;
+      if (hit && payload) return { payload, snapshotTag: hit.tag };
+    }
+  } catch { /* Netz ist Zugabe */ }
   return null;
 }
 

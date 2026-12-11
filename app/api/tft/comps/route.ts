@@ -11,7 +11,7 @@ import {
   type ResolvedFilters,
 } from '../../../lib/tft-supabase-reader';
 import { cachedJson, cacheControlForPatches, maybeRedirectByPatchAlias, DEGRADED_CACHE_CONTROL, STATS_CACHE_CONTROL_FRESH } from '../../../lib/api-cache';
-import { FALLBACK_HEADER, lookupFallbackSnapshot } from '../../../lib/snapshot-fallback';
+import { DETAIL_NET_TAG, FALLBACK_HEADER, lookupDetailLastGood, lookupFallbackSnapshot } from '../../../lib/snapshot-fallback';
 import { snapshotFilterOpts, transitionCacheControl, withDisplayPatch } from '../../../lib/stats-patch-display';
 import { isExcludedUnit, isExcludedItem, setContainsExcludedItem } from '../../../lib/tft-excluded';
 import { lookupSnapshot, isSnapshotPublisher } from '../../../lib/snapshot-lookup';
@@ -423,6 +423,9 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
   // Netz der Liste (snapshot-fallback.ts), falls oben kein Stand passte.
   let netFilters: ResolvedFilters | null = null;
   let netCatalog: CatalogState = { view: null, failed: false };
+  // Netz der Detailseite (snapshot-fallback.ts lookupDetailLastGood): parallel
+  // zur Live-Rechnung gestartet, gelesen nur, wenn sie scheitert.
+  let detailNet: Promise<{ payload: unknown; snapshotTag: string } | null> | null = null;
 
   try {
     // Plan E — Per-Patch-Cache-Key. Lade die patches einmalig vorne und
@@ -523,6 +526,19 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
       if (!detailTrait && !compCtx) {
         diag.noData = 'no-trait';
         return fallbackJson({ filters, hasData: false, comp: null }, detailReason, cacheControl);
+      }
+      // Netz (Welle 1, 11.12.2026): letzter gespeicherter Stand derselben Comp,
+      // ≤ 2 Tage aelter. Nur Besucher, Familien-Ansicht, Daten-Quelle; die
+      // Antwort traegt schon die Patchliste dieser Anfrage.
+      if (!publisher && detailVariantMode === 'family' && source === 'data') {
+        detailNet = lookupDetailLastGood({
+          ...snapshotFilterOpts(filters),
+          minGames,
+          slug,
+          catalog: compCtx ? detailCatalogOf(compCtx.view, compCtx.key) : null,
+          catalogFailed: catState.failed,
+        }).then(hit => hit ? { payload: withDisplayPatch(hit.payload, filters, patches), snapshotTag: hit.snapshotTag } : null)
+          .catch(() => null);
       }
       // Katalog-Modus: alle Familien der Comp, auch unter fremden Traits
       // (fest zugeordnete Familien). Traits als billiger Vorfilter, die
@@ -1209,6 +1225,17 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
       console.error('[api/tft/comps] Live fehlgeschlagen, Rueckfall', fallback.tag, ':', e?.message ?? e);
       const resp = cachedJson(fallback.payload, { cache: DEGRADED_CACHE_CONTROL });
       resp.headers.set(FALLBACK_HEADER, fallback.tag);
+      return resp;
+    }
+    // Detailseite: dieselben Zahlen wie gestern statt einer leeren Seite. Normal
+    // lange am Rand (5 min + 1 h): ein ≤ 2 Tage alter Stand derselben Comp ist
+    // eine gueltige Antwort, und kurz gehalten traefe jeder Besucher wieder die
+    // ueberlastete DB (perf-critic 11.12.).
+    const net = detailNet && !publisher ? await detailNet : null;
+    if (net) {
+      console.error('[api/tft/comps] Detail live fehlgeschlagen, Netz', net.snapshotTag, ':', e?.message ?? e);
+      const resp = cachedJson(net.payload, { cache: STATS_CACHE_CONTROL_FRESH });
+      resp.headers.set(FALLBACK_HEADER, DETAIL_NET_TAG);
       return resp;
     }
     return NextResponse.json({ hasData: false, comps: [], error: publicError('tft/comps', e, 'stats_unavailable') }, { status: 502 });

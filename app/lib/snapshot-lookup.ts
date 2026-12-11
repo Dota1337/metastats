@@ -42,7 +42,17 @@ interface SnapshotManifest {
   fullThrough?: string | null;
   partialThrough?: string | null;
   partialAt?: string | null;
+  // Comp-Zusammenlegungen, mit denen der Publisher gerechnet hat (Welle 1,
+  // 11.12.2026). Fehlt bei aelteren Manifesten oder wenn der Publisher sie
+  // nicht lesen konnte — dann liest die Seite sie aus der DB.
+  compMerges?: ManifestCompMerges | null;
   entries: Record<string, ManifestEntry>;
+}
+
+export interface ManifestCompMerges {
+  set: number;
+  hash: string;
+  rows: Array<{ patch_family: string; from_key: string; to_key: string }>;
 }
 
 let _manifest: { ts: number; data: SnapshotManifest | null } | null = null;
@@ -94,6 +104,8 @@ export interface ManifestWindow {
   // Teiltag D und Stand seines juengsten Stuecks (nur mit TFT_PARTIAL_DAY).
   partialThrough?: string | null;
   partialAt?: string | null;
+  // Comp-Zusammenlegungen des Publishers (tft-comp-catalog-resolver.ts).
+  compMerges?: ManifestCompMerges | null;
 }
 
 /** Bauzeit, Endtag und Patch des Manifests fuer Endtag und Daten-Patch der Besucher. */
@@ -106,6 +118,7 @@ export async function loadManifestWindow(): Promise<ManifestWindow | null> {
     current: m.patches?.current ?? null,
     partialThrough: m.partialThrough ?? null,
     partialAt: m.partialAt ?? null,
+    compMerges: m.compMerges ?? null,
   };
 }
 

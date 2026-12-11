@@ -43,26 +43,40 @@ interface DetailComp {
 }
 
 /** Katalog-Stand der Anfrage: Kennung + Comp des Slugs (null = klassisch).
- *  `members` nur bei gescheiterter Zuordnung (mergeFailed): alle Familien der
- *  Comp in dieser Sicht ohne Zuordnung (membersOfComps). */
-export interface DetailCatalog { id: string; compKey: string; members?: string[] }
+ *  `members`: alle Familien der Comp in dieser Sicht (membersOfComps), bei
+ *  gescheiterter Zuordnung (`mergeFailed`) ohne Zuordnung. */
+export interface DetailCatalog { id: string; compKey: string; members?: string[]; mergeFailed?: true }
 
 /** Tag eines Vorrats-Treffers, der nur ueber die gescheiterte Zuordnung passt. */
 export const COMP_DETAIL_MERGE_FAILED_TAG = 'comps-detail-family-merge-failed';
+/** Tag eines Vorrats-Treffers mit anderer Zuordnung (Comp nicht beteiligt). */
+export const COMP_DETAIL_MERGES_DIFFER_TAG = 'comps-detail-family-merges-differ';
+
+/** Grund-Kennung (Kataloge des Fensters) ohne den Teil `|m…` der Zuordnung. */
+function catalogBase(id: unknown): string | null {
+  return typeof id === 'string' && id ? id.split('|')[0] : null;
+}
 
 /**
- * Zuordnung gescheitert (10.12.2026): der Katalog kam, die Zuordnung nicht —
- * die Kennung der Sicht hat dann keinen Teil `|m…` (resolver: noMerges), der
- * Vorrat aber schon. Derselbe Stand ist es trotzdem, wenn die Grund-Kennung
- * gleich ist und die Comp an keiner Zuordnung beteiligt ist: eine Zuordnung legt
+ * Gleicher Stand trotz anderer Zuordnung. Zuerst (10.12.2026) nur fuer die
+ * gescheiterte Zuordnung (Sicht ohne `|m…`, Vorrat mit), seit Welle 1
+ * (11.12.2026, architect) immer: neue Zusammenlegungen kommen mit jedem
+ * Herausgeber-Lauf und aenderten die Kennung aller Comps (|m14 → |m20), auch
+ * der unbeteiligten. Derselbe Stand ist es, wenn die Grund-Kennung gleich ist
+ * und die Comp in beiden Staenden dieselben Familien hat: eine Zuordnung legt
  * nur ganze Comps um (tft-comp-merge.mjs applyMerges), eine unbeteiligte Comp
- * hat mit und ohne Zuordnung dieselben Familien. Geprueft als MENGE — die Route
- * sortiert mergedFamilies nach Spielen. Zusammengelegte Comps fallen durch
- * (ihr Vorrat hat mehr Familien) und rechnen live wie bisher.
+ * hat mit und ohne sie dieselben Familien, also dieselben Zahlen. Geprueft als
+ * MENGE — die Route sortiert mergedFamilies nach Spielen. Zusammengelegte Comps
+ * fallen durch (andere Familien) und rechnen live. Bekannte Unschaerfe bis zum
+ * naechsten Lauf: Bloecke ueber ANDERE Comps (Gegner) zeigen deren alte
+ * Gruppierung — dieselbe wie beim gescheiterten Zuordnen seit dem 10.12.
  */
 function sameStandWithoutMerges(comp: DetailComp, catalog: DetailCatalog): boolean {
   if (!catalog.members) return false;
-  if (!catalogIdOnBase(comp.catalogId, catalog.id)) return false;
+  const base = catalogBase(catalog.id);
+  if (!base || catalogBase(comp.catalogId) !== base) return false;
+  // Die gescheiterte Zuordnung kennt nur Staende MIT Zuordnung (wie bisher).
+  if (catalog.mergeFailed && !catalogIdOnBase(comp.catalogId, catalog.id)) return false;
   if (!Array.isArray(comp.mergedFamilies)) return false;
   const want = new Set([catalog.compKey, ...catalog.members]);
   const have = new Set(comp.mergedFamilies as unknown[]);
@@ -121,7 +135,9 @@ export async function lookupCompDetailSnapshot(
         // (x-snapshot der Route) — zum Zaehlen in den Protokollen. Die Zahlen
         // sind der kanonische Stand, die Route haelt sie normal lange.
         const sameId = (hit.payload as { comp?: DetailComp | null } | null)?.comp?.catalogId === catalog.id;
-        return { ...hit, payload, tag: sameId ? 'comps-detail-family' : COMP_DETAIL_MERGE_FAILED_TAG };
+        const tag = sameId ? 'comps-detail-family'
+          : catalog.mergeFailed ? COMP_DETAIL_MERGE_FAILED_TAG : COMP_DETAIL_MERGES_DIFFER_TAG;
+        return { ...hit, payload, tag };
       }
     }
     return null;

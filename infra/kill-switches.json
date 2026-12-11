@@ -265,6 +265,17 @@
       ]
     },
     {
+      "name": "COMP_MERGE_MANIFEST",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die Seite liest die Comp-Zusammenlegungen wieder je Sicht aus der Datenbank statt aus dem Manifest des Publishers.",
+      "eingefuehrt": "2026-12-11",
+      "pruefen_ab": "2027-02-09",
+      "memory": [
+        "reference_tft_comp_merge"
+      ]
+    },
+    {
       "name": "COMP_TREND_BLOB",
       "art": "notschalter",
       "dauer": "laeuft-ab",

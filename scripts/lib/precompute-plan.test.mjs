@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import {
   orderWork, isHeavyJob, containsFailed, jobTag, tagged, isConnectionLost, isStatementTimeout,
   recoverConnection, runWork, MAX_TIMEOUTS_IN_ROW, RECOVER_PAUSE_MS, RECOVER_WAIT_MS, RECOVER_QUERY_MS,
+  looksLikeRestart,
 } from './precompute-plan.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -378,4 +379,46 @@ test('Waechter: Gesamtfrist + schwerster Job + Wiederherstellung bleiben unter d
   const worst = budgetMin * 60_000 + jobMs + recoverMs;
   // Aufraeumen faellt nach der Frist weg (budgetHit), zaehlt hier also nicht.
   assert.ok(outerMs - worst >= 3 * 60_000, `nur ${((outerMs - worst) / 60_000).toFixed(1)} min Abstand zur Unit-Grenze`);
+});
+
+test('Neuverbinden scheitert, weil die DB hochfaehrt: als Neustart melden (11.12.2026 10:00 UTC blieb unvermerkt)', async () => {
+  const s = lostScenario();
+  const connect = async () => { throw new Error('the database system is not accepting connections'); };
+  const res = await runner(orderWork(plan()), { 'comps/all aktuell all 1d': lostErr }, { conn: s.old, connect });
+  assert.equal(res.restarted, true, 'Marker muss geschrieben werden');
+  assert.equal(res.connBroken, true);
+  assert.match(res.stopReason, /neu verbinden gescheitert: the database system is not accepting connections/);
+});
+
+test('Neuverbinden scheitert aus anderem Grund (Zeitlimit): kein Neustart gemeldet', async () => {
+  const s = lostScenario({ connectFails: true });
+  const res = await runner(orderWork(plan()), { 'comps/all aktuell all 1d': lostErr }, { conn: s.old, connect: s.connect });
+  assert.equal(res.restarted, false);
+  assert.match(res.stopReason, /neu verbinden gescheitert: connect ETIMEDOUT/);
+});
+
+test('Neustart-Meldungen beim Verbinden erkannt, normale Fehler nicht', () => {
+  for (const m of ['the database system is not accepting connections', 'the database system is starting up',
+    'the database system is in recovery mode', 'the database system is shutting down']) {
+    assert.equal(looksLikeRestart(m), true, m);
+  }
+  for (const m of ['connect ETIMEDOUT', 'password authentication failed', 'too many connections', undefined]) {
+    assert.equal(looksLikeRestart(m), false, String(m));
+  }
+});
+
+test('Fehler der Box-Datenbank (e.box): kein Neuverbinden zu Supabase, Lauf geht weiter', async () => {
+  const boxLost = () => { throw Object.assign(new Error('Connection terminated unexpectedly'), { box: true }); };
+  const res = await runner(orderWork(plan()), { 'comps/all aktuell all 1d': boxLost });
+  assert.equal(res.reconnects, 0);
+  assert.equal(res.stopReason, null);
+  assert.equal(res.connBroken, false, 'Supabase-Verbindung ist heil, Aufraeumen bleibt erlaubt');
+  assert.equal(res.stats.comps.failed, 1);
+});
+
+test('Zeitgrenze auf der Box (e.box + 57014): Fenster, die es enthalten, fallen weg', async () => {
+  const boxTimeout = () => { throw Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014', box: true }); };
+  const res = await runner(orderWork(plan()), { 'comps/all aktuell all 5d': boxTimeout });
+  assert.ok(res.seen.every(x => x.label !== 'comps/all aktuell all 6d'), '6d enthaelt 5d');
+  assert.equal(res.reconnects, 0);
 });

@@ -86,6 +86,17 @@ export function isConnectionLost(err) {
     .test(String(err?.message ?? ''));
 }
 
+/**
+ * Meldet der Server beim Verbinden, dass er gerade neu startet oder sich erholt?
+ * Dann ist er abgestuerzt, auch wenn die Startzeit noch nicht lesbar ist
+ * (11.12.2026 10:00 UTC: „neu verbinden gescheitert: the database system is not
+ * accepting connections" — ohne diese Erkennung blieb der Absturz unvermerkt).
+ */
+export function looksLikeRestart(message) {
+  return /not accepting connections|system is starting up|in recovery mode|system is shutting down|terminating connection due to administrator command/i
+    .test(String(message ?? ''));
+}
+
 export function isStatementTimeout(err) {
   return err?.code === '57014' || /statement timeout|canceling statement/i.test(String(err?.message ?? ''));
 }
@@ -113,7 +124,8 @@ export async function recoverConnection({ old, tag, connect, log, sleep, now = D
   try {
     conn = await connect();
   } catch (e) {
-    return { stop: `neu verbinden gescheitert: ${e?.message ?? e}` };
+    const stop = `neu verbinden gescheitert: ${e?.message ?? e}`;
+    return looksLikeRestart(e?.message) ? { stop, restarted: true } : { stop };
   }
   const q = (text, values) => conn.client.query({ text, values, query_timeout: RECOVER_QUERY_MS });
   try {
@@ -190,7 +202,9 @@ export async function runWork({
       st.failed++;
       await conn.client.query('rollback').catch(() => {});
       log(`  ✗ ${w.label}: ${e?.message ?? e}`);
-      const lost = conn.lost || isConnectionLost(e);
+      // e.box: Fehler der Box-Datenbank (Rechnung auf der Box, Plan 11.12.2026) —
+      // die Verbindung zu Supabase ist davon nicht betroffen.
+      const lost = !e?.box && (conn.lost || isConnectionLost(e));
       if (lost) {
         if (!reconnectOn) { stopReason = 'keine Antwort der Datenbank, Verbindung geschlossen'; connBroken = true; continue; }
         const again = reconnects >= MAX_RECONNECTS;

@@ -38,12 +38,25 @@
  * Abfrage auf dem Server abbrechen, nach einem DB-Neustart anhalten.
  * Notschalter: PRECOMPUTE_ITEMS=0, PRECOMPUTE_REGION_GROUPS=0, PRECOMPUTE_RECONNECT=0.
  *
+ * Seit 11.12.2026 (Plan in .claude/plan-current.md, Migration 0133): die
+ * Comp-Listen rechnet die Box auf einer Kopie der Comp-Tagesdaten
+ * (lib/box-comp-copy.mjs, Schema supa_copy) mit wortgleichen Funktionen;
+ * Supabase liefert nur noch die geaenderten Region×Tage und nimmt das fertige
+ * Ergebnis an (strikt nacheinander, Pause nach grossen Zeilen). Anlass: sieben
+ * Supabase-Abstuerze 05.–11.12., alle mitten in einer grossen Comp-Liste.
+ * Items bleiben auf Supabase. Geht der Box-Weg nicht (Schema fehlt, Funktionen
+ * oder Spalten weichen ab, Box-DB weg, Kopie unvollstaendig): Comps wie vorher
+ * auf Supabase, aber im Schonmodus — die schweren Fenster behalten den Vortag
+ * (User 11.12.2026). Notschalter PRECOMPUTE_ON_BOX=0: alles wie vor dem Umbau.
+ *
  * Aufruf: node scripts/precompute-comp-windows.mjs [--only <patchKey|current>] [--kinds comps,items,groups] [--end <YYYY-MM-DD>] [--dry-run] [--force]
+ *         [--resync] (Box-Kopie im Fenster ganz neu) [--box-sync-only] (nur abgleichen, Erstbefuellung)
+ *         [--box-probe] (Probe: Box rechnet, Vergleich mit Supabase, schreibt keine Listen)
  */
 
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, writeFileSync, utimesSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import pg from 'pg';
 import {
@@ -60,12 +73,20 @@ import {
   PRECOMPUTE_GROUP_TARGETS,
 } from '../app/lib/snapshot-matrix.generated.mjs';
 import { ACTIVE_REGIONS, ACTIVE_REGIONS_WEST, ACTIVE_REGIONS_ASIA } from './lib/active-regions.mjs';
-import { trimmedCompRowSql } from './lib/comp-list-trim.mjs';
 import { CURRENT_SET } from './lib/current-set.mjs';
 import {
   supabasePgUrl, supabaseClientOptions, guardPgClient, applySessionLimits,
 } from './lib/pg-url.mjs';
-import { orderWork, runWork, tagged, isConnectionLost } from './lib/precompute-plan.mjs';
+import {
+  orderWork, runWork, tagged, isConnectionLost, isHeavyJob, HEAVY_BUCKETS,
+} from './lib/precompute-plan.mjs';
+import {
+  compRowsSql, compTotalsSql, BOX_ROWS_SQL, BOX_TOTALS_SQL, boxValues,
+} from './lib/precompute-sql.mjs';
+import {
+  checkBoxGuard, lockBox, syncBoxCopy, boxSessionSql, getMeta, setMeta, DEFAULT_WRITE_LOCK,
+} from './lib/box-comp-copy.mjs';
+import { isLocalPg } from './lib/tft-set-rank-seeds.mjs';
 import { isIsoDay, writeDataEndHandoff } from './lib/data-end-handoff.mjs';
 import { BOX_ENV_FILE, fillProcessEnv } from './lib/env-file.mjs';
 
@@ -82,6 +103,9 @@ if (END_ARG != null && !isIsoDay(END_ARG)) {
 // --force: laufenden Patch immer neu rechnen, auch wenn er bestaetigt werden koennte
 // (z. B. nach einer Reklassifizierung, die keine Spielzahl aendert).
 const FORCE = args.includes('--force');
+const RESYNC = args.includes('--resync');
+const BOX_SYNC_ONLY = args.includes('--box-sync-only');
+const BOX_PROBE = args.includes('--box-probe');
 // --kinds: Teil-Lauf von Hand (comps = Comps alle, items = Items alle,
 // groups = West/Asien). Ohne Angabe alle drei; Teil-Laeufe raeumen nicht auf.
 const kindsIdx = args.indexOf('--kinds');
@@ -113,15 +137,12 @@ const KINDS = {
     // p_end_day null = altes Fenster (bis heute, ohne Obergrenze).
     // Je Comp nur die Units, die die Liste liest (10.12.2026, lib/comp-list-trim.mjs):
     // die Zeilen gehen nur einzeln durch listBoard, nie zusammengelegt.
-    rowsSql: `coalesce((select jsonb_agg(${trimmedCompRowSql({ row: 'to_jsonb(v)', units: 'v.typical_units_merged' })})
-                          from get_tft_comp_stats_list_v2(
-                                 p_regions => $9::text[], p_buckets => $10::text[], p_days => $11::int,
-                                 p_patch => $12::text, p_set => $2::int, p_min_games => $8::int,
-                                 p_end_day => $15::date) v), '[]'::jsonb)`,
+    // Seit 11.12.2026 fest sortiert (games desc, cluster_key) und aus derselben
+    // Quelle wie der Box-Weg (lib/precompute-sql.mjs).
+    rowsSql: compRowsSql({ regions: '$9', buckets: '$10', days: '$11', patch: '$12', set: '$2', minGames: '$8', endDay: '$15' }),
     // Spiele und Platzierungen ALLER Cluster ab dem ersten Spiel (0130): die Liste
     // summiert daraus ganze Comps. Nur, wenn die Spalte schon da ist (totalsOn).
-    totalsSql: `get_tft_comp_totals(p_regions => $7::text[], p_buckets => $8::text[], p_days => $9::int,
-                                    p_patch => $10::text, p_set => $2::int, p_end_day => $11::date)`,
+    totalsSql: compTotalsSql({ regions: '$7', buckets: '$8', days: '$9', patch: '$10', set: '$2', endDay: '$11' }),
   },
   items: {
     table: 'tft_item_list_precomputed',
@@ -153,7 +174,7 @@ try {
 // schreibt crawl_meta VOR comp_stats (tft-supabase-writer.mjs), der
 // Fingerabdruck liefe den Daten also voraus. Ohne /proc (nicht Linux) gilt
 // "aktiv" — dann wird wie frueher immer gerechnet.
-const WRITER_SCRIPTS = ['collect-tft-allranks', 'recount-comp-day', 'import-tft-json-to-supabase', 'relabel-tft-bpatch'];
+const WRITER_SCRIPTS = ['collect-tft-allranks', 'collect-tft-slice', 'recount-comp-day', 'import-tft-json-to-supabase', 'relabel-tft-bpatch'];
 function statsWriterActive() {
   let pids;
   try { pids = readdirSync('/proc').filter(d => /^\d+$/.test(d)); } catch { return true; }
@@ -184,10 +205,58 @@ const CONNECT_QUERY_MS = 20_000;
 const CRASH_MARKER = process.env.PRECOMPUTE_CRASH_MARKER || '/run/lock/metastats-precompute-db-restart';
 const CRASH_PAUSE_MS = 24 * 3600 * 1000;
 
+// Marker mit dem Zeitpunkt des Neustarts (nicht dem Zeitpunkt der Entdeckung):
+// die 24 h zaehlen ab dem Absturz. Ein juengerer Marker bleibt stehen.
+function markCrash(atMs, why) {
+  try {
+    let prev = 0;
+    try { prev = statSync(CRASH_MARKER).mtimeMs; } catch { /* keiner */ }
+    if (prev >= atMs) return;
+    writeFileSync(CRASH_MARKER, `${new Date(atMs).toISOString()} ${why}\n`);
+    utimesSync(CRASH_MARKER, atMs / 1000, atMs / 1000);
+  } catch (e) {
+    console.error(`[precompute] Marker ${CRASH_MARKER} nicht geschrieben: ${e.message}`);
+  }
+}
+
+// Box-Weg (Plan 11.12.2026). Auf der Box zeigt DATABASE_URL auf die eigene
+// Datenbank; anderswo (Workstation, CI) gibt es keinen Box-Weg.
+const BOX_ON = process.env.PRECOMPUTE_ON_BOX !== '0';
+const BOX_URL = isLocalPg(process.env.DATABASE_URL) ? process.env.DATABASE_URL : null;
+// Ein schweres Fenster auf der Box: Messung in der Probe; 15 min Grenze je
+// Anweisung, Client-Frist 1 min darueber.
+const BOX_STATEMENT_MS = 15 * 60_000;
+const BOX_QUERY_MS = BOX_STATEMENT_MS + 60_000;
+// Abgleich im Regel-Lauf hoechstens 15 min (Rest der 70-min-Frist rechnet).
+const BOX_SYNC_BUDGET_MS = 15 * 60_000;
+// Hochladen nach Supabase: nach Zeilen ueber 10 MB kurz Luft lassen (perf
+// 11.12.: Einlesen einer ~22-MB-Zeile kostet dort ~330 MB Speicher); nach einem
+// Neustart in den letzten 24 h laenger und nach jeder Liste.
+const UPLOAD_BIG_BYTES = 10 * 1024 * 1024;
+const PROBE_LIGHT_MAX = 8;
+
+async function connectBox(onLost) {
+  const client = new pg.Client({
+    connectionString: BOX_URL,
+    connectionTimeoutMillis: 10_000,
+    query_timeout: BOX_QUERY_MS,
+    application_name: 'precompute-box',
+  });
+  client.on('error', e => onLost(e));
+  try {
+    await client.connect();
+    for (const sql of boxSessionSql({ statementMs: BOX_STATEMENT_MS })) await client.query(sql);
+  } catch (e) {
+    await client.end().catch(() => {});
+    throw e;
+  }
+  return client;
+}
+
 // Eine Verbindung samt Merkern: lost (guardPgClient meldet Verlust), pid und
 // Startzeit des Servers (Neustart-Erkennung, gezielter Abbruch der alten Abfrage).
 async function connectDb() {
-  const conn = { client: null, lost: false, pid: null, serverStart: null, role: null, statementTimeout: null };
+  const conn = { client: null, lost: false, pid: null, serverStart: null, upS: null, role: null, statementTimeout: null };
   conn.client = guardPgClient(new pg.Client(supabaseClientOptions({
     connectionString: DB_URL,
     statementMs: STATEMENT_MS,
@@ -204,13 +273,17 @@ async function connectDb() {
       text: `select pg_backend_pid() as pid, pg_postmaster_start_time()::text as server_start,
                     (select backend_start::text from pg_stat_activity
                       where backend_type = 'checkpointer' limit 1) as checkpointer_start,
-                    current_user as role, current_setting('statement_timeout') as statement_timeout`,
+                    current_user as role, current_setting('statement_timeout') as statement_timeout,
+                    extract(epoch from now() - greatest(pg_postmaster_start_time(),
+                      coalesce((select backend_start from pg_stat_activity
+                                 where backend_type = 'checkpointer' limit 1), pg_postmaster_start_time())))::int as up_s`,
       query_timeout: CONNECT_QUERY_MS,
     });
     conn.pid = s.pid;
     conn.serverStart = `${s.server_start} / ${s.checkpointer_start ?? '-'}`;
     conn.role = s.role;
     conn.statementTimeout = s.statement_timeout;
+    conn.upS = s.up_s == null ? null : Number(s.up_s);
   } catch (e) {
     await conn.client.end().catch(() => {});
     throw e;
@@ -224,6 +297,143 @@ let conn = null;
 function closeConn(c) {
   if (!c) return Promise.resolve();
   return Promise.race([c.client.end().catch(() => {}), sleep(5_000)]);
+}
+
+// --- Box-Weg (Plan 11.12.2026) -------------------------------------------------
+
+function closeBox(use) {
+  if (!use?.client) return Promise.resolve();
+  const c = use.client;
+  use.client = null;
+  return Promise.race([c.end().catch(() => {}), sleep(5_000)]);
+}
+
+// Abfrage auf der Box. Fehler tragen e.box; eine verlorene Verbindung setzt
+// broken — ab dann rechnet der Lauf die Comps wie vorher im Schonmodus.
+async function boxQueryOn(use, text, values) {
+  try {
+    return await use.client.query(text, values);
+  } catch (e) {
+    e.box = true;
+    if (!use.broken && (use.lost || isConnectionLost(e))) {
+      use.broken = true;
+      console.error(`[precompute] Box-DB weg (${e.message}) — schwere Comp-Fenster ab jetzt im Schonmodus`);
+    }
+    throw e;
+  }
+}
+
+// Startzeit von Supabase mit der des letzten Laufs vergleichen: so wird ein
+// Absturz auch erkannt, wenn er zwischen zwei Laeufen oder beim gescheiterten
+// Neuverbinden passierte (11.12. 10:00 UTC blieb so unvermerkt).
+async function noteSupabaseStart(box) {
+  if (!conn?.serverStart) return;
+  const prev = await getMeta(box, 'supabase_start');
+  if (prev && prev !== conn.serverStart) {
+    console.error(`[precompute] Supabase ist seit dem letzten Lauf neu gestartet (vorher ${prev}, jetzt ${conn.serverStart})`);
+    if (conn.upS != null && conn.upS * 1000 < CRASH_PAUSE_MS) markCrash(Date.now() - conn.upS * 1000, 'Neustart zwischen zwei Laeufen');
+  }
+  await setMeta(box, 'supabase_start', conn.serverStart);
+}
+
+// Waechter, Abgleich der Kopie fuer das Fenster aller festen Comp-Jobs.
+// { ok, use, stale } oder { ok: false, why } (dann Schonmodus).
+async function prepareBox({ ordered, dataEnd, budgetMs }) {
+  const jobs = ordered.filter(w => w.kind === 'comps' && w.job.fullDay);
+  if (!dataEnd || jobs.length === 0) return { ok: false, why: 'kein Endtag (altes Fenster) — die Box rechnet nur feste Fenster' };
+  // Dasselbe Fenster wie die Funktionen: day zwischen Endtag - (Tage - 1) und Endtag.
+  const from = jobs.map(w => addDays(w.job.windowEnd, -(w.job.days - 1))).sort()[0];
+  const to = jobs.map(w => w.job.windowEnd).sort().at(-1);
+  const use = { client: null, broken: false, lost: false };
+  try {
+    use.client = await connectBox(e => {
+      use.lost = true;
+      use.broken = true;
+      console.error(`[precompute] Box-Verbindung verloren: ${e.message}`);
+    });
+  } catch (e) {
+    return { ok: false, why: `Box-DB nicht erreichbar: ${e.message}` };
+  }
+  const fail = async why => { await closeBox(use); return { ok: false, why }; };
+  try {
+    const guard = await checkBoxGuard({ supa: conn.client, box: use.client });
+    if (!guard.installed) return await fail(guard.problems.join('; '));
+    await noteSupabaseStart(use.client);
+    if (guard.problems.length) return await fail(`Waechter: ${guard.problems.join('; ')}`);
+    if (!(await lockBox(use.client))) return await fail('ein anderer Abgleich laeuft gerade');
+    const t0 = Date.now();
+    const s = await syncBoxCopy({
+      supa: conn.client, box: use.client, from, to, force: RESYNC, budgetMs,
+      prune: !ONLY && !KINDS_ARG, lockPath: process.env.TFT_WRITE_LOCK || DEFAULT_WRITE_LOCK,
+      pauseMs: BOX_SYNC_ONLY ? 1_000 : 300, sleep, log: m => console.log(m),
+    });
+    console.log(`[precompute] Box-Kopie ${from}..${to}: ${s.regionDays} Region×Tage, ${s.copied} kopiert, ${s.dropped} entfernt, `
+      + `${s.healChecked} nachgeprueft (${s.healMismatch} abweichend), ${s.busy} belegt, `
+      + `${s.budgetSkipped} aus Zeitgruenden offen, ${Math.round((Date.now() - t0) / 1000)} s`);
+    if (!s.ready) {
+      return await fail(`Kopie unvollstaendig: ${s.missing.length} Region×Tage fehlen `
+        + `(${s.missing.slice(0, 5).join(', ')}${s.missing.length > 5 ? ', …' : ''})`);
+    }
+    if (s.staleOld.length) {
+      console.error(`[precompute] Box-Kopie: ${s.staleOld.length} Region×Tage mit altem Stand (Sammler schrieb) — `
+        + 'die Listen werden gerechnet, aber nicht als bestaetigbar markiert');
+    }
+    return { ok: true, use, stale: s.staleOld.length > 0 };
+  } catch (e) {
+    return await fail(`Box-Abgleich gescheitert: ${e.message}`);
+  }
+}
+
+// Probe vor dem Scharfschalten (Plan Abnahme 3): kleine Fenster auf Box UND
+// Supabase rechnen und Byte fuer Byte vergleichen; schwere nur auf der Box,
+// mit Zeit, gegen einen gespeicherten Stand als Menge. Schreibt nichts.
+async function probeBox(ordered, use) {
+  const md5 = t => createHash('md5').update(String(t ?? '')).digest('hex');
+  const byKey = (a, b) => (String(a.cluster_key) < String(b.cluster_key) ? -1 : String(a.cluster_key) > String(b.cluster_key) ? 1 : 0);
+  const asSet = t => JSON.stringify((JSON.parse(t ?? '[]') ?? []).slice().sort(byKey));
+  const comps = ordered.filter(w => w.kind === 'comps' && w.job.fullDay);
+  const light = comps
+    .filter(w => w.region === 'all' && !HEAVY_BUCKETS.has(w.job.bucketLabel) && w.job.days <= 3)
+    .slice(0, PROBE_LIGHT_MAX);
+  const heavy = comps.filter(w => isHeavyJob(w));
+  let same = 0;
+  let diff = 0;
+  let heavyMs = 0;
+  for (const w of [...light, ...heavy]) {
+    const j = w.job;
+    const p = { regions: w.regions, tiers: [...j.tiers], days: j.days, patch: j.patchFilter, set: CURRENT_SET, endDay: j.windowEnd, minGames: KINDS.comps.minGames };
+    const t0 = Date.now();
+    const boxRows = (await use.client.query(BOX_ROWS_SQL, boxValues(p))).rows[0].rows;
+    const boxTot = (await use.client.query(BOX_TOTALS_SQL, boxValues(p, { withMinGames: false }))).rows[0].totals;
+    const ms = Date.now() - t0;
+    let verdict;
+    if (light.includes(w)) {
+      const sr = (await conn.client.query(BOX_ROWS_SQL, boxValues(p))).rows[0].rows;
+      const st = (await conn.client.query(BOX_TOTALS_SQL, boxValues(p, { withMinGames: false }))).rows[0].totals;
+      const rowsOk = md5(sr) === md5(boxRows);
+      const totOk = md5(st) === md5(boxTot);
+      if (rowsOk && totOk) same++; else diff++;
+      verdict = rowsOk && totOk
+        ? 'gleich wie Supabase (Liste + Summen)'
+        : `ABWEICHUNG: Liste ${rowsOk ? 'gleich' : 'anders'}, Summen ${totOk ? 'gleich' : 'anders'}`;
+    } else {
+      heavyMs += ms;
+      const { rows } = await conn.client.query(
+        `select comp_rows::text as rows from ${KINDS.comps.table}
+          where patch_key = $1 and set_number = $2 and regions_key = $3 and buckets_key = $4 and data_start = $5 and window_end = $6::date`,
+        [j.patchKey, CURRENT_SET, w.regionsKey, listKey(j.tiers), j.dataStart, j.windowEnd],
+      );
+      if (!rows.length) verdict = 'kein gespeicherter Stand zum Vergleich';
+      else {
+        const ok = asSet(rows[0].rows) === asSet(boxRows);
+        if (ok) same++; else diff++;
+        verdict = ok ? 'gleich wie gespeicherter Stand (als Menge)' : 'ABWEICHUNG zum gespeicherten Stand';
+      }
+    }
+    console.log(`  probe ${w.label}: Box ${ms} ms, ${Math.round(Buffer.byteLength(boxRows) / 1024)} KB — ${verdict}`);
+  }
+  console.log(`[precompute] Probe: ${same} gleich, ${diff} abweichend; ${heavy.length} schwere Fenster auf der Box zusammen ${Math.round(heavyMs / 1000)} s`);
+  return diff === 0 ? 0 : 1;
 }
 
 // Endtag E wie die Seite (resolveDataEnd fuer den Publisher): letzter Tag,
@@ -310,7 +520,7 @@ async function main() {
   const partial = await readPartialDay(dataEnd);
   const partialEnd = partial?.partialThrough ?? null;
   // Auch bei Teil-Laeufen (nicht bei --dry-run): der Publisher nimmt denselben Tag.
-  if (!DRY) writeDataEndHandoff(dataEnd, undefined, partial);
+  if (!DRY && !BOX_SYNC_ONLY && !BOX_PROBE) writeDataEndHandoff(dataEnd, undefined, partial);
   const onlyPatch = j => !ONLY || (ONLY === 'current' ? j.patchKey === '' : j.patchKey === ONLY);
   const base = { patches, setNumber: CURRENT_SET, today: runStart, dataEnd, partialEnd };
   const allJobs = compPrecomputeJobs(base).filter(onlyPatch);
@@ -358,6 +568,41 @@ async function main() {
     return 0;
   }
 
+  // --- Box-Weg vorbereiten: Waechter, Abgleich der Kopie, Neustart-Erkennung ---
+  // boxUse: { client, broken, lost } solange die Box die Comps rechnet.
+  // gentle: Box-Weg gewollt, aber nicht moeglich → Schonmodus auf Supabase.
+  let boxUse = null;
+  let boxStale = false;
+  let gentle = false;
+  const boxQuery = (text, values) => boxQueryOn(boxUse, text, values);
+  // Auch bei --kinds groups: die Gruppen-Comps (West/Asien) rechnet ebenfalls die Box.
+  const boxWanted = BOX_ON && BOX_URL != null && ordered.some(w => w.kind === 'comps');
+  if ((BOX_SYNC_ONLY || BOX_PROBE) && !boxWanted) {
+    console.error('[precompute] --box-sync-only/--box-probe nur auf der Box (DATABASE_URL lokal, PRECOMPUTE_ON_BOX nicht 0)');
+    return 2;
+  }
+  if (boxWanted) {
+    const prep = await prepareBox({ ordered, dataEnd, budgetMs: BOX_SYNC_ONLY ? Infinity : BOX_SYNC_BUDGET_MS });
+    if (prep.ok) {
+      boxUse = prep.use;
+      boxStale = prep.stale;
+    } else {
+      gentle = true;
+      console.error(`[precompute] WARNUNG: Box-Weg nicht moeglich (${prep.why}) — Comps auf Supabase im Schonmodus, `
+        + 'die schweren Fenster behalten den Vortag');
+    }
+    if (BOX_SYNC_ONLY) {
+      await closeBox(boxUse);
+      return prep.ok ? 0 : 1;
+    }
+    if (BOX_PROBE) {
+      if (!prep.ok) return 1;
+      const code = await probeBox(ordered, boxUse);
+      await closeBox(boxUse);
+      return code;
+    }
+  }
+
   // Beendete Patches (alles ausser dem neuesten) bekommen hoechstens noch
   // Nachzuegler-Spiele. Ihre Zeile wird nur neu gerechnet, wenn sich die
   // Spielzahl geaendert hat oder sie aelter als REBUILD_AFTER_MS ist; sonst
@@ -401,7 +646,8 @@ async function main() {
     // ist, fuehrt zum Neurechnen wie bisher.
     const ended = Boolean(j.patchFilter && endedPatches.has(j.patchFilter));
     const fingerprint = ended ? patchMatches : (j.patchFilter ? patchMatches : allMatches);
-    const writerActive = ended ? false : statsWriterActive();
+    // Box-Kopie teilweise alt (ein Sammler schrieb beim Abgleich): wie ein laufender Writer.
+    const writerActive = ended ? false : (statsWriterActive() || (kind === 'comps' && boxStale));
     // Fenster mit Teiltag: jedes Stueck aendert D, ohne crawl_meta oder die
     // Spielzahl der Patch-Liste zu beruehren — der Fingerabdruck merkte es
     // nicht. Deshalb nie bestaetigen, immer neu rechnen.
@@ -424,7 +670,18 @@ async function main() {
       }
     }
     // Waehrend ein Writer laeuft, gerechnete Zeilen nie bestaetigbar machen.
-    const storedMatches = ended ? patchMatches : (writerActive || partialWindow ? null : fingerprint);
+    const storedMatches = kind === 'comps' && boxStale
+      ? null
+      : (ended ? patchMatches : (writerActive || partialWindow ? null : fingerprint));
+    // Box-Weg: feste Fenster der Comps rechnet die Box. Ist sie mitten im Lauf
+    // ausgefallen, laufen leichte Fenster wie vorher auf Supabase, schwere
+    // behalten den Vortag (Schonmodus).
+    if (kind === 'comps' && boxUse && j.fullDay) {
+      if (!boxUse.broken) return computeOnBox(c, w, jobTag, storedMatches, withTotals, t0);
+      if (isHeavyJob(w)) {
+        throw Object.assign(new Error('Box ausgefallen — schweres Fenster behaelt den Vortag (Schonmodus)'), { box: true });
+      }
+    }
     await db.query('begin');
     // Nur genau dieses Fenster ersetzen: die Vortags-Generation (anderes
     // window_end, bei Patch-Fenstern evtl. gleiches data_start) bleibt stehen.
@@ -473,6 +730,51 @@ async function main() {
     return 'computed';
   }
 
+  // Ein Comp-Fenster auf der Box rechnen, das Ergebnis als Text nach Supabase
+  // (INSERT … VALUES, kein Rechnen dort). Fehler der Box tragen e.box: sie sind
+  // kein Verbindungsverlust zu Supabase (lib/precompute-plan.mjs).
+  async function computeOnBox(c, w, jobTag, storedMatches, withTotals, t0) {
+    const { regions, regionsKey, job: j, name } = w;
+    const K = KINDS.comps;
+    const p = { regions, tiers: [...j.tiers], days: j.days, patch: j.patchFilter, set: CURRENT_SET, endDay: j.windowEnd, minGames: K.minGames };
+    const rowsText = (await boxQuery(tagged(jobTag, 'box-rows', BOX_ROWS_SQL), boxValues(p))).rows[0].rows;
+    const tRows = Date.now() - t0;
+    let totalsText = null;
+    if (withTotals) {
+      try {
+        totalsText = (await boxQuery(tagged(jobTag, 'box-totals', BOX_TOTALS_SQL), boxValues(p, { withMinGames: false }))).rows[0].totals;
+      } catch (e) {
+        if (boxUse.broken) throw e;
+        console.error(`  ! ${name} ${j.days}d ab ${j.dataStart}: Summen fehlen: ${e.message}`);
+      }
+    }
+    const tBox = Date.now() - t0;
+    const db = c.client;
+    await db.query('begin');
+    await db.query(
+      tagged(jobTag, 'delete', `delete from ${K.table}
+        where patch_key = $1 and set_number = $2 and regions_key = $3 and buckets_key = $4 and data_start = $5
+          and window_end = $6::date`),
+      [j.patchKey, CURRENT_SET, regionsKey, listKey(j.tiers), j.dataStart, j.windowEnd],
+    );
+    const r = await db.query(
+      tagged(jobTag, 'rows-box', `insert into ${K.table}
+         (patch_key, set_number, regions_key, buckets_key, data_start, window_end, patch_first_day, last_day, min_games, ${K.rowsCol}, computed_at, patch_matches, built_at${withTotals ? ', totals' : ''})
+       values ($1, $2, $3, $4, $5::date, $6::date, $7::date, $8::date, $9, $10::jsonb, now(), $11::bigint, now()${withTotals ? ', $12::jsonb' : ''})
+       returning jsonb_array_length(${K.rowsCol}) as n, pg_column_size(${K.rowsCol}) as bytes`),
+      [j.patchKey, CURRENT_SET, regionsKey, listKey(j.tiers), j.dataStart, j.windowEnd, j.patchFirstDay, latestDay,
+        K.minGames, rowsText, storedMatches, ...(withTotals ? [totalsText] : [])],
+    );
+    await db.query('commit');
+    const textBytes = Buffer.byteLength(rowsText);
+    console.log(`  ✓ ${name} ${j.days}d ${j.dataStart}..${j.windowEnd}: `
+      + `${r.rows[0].n} Comps, ${Math.round(r.rows[0].bytes / 1024)} KB, ${Date.now() - t0} ms `
+      + `(Box: Liste ${tRows} ms, Summen ${tBox - tRows} ms; Supabase ${Date.now() - t0 - tBox} ms)`);
+    const pause = textBytes > UPLOAD_BIG_BYTES ? (crashAt ? 15_000 : 3_000) : (crashAt ? 1_000 : 0);
+    if (pause) await sleep(pause);
+    return 'computed';
+  }
+
   // DB-Neustart in den letzten 24 h (Marker eines frueheren Laufs): schwere
   // Comp-Fenster auslassen. Teil-Laeufe von Hand (--only/--kinds) rechnen alles.
   let crashAt = null;
@@ -482,11 +784,17 @@ async function main() {
       if (Date.now() - t < CRASH_PAUSE_MS) crashAt = new Date(t).toISOString();
     } catch { /* kein Marker */ }
   }
-  if (crashAt) console.error(`[precompute] DB-Neustart erkannt um ${crashAt} — schwere Comp-Fenster bleiben 24 h aus`);
+  if (crashAt) {
+    console.error(`[precompute] DB-Neustart erkannt um ${crashAt} — ${boxUse
+      ? 'Box rechnet alles, Hochladen gebremst'
+      : 'schwere Comp-Fenster bleiben 24 h aus'}`);
+  }
+  // Auf dem Box-Weg rechnet die Box auch die schweren Fenster (logic-flow A5);
+  // ausgelassen wird nur auf Supabase: nach Neustart (Marker) oder im Schonmodus.
   const res = await runWork({
     work: ordered, conn, runJob, connect: connectDb, sleep, runId: RUN_ID,
     budgetMs: BUDGET_MS, startedAt: runStart.getTime(), reconnectOn: RECONNECT_ON,
-    skipHeavy: crashAt != null, log: m => console.error(m),
+    skipHeavy: !boxUse && (crashAt != null || gentle), log: m => console.error(m),
   });
   conn = res.conn;
   const { stopReason, connBroken, budgetHit } = res;
@@ -553,6 +861,12 @@ async function main() {
       console.error(`[precompute] ${kind}: Aufraeumen gescheitert: ${e.message}`);
     }
   }
+  if (boxUse && !boxUse.broken && !conn.lost && conn.serverStart) {
+    await setMeta(boxUse.client, 'supabase_start', conn.serverStart)
+      .catch(e => console.error(`[precompute] Startzeit nicht gemerkt: ${e.message}`));
+  }
+  await closeBox(boxUse);
+  if (gentle) console.error('[precompute] WARNUNG: Schonmodus — Box-Weg war nicht moeglich, siehe oben');
   for (const [kind, st] of Object.entries(stats)) {
     console.log(`[precompute] ${kind}: ${st.computed} gerechnet, ${st.confirmed} bestaetigt, ${st.failed} Fehler, ${st.skipped} uebersprungen`);
   }

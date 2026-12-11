@@ -586,15 +586,23 @@ function read(path) {
     'gamesWithOutcome', 'top1', 'top4', 'star3Games', 'multiplicity', 'topItems',
     'carryItemGamesAll', 'tankItemGames',
   ];
+  // Die letzte Supabase-Migration, die die Funktion DEFINIERT — nicht die mit
+  // dem passenden Dateinamen (bis 11.12.2026 pruefte das 0083, gilt seit 0103 nicht
+  // mehr). Box-Dateien (HETZNER-LOCAL-PG ONLY, z. B. der Zwilling in 0133) zaehlen nicht.
+  const V2_DEF = /create\s+(?:or\s+replace\s+)?function\s+public\.get_tft_comp_stats_list_v2\s*\(/i;
   const files = existsSync('supabase/migrations')
-    ? readdirSync('supabase/migrations').filter((f) => /comp_stats_list_v2.*.sql$/.test(f)).sort()
+    ? readdirSync('supabase/migrations').filter((f) => f.endsWith('.sql')).sort().filter((f) => {
+      const src = read(`supabase/migrations/${f}`);
+      return !src.includes('HETZNER-LOCAL-PG ONLY') && V2_DEF.test(src);
+    })
     : [];
   const newest = files[files.length - 1];
   if (!newest) {
     console.error('✗ DRIFT: keine list_v2-Migration in supabase/migrations gefunden');
     failures++;
   } else {
-    const sql = read(`supabase/migrations/${newest}`);
+    const whole = read(`supabase/migrations/${newest}`);
+    const sql = whole.slice(whole.search(V2_DEF));
     const declStart = sql.indexOf('as u(');
     const buildStart = sql.indexOf('units_json as (');
     if (declStart < 0 || buildStart < 0 || buildStart < declStart) {

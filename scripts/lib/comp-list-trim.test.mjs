@@ -94,6 +94,10 @@ test('Vorab-Rechnung nutzt den Schnitt fuer Comps, nicht fuer Items', () => {
   const src = readFileSync(resolve(ROOT, 'scripts/precompute-comp-windows.mjs'), 'utf8');
   const comps = src.slice(src.indexOf('  comps: {'), src.indexOf('  items: {'));
   const items = src.slice(src.indexOf('  items: {'), src.indexOf('\n};', src.indexOf('  items: {')));
-  assert.match(comps, /jsonb_agg\(\$\{trimmedCompRowSql\(\{ row: 'to_jsonb\(v\)', units: 'v\.typical_units_merged' \}\)\}\)/);
-  assert.doesNotMatch(items, /trimmedCompRowSql/);
+  // Seit 11.12.2026 kommt die Comp-Abfrage fuer Supabase- und Box-Weg aus
+  // lib/precompute-sql.mjs (fest sortiert); dort steht der Schnitt.
+  assert.match(comps, /rowsSql: compRowsSql\(/);
+  const shared = readFileSync(resolve(ROOT, 'scripts/lib/precompute-sql.mjs'), 'utf8');
+  assert.match(shared, /jsonb_agg\(\$\{trimmedCompRowSql\(\{ row: 'to_jsonb\(v\)', units: 'v\.typical_units_merged' \}\)\} \$\{COMP_ROWS_ORDER\}\)/);
+  assert.doesNotMatch(items, /trimmedCompRowSql|compRowsSql/);
 });

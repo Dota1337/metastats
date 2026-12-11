@@ -70,6 +70,9 @@ find "$DEST" -maxdepth 1 -regextype posix-extended -type f -regex '.*/metastats_
 # pg_dump-Fehler) bleibt kein Torso unter dem echten Namen zurueck.
 TMP="$DEST/.metastats_${DATE}.dump.tmp"
 trap 'rm -f "$TMP"' EXIT
-sudo -u postgres pg_dump -Fc metastats > "$TMP"
+# Ohne die Daten der Supabase-Kopie (supa_copy, Migration 0133): sie laesst sich
+# jederzeit neu ziehen (precompute-comp-windows.mjs --box-sync-only); Tabellen
+# und Funktionen bleiben in der Sicherung.
+sudo -u postgres pg_dump -Fc --exclude-table-data='supa_copy.*' metastats > "$TMP"
 mv -f "$TMP" "$DEST/metastats_${DATE}.dump"
 trap - EXIT

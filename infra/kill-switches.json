@@ -952,6 +952,18 @@
       ]
     },
     {
+      "name": "PRECOMPUTE_ON_BOX",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die Comp-Listen der Vorab-Rechnung rechnet wieder Supabase selbst, wie vor dem 11.12.2026, statt der Box auf ihrer Kopie der Comp-Tagesdaten (Migration 0133). Vor dem Rueckweg-Skript von 0133 setzen.",
+      "eingefuehrt": "2026-12-11",
+      "pruefen_ab": "2027-02-09",
+      "memory": [
+        "reference_box_comp_mirror",
+        "reference_hetzner_supabase_db_split"
+      ]
+    },
+    {
       "name": "PRECOMPUTE_REGION_GROUPS",
       "art": "notschalter",
       "dauer": "laeuft-ab",

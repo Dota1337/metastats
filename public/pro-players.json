@@ -1,7 +1,7 @@
 {
-  "updatedAt": "2026-12-10T19:58:00.700Z",
-  "totalPlayers": 1207,
-  "withAccounts": 1105,
+  "updatedAt": "2026-12-11T23:06:25.396Z",
+  "totalPlayers": 1143,
+  "withAccounts": 1066,
   "players": [
     {
       "proName": "JungleJuice",
@@ -289,6 +289,15 @@
       ]
     },
     {
+      "proName": "Retzu",
+      "team": "3v Team",
+      "role": "Coach",
+      "country": "Colombia",
+      "accounts": [
+        "Retzu"
+      ]
+    },
+    {
       "proName": "Mitir",
       "team": "3v Team",
       "role": "Coach",
@@ -296,15 +305,6 @@
       "accounts": [
         "Mitir",
         "Rythmind"
-      ]
-    },
-    {
-      "proName": "Retzu",
-      "team": "3v Team",
-      "role": "Coach",
-      "country": "Colombia",
-      "accounts": [
-        "Retzu"
       ]
     },
     {
@@ -414,464 +414,12 @@
       ]
     },
     {
-      "proName": "Hirotto",
-      "team": "7REX",
-      "role": "Jungle",
-      "country": "Brazil",
-      "accounts": [
-        "Hirotto"
-      ]
-    },
-    {
-      "proName": "Charlington",
-      "team": "9Gaming",
-      "role": "ADC",
-      "country": "Vietnam",
-      "accounts": [
-        "Charlington"
-      ]
-    },
-    {
-      "proName": "Ren",
-      "team": "9Gaming",
-      "role": "Coach",
-      "country": "Vietnam",
-      "accounts": [
-        "Ren"
-      ]
-    },
-    {
-      "proName": "Heart (Nguyễn Tấn Hồng Phúc)",
-      "team": "9Gaming",
-      "role": "Jungle",
-      "country": "Vietnam",
-      "accounts": [
-        "ChuNyang",
-        "CNyang",
-        "Heart",
-        "Nyang",
-        "PeachGreenTea",
-        "Sense"
-      ]
-    },
-    {
-      "proName": "Goodbye",
-      "team": "9Gaming",
-      "role": "Mid",
-      "country": "Vietnam",
-      "accounts": [
-        "Goodbye"
-      ]
-    },
-    {
-      "proName": "Palette",
-      "team": "9Gaming",
-      "role": "Support",
-      "country": "Vietnam",
-      "accounts": [
-        "Palette",
-        "Pallette",
-        "Suicuine",
-        "Suicunee",
-        "Trung",
-        "Trungg"
-      ]
-    },
-    {
-      "proName": "Hasmed",
-      "team": "9Gaming",
-      "role": "Top",
-      "country": "Vietnam",
-      "accounts": [
-        "Hasmed"
-      ]
-    },
-    {
-      "proName": "FIX",
-      "team": "9z Globant",
-      "role": "ADC",
-      "country": "Argentina",
-      "accounts": [
-        "FIX",
-        "FixYou",
-        "Yaimen"
-      ]
-    },
-    {
-      "proName": "Lesmart",
-      "team": "9z Globant",
-      "role": "Coach",
-      "country": "Argentina",
-      "accounts": [
-        "Lesmart"
-      ]
-    },
-    {
-      "proName": "Apoka",
-      "team": "9z Globant",
-      "role": "Jungle",
-      "country": "Brazil",
-      "accounts": [
-        "Apoka",
-        "Apokalipse"
-      ]
-    },
-    {
-      "proName": "Warsor",
-      "team": "9z Globant",
-      "role": "Jungle",
-      "country": "Argentina",
-      "accounts": [
-        "Thewarsor",
-        "Warsor"
-      ]
-    },
-    {
-      "proName": "Aloned",
-      "team": "9z Globant",
-      "role": "Mid",
-      "country": "Chile",
-      "accounts": [
-        "Aloned"
-      ]
-    },
-    {
-      "proName": "Ux",
-      "team": "9z Globant",
-      "role": "Support",
-      "country": "Argentina",
-      "accounts": [
-        "Ux",
-        "Uxie"
-      ]
-    },
-    {
-      "proName": "Nate",
-      "team": "9z Globant",
-      "role": "Top",
-      "country": "Argentina",
-      "accounts": [
-        "Nate",
-        "NateRUU",
-        "NateRUUUUUU",
-        "NateRUUUUUUU"
-      ]
-    },
-    {
-      "proName": "Reality (Rasmus Petersen)",
-      "team": "AaB Unsealed",
-      "role": "ADC",
-      "country": "Denmark",
-      "accounts": [
-        "Reality"
-      ]
-    },
-    {
-      "proName": "Quicksie",
-      "team": "AaB Unsealed",
-      "role": "Mid",
-      "country": "Denmark",
-      "accounts": [
-        "Quicksie"
-      ]
-    },
-    {
-      "proName": "Sprøde",
-      "team": "AaB Unsealed",
-      "role": "Top",
-      "country": "Denmark",
-      "accounts": [
-        "Sprøde"
-      ]
-    },
-    {
-      "proName": "Bloodlust",
-      "team": "Absolved",
-      "role": "ADC",
-      "country": "Germany",
-      "accounts": [
-        "Bloodlust"
-      ]
-    },
-    {
-      "proName": "Spuds",
-      "team": "Absolved",
-      "role": "Coach",
-      "country": "United Kingdom",
-      "accounts": [
-        "Spuds"
-      ]
-    },
-    {
-      "proName": "Danno",
-      "team": "Absolved",
-      "role": "Coach",
-      "country": "United Kingdom",
-      "accounts": [
-        "Danno",
-        "Hush"
-      ]
-    },
-    {
-      "proName": "Lipsoul",
-      "team": "Absolved",
-      "role": "Jungle",
-      "country": "Bulgaria",
-      "accounts": [
-        "Lipsoul"
-      ]
-    },
-    {
-      "proName": "Emil2",
-      "team": "Absolved",
-      "role": "Mid",
-      "country": "Denmark",
-      "accounts": [
-        "Emil2"
-      ]
-    },
-    {
-      "proName": "Beanlord",
-      "team": "Absolved",
-      "role": "Support",
-      "country": "United Kingdom",
-      "accounts": [
-        "Beanloard",
-        "Beanlord"
-      ]
-    },
-    {
-      "proName": "Wormsoil",
-      "team": "Absolved",
-      "role": "Top",
-      "country": "United Kingdom",
-      "accounts": [
-        "Wormsoil"
-      ]
-    },
-    {
-      "proName": "MeniinaMá",
-      "team": "Abstract (Brazilian Team)",
-      "role": "Streamer",
-      "country": "Brazil",
-      "accounts": [
-        "Meni",
-        "MeniinaMá"
-      ]
-    },
-    {
-      "proName": "Gragolandia",
-      "team": "Abstract (Brazilian Team)",
-      "role": "Streamer",
-      "country": "Brazil",
-      "accounts": [
-        "Gragolandia"
-      ]
-    },
-    {
-      "proName": "Ayel",
-      "team": "Abstract (Brazilian Team)",
-      "role": "Streamer",
-      "country": "Brazil",
-      "accounts": [
-        "Ayel",
-        "Ayel1"
-      ]
-    },
-    {
-      "proName": "MexanikCH",
-      "team": "Abyssal Denmark",
-      "role": "Jungle",
-      "country": "Kazakhstan",
-      "accounts": [
-        "ABISHEV",
-        "Mehanik2",
-        "MexanikCH"
-      ]
-    },
-    {
-      "proName": "Praxmax",
-      "team": "Abyssal Denmark",
-      "role": "Support",
-      "country": "Sweden",
-      "accounts": [
-        "Praxmax"
-      ]
-    },
-    {
-      "proName": "LWolfyx",
-      "team": "AceGaming",
-      "role": "ADC",
-      "country": "Romania",
-      "accounts": [
-        "LWolfyx"
-      ]
-    },
-    {
-      "proName": "Remix",
-      "team": "AceGaming",
-      "role": "ADC",
-      "country": "Germany",
-      "accounts": [
-        "Remix"
-      ]
-    },
-    {
-      "proName": "Mack",
-      "team": "AceGaming",
-      "role": "Coach",
-      "country": "Germany",
-      "accounts": [
-        "Mack"
-      ]
-    },
-    {
-      "proName": "WCD",
-      "team": "AceGaming",
-      "role": "Mid",
-      "country": "Germany",
-      "accounts": [
-        "Jannik",
-        "LMAO",
-        "WCD"
-      ]
-    },
-    {
-      "proName": "Staargazing",
-      "team": "AceGaming",
-      "role": "Support",
-      "country": "Germany",
-      "accounts": [
-        "Staargazing"
-      ]
-    },
-    {
-      "proName": "Sprotte",
-      "team": "AceGaming",
-      "role": "Top",
-      "country": "Germany",
-      "accounts": [
-        "Sprotte"
-      ]
-    },
-    {
-      "proName": "Lychee",
-      "team": "AceGaming Hearts",
-      "role": "Mid",
-      "country": "Germany",
-      "accounts": [
-        "Lychee"
-      ]
-    },
-    {
-      "proName": "Shaunz",
-      "team": "Aegis (French Team)",
-      "role": "Owner",
-      "country": "France",
-      "accounts": [
-        "Shaunz"
-      ]
-    },
-    {
-      "proName": "Yorange",
-      "team": "Aethra Esports Strijders",
-      "role": "Jungle",
-      "country": "Netherlands",
-      "accounts": [
-        "Yorange"
-      ]
-    },
-    {
-      "proName": "GigCeez",
-      "team": "Aethra Esports Strijders",
-      "role": "Mid",
-      "country": "Netherlands",
-      "accounts": [
-        "GigCeez"
-      ]
-    },
-    {
-      "proName": "Muska",
-      "team": "Aethra Esports Strijders",
-      "role": "Support",
-      "country": "Netherlands",
-      "accounts": [
-        "Muska"
-      ]
-    },
-    {
       "proName": "Shanks",
       "team": "Anyone's Legend",
       "role": "Mid",
       "country": "China",
       "accounts": [
         "Shanks"
-      ]
-    },
-    {
-      "proName": "Stargazer (Yan Yi-Xu)",
-      "team": "Anyone's Legend.Young",
-      "role": "Coach",
-      "country": "China",
-      "accounts": [
-        "Stargazer",
-        "Xx1"
-      ]
-    },
-    {
-      "proName": "Bazz",
-      "team": "Apex Mission Impossible",
-      "role": "ADC",
-      "country": "Canada",
-      "accounts": [
-        "Bazz",
-        "Bazz1"
-      ]
-    },
-    {
-      "proName": "Pockus",
-      "team": "Apex Mission Impossible",
-      "role": "Support",
-      "country": "Canada",
-      "accounts": [
-        "Fockus",
-        "Pockus"
-      ]
-    },
-    {
-      "proName": "ArmorClass",
-      "team": "Aquinas College",
-      "role": "ADC",
-      "country": "United States",
-      "accounts": [
-        "ArmorClass"
-      ]
-    },
-    {
-      "proName": "Namwen",
-      "team": "Aquinas College",
-      "role": "Jungle",
-      "country": "United States",
-      "accounts": [
-        "Namwen"
-      ]
-    },
-    {
-      "proName": "Swordsoul",
-      "team": "Aquinas College",
-      "role": "Support",
-      "country": "Vietnam",
-      "accounts": [
-        "Swordsoul"
-      ]
-    },
-    {
-      "proName": "Leoto",
-      "team": "Aquinas College",
-      "role": "Top",
-      "country": "United States",
-      "accounts": [
-        "Leoto"
       ]
     },
     {
@@ -1243,291 +791,62 @@
       ]
     },
     {
-      "proName": "Sande3r",
-      "team": "B2U",
-      "role": "Coach",
-      "country": "Sweden",
-      "accounts": [
-        "Sande3r",
-        "SNOKEN"
-      ]
-    },
-    {
-      "proName": "Nord",
-      "team": "B2U",
+      "proName": "Habubu",
+      "team": "Berlin International Gaming",
       "role": "Jungle",
-      "country": "Sweden",
+      "country": "Germany",
       "accounts": [
-        "Nord"
+        "GilleteAbdi",
+        "Habubu",
+        "Habuubu"
       ]
     },
     {
-      "proName": "Squiddly",
-      "team": "B2U",
+      "proName": "Reeker",
+      "team": "Berlin International Gaming",
       "role": "Mid",
-      "country": "Sweden",
+      "country": "Germany",
       "accounts": [
-        "Squiddly"
+        "Reeker",
+        "RKR"
       ]
     },
     {
-      "proName": "NoDu",
-      "team": "B2U",
+      "proName": "Kaiser",
+      "team": "Berlin International Gaming",
       "role": "Support",
-      "country": "Sweden",
+      "country": "Germany",
       "accounts": [
-        "NoDu",
-        "NoDuChan"
+        "Gistick",
+        "Kaiser"
       ]
     },
     {
-      "proName": "Guvez",
-      "team": "B2U",
+      "proName": "Irrelevant",
+      "team": "Berlin International Gaming",
       "role": "Top",
-      "country": "Sweden",
-      "accounts": [
-        "Guvez"
-      ]
-    },
-    {
-      "proName": "Presence",
-      "team": "Baam Esports",
-      "role": "Coach",
-      "country": "Egypt",
-      "accounts": [
-        "Presence"
-      ]
-    },
-    {
-      "proName": "ShizuOo",
-      "team": "Baam Esports",
-      "role": "Jungle",
-      "country": "Egypt",
-      "accounts": [
-        "Shizou",
-        "ShizuOo",
-        "ShizuOo16"
-      ]
-    },
-    {
-      "proName": "Koussay",
-      "team": "Baam Esports",
-      "role": "Mid",
-      "country": "Tunisia",
-      "accounts": [
-        "Koussay",
-        "Koussay3"
-      ]
-    },
-    {
-      "proName": "Seneca",
-      "team": "Baam Esports",
-      "role": "Support",
-      "country": "Sweden",
-      "accounts": [
-        "Cenozoic",
-        "Seneca"
-      ]
-    },
-    {
-      "proName": "Sh0x",
-      "team": "Babos Gaming",
-      "role": "Coach",
       "country": "Germany",
       "accounts": [
-        "Sh0x"
+        "Irrelevant",
+        "Polsayir"
       ]
     },
     {
-      "proName": "Universal",
-      "team": "Babos Gaming",
-      "role": "Support",
-      "country": "Germany",
+      "proName": "DoA",
+      "team": "Bethany Lutheran College",
+      "role": "Caster",
+      "country": "United States",
       "accounts": [
-        "Universal"
+        "DoA"
       ]
     },
     {
-      "proName": "Kaylem",
-      "team": "Babos Gaming",
+      "proName": "MCFLURRY",
+      "team": "Bethany Lutheran College",
       "role": "Top",
-      "country": "Romania",
+      "country": "South Korea",
       "accounts": [
-        "Kaylem"
-      ]
-    },
-    {
-      "proName": "Manuel",
-      "team": "Babos Gaming Academy",
-      "role": "ADC",
-      "country": "Germany",
-      "accounts": [
-        "Manuel"
-      ]
-    },
-    {
-      "proName": "Ipecacuhana",
-      "team": "Babos Gaming Academy",
-      "role": "Coach",
-      "country": "Germany",
-      "accounts": [
-        "Ipecacuhana"
-      ]
-    },
-    {
-      "proName": "Tiger1",
-      "team": "Babos Gaming Academy",
-      "role": "Support",
-      "country": "Germany",
-      "accounts": [
-        "T1ger",
-        "Tiger1"
-      ]
-    },
-    {
-      "proName": "Choppa",
-      "team": "Ball State University",
-      "role": "Coach",
-      "country": "United States",
-      "accounts": [
-        "Choppa"
-      ]
-    },
-    {
-      "proName": "Aprrinity",
-      "team": "Ball State University",
-      "role": "Jungle",
-      "country": "United States",
-      "accounts": [
-        "Aprrinity"
-      ]
-    },
-    {
-      "proName": "WombatBaby",
-      "team": "Ball State University",
-      "role": "Mid",
-      "country": "United States",
-      "accounts": [
-        "WombatBaby"
-      ]
-    },
-    {
-      "proName": "Orm",
-      "team": "Ball State University",
-      "role": "Top",
-      "country": "United States",
-      "accounts": [
-        "Orm"
-      ]
-    },
-    {
-      "proName": "RURURU",
-      "team": "Bamboo Juice",
-      "role": "ADC",
-      "country": "Japan",
-      "accounts": [
-        "RURURU"
-      ]
-    },
-    {
-      "proName": "Blender",
-      "team": "Bamboo Juice",
-      "role": "Jungle",
-      "country": "United States",
-      "accounts": [
-        "Blender"
-      ]
-    },
-    {
-      "proName": "YonYon",
-      "team": "Bamboo Juice",
-      "role": "Mid",
-      "country": "China",
-      "accounts": [
-        "YonYon"
-      ]
-    },
-    {
-      "proName": "Chizuoku",
-      "team": "Barcząca Esports Babylon",
-      "role": "Analyst",
-      "country": "Poland",
-      "accounts": [
-        "Chizuoku"
-      ]
-    },
-    {
-      "proName": "Limka",
-      "team": "Barcząca Esports Babylon",
-      "role": "ADC",
-      "country": "Poland",
-      "accounts": [
-        "Limawka",
-        "Limka"
-      ]
-    },
-    {
-      "proName": "Shoopiltee",
-      "team": "Barcząca Esports Babylon",
-      "role": "Coach",
-      "country": "Poland",
-      "accounts": [
-        "Shoopiltee"
-      ]
-    },
-    {
-      "proName": "Shiroga",
-      "team": "Barcząca Esports Babylon",
-      "role": "Jungle",
-      "country": "Poland",
-      "accounts": [
-        "Shiroga"
-      ]
-    },
-    {
-      "proName": "Mirali",
-      "team": "Barcząca Esports Babylon",
-      "role": "Support",
-      "country": "Ukraine",
-      "accounts": [
-        "Mirali"
-      ]
-    },
-    {
-      "proName": "Rikki (Polish Player)",
-      "team": "Barcząca Esports Babylon",
-      "role": "Top",
-      "country": "Poland",
-      "accounts": [
-        "Rikki",
-        "Rikkisin"
-      ]
-    },
-    {
-      "proName": "Balu",
-      "team": "Barcząca Esports by Yumisu",
-      "role": "Coach",
-      "country": "Poland",
-      "accounts": [
-        "Balu"
-      ]
-    },
-    {
-      "proName": "Xaro",
-      "team": "Barcząca Esports by Yumisu",
-      "role": "Mid",
-      "country": "Poland",
-      "accounts": [
-        "Xaro"
-      ]
-    },
-    {
-      "proName": "Wichers",
-      "team": "Barcząca Esports by Yumisu",
-      "role": "Owner",
-      "country": "Poland",
-      "accounts": [
-        "Wichers"
+        "MCFLURRY"
       ]
     },
     {
@@ -1535,21 +854,30 @@
       "team": "Bilibili Gaming",
       "role": "Coach",
       "country": "Taiwan",
-      "accounts": []
+      "accounts": [
+        "Cheih",
+        "Chieh",
+        "啊杰",
+        "龍膽石班"
+      ]
     },
     {
       "proName": "Ben",
       "team": "Bilibili Gaming",
       "role": "Coach",
       "country": "South Korea",
-      "accounts": []
+      "accounts": [
+        "Ben"
+      ]
     },
     {
       "proName": "Daeny",
       "team": "Bilibili Gaming",
       "role": "Coach",
       "country": "South Korea",
-      "accounts": []
+      "accounts": [
+        "Daeny"
+      ]
     },
     {
       "proName": "zyb",
@@ -1563,14 +891,19 @@
       "team": "Bilibili Gaming",
       "role": "Jungle",
       "country": "China",
-      "accounts": []
+      "accounts": [
+        "Xun",
+        "彭立勋"
+      ]
     },
     {
       "proName": "HunnyPark",
       "team": "Bilibili Gaming",
       "role": "Manager",
       "country": "China",
-      "accounts": []
+      "accounts": [
+        "HunnyPark"
+      ]
     },
     {
       "proName": "Knight (Zhuo Ding)",
@@ -1585,7 +918,8 @@
       "role": "Support",
       "country": "China",
       "accounts": [
-        "0N"
+        "0N",
+        "ON"
       ]
     },
     {
@@ -1607,7 +941,9 @@
       "team": "Bilibili Gaming",
       "role": "Top",
       "country": "China",
-      "accounts": []
+      "accounts": [
+        "Flandre"
+      ]
     },
     {
       "proName": "chesterbb",
@@ -1649,61 +985,205 @@
       "team": "Bilibili Gaming Junior",
       "role": "Mid",
       "country": "China",
-      "accounts": []
+      "accounts": [
+        "Sanling"
+      ]
     },
     {
       "proName": "Kylin (Chinese Player)",
       "team": "Bilibili Gaming Junior",
       "role": "Mid",
       "country": "China",
-      "accounts": []
+      "accounts": [
+        "Kylin",
+        "Maidong",
+        "MD"
+      ]
     },
     {
       "proName": "TheHank",
       "team": "Bilibili Gaming Junior",
       "role": "Support",
       "country": "China",
-      "accounts": []
+      "accounts": [
+        "TheHank"
+      ]
     },
     {
       "proName": "Miyi",
       "team": "Bilibili Gaming Junior",
       "role": "Support",
       "country": "China",
-      "accounts": []
+      "accounts": [
+        "Miyi"
+      ]
     },
     {
       "proName": "Liangchen",
       "team": "Bilibili Gaming Junior",
       "role": "Top",
       "country": "China",
-      "accounts": []
-    },
-    {
-      "proName": "Marbonita",
-      "team": "Botafogo Esports Fem",
-      "role": "Support",
-      "country": "Argentina",
       "accounts": [
-        "Marbonita"
+        "Liangchen"
       ]
     },
     {
-      "proName": "Kasane",
-      "team": "Brest Esport",
-      "role": "Support",
+      "proName": "21XXX",
+      "team": "BK ROG Esports",
+      "role": "Manager",
+      "country": "France",
+      "accounts": [
+        "21XXX"
+      ]
+    },
+    {
+      "proName": "Joselu",
+      "team": "Black Lion",
+      "role": "Analyst",
+      "country": "Spain",
+      "accounts": [
+        "Joselu"
+      ]
+    },
+    {
+      "proName": "Rhaegom",
+      "team": "Black Rock Esports",
+      "role": "Coach",
       "country": "",
       "accounts": [
-        "Kasane"
+        "Rhaegom",
+        "Salvatore"
       ]
     },
     {
-      "proName": "Goot",
-      "team": "Brewton-Parker College",
-      "role": "Jungle",
-      "country": "Brazil",
+      "proName": "Rarisso",
+      "team": "Blazing Parrots",
+      "role": "Caster",
+      "country": "Poland",
       "accounts": [
-        "Goot"
+        "Bartasso",
+        "Rarisso"
+      ]
+    },
+    {
+      "proName": "Levitate",
+      "team": "Blue Otter",
+      "role": "ADC",
+      "country": "United States",
+      "accounts": [
+        "Levitate"
+      ]
+    },
+    {
+      "proName": "Sneezes",
+      "team": "Blue Otter",
+      "role": "Coach",
+      "country": "United States",
+      "accounts": [
+        "Sneezes"
+      ]
+    },
+    {
+      "proName": "Munchy",
+      "team": "Blue Otter",
+      "role": "Jungle",
+      "country": "Canada",
+      "accounts": [
+        "Janan",
+        "Munchy"
+      ]
+    },
+    {
+      "proName": "Vulkzen",
+      "team": "Blue Otter",
+      "role": "Manager",
+      "country": "United States",
+      "accounts": [
+        "Vulkzen"
+      ]
+    },
+    {
+      "proName": "Stratospanda",
+      "team": "Blue Otter Europe",
+      "role": "ADC",
+      "country": "Norway",
+      "accounts": [
+        "Stratos",
+        "Stratospanda"
+      ]
+    },
+    {
+      "proName": "ThinUnclePhil",
+      "team": "Blue Otter Europe",
+      "role": "Coach",
+      "country": "North Macedonia",
+      "accounts": [
+        "ThinUnclePhil"
+      ]
+    },
+    {
+      "proName": "Trez",
+      "team": "Blue Otter Europe",
+      "role": "Jungle",
+      "country": "",
+      "accounts": [
+        "CatGirlTrez",
+        "Trez"
+      ]
+    },
+    {
+      "proName": "TIFA",
+      "team": "Blue Otter Europe",
+      "role": "Mid",
+      "country": "Kazakhstan",
+      "accounts": [
+        "TIFA"
+      ]
+    },
+    {
+      "proName": "Virtuosa",
+      "team": "Blue Otter Europe",
+      "role": "Support",
+      "country": "United States",
+      "accounts": [
+        "Heloisia",
+        "Virtuosa"
+      ]
+    },
+    {
+      "proName": "Nunti",
+      "team": "BlueWhites",
+      "role": "ADC",
+      "country": "Finland",
+      "accounts": [
+        "Nunti"
+      ]
+    },
+    {
+      "proName": "Lari",
+      "team": "BlueWhites",
+      "role": "Mid",
+      "country": "Finland",
+      "accounts": [
+        "Lari"
+      ]
+    },
+    {
+      "proName": "Sammey",
+      "team": "BlueWhites",
+      "role": "Support",
+      "country": "Finland",
+      "accounts": [
+        "Sammey"
+      ]
+    },
+    {
+      "proName": "Anto",
+      "team": "BlueWhites",
+      "role": "Top",
+      "country": "Finland",
+      "accounts": [
+        "Anto"
       ]
     },
     {
@@ -2289,21 +1769,21 @@
       ]
     },
     {
-      "proName": "Strova",
-      "team": "Carolina Reapers",
-      "role": "Coach",
-      "country": "United States",
-      "accounts": [
-        "Strova"
-      ]
-    },
-    {
       "proName": "Pessoa",
       "team": "Carolina Reapers",
       "role": "Coach",
       "country": "United States",
       "accounts": [
         "Pessoa"
+      ]
+    },
+    {
+      "proName": "Strova",
+      "team": "Carolina Reapers",
+      "role": "Coach",
+      "country": "United States",
+      "accounts": [
+        "Strova"
       ]
     },
     {
@@ -2440,15 +1920,6 @@
       ]
     },
     {
-      "proName": "Mara",
-      "team": "CITA Kaizen",
-      "role": "Manager",
-      "country": "Czech Republic",
-      "accounts": [
-        "Mara"
-      ]
-    },
-    {
       "proName": "Matyzchaty",
       "team": "CITA Kaizen",
       "role": "Manager",
@@ -2458,12 +1929,12 @@
       ]
     },
     {
-      "proName": "Ophelia",
+      "proName": "Mara",
       "team": "CITA Kaizen",
-      "role": "Mid",
-      "country": "South Korea",
+      "role": "Manager",
+      "country": "Czech Republic",
       "accounts": [
-        "Ophelia"
+        "Mara"
       ]
     },
     {
@@ -2474,6 +1945,15 @@
       "accounts": [
         "DyEg0",
         "Dyego"
+      ]
+    },
+    {
+      "proName": "Ophelia",
+      "team": "CITA Kaizen",
+      "role": "Mid",
+      "country": "South Korea",
+      "accounts": [
+        "Ophelia"
       ]
     },
     {
@@ -2707,21 +2187,21 @@
       "accounts": []
     },
     {
-      "proName": "Jukes",
-      "team": "Cloud9",
-      "role": "Streamer",
-      "country": "Brazil",
-      "accounts": [
-        "Jukes"
-      ]
-    },
-    {
       "proName": "Meteos",
       "team": "Cloud9",
       "role": "Streamer",
       "country": "United States",
       "accounts": [
         "Meteos"
+      ]
+    },
+    {
+      "proName": "Jukes",
+      "team": "Cloud9",
+      "role": "Streamer",
+      "country": "Brazil",
+      "accounts": [
+        "Jukes"
       ]
     },
     {
@@ -3052,6 +2532,70 @@
       ]
     },
     {
+      "proName": "BanaBeer",
+      "team": "Croatian Flair x RLX",
+      "role": "Jungle",
+      "country": "Russia",
+      "accounts": [
+        "BanaBeer",
+        "MrBanaBeer"
+      ]
+    },
+    {
+      "proName": "CROmpir",
+      "team": "Croatian Flair x RLX",
+      "role": "Mid",
+      "country": "Croatia",
+      "accounts": [
+        "CROmpir"
+      ]
+    },
+    {
+      "proName": "Dova",
+      "team": "Croatian Flair x RLX",
+      "role": "Top",
+      "country": "Switzerland",
+      "accounts": [
+        "Dova"
+      ]
+    },
+    {
+      "proName": "Nardoš",
+      "team": "Cryptova",
+      "role": "Manager",
+      "country": "Czech Republic",
+      "accounts": [
+        "Nardoš"
+      ]
+    },
+    {
+      "proName": "Schow",
+      "team": "Crystal Rose (French Team)",
+      "role": "ADC",
+      "country": "Denmark",
+      "accounts": [
+        "Schow"
+      ]
+    },
+    {
+      "proName": "Druk",
+      "team": "Crystal Rose (French Team)",
+      "role": "Coach",
+      "country": "Italy",
+      "accounts": [
+        "Druk"
+      ]
+    },
+    {
+      "proName": "Syklash",
+      "team": "Crystal Rose (French Team)",
+      "role": "Coach",
+      "country": "Portugal",
+      "accounts": [
+        "Syklash"
+      ]
+    },
+    {
       "proName": "1Jiang",
       "team": "CTBC Flying Oyster",
       "role": "Top",
@@ -3066,53 +2610,6 @@
       "role": "Streamer",
       "country": "Syria",
       "accounts": []
-    },
-    {
-      "proName": "Chakroun",
-      "team": "Disruptors",
-      "role": "Top",
-      "country": "Tunisia",
-      "accounts": [
-        "Chakroun"
-      ]
-    },
-    {
-      "proName": "Dreilix",
-      "team": "DKB XPERION NXT",
-      "role": "ADC",
-      "country": "Germany",
-      "accounts": [
-        "Dreilix"
-      ]
-    },
-    {
-      "proName": "Techoteco",
-      "team": "DKB XPERION NXT",
-      "role": "Jungle",
-      "country": "",
-      "accounts": [
-        "Techoteco"
-      ]
-    },
-    {
-      "proName": "Honest",
-      "team": "DKB XPERION NXT",
-      "role": "Mid",
-      "country": "Germany",
-      "accounts": [
-        "H0NEST",
-        "Honest"
-      ]
-    },
-    {
-      "proName": "Flamer",
-      "team": "DKB XPERION NXT",
-      "role": "Top",
-      "country": "Germany",
-      "accounts": [
-        "FL4MER",
-        "Flamer"
-      ]
     },
     {
       "proName": "Rashiro",
@@ -3312,69 +2809,6 @@
       ]
     },
     {
-      "proName": "Kaihua",
-      "team": "Docta Esports Club",
-      "role": "ADC",
-      "country": "Chile",
-      "accounts": [
-        "Kaihua"
-      ]
-    },
-    {
-      "proName": "Principe",
-      "team": "Docta Esports Club",
-      "role": "Coach",
-      "country": "Argentina",
-      "accounts": [
-        "Principe"
-      ]
-    },
-    {
-      "proName": "Heartless",
-      "team": "Docta Esports Club",
-      "role": "Coach",
-      "country": "Argentina",
-      "accounts": [
-        "Heartless"
-      ]
-    },
-    {
-      "proName": "Relaxaz",
-      "team": "Docta Esports Club",
-      "role": "Jungle",
-      "country": "Argentina",
-      "accounts": [
-        "Relaxaz"
-      ]
-    },
-    {
-      "proName": "Sainz",
-      "team": "Docta Esports Club",
-      "role": "Jungle",
-      "country": "Argentina",
-      "accounts": [
-        "Sainz"
-      ]
-    },
-    {
-      "proName": "Yasek",
-      "team": "Docta Esports Club",
-      "role": "Mid",
-      "country": "Chile",
-      "accounts": [
-        "Yasek"
-      ]
-    },
-    {
-      "proName": "Remixer",
-      "team": "Docta Esports Club",
-      "role": "Top",
-      "country": "Argentina",
-      "accounts": [
-        "Remixer"
-      ]
-    },
-    {
       "proName": "Hoshi",
       "team": "Docta Liberty",
       "role": "ADC",
@@ -3506,44 +2940,6 @@
         "Dcoy",
         "Dec0y",
         "Decoy1"
-      ]
-    },
-    {
-      "proName": "Wixxi",
-      "team": "Dorado Gaming Black",
-      "role": "ADC",
-      "country": "United States",
-      "accounts": [
-        "Wixxi"
-      ]
-    },
-    {
-      "proName": "XiaoDanny",
-      "team": "Dorado Gaming Black",
-      "role": "Mid",
-      "country": "United States",
-      "accounts": [
-        "XiaoDanny"
-      ]
-    },
-    {
-      "proName": "Keel",
-      "team": "Dorado Gaming Black",
-      "role": "Support",
-      "country": "United States",
-      "accounts": [
-        "Frostynomad",
-        "Keel"
-      ]
-    },
-    {
-      "proName": "Jenkins",
-      "team": "Dorado Gaming Black",
-      "role": "Top",
-      "country": "United States",
-      "accounts": [
-        "BobJenkins",
-        "Jenkins"
       ]
     },
     {
@@ -3877,15 +3273,6 @@
       ]
     },
     {
-      "proName": "Xeliyi",
-      "team": "Dynasty",
-      "role": "ADC",
-      "country": "Belgium",
-      "accounts": [
-        "Xeliyi"
-      ]
-    },
-    {
       "proName": "M0NK",
       "team": "Dynasty",
       "role": "ADC",
@@ -3899,21 +3286,21 @@
       ]
     },
     {
+      "proName": "Xeliyi",
+      "team": "Dynasty",
+      "role": "ADC",
+      "country": "Belgium",
+      "accounts": [
+        "Xeliyi"
+      ]
+    },
+    {
       "proName": "FRANZIZKUZ",
       "team": "Dynasty",
       "role": "Coach",
       "country": "Belgium",
       "accounts": [
         "FRANZIZKUZ"
-      ]
-    },
-    {
-      "proName": "Watsky",
-      "team": "Dynasty",
-      "role": "Manager",
-      "country": "Netherlands",
-      "accounts": [
-        "Watsky"
       ]
     },
     {
@@ -3933,6 +3320,15 @@
       "accounts": [
         "Bangooie",
         "TheCooperMan"
+      ]
+    },
+    {
+      "proName": "Watsky",
+      "team": "Dynasty",
+      "role": "Manager",
+      "country": "Netherlands",
+      "accounts": [
+        "Watsky"
       ]
     },
     {
@@ -4047,15 +3443,6 @@
       "accounts": [
         "Palkia",
         "Parukia"
-      ]
-    },
-    {
-      "proName": "Zdz",
-      "team": "EDward Gaming",
-      "role": "Top",
-      "country": "China",
-      "accounts": [
-        "Zdz"
       ]
     },
     {
@@ -4186,21 +3573,21 @@
       ]
     },
     {
-      "proName": "Notiko",
-      "team": "Eintracht Frankfurt",
-      "role": "ADC",
-      "country": "Germany",
-      "accounts": [
-        "Notiko"
-      ]
-    },
-    {
       "proName": "Devn",
       "team": "Eintracht Frankfurt",
       "role": "ADC",
       "country": "Germany",
       "accounts": [
         "Devn"
+      ]
+    },
+    {
+      "proName": "Notiko",
+      "team": "Eintracht Frankfurt",
+      "role": "ADC",
+      "country": "Germany",
+      "accounts": [
+        "Notiko"
       ]
     },
     {
@@ -4447,6 +3834,15 @@
       ]
     },
     {
+      "proName": "Rhan",
+      "team": "Epic Avalanche",
+      "role": "Jungle",
+      "country": "Finland",
+      "accounts": [
+        "Rhan"
+      ]
+    },
+    {
       "proName": "Tatuy",
       "team": "Epic Avalanche",
       "role": "Jungle",
@@ -4457,15 +3853,6 @@
         "Rauhantuomari",
         "Tatuy",
         "Vuorineuvos"
-      ]
-    },
-    {
-      "proName": "Rhan",
-      "team": "Epic Avalanche",
-      "role": "Jungle",
-      "country": "Finland",
-      "accounts": [
-        "Rhan"
       ]
     },
     {
@@ -4981,6 +4368,15 @@
       ]
     },
     {
+      "proName": "Heartless",
+      "team": "Farenvehn Fem",
+      "role": "Coach",
+      "country": "Argentina",
+      "accounts": [
+        "Heartless"
+      ]
+    },
+    {
       "proName": "Dory",
       "team": "Farenvehn Fem",
       "role": "Jungle",
@@ -5384,15 +4780,6 @@
       ]
     },
     {
-      "proName": "Thinkcard",
-      "team": "FlyQuest",
-      "role": "Coach",
-      "country": "United States",
-      "accounts": [
-        "Thinkcard"
-      ]
-    },
-    {
       "proName": "LS",
       "team": "FlyQuest",
       "role": "Coach",
@@ -5401,6 +4788,15 @@
         "Imls",
         "LastShadow",
         "LS"
+      ]
+    },
+    {
+      "proName": "Thinkcard",
+      "team": "FlyQuest",
+      "role": "Coach",
+      "country": "United States",
+      "accounts": [
+        "Thinkcard"
       ]
     },
     {
@@ -5692,21 +5088,21 @@
       ]
     },
     {
-      "proName": "Chrislai",
-      "team": "Frites Esports Club",
-      "role": "Coach",
-      "country": "Austria",
-      "accounts": [
-        "Chrislai"
-      ]
-    },
-    {
       "proName": "Vil",
       "team": "Frites Esports Club",
       "role": "Coach",
       "country": "Poland",
       "accounts": [
         "Vil"
+      ]
+    },
+    {
+      "proName": "Chrislai",
+      "team": "Frites Esports Club",
+      "role": "Coach",
+      "country": "Austria",
+      "accounts": [
+        "Chrislai"
       ]
     },
     {
@@ -6123,13 +5519,12 @@
       ]
     },
     {
-      "proName": "Kesha",
+      "proName": "Caltys",
       "team": "G2 Esports",
       "role": "Streamer",
       "country": "Sweden",
       "accounts": [
-        "Kesha",
-        "KeshaEUW"
+        "Caltys"
       ]
     },
     {
@@ -6147,6 +5542,16 @@
       "accounts": [
         "Trayt0n",
         "Trayton"
+      ]
+    },
+    {
+      "proName": "Kesha",
+      "team": "G2 Esports",
+      "role": "Streamer",
+      "country": "Sweden",
+      "accounts": [
+        "Kesha",
+        "KeshaEUW"
       ]
     },
     {
@@ -6952,155 +6357,145 @@
       ]
     },
     {
+      "proName": "Samyy",
+      "team": "GM Gaming",
+      "role": "Owner",
+      "country": "Brazil",
+      "accounts": [
+        "Samyy"
+      ]
+    },
+    {
+      "proName": "Crush (Leonardo Braga)",
+      "team": "GM Gaming",
+      "role": "Top",
+      "country": "Brazil",
+      "accounts": [
+        "Crush"
+      ]
+    },
+    {
+      "proName": "Rharesh",
+      "team": "GMBLERS Esports",
+      "role": "ADC",
+      "country": "Italy",
+      "accounts": [
+        "Rharesh",
+        "Rharёsh"
+      ]
+    },
+    {
+      "proName": "Feed",
+      "team": "GMBLERS Esports",
+      "role": "Coach",
+      "country": "",
+      "accounts": [
+        "Feed"
+      ]
+    },
+    {
+      "proName": "Pyres",
+      "team": "GMBLERS Esports",
+      "role": "Manager",
+      "country": "Italy",
+      "accounts": [
+        "Pyres"
+      ]
+    },
+    {
+      "proName": "Aledice",
+      "team": "GMBLERS Esports",
+      "role": "Support",
+      "country": "Italy",
+      "accounts": [
+        "Aledice"
+      ]
+    },
+    {
+      "proName": "Darkchri",
+      "team": "GMBLERS Esports",
+      "role": "Support",
+      "country": "Italy",
+      "accounts": [
+        "Dakchri99",
+        "Darkchri",
+        "DarkChri99"
+      ]
+    },
+    {
+      "proName": "Strava",
+      "team": "GMBLERS Esports",
+      "role": "Top",
+      "country": "Italy",
+      "accounts": [
+        "Strava",
+        "Stravagante"
+      ]
+    },
+    {
+      "proName": "Smooth",
+      "team": "GnG Amazigh",
+      "role": "Caster",
+      "country": "France",
+      "accounts": [
+        "Smooth"
+      ]
+    },
+    {
+      "proName": "IHEBIC",
+      "team": "GnG Amazigh",
+      "role": "Support",
+      "country": "Tunisia",
+      "accounts": [
+        "IHEB1TCH",
+        "IHEBIC"
+      ]
+    },
+    {
+      "proName": "Tayron",
+      "team": "GnG Amazigh",
+      "role": "Top",
+      "country": "Turkey",
+      "accounts": [
+        "Tayron"
+      ]
+    },
+    {
+      "proName": "Strensh",
+      "team": "Golden Lions",
+      "role": "ADC",
+      "country": "Chile",
+      "accounts": [
+        "Strensh"
+      ]
+    },
+    {
+      "proName": "Principe",
+      "team": "Golden Lions",
+      "role": "Coach",
+      "country": "Argentina",
+      "accounts": [
+        "Principe"
+      ]
+    },
+    {
+      "proName": "Oddie",
+      "team": "Golden Lions",
+      "role": "Jungle",
+      "country": "Peru",
+      "accounts": [
+        "Oddie",
+        "Oddielan",
+        "TheOddOneBlack"
+      ]
+    },
+    {
       "proName": "1jw",
       "team": "Good Chi (MYSGID team)",
       "role": "Top",
       "country": "Malaysia",
       "accounts": [
         "1jw"
-      ]
-    },
-    {
-      "proName": "PeanutCoco",
-      "team": "Ground Zero Academy",
-      "role": "Support",
-      "country": "Taiwan",
-      "accounts": [
-        "PeanutCoco"
-      ]
-    },
-    {
-      "proName": "Sabisu",
-      "team": "Ground Zero Academy",
-      "role": "Top",
-      "country": "Taiwan",
-      "accounts": [
-        "Sabisu"
-      ]
-    },
-    {
-      "proName": "Magicpig",
-      "team": "Ground Zero Academy",
-      "role": "Top",
-      "country": "",
-      "accounts": [
-        "Magicpig"
-      ]
-    },
-    {
-      "proName": "Betty",
-      "team": "Ground Zero Gaming",
-      "role": "ADC",
-      "country": "Taiwan",
-      "accounts": [
-        "Betty",
-        "Betty206046",
-        "Doublered",
-        "Redred"
-      ]
-    },
-    {
-      "proName": "Vestion",
-      "team": "Ground Zero Gaming",
-      "role": "Caster",
-      "country": "New Zealand",
-      "accounts": [
-        "Vestion"
-      ]
-    },
-    {
-      "proName": "Skywalk",
-      "team": "Ground Zero Gaming",
-      "role": "Coach",
-      "country": "Hong Kong",
-      "accounts": [
-        "Skywalk"
-      ]
-    },
-    {
-      "proName": "Ratis",
-      "team": "Ground Zero Gaming",
-      "role": "Coach",
-      "country": "Taiwan",
-      "accounts": [
-        "Ratis"
-      ]
-    },
-    {
-      "proName": "Husha",
-      "team": "Ground Zero Gaming",
-      "role": "Jungle",
-      "country": "Taiwan",
-      "accounts": [
-        "Husha"
-      ]
-    },
-    {
-      "proName": "Uniboy",
-      "team": "Ground Zero Gaming",
-      "role": "Mid",
-      "country": "Taiwan",
-      "accounts": [
-        "Ubao",
-        "Uniboy",
-        "長的帥怎麼了"
-      ]
-    },
-    {
-      "proName": "Kaiwing",
-      "team": "Ground Zero Gaming",
-      "role": "Support",
-      "country": "Hong Kong",
-      "accounts": [
-        "Kaiwing"
-      ]
-    },
-    {
-      "proName": "MetroArcher",
-      "team": "Guinea Pink",
-      "role": "ADC",
-      "country": "Portugal",
-      "accounts": [
-        "MetroArcher"
-      ]
-    },
-    {
-      "proName": "Javy",
-      "team": "Guinea Pink",
-      "role": "Coach",
-      "country": "Spain",
-      "accounts": [
-        "Javy"
-      ]
-    },
-    {
-      "proName": "Fugu",
-      "team": "Guinea Pink",
-      "role": "Top",
-      "country": "Spain",
-      "accounts": [
-        "Fugu",
-        "OGFugu"
-      ]
-    },
-    {
-      "proName": "Teddy",
-      "team": "HANJIN BRION",
-      "role": "ADC",
-      "country": "South Korea",
-      "accounts": [
-        "Teddy"
-      ]
-    },
-    {
-      "proName": "Ssong",
-      "team": "HANJIN BRION",
-      "role": "Coach",
-      "country": "South Korea",
-      "accounts": [
-        "FantasticSong",
-        "Song",
-        "Ssong"
       ]
     },
     {
@@ -7627,21 +7022,21 @@
       ]
     },
     {
-      "proName": "Cristo",
-      "team": "HMBLE",
-      "role": "Coach",
-      "country": "Italy",
-      "accounts": [
-        "Cristo"
-      ]
-    },
-    {
       "proName": "Spale",
       "team": "HMBLE",
       "role": "Coach",
       "country": "Serbia",
       "accounts": [
         "Spale"
+      ]
+    },
+    {
+      "proName": "Cristo",
+      "team": "HMBLE",
+      "role": "Coach",
+      "country": "Italy",
+      "accounts": [
+        "Cristo"
       ]
     },
     {
@@ -8277,6 +7672,15 @@
       ]
     },
     {
+      "proName": "Zoom",
+      "team": "JD Gaming",
+      "role": "Coach",
+      "country": "China",
+      "accounts": [
+        "Zoom"
+      ]
+    },
+    {
       "proName": "Tabe",
       "team": "JD Gaming",
       "role": "Coach",
@@ -8284,15 +7688,6 @@
       "accounts": [
         "MikakoTabe",
         "Tabe"
-      ]
-    },
-    {
-      "proName": "Zoom",
-      "team": "JD Gaming",
-      "role": "Coach",
-      "country": "China",
-      "accounts": [
-        "Zoom"
       ]
     },
     {
@@ -8943,6 +8338,15 @@
       ]
     },
     {
+      "proName": "Shini",
+      "team": "Keyd Stars",
+      "role": "Coach",
+      "country": "Brazil",
+      "accounts": [
+        "Shini"
+      ]
+    },
+    {
       "proName": "Disamis",
       "team": "Keyd Stars",
       "role": "Jungle",
@@ -9126,6 +8530,15 @@
       ]
     },
     {
+      "proName": "Diaakc",
+      "team": "Kits Esports",
+      "role": "Top",
+      "country": "Peru",
+      "accounts": [
+        "Diaakc"
+      ]
+    },
+    {
       "proName": "Challenq",
       "team": "Kits Esports",
       "role": "Top",
@@ -9142,15 +8555,6 @@
       "accounts": [
         "Cacahuate",
         "Chanteur"
-      ]
-    },
-    {
-      "proName": "Diaakc",
-      "team": "Kits Esports",
-      "role": "Top",
-      "country": "Peru",
-      "accounts": [
-        "Diaakc"
       ]
     },
     {
@@ -9179,7 +8583,9 @@
       "team": "Kiwoom DRX",
       "role": "Coach",
       "country": "South Korea",
-      "accounts": []
+      "accounts": [
+        "Saroo"
+      ]
     },
     {
       "proName": "Lucid (Choi Yong-hyeok)",
@@ -9193,7 +8599,9 @@
       "team": "Kiwoom DRX",
       "role": "Manager",
       "country": "South Korea",
-      "accounts": []
+      "accounts": [
+        "Dopani"
+      ]
     },
     {
       "proName": "cCarter",
@@ -9207,42 +8615,54 @@
       "team": "Kiwoom DRX",
       "role": "Mid",
       "country": "South Korea",
-      "accounts": []
+      "accounts": [
+        "Scout"
+      ]
     },
     {
       "proName": "Duro",
       "team": "Kiwoom DRX",
       "role": "Support",
       "country": "South Korea",
-      "accounts": []
+      "accounts": [
+        "Duro"
+      ]
     },
     {
       "proName": "Haetae",
       "team": "Kiwoom DRX",
       "role": "Top",
       "country": "South Korea",
-      "accounts": []
+      "accounts": [
+        "Haetae"
+      ]
     },
     {
       "proName": "Comfy",
       "team": "Kiwoom DRX Academy",
       "role": "ADC",
       "country": "South Korea",
-      "accounts": []
+      "accounts": [
+        "Comfy"
+      ]
     },
     {
       "proName": "Gyul",
       "team": "Kiwoom DRX Academy",
       "role": "Coach",
       "country": "South Korea",
-      "accounts": []
+      "accounts": [
+        "Gyul"
+      ]
     },
     {
       "proName": "Nerion",
       "team": "Kiwoom DRX Academy",
       "role": "Jungle",
       "country": "South Korea",
-      "accounts": []
+      "accounts": [
+        "Nerion"
+      ]
     },
     {
       "proName": "MINO (Kim Min-ho)",
@@ -9256,21 +8676,27 @@
       "team": "Kiwoom DRX Academy",
       "role": "Support",
       "country": "South Korea",
-      "accounts": []
+      "accounts": [
+        "Hayes"
+      ]
     },
     {
       "proName": "Jellly",
       "team": "Kiwoom DRX Academy",
       "role": "Top",
       "country": "South Korea",
-      "accounts": []
+      "accounts": [
+        "Jellly"
+      ]
     },
     {
       "proName": "LazyFeel",
       "team": "Kiwoom DRX Challengers",
       "role": "ADC",
       "country": "Vietnam",
-      "accounts": []
+      "accounts": [
+        "LazyFeel"
+      ]
     },
     {
       "proName": "Frozen (Kim Tae-il)",
@@ -9462,28 +8888,7 @@
       "accounts": []
     },
     {
-      "proName": "Weiwei",
-      "team": "LNG Esports",
-      "role": "Jungle",
-      "country": "China",
-      "accounts": []
-    },
-    {
-      "proName": "Nia (Zou Guang-Lu)",
-      "team": "LNG Esports",
-      "role": "Mid",
-      "country": "China",
-      "accounts": []
-    },
-    {
       "proName": "MISSING",
-      "team": "LNG Esports",
-      "role": "Support",
-      "country": "China",
-      "accounts": []
-    },
-    {
-      "proName": "Ycx",
       "team": "LNG Esports",
       "role": "Support",
       "country": "China",
@@ -9495,133 +8900,6 @@
       "role": "Top",
       "country": "China",
       "accounts": []
-    },
-    {
-      "proName": "Felopo",
-      "team": "Los Mapaches",
-      "role": "Top",
-      "country": "Chile",
-      "accounts": [
-        "Felopo"
-      ]
-    },
-    {
-      "proName": "Lynzu",
-      "team": "Lotus (North American Team)",
-      "role": "Coach",
-      "country": "United States",
-      "accounts": [
-        "Lynzu"
-      ]
-    },
-    {
-      "proName": "Shernfire",
-      "team": "Lotus (North American Team)",
-      "role": "Jungle",
-      "country": "Malaysia",
-      "accounts": [
-        "Shernfire"
-      ]
-    },
-    {
-      "proName": "Sinatra",
-      "team": "LOUD",
-      "role": "Jungle",
-      "country": "Brazil",
-      "accounts": [
-        "Sinatra"
-      ]
-    },
-    {
-      "proName": "Devious",
-      "team": "Lourdes University",
-      "role": "ADC",
-      "country": "United States",
-      "accounts": [
-        "Devious"
-      ]
-    },
-    {
-      "proName": "Ardyn",
-      "team": "Lourdes University",
-      "role": "Coach",
-      "country": "United States",
-      "accounts": [
-        "Ardyn"
-      ]
-    },
-    {
-      "proName": "Shinsei",
-      "team": "Lourdes University",
-      "role": "Mid",
-      "country": "United States",
-      "accounts": [
-        "Shinsei"
-      ]
-    },
-    {
-      "proName": "Duduhh",
-      "team": "LØS",
-      "role": "ADC",
-      "country": "Brazil",
-      "accounts": [
-        "Duduhh"
-      ]
-    },
-    {
-      "proName": "Neki",
-      "team": "LØS",
-      "role": "Coach",
-      "country": "Brazil",
-      "accounts": [
-        "Neki"
-      ]
-    },
-    {
-      "proName": "Enatron",
-      "team": "LØS",
-      "role": "Coach",
-      "country": "Greece",
-      "accounts": [
-        "Enatron"
-      ]
-    },
-    {
-      "proName": "Brandão",
-      "team": "LØS",
-      "role": "Coach",
-      "country": "Brazil",
-      "accounts": [
-        "Brandão",
-        "Self:Brandão"
-      ]
-    },
-    {
-      "proName": "Invokid",
-      "team": "LØS",
-      "role": "Coach",
-      "country": "Turkey",
-      "accounts": [
-        "Invokid"
-      ]
-    },
-    {
-      "proName": "Humi",
-      "team": "LØS Academy",
-      "role": "ADC",
-      "country": "Brazil",
-      "accounts": [
-        "Humi"
-      ]
-    },
-    {
-      "proName": "Moita",
-      "team": "LØS Academy",
-      "role": "Coach",
-      "country": "Brazil",
-      "accounts": [
-        "Moita"
-      ]
     },
     {
       "proName": "Saad",
@@ -9931,21 +9209,21 @@
       ]
     },
     {
-      "proName": "Zhayend",
-      "team": "LYON Academy",
-      "role": "Top",
-      "country": "Mexico",
-      "accounts": [
-        "Zhayend"
-      ]
-    },
-    {
       "proName": "Winder",
       "team": "LYON Academy",
       "role": "Top",
       "country": "Venezuela",
       "accounts": [
         "Winder"
+      ]
+    },
+    {
+      "proName": "Zhayend",
+      "team": "LYON Academy",
+      "role": "Top",
+      "country": "Mexico",
+      "accounts": [
+        "Zhayend"
       ]
     },
     {
@@ -11192,6 +10470,188 @@
       "accounts": [
         "NPC",
         "今はいいんだよ"
+      ]
+    },
+    {
+      "proName": "Hy (Phan Hoàng Huy)",
+      "team": "MVK Esports Academy",
+      "role": "Mid",
+      "country": "Vietnam",
+      "accounts": [
+        "Dogwkfwk",
+        "Hy",
+        "WishExburli"
+      ]
+    },
+    {
+      "proName": "Seany",
+      "team": "MVK Esports Academy",
+      "role": "Mid",
+      "country": "Vietnam",
+      "accounts": [
+        "Kiru",
+        "Naviah",
+        "Seany"
+      ]
+    },
+    {
+      "proName": "Callian",
+      "team": "MVK Esports Academy",
+      "role": "Support",
+      "country": "Vietnam",
+      "accounts": [
+        "Callian",
+        "Callin"
+      ]
+    },
+    {
+      "proName": "Steller",
+      "team": "MVK Esports Academy",
+      "role": "Top",
+      "country": "Vietnam",
+      "accounts": [
+        "Steller"
+      ]
+    },
+    {
+      "proName": "Supp Ins",
+      "team": "Myth Esports",
+      "role": "Coach",
+      "country": "Netherlands",
+      "accounts": [
+        "SuppIns"
+      ]
+    },
+    {
+      "proName": "Lotuss",
+      "team": "Myth Esports",
+      "role": "Jungle",
+      "country": "Serbia",
+      "accounts": [
+        "Lotus0",
+        "Lotus23",
+        "Lotuss"
+      ]
+    },
+    {
+      "proName": "Roo",
+      "team": "Myth Esports",
+      "role": "Support",
+      "country": "Germany",
+      "accounts": [
+        "Roo"
+      ]
+    },
+    {
+      "proName": "Panj",
+      "team": "Myth Esports",
+      "role": "Support",
+      "country": "Serbia",
+      "accounts": [
+        "Panj",
+        "Panj247"
+      ]
+    },
+    {
+      "proName": "PatkicaA",
+      "team": "Myth Esports",
+      "role": "Top",
+      "country": "Serbia",
+      "accounts": [
+        "Patkica",
+        "PatkicaA"
+      ]
+    },
+    {
+      "proName": "Sanchi",
+      "team": "Natus Vincere",
+      "role": "Analyst",
+      "country": "Poland",
+      "accounts": [
+        "Sanchi"
+      ]
+    },
+    {
+      "proName": "Xnapy",
+      "team": "Natus Vincere",
+      "role": "Caster",
+      "country": "Czech Republic",
+      "accounts": [
+        "Xnapy"
+      ]
+    },
+    {
+      "proName": "GotoOne",
+      "team": "Natus Vincere",
+      "role": "Coach",
+      "country": "France",
+      "accounts": [
+        "GotoOne"
+      ]
+    },
+    {
+      "proName": "TheRock",
+      "team": "Natus Vincere",
+      "role": "Coach",
+      "country": "Greece",
+      "accounts": [
+        "TheRock",
+        "TheRock7"
+      ]
+    },
+    {
+      "proName": "Rhilech",
+      "team": "Natus Vincere",
+      "role": "Jungle",
+      "country": "Turkey",
+      "accounts": [
+        "Rhilech"
+      ]
+    },
+    {
+      "proName": "Larssen",
+      "team": "Natus Vincere",
+      "role": "Mid",
+      "country": "Sweden",
+      "accounts": [
+        "Larssen"
+      ]
+    },
+    {
+      "proName": "Poby",
+      "team": "Natus Vincere",
+      "role": "Mid",
+      "country": "South Korea",
+      "accounts": [
+        "Poby"
+      ]
+    },
+    {
+      "proName": "Parus",
+      "team": "Natus Vincere",
+      "role": "Support",
+      "country": "Turkey",
+      "accounts": [
+        "Parus"
+      ]
+    },
+    {
+      "proName": "2Guns",
+      "team": "NCG Esports",
+      "role": "ADC",
+      "country": "Mexico",
+      "accounts": [
+        "2Guns"
+      ]
+    },
+    {
+      "proName": "Zzr (Carlos Dominguez)",
+      "team": "NCG Esports",
+      "role": "Jungle",
+      "country": "Mexico",
+      "accounts": [
+        "1996Zzr",
+        "Zzr"
       ]
     }
   ]

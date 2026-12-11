@@ -974,6 +974,17 @@
       "gruppe": "tage-fenster"
     },
     {
+      "name": "PUBLISH_INTERMEDIATE",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): der Snapshot-Publisher schreibt nach den Listen keinen Zwischenstand mehr, das Manifest kommt wie vor dem 11.12.2026 nur am Ende.",
+      "eingefuehrt": "2026-12-11",
+      "pruefen_ab": "2027-02-09",
+      "memory": [
+        "reference_snapshot_first_pattern"
+      ]
+    },
+    {
       "name": "RAN",
       "art": "eingabe",
       "dauer": "dauerhaft",

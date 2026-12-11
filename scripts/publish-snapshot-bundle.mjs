@@ -50,6 +50,12 @@
 //                           Vorlauf → Teil-Lauf: nur aktueller Patch × alle
 //                           Regionen, der Rest bleibt stehen.
 //   PUBLISH_PARTIAL_AUTO=0  Teil-Lauf aus, jeder Lauf mit Teiltag ist voll.
+//   PUBLISH_DETAIL_DEADLINE_MS / PUBLISH_HARD_DEADLINE_MS
+//                           Zeitbudget ab Prozessstart (Standard 7 h / 7 h 30,
+//                           scripts/lib/publish-progress.mjs): danach keine neuen
+//                           Detail-Abfragen bzw. zweiten Versuche mehr, Schluss-
+//                           Manifest statt 8-h-Abbruch durch systemd.
+//   PUBLISH_INTERMEDIATE=0  kein Zwischenstand nach den Listen (Notschalter).
 
 import { put } from '@vercel/blob';
 import pg from 'pg';
@@ -59,7 +65,12 @@ import {
   assembleDetailEntries, carryAllDetailEntries, carryKeysFor, detailTargetKeys, isPartialDetail,
   DETAIL_RETRY_BUDGET_MS,
 } from './lib/comps-detail-stock.mjs';
-import { openSync, closeSync, writeSync, readFileSync, existsSync, unlinkSync } from 'node:fs';
+import { openSync, closeSync, writeSync, readFileSync, existsSync, unlinkSync, writeFileSync, renameSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  runClock, orderedDetailPerms, intermediateBlocker, intermediateManifest, pickBase, manifestWriter, localCopyPath,
+  compMergesField, BUDGET_REASON,
+} from './lib/publish-progress.mjs';
 import { fileURLToPath } from 'node:url';
 import { isIsoDay, readDataEndHandoff, readPartialDayHandoff } from './lib/data-end-handoff.mjs';
 import { revalidateEdge } from './lib/revalidate-edge.mjs';
@@ -219,7 +230,59 @@ function releaseLock() {
 // Release on every exit path, including process.exit() and SIGTERM (systemd
 // stop). SIGKILL can't be caught -> the stale-PID check above reclaims it.
 process.on('exit', () => { if (lockAcquired) releaseLock(); });
-process.on('SIGTERM', () => process.exit(143));
+
+// Zeitbudget ab Prozessstart (systemd zaehlt TimeoutStartSec je Schritt neu,
+// gemessen 10.12.: Hauptprozess 11:41:27 → Abbruch 19:41:27 UTC).
+const PROCESS_START = Date.now();
+
+// EIN Schreiber fuer das Manifest (Zwischenstand + Schluss). SIGTERM wartet
+// ein laufendes Schreiben ab (hoechstens 60 s, TimeoutStopSec=120) und endet
+// wie bisher mit 143 — der Nachlauf (ExecStopPost) bleibt damit unveraendert.
+const MANIFEST_WRITER = manifestWriter(writeManifestBody);
+process.on('SIGTERM', () => {
+  const pending = MANIFEST_WRITER.pending();
+  if (!pending) process.exit(143);
+  console.log(`[${ts()}] SIGTERM: warte auf das laufende Manifest-Schreiben (hoechstens 60 s)`);
+  Promise.race([pending.catch(() => {}), new Promise(r => setTimeout(r, 60_000))])
+    .finally(() => process.exit(143));
+});
+
+const LOCAL_COPY = localCopyPath(process.env, existsSync);
+
+async function writeManifestBody(body, stage) {
+  const blob = await put('tft/manifest.json', body, {
+    access: 'public',
+    contentType: 'application/json',
+    token: TOKEN,
+    addRandomSuffix: false,
+    allowOverwrite: true,
+    // Manifest soll häufig revalidieren — 60s edge + 5min SWR.
+    cacheControlMaxAge: 60,
+  });
+  // Lokale Kopie NACH dem Hochladen: sie sagt „das ist live". Der naechste
+  // Lauf auf dieser Box nimmt sie, wenn der Speicher noch den Stand davor
+  // ausliefert (Falle Teil-Laeufe, publish-progress.mjs pickBase).
+  if (LOCAL_COPY) {
+    try {
+      const tmp = `${LOCAL_COPY}.${process.pid}.tmp`;
+      writeFileSync(tmp, body);
+      renameSync(tmp, LOCAL_COPY);
+    } catch (err) {
+      console.warn(`[${ts()}] lokale Manifest-Kopie (${stage}) nicht geschrieben: ${err?.message || err}`);
+    }
+  }
+  return blob;
+}
+
+function readLocalCopy() {
+  if (!LOCAL_COPY || !existsSync(LOCAL_COPY)) return null;
+  try {
+    return JSON.parse(readFileSync(LOCAL_COPY, 'utf8'));
+  } catch (err) {
+    console.warn(`[${ts()}] lokale Manifest-Kopie unlesbar: ${err?.message || err}`);
+    return null;
+  }
+}
 
 // Loads the currently-published manifest ONCE per run (memoized). Both the
 // patch-resolution fallback and the MERGE_MODE entry-merge read from this, so
@@ -238,6 +301,13 @@ async function loadOldManifest() {
     _oldManifest = null;
     _oldManifestFetchFailed = true;
     console.log(`[${ts()}] old-manifest fetch failed: ${err?.message || err}`);
+  }
+  if (_oldManifest) {
+    const picked = pickBase(_oldManifest, readLocalCopy());
+    if (picked.source === 'kopie') {
+      console.log(`[${ts()}] Manifest-Basis: lokale Kopie (${picked.manifest.writtenAt ?? picked.manifest.builtAt}) ist neuer als der Speicher (${_oldManifest.writtenAt ?? _oldManifest.builtAt})`);
+      _oldManifest = picked.manifest;
+    }
   }
   return _oldManifest;
 }
@@ -498,6 +568,30 @@ async function loadDbFingerprints() {
   } catch (err) {
     console.log(`[${ts()}] Patch-Fingerabdruecke nicht lesbar (${err?.message || err}) — keine Wiederverwendung`);
     return { fingerprints: {}, rows: [] };
+  } finally {
+    await client.end().catch(() => {});
+  }
+}
+
+// Comp-Zusammenlegungen des Sets fuers Manifest (publish-progress.mjs
+// compMergesField). null = nicht lesbar → Feld fehlt, die Seite liest die DB.
+async function loadCompMerges(set) {
+  const url = process.env.SUPABASE_DB_URL || process.env.DATABASE_URL;
+  if (!url || !Number.isInteger(set)) return null;
+  const client = guardPgClient(new pg.Client(supabaseClientOptions({
+    connectionString: encodePasswordInPgUrl(url),
+    statementMs: 30_000,
+    queryMs: 45_000,
+    connectionTimeoutMillis: 20_000,
+  })), { label: 'publish/comp-merges' });
+  try {
+    await client.connect();
+    await applySessionLimits(client, { statementMs: 30_000 });
+    const { rows } = await client.query('select patch_family, from_key, to_key from get_tft_comp_merges($1)', [set]);
+    return compMergesField(set, rows, (s) => createHash('sha256').update(s).digest('hex').slice(0, 16));
+  } catch (err) {
+    console.log(`[${ts()}] Comp-Zusammenlegungen nicht lesbar (${err?.message || err}) — Manifest ohne Zuordnung, die Seite liest sie aus der DB`);
+    return null;
   } finally {
     await client.end().catch(() => {});
   }
@@ -992,6 +1086,10 @@ async function main() {
   }
   const checkedSet = _siteSet ?? _boxSet;
   console.log(`[${ts()}] Set-Pruefung: ${checkedSet == null ? 'uebersprungen (Set unbekannt)' : `${_siteSet != null ? 'Seite' : 'Box'} Set ${checkedSet}, Patch ${patches.current} — ok`}`);
+  // Zuordnung, mit der die Routen in diesem Lauf rechnen (build-comp-merges
+  // lief als ExecStartPre davor). Geht in Zwischenstand und Schluss-Manifest.
+  const compMerges = DRY_RUN ? null : await loadCompMerges(checkedSet);
+  if (compMerges) console.log(`[${ts()}] Comp-Zusammenlegungen Set ${compMerges.set}: ${compMerges.rows.length} (Kennung ${compMerges.hash})`);
 
   // Nur im Voll-Lauf: ein Teil-Lauf (MERGE) behaelt ohnehin die Basis.
   const tryReuse = (endpoint, perm) => {
@@ -1044,6 +1142,9 @@ async function main() {
     }
   }
 
+  const clock = runClock({ start: PROCESS_START });
+  // Wegen Zeitbudget nicht versucht: weder Versuch noch Fehler (Vorlauf bleibt).
+  let totalBudget = 0;
   const manifestEntries = {};
   // Pro-Endpoint-Abdeckung: ein Gesamt-Fehlerquotient allein kann verbergen,
   // dass ein ganzer Endpoint komplett ausgefallen ist (z.B. alle 108 comps-
@@ -1095,6 +1196,8 @@ async function main() {
       perms,
       async (perm) => {
         if (driftWatch.stopped) return { skipped: true, reason: 'drift-stop' };
+        // Harte Grenze: lieber den Vorlauf tragen als vom 8-h-Abbruch alles verlieren.
+        if (!clock.hardOpen()) return { budget: true };
         const r = await (tryReuse(endpoint, perm) ?? publishPermutation(endpoint, spec.apiPath, perm, patches));
         driftWatch.note(perm.patch, r);
         return r;
@@ -1112,6 +1215,7 @@ async function main() {
     let endpointEmpty = 0;
     let endpointDrift = 0;
     let endpointOptionalErrors = 0;
+    let endpointBudget = 0;
     for (let i = 0; i < results.length; i++) {
       const r = results[i];
       const p = perms[i];
@@ -1119,6 +1223,18 @@ async function main() {
         manifestEntries[r.key] = r.entry;
         totalReused++;
         endpointOk++;
+        continue;
+      }
+      if (r?.budget) {
+        // Zeitbudget: Vorlauf-Eintrag tragen, kein Fehler, kein zweiter Versuch.
+        totalBudget++;
+        endpointBudget++;
+        const carryPatch = resolvePermPatch(p, patches);
+        const carryKey = carryPatch ? snapshotKey(endpoint, { ...p, patch: carryPatch }) : null;
+        if (carryKey && baseEntries[carryKey] && !manifestEntries[carryKey]) {
+          manifestEntries[carryKey] = baseEntries[carryKey];
+          totalCarried++;
+        }
         continue;
       }
       if (r?.error) {
@@ -1155,8 +1271,39 @@ async function main() {
       }
     }
     const dt = ((Date.now() - t0) / 1000).toFixed(1);
-    endpointStats[endpoint] = { ok: endpointOk, total: perms.length, empty: endpointEmpty, optionalErrors: endpointOptionalErrors };
-    console.log(`[${ts()}] ${endpoint}: ${endpointOk}/${perms.length} ok in ${dt}s${endpointDrift ? `, ${endpointDrift} wegen Patch-Abweichung verworfen` : ''}`);
+    endpointStats[endpoint] = { ok: endpointOk, total: perms.length - endpointBudget, empty: endpointEmpty, optionalErrors: endpointOptionalErrors };
+    console.log(`[${ts()}] ${endpoint}: ${endpointOk}/${perms.length} ok in ${dt}s${endpointDrift ? `, ${endpointDrift} wegen Patch-Abweichung verworfen` : ''}${endpointBudget ? `, ${endpointBudget} ohne Versuch (Zeitbudget, Vorlauf getragen)` : ''}`);
+  }
+
+  // Zwischenstand nach den Listen (Welle 1, 11.12.2026): die neuen Listen
+  // sind dann sichtbar, auch wenn die Detail-Welle spaeter abbricht. Kopfwerte
+  // der Basis bleiben, entfernt wird nur im Schluss-Manifest.
+  if (process.env.PUBLISH_INTERMEDIATE !== '0') {
+    const listBase = MERGE_MODE ? await loadOldManifest() : replaceBase;
+    const blocker = intermediateBlocker({
+      base: listBase,
+      runPatches: patches,
+      dataEnd: DATA_END,
+      uploaded: totalUploaded,
+      gauged: totalUploaded + totalSkipped + totalErrors - totalEmpty,
+      deadEndpoints: deadEndpointNames(endpointStats),
+      flags: { dryRun: DRY_RUN, endpointFilter: ENDPOINT_FILTER, listingOnly: LISTING_ONLY },
+    });
+    if (blocker) {
+      console.log(`[${ts()}] Zwischenstand Listen: nicht geschrieben (${blocker})`);
+    } else {
+      const mid = intermediateManifest(listBase, manifestEntries, { stage: 'lists', at: ts(), runId: RUN_ID });
+      // Zuordnung dieses Laufs (logic-flow-critic: mit der neuen steigt die
+      // Trefferquote, mit der alten sinkt sie). Nicht lesbar → die der Basis.
+      if (compMerges) mid.compMerges = compMerges;
+      const body = JSON.stringify(mid);
+      try {
+        await MANIFEST_WRITER.write(body, 'lists');
+        console.log(`[${ts()}] Zwischenstand Listen geschrieben (${Buffer.byteLength(body)} B, ${Object.keys(mid.entries).length} Eintraege, davon ${Object.keys(manifestEntries).length} aus diesem Lauf; Endtag ${mid.dataThrough ?? '—'} bleibt bis zum Schluss)`);
+      } catch (err) {
+        console.warn(`[${ts()}] Zwischenstand Listen: Schreiben gescheitert (${err?.message || err}) — der Lauf geht weiter`);
+      }
+    }
   }
 
   // Phase 2: Comp-Detail-Vorrat je Familie der Standardliste (SEO-Plan
@@ -1179,33 +1326,26 @@ async function main() {
       }
       console.log(`[${ts()}] ✗ comps-detail: keine Ziele — ${Object.keys(carriedAll).length} Eintraege des Vorlaufs weitergetragen`);
     } else {
-      const detailPerms = [];
-      for (const t of targets) {
-        for (const patch of DETAIL_PATCHES) {
-          for (const region of DETAIL_REGIONS) {
-            for (const days of DETAIL_DAYS) {
-              for (const bucket of DETAIL_BUCKETS) {
-                if (PARTIAL_RUN && !isPartialRunPerm({ patch, region })) continue;
-                detailPerms.push({
-                  patch, region, days, bucket,
-                  // Fix: NICHT compsMinGames(days). Der Detail-Key kodiert
-                  // minGames nicht, die Page fragt aber mit 30 — mit 490
-                  // publiziert lieferte der Snapshot eine andere
-                  // Family-Aggregation als der Live-Pfad.
-                  minGames: DETAIL_MIN_GAMES,
-                  slug: t.slug,
-                  family: t.family,
-                });
-              }
-            }
-          }
-        }
-      }
-      console.log(`[${ts()}] comps-detail: ${targets.length} Ziele (${source}) × ${detailPerms.length / targets.length} Achsen = ${detailPerms.length} Permutationen`);
+      // Achse fuer Achse, 3 Tage/alle Raenge zuerst (publish-progress.mjs):
+      // bricht das Zeitbudget die Welle ab, ist die meistgefragte Achse fertig.
+      // minGames: NICHT compsMinGames(days). Der Detail-Key kodiert minGames
+      // nicht, die Page fragt aber mit 30 — mit 490 publiziert lieferte der
+      // Snapshot eine andere Family-Aggregation als der Live-Pfad.
+      const detailPerms = orderedDetailPerms(targets, {
+        patches: DETAIL_PATCHES,
+        regions: DETAIL_REGIONS,
+        days: DETAIL_DAYS,
+        buckets: DETAIL_BUCKETS,
+        minGames: DETAIL_MIN_GAMES,
+        keep: (axis) => !PARTIAL_RUN || isPartialRunPerm(axis),
+      });
+      console.log(`[${ts()}] comps-detail: ${targets.length} Ziele (${source}) × ${detailPerms.length / targets.length} Achsen = ${detailPerms.length} Permutationen, neue Abfragen bis ${new Date(clock.detailStopAt).toISOString()}`);
 
       const results = await processWithConcurrency(
         detailPerms,
-        (perm) => publishDetailPermutation(perm, patches),
+        (perm) => (clock.detailOpen()
+          ? publishDetailPermutation(perm, patches)
+          : { skipped: true, reason: BUDGET_REASON }),
         CONCURRENCY,
       );
 
@@ -1218,7 +1358,7 @@ async function main() {
       const retryIdx = results.map((r, i) => (r?.entry?.partial ? i : -1)).filter(i => i >= 0);
       if (retryIdx.length > 0) {
         console.log(`[${ts()}] comps-detail: ${retryIdx.length} lueckenhafte Staende — zweiter Versuch`);
-        const retryUntil = Date.now() + DETAIL_RETRY_BUDGET_MS;
+        const retryUntil = clock.until(DETAIL_RETRY_BUDGET_MS);
         const again = await processWithConcurrency(
           retryIdx.map(i => detailPerms[i]),
           (perm) => (Date.now() < retryUntil
@@ -1237,10 +1377,20 @@ async function main() {
 
       let detailOk = 0;
       let detailPartial = 0;
+      let detailBudget = 0;
       const outcomes = [];
       for (let i = 0; i < results.length; i++) {
         const r = results[i];
         const p = detailPerms[i];
+        if (r?.reason === BUDGET_REASON) {
+          // Nicht versucht: Vorlauf tragen wie bei einem Fehler, aber weder
+          // Versuch noch Fehler (sonst kippte die 2-%-Regel jeden langen Tag).
+          detailBudget++;
+          totalBudget++;
+          const carryPatch = resolvePermPatch(p, patches);
+          if (carryPatch) outcomes.push({ error: true, carryKeys: carryKeysFor(p, carryPatch) });
+          continue;
+        }
         if (r?.error) {
           totalErrors++;
           console.log(`  ✗ comps-detail ${p.slug}/${p.patch}/${p.region}/${p.days}d/${p.bucket}: ${r.error}`);
@@ -1270,8 +1420,11 @@ async function main() {
       for (const [k, e] of Object.entries(entries)) manifestEntries[k] = e;
       totalCarried += carried;
       const dDt = ((Date.now() - dT0) / 1000).toFixed(1);
-      endpointStats['comps-detail'] = { ok: detailOk, total: detailPerms.length };
+      endpointStats['comps-detail'] = { ok: detailOk, total: detailPerms.length - detailBudget };
       console.log(`[${ts()}] comps-detail: ${detailOk}/${detailPerms.length} ok (${detailPartial} lueckenhaft), ${Object.keys(entries).length} Manifest-Eintraege, ${carried} weitergetragen, in ${dDt}s`);
+      if (detailBudget > 0) {
+        console.log(`[${ts()}] comps-detail: ${detailBudget} Abfragen wegen Zeitbudget nicht versucht — Vorlauf getragen, Schluss-Manifest folgt`);
+      }
     }
   }
 
@@ -1281,7 +1434,7 @@ async function main() {
   // Liste dort als Erfolg zaehlt. Hoechstens LIST_RETRY_BUDGET_MS lang.
   if (listFailures.length > 0) {
     const rT0 = Date.now();
-    const retryUntil = rT0 + LIST_RETRY_BUDGET_MS;
+    const retryUntil = clock.until(LIST_RETRY_BUDGET_MS);
     console.log(`[${ts()}] === Listen: ${listFailures.length} fehlgeschlagen — zweiter Versuch ===`);
     const again = await processWithConcurrency(
       listFailures,
@@ -1348,9 +1501,26 @@ async function main() {
   // MERGE_MODE: published keys overlay the preserved base (new wins key-genau).
   // REPLACE: only this run's keys -> prunes stale keys.
   const finalEntries = keepBase ? { ...baseEntries, ...manifestEntries } : manifestEntries;
+  // Zuordnung im Lauf geaendert (z. B. build-comp-merges von Hand)? Melden,
+  // der Stand vom Laufbeginn bleibt — mit ihm wurde das meiste gerechnet.
+  if (compMerges && !DRY_RUN) {
+    const again = await loadCompMerges(compMerges.set);
+    if (again && again.hash !== compMerges.hash) {
+      console.warn(`[${ts()}] Comp-Zusammenlegungen haben sich im Lauf geaendert (${compMerges.hash} → ${again.hash}) — Manifest traegt den Stand vom Laufbeginn`);
+    }
+  }
+  const builtAt = ts();
   const manifest = {
     version: 'v1',
-    builtAt: ts(),
+    builtAt,
+    // Stufe + Schreibzeit (Welle 1): Zwischenstaende tragen 'lists' und die
+    // Bauzeit der Basis, nur der Schluss stellt Bauzeit und Endtag um.
+    stage: 'final',
+    writtenAt: builtAt,
+    runId: RUN_ID,
+    ...(totalBudget > 0 ? { budgetSkipped: totalBudget } : {}),
+    // Fehlt = Zuordnung nicht lesbar → die Seite liest sie aus der DB.
+    ...(compMerges ? { compMerges } : {}),
     patches,
     // Fingerabdruecke fuer die Wiederverwendung im naechsten Lauf. Ein
     // Teil-Lauf hat die Patches auf die Basis gepinnt und uebernimmt deren
@@ -1385,15 +1555,7 @@ async function main() {
     ? `${Object.keys(finalEntries).length} entries (merged: ${Object.keys(baseEntries).length} base + ${Object.keys(manifestEntries).length} new)`
     : `${Object.keys(finalEntries).length} entries (full replace, davon ${totalCarried} carry-over aus dem Vorlauf)`;
   if (!DRY_RUN) {
-    const manifestBlob = await put('tft/manifest.json', manifestBody, {
-      access: 'public',
-      contentType: 'application/json',
-      token: TOKEN,
-      addRandomSuffix: false,
-      allowOverwrite: true,
-      // Manifest soll häufig revalidieren — 60s edge + 5min SWR.
-      cacheControlMaxAge: 60,
-    });
+    const manifestBlob = await MANIFEST_WRITER.write(manifestBody, 'final');
     console.log(`[${ts()}] Manifest: ${manifestBlob.url} (${Buffer.byteLength(manifestBody)} B, ${entryCountMsg})`);
     console.log(`[${ts()}] >>> Set SNAPSHOT_MANIFEST_URL=${manifestBlob.url} in Vercel + .env.local <<<`);
     // Edge-Cache erst NACH dem Manifest leeren (Plan Teil 3): sonst rechnete
@@ -1406,7 +1568,7 @@ async function main() {
     console.log(`[${ts()}] DRY-RUN: manifest would contain ${entryCountMsg} (${Buffer.byteLength(manifestBody)} B)`);
   }
 
-  console.log(`[${ts()}] DONE: uploaded=${totalUploaded}, reused=${totalReused}, skipped=${totalSkipped}, errors=${totalErrors}, optionalErrors=${totalOptionalErrors}, totalBytes=${(totalBytes / 1024 / 1024).toFixed(2)} MB`);
+  console.log(`[${ts()}] DONE: uploaded=${totalUploaded}, reused=${totalReused}, skipped=${totalSkipped}, errors=${totalErrors}, optionalErrors=${totalOptionalErrors}, zeitbudget=${totalBudget}, totalBytes=${(totalBytes / 1024 / 1024).toFixed(2)} MB`);
   const fst = fetchStats(_fetchMs);
   if (fst) {
     console.log(`[${ts()}] Abrufzeiten eigene Routen: n=${fst.n}, Median ${fst.p50} ms, p90 ${fst.p90} ms, `

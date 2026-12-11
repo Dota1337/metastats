@@ -245,8 +245,8 @@ const KNOWN_COPIES = new Set([
   // liest gezielt nur BLOB_READ_WRITE_TOKEN, erste Zeile gewinnt — kein allgemeines Einlesen
   'scripts/mirror-tft-icons.mjs',
   // oeffentlicher Name loadEnv der Vertragspruefung (eigene Leseweise: eingerueckte
-  // Kommentare); Umbau zusammen mit der Aufteilung von contracts.mjs
-  'scripts/lib/contracts.mjs',
+  // Kommentare); seit der Aufteilung (11.12.2026) in contracts/core.mjs
+  'scripts/lib/contracts/core.mjs',
 ]);
 
 const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1');

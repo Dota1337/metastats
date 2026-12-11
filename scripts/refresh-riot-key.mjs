@@ -16,8 +16,12 @@
 //
 // Usage:
 //   node scripts/refresh-riot-key.mjs
-//   node scripts/refresh-riot-key.mjs --skip-deploy # don't trigger a deploy
-//   node scripts/refresh-riot-key.mjs --skip-box    # don't touch the Hetzner box
+//   node scripts/refresh-riot-key.mjs --skip-deploy   # don't trigger a deploy
+//   node scripts/refresh-riot-key.mjs --skip-box      # don't touch the Hetzner box
+//   node scripts/refresh-riot-key.mjs --validate-only # nur pruefen, nichts verteilen
+//
+// Exit-Codes: 0 ok · 2 Schluessel abgelehnt oder unbekannter Schalter ·
+// 75 Riot voruebergehend nicht pruefbar (429/5xx/Netz) · 1 sonst.
 
 import { spawnSync } from 'node:child_process';
 import { request as httpsRequest } from 'node:https';
@@ -26,9 +30,9 @@ import sodium from 'libsodium-wrappers';
 import { createVercelDeploy, acquireLock, PROD_DOMAIN } from './lib/vercel-deploy.mjs';
 import { probeLive } from './lib/live-probe.mjs';
 import { readEnvObject } from './lib/env-file.mjs';
+import { LOL_STATUS_URL, validateLolKey } from './lib/riot-key-probe.mjs';
 
 const REPO = 'Dota1337/metastats';
-const LOL_STATUS_URL = 'https://euw1.api.riotgames.com/lol/status/v4/platform-data';
 
 // Verifikations-Abruf: die Route schlaegt bei ungueltigem LoL-Key mit HTTP 503
 // und `riot_auth` fehl (app/api/summoner/route.ts:35-39) — genau der Zustand,
@@ -40,8 +44,19 @@ const LIVE_PROBE_PATH = '/api/summoner?name=Caps%231337&region=euw1';
 const POLL_READY_MS = Number(process.env.RIOT_KEY_POLL_READY_MS || 600_000);
 const POLL_INTERVAL_MS = Number(process.env.RIOT_KEY_POLL_INTERVAL_MS || 10_000);
 
+// Unbekannte Schalter brechen ab (12.12.2026): bis dahin startete ein
+// Tippfehler wie „--validate-onyl" die volle Rotation samt Deploy.
+const KNOWN_FLAGS = new Set(['--skip-deploy', '--skip-box', '--validate-only']);
+const unknownFlags = process.argv.slice(2).filter(a => !KNOWN_FLAGS.has(a));
+if (unknownFlags.length) {
+  console.error(`ERROR: unbekannte Schalter ${unknownFlags.join(' ')} — erlaubt: ${[...KNOWN_FLAGS].join(' ')}`);
+  process.exit(2);
+}
 const SKIP_DEPLOY = process.argv.includes('--skip-deploy');
 const SKIP_BOX = process.argv.includes('--skip-box');
+// Nur pruefen: endet nach Phase 1, ohne GH_TOKEN, ohne Sperre, ohne
+// Wochen-Sammlung (logic-flow-critic 12.12.2026).
+const VALIDATE_ONLY = process.argv.includes('--validate-only');
 
 const KEYS = [
   { envName: 'RIOT_API_KEY', secretName: 'RIOT_API_KEY', validateUrl: LOL_STATUS_URL, label: 'LoL' },
@@ -89,9 +104,41 @@ async function fetchIPv4(url, init = {}) {
   });
 }
 
-async function validateRiotKey(key, url, label) {
-  const r = await fetchIPv4(url, { headers: { 'X-Riot-Token': key } });
-  if (r.status !== 200) throw new Error(`Riot API rejected ${label} key: HTTP ${r.status}`);
+// Statuscode oder null, wirft nie (Adapter fuer validateLolKey). fetchIPv4
+// kennt kein AbortSignal; es gilt sein 20-s-Deckel je Abruf.
+async function riotStatus(url, key) {
+  try {
+    const r = await fetchIPv4(url, { headers: { 'X-Riot-Token': key } });
+    return Number.isInteger(r.status) ? r.status : null;
+  } catch {
+    return null;
+  }
+}
+
+// Phase 1. Regel und Wiederholung in scripts/lib/riot-key-probe.mjs. Ausgabe
+// nur Statuscodes, nie Schluesselwerte.
+async function validateLolKeyOrThrow(env) {
+  let lastLol = null;
+  const r = await validateLolKey({
+    lolKey: env.RIOT_API_KEY,
+    tftKey: env.RIOT_API_KEY_TFT,
+    probe: async (url, key) => {
+      const s = await riotStatus(url, key);
+      if (url === LOL_STATUS_URL) lastLol = s;
+      return s;
+    },
+    sleep: ms => {
+      console.log(`      noch nicht gueltig (lol=${lastLol ?? 'keine Antwort'}), neuer Versuch in ${ms / 1000} s …`);
+      return sleep(ms);
+    },
+  });
+  if (r.verdict === 'ok') return r;
+  const codes = `lol=${r.lol ?? 'keine Antwort'}${r.tftMissing ? ', ohne TFT-Gegenprobe (RIOT_API_KEY_TFT fehlt)' : `, tft=${r.tft ?? 'keine Antwort'}`}`;
+  const err = new Error(r.verdict === 'rejected'
+    ? `LoL-Schluessel von Riot abgelehnt (${codes}, ${r.attempts} Versuche). Neuen Schluessel in .env.local eintragen.`
+    : `Riot gerade nicht pruefbar (${codes}, ${r.attempts} Versuche) — spaeter erneut starten.`);
+  err.exitCode = r.verdict === 'rejected' ? 2 : 75;
+  throw err;
 }
 
 async function updateGithubSecret(ghToken, secretName, key) {
@@ -277,11 +324,18 @@ function kickBoxMarketvalue(env) {
 
 async function main() {
   const env = readEnvObject('.env.local', { dialect: 'strict', missing: 'throw' });
-  const ghToken = env.GH_TOKEN;
-  if (!ghToken || !ghToken.startsWith('github_pat_')) throw new Error('GH_TOKEN missing in .env.local');
-
   const present = KEYS.filter(k => env[k.envName] && env[k.envName].startsWith('RGAPI-'));
   if (present.length === 0) throw new Error('No RIOT_API_KEY found in .env.local');
+
+  if (VALIDATE_ONLY) {
+    console.log('[1/1] Validating LoL key against Riot API (nur pruefen)...');
+    const r = await validateLolKeyOrThrow(env);
+    console.log(`      OK (HTTP 200 nach ${r.attempts} Versuch${r.attempts === 1 ? '' : 'en'}) — nichts verteilt.`);
+    return;
+  }
+
+  const ghToken = env.GH_TOKEN;
+  if (!ghToken || !ghToken.startsWith('github_pat_')) throw new Error('GH_TOKEN missing in .env.local');
 
   const lolKeys = present.filter(k => k.envName === 'RIOT_API_KEY');
   const boxSteps = SKIP_BOX ? 0 : lolKeys.length;
@@ -291,11 +345,13 @@ async function main() {
   const totalSteps = present.length * 3 + boxSteps + (SKIP_DEPLOY ? 0 : 1) + marketvalueStep + crawlStep;
   let n = 0;
 
-  // Phase 1: validate each key against its respective game endpoint
+  // Phase 1: Schluessel pruefen, mit TFT-Gegenprobe und Wiederholung (ein
+  // frischer Schluessel gilt erst nach rund einer Minute). Abbruch hier
+  // hinterlaesst nichts Halbes — verteilt wird erst ab Phase 2.
   for (const k of present) {
     step(++n, totalSteps, `Validating ${k.label} key against Riot API...`);
-    await validateRiotKey(env[k.envName], k.validateUrl, k.label);
-    console.log(`      OK (HTTP 200)`);
+    const r = await validateLolKeyOrThrow(env);
+    console.log(`      OK (HTTP 200 nach ${r.attempts} Versuch${r.attempts === 1 ? '' : 'en'})`);
   }
 
   // Phase 2: update Vercel prod + dev for each key. Ab hier zaehlt jedes
@@ -378,16 +434,20 @@ async function main() {
 const fail = err => {
   console.error('ERROR:', err.message);
   if (err.deployState) console.error(`\nStand nach dem Abbruch:\n${err.deployState}`);
-  process.exit(1);
+  process.exit(Number.isInteger(err.exitCode) ? err.exitCode : 1);
 };
 
 let releaseLock = () => {};
-try {
-  releaseLock = acquireLock('refresh-riot-key');
-} catch (err) {
-  // Ohne Sperre gar nicht erst anfangen — und ohne Stapelspur, die Meldung ist
-  // die Information.
-  fail(err);
+// --validate-only schreibt nichts und nimmt die gemeinsame Sperre aller
+// Geheimnis-Skripte (vercel-deploy.mjs LOCK_FILE) deshalb nicht.
+if (!VALIDATE_ONLY) {
+  try {
+    releaseLock = acquireLock('refresh-riot-key');
+  } catch (err) {
+    // Ohne Sperre gar nicht erst anfangen — und ohne Stapelspur, die Meldung ist
+    // die Information.
+    fail(err);
+  }
 }
 
 main()

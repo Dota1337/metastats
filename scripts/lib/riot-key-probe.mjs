@@ -48,6 +48,44 @@ export function nextKeyState(prev, verdict) {
   return { streak, bad };
 }
 
+// --------------------------------------------------- Rotation (12.12.2026)
+// scripts/refresh-riot-key.mjs prueft den neuen Schluessel vor dem Verteilen.
+// Bis 12.12. ein einziger Abruf: jedes 401 brach sofort ab, auch beim frischen
+// Schluessel, den Riot erst nach rund einer Minute annimmt (gemessen 12.11.:
+// gespeichert 00:05:34, 401 um 00:06:13, 200 um 00:06:49), und jedes 429/5xx.
+// Jetzt mit derselben Regel wie der Box-Waechter (TFT-Gegenprobe) und
+// Wiederholung: 4 Versuche, 30 s nach „abgelehnt" (deckt ≥ 75 s), 10 s nach
+// „neutral". Rein: schreibt keinen Waechter-Zustand (lol-key-check.mjs schreibt
+// ohne Sperre, ein zweiter Schreiber verloere Eintraege).
+export const VALIDATE_MAX_ATTEMPTS = 4;
+export const VALIDATE_WAIT_REJECTED_MS = 30_000;
+export const VALIDATE_WAIT_NEUTRAL_MS = 10_000;
+
+/**
+ * Gilt der LoL-Schluessel? probe(url, key) liefert Statuscode oder null und
+ * wirft nie (probeStatus oder ein Adapter darauf). Ergebnis:
+ *   verdict 'ok' | 'rejected' | 'neutral', lol/tft = Statuscodes des letzten
+ *   Versuchs, attempts, tftMissing (ohne TFT-Schluessel keine Gegenprobe:
+ *   dann gilt der LoL-Status allein, 401/403 = abgelehnt).
+ * LoL 200 ist immer gueltig, unabhaengig von TFT.
+ */
+export async function validateLolKey({
+  lolKey, tftKey, probe, sleep,
+  maxAttempts = VALIDATE_MAX_ATTEMPTS,
+  waitRejectedMs = VALIDATE_WAIT_REJECTED_MS,
+  waitNeutralMs = VALIDATE_WAIT_NEUTRAL_MS,
+}) {
+  const tftMissing = !tftKey;
+  for (let attempt = 1; ; attempt++) {
+    const lol = await probe(LOL_STATUS_URL, lolKey);
+    const lolClass = classifyRiotStatus(lol);
+    const tft = lolClass === 'ok' || tftMissing ? null : await probe(TFT_STATUS_URL, tftKey);
+    const verdict = lolClass === 'ok' ? 'ok' : tftMissing ? lolClass : lolKeyVerdict({ lol, tft });
+    if (verdict === 'ok' || attempt >= maxAttempts) return { verdict, lol, tft, attempts: attempt, tftMissing };
+    await sleep(verdict === 'rejected' ? waitRejectedMs : waitNeutralMs);
+  }
+}
+
 /** Ein Abruf, der nie wirft: Statuscode oder null. Antworttext wird verworfen. */
 export async function probeStatus(url, key, { fetchImpl = fetch, timeoutMs = 10_000 } = {}) {
   if (!key) return null;

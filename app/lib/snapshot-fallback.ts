@@ -24,17 +24,59 @@ export const DETAIL_NET_TAG = 'detail-last-good';
 /** Hoechstens so viele Tage aelter als das Fenster der Anfrage (User 11.12.2026). */
 export const DETAIL_NET_MAX_AGE_DAYS = 2;
 
+export type CompFallbackHold = 'short' | 'degraded';
+type CompFallbackInfo = { hold: CompFallbackHold; inner: 'degraded' | 'short' | null };
+
+/**
+ * Gruende einer nicht kanonischen Comp-Antwort (Kopfzeile FALLBACK_HEADER) —
+ * EINE Tabelle fuer die eigene Haltezeit der Route (route.ts fallbackJson) und
+ * fuer Brett/Companion (innerCatalogFallback). Vorher standen beide getrennt
+ * und drifteten: no-pairs hielt 10 s, galt innen aber als normal (architect
+ * 12.12.2026). hold: 'short' = 5 min (STATS_CACHE_CONTROL_FRESH), 'degraded' =
+ * 10 s. inner: was Brett und Companion daraus machen (null = normal halten).
+ * no-outcome / no-emblems (12.12.2026): Ergebnis-Bloecke bzw. nur die Embleme
+ * gescheitert (Zeitlimit unter DB-Last) — bisher 6 h ohne Block.
+ */
+export const COMP_FALLBACK_REASONS: Readonly<Record<string, CompFallbackInfo>> = {
+  'catalog-failed': { hold: 'degraded', inner: 'degraded' },
+  'merge-failed': { hold: 'degraded', inner: 'degraded' },
+  'catalog-last-good': { hold: 'short', inner: 'short' },
+  [DETAIL_NET_TAG]: { hold: 'short', inner: 'short' },
+  'no-outcome': { hold: 'short', inner: 'short' },
+  'no-emblems': { hold: 'short', inner: 'short' },
+  'no-pairs': { hold: 'degraded', inner: null },
+};
+
+function compReasonInfo(r: string): CompFallbackInfo | null {
+  return Object.prototype.hasOwnProperty.call(COMP_FALLBACK_REASONS, r) ? COMP_FALLBACK_REASONS[r] : null;
+}
+
 /**
  * Innere Comp-Detail-Antwort (Brett, Companion rufen /api/tft/comps im selben
- * Prozess) aus einem nicht kanonischen Katalog-Stand (route.ts fallbackJson,
+ * Prozess) aus einem nicht kanonischen Stand (route.ts fallbackJson,
  * 10.12.2026): 'degraded' = Katalog oder Zuordnung gescheitert → selbst nur
- * kurz halten; 'short' = letzte gute Sicht → 5 min; null = normal.
+ * kurz halten; 'short' = 5 min; null = normal.
  */
 export function innerCatalogFallback(res: { headers: { get(name: string): string | null } }): 'degraded' | 'short' | null {
   const r = res.headers.get(FALLBACK_HEADER);
-  if (r === 'catalog-failed' || r === 'merge-failed') return 'degraded';
-  if (r === 'catalog-last-good' || r === DETAIL_NET_TAG) return 'short';
-  return null;
+  return r ? compReasonInfo(r)?.inner ?? null : null;
+}
+
+/**
+ * Mehrere Gruende zugleich (z. B. Paare UND Ergebnis gescheitert, beide von
+ * derselben DB-Last; die Kopfzeile traegt nur einen Wert): eigene Haltezeit =
+ * strengster Grund, Kopfwert = der fuer Brett/Companion wichtigste
+ * (degraded > short > null), bei Gleichstand der erste. Ein Grund ausserhalb
+ * der Tabelle gilt wie bisher als 10 s ohne Wirkung innen.
+ */
+export function pickCompFallback(reasons: readonly (string | null | undefined)[]): { header: string | null; hold: CompFallbackHold | null } {
+  const given = reasons.filter((r): r is string => typeof r === 'string' && r.length > 0);
+  if (given.length === 0) return { header: null, hold: null };
+  const info = (r: string): CompFallbackInfo => compReasonInfo(r) ?? { hold: 'degraded', inner: null };
+  const weight = (r: string) => (info(r).inner === 'degraded' ? 2 : info(r).inner === 'short' ? 1 : 0);
+  let header = given[0];
+  for (const r of given) if (weight(r) > weight(header)) header = r;
+  return { header, hold: given.some(r => info(r).hold === 'degraded') ? 'degraded' : 'short' };
 }
 
 /**

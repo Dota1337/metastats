@@ -11,7 +11,7 @@ import {
   type ResolvedFilters,
 } from '../../../lib/tft-supabase-reader';
 import { cachedJson, cacheControlForPatches, maybeRedirectByPatchAlias, DEGRADED_CACHE_CONTROL, STATS_CACHE_CONTROL_FRESH } from '../../../lib/api-cache';
-import { DETAIL_NET_TAG, FALLBACK_HEADER, lookupDetailLastGood, lookupFallbackSnapshot } from '../../../lib/snapshot-fallback';
+import { DETAIL_NET_TAG, FALLBACK_HEADER, lookupDetailLastGood, lookupFallbackSnapshot, pickCompFallback } from '../../../lib/snapshot-fallback';
 import { snapshotFilterOpts, transitionCacheControl, withDisplayPatch } from '../../../lib/stats-patch-display';
 import { isExcludedUnit, isExcludedItem, setContainsExcludedItem } from '../../../lib/tft-excluded';
 import { lookupSnapshot, isSnapshotPublisher } from '../../../lib/snapshot-lookup';
@@ -185,18 +185,25 @@ const VISITOR_PAIRS_DEADLINE_MS = 30_000;
 
 // Nicht kanonische Antworten (10.12.2026): Grund in x-metastats-fallback, wie
 // die Rueckfall-Staende der Liste. Brett und Companion lesen die Kopfzeile und
-// halten ihre Antwort dann ebenfalls kurz. catalog-last-good 5 min (Stand von
-// hoechstens 60 min), sonst 10 s.
-type CompFallbackReason = CatalogFallbackReason | 'no-pairs';
+// halten ihre Antwort dann ebenfalls kurz. Haltezeit je Grund und Auswahl bei
+// mehreren Gruenden: COMP_FALLBACK_REASONS / pickCompFallback
+// (snapshot-fallback.ts, 12.12.2026).
+type CompFallbackReason = CatalogFallbackReason | 'no-pairs' | 'no-outcome' | 'no-emblems';
+type CompFallbackArg = CompFallbackReason | null | readonly (CompFallbackReason | null)[];
 
-function fallbackCache(reason: CompFallbackReason | null, normal: string): string {
-  if (!reason) return normal;
-  return reason === 'catalog-last-good' ? STATS_CACHE_CONTROL_FRESH : DEGRADED_CACHE_CONTROL;
+function pickFallback(reason: CompFallbackArg) {
+  return pickCompFallback(typeof reason === 'string' || reason === null ? [reason] : reason);
 }
 
-function fallbackJson(data: unknown, reason: CompFallbackReason | null, normal: string) {
+function fallbackCache(reason: CompFallbackArg, normal: string): string {
+  const { hold } = pickFallback(reason);
+  return hold === 'short' ? STATS_CACHE_CONTROL_FRESH : hold === 'degraded' ? DEGRADED_CACHE_CONTROL : normal;
+}
+
+function fallbackJson(data: unknown, reason: CompFallbackArg, normal: string) {
+  const { header } = pickFallback(reason);
   const resp = cachedJson(data, { cache: fallbackCache(reason, normal) });
-  if (reason) resp.headers.set(FALLBACK_HEADER, reason);
+  if (header) resp.headers.set(FALLBACK_HEADER, header);
   return resp;
 }
 const pairsMemo = new Map<string, { at: number; rows: Promise<CompPairRow[]> }>();
@@ -752,8 +759,8 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
       // andere Spielermenge und keinen Rang).
       // Embleme der Comp (0091) in eigener, parallel laufender Abfrage: reisst
       // sie ihr Zeitlimit, bleiben die anderen Bloecke stehen und die Seite
-      // nimmt den Uebergang aus den Items je Unit. Die Brett-Route braucht sie
-      // nicht und schickt ?emblems=0.
+      // nimmt den Uebergang aus den Items je Unit. Die Brett-Route holt sie mit
+      // (Pflanzen, compBoardPlants); ?emblems=0 schickt heute kein Aufrufer.
       let outcome: ReturnType<typeof buildCompOutcome> | null = null;
       const outcomeArgs = {
         p_cluster_keys: familySlugs,
@@ -790,6 +797,15 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
         if (oc.value && outcomeHasData(oc.value)) outcome = buildCompOutcome({ ...oc.value, ...emblems });
       } else {
         console.warn('[tft/comps] comp_outcome skipped:', (oc.reason as Error)?.message);
+      }
+      // Gescheiterte Abfrage = nicht kanonisch (12.12.2026): 5 min statt 6 h,
+      // sonst fehlt der Block bis zum naechsten Tag. Nie fuer den Herausgeber
+      // (er erkennt Luecken am Inhalt, comps-detail-stock.mjs), nie wenn die
+      // Abfrage gar nicht lief (lean=pro, emblems=0) oder leer zurueckkam.
+      let outcomeReason: 'no-outcome' | 'no-emblems' | null = null;
+      if (!publisher) {
+        if (oc.status === 'rejected') outcomeReason = 'no-outcome';
+        else if (em.status === 'rejected' && outcome) outcomeReason = 'no-emblems';
       }
       const comp = {
         ...baseComp(mergedRow, participants),
@@ -952,15 +968,12 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
         counters = { beats: beatsOut.slice(0, 5), losesTo: losesToOut.slice(0, 5), even: evenOut.slice(0, 5), source: 'pairs' };
       }
 
-      // Ohne Gegner 10 s, ausser der Katalog-Grund ist ohnehin schon 10 s.
-      const reason: CompFallbackReason | null = countersMissing && (!detailReason || detailReason === 'catalog-last-good')
-        ? 'no-pairs'
-        : detailReason;
+      // Ohne Gegner 10 s; mehrere Gruende → pickCompFallback.
       return fallbackJson(withDisplayPatch({
         filters,
         hasData: true,
         comp: { ...comp, counters, ...(leanPro ? { lean: true } : {}) },
-      }, filters, patches), reason, cacheControl);
+      }, filters, patches), [detailReason, outcomeReason, countersMissing ? 'no-pairs' : null], cacheControl);
     }
 
     // List view: lean RPC — aggregates only the 3 jsonb columns the list

@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   detailNetPayload, lookupDetailLastGood, innerCatalogFallback, DETAIL_NET_TAG, DETAIL_NET_MAX_AGE_DAYS,
+  COMP_FALLBACK_REASONS, pickCompFallback,
 } from './snapshot-fallback.ts';
 
 const COMP = 'DA_Bodyguard19__DA_Yuumi19';
@@ -102,4 +103,40 @@ test('innere Aufrufer (Brett, Companion) halten den Netz-Stand kurz', () => {
   assert.equal(innerCatalogFallback(res(DETAIL_NET_TAG)), 'short');
   assert.equal(innerCatalogFallback(res('catalog-failed')), 'degraded');
   assert.equal(innerCatalogFallback(res(null)), null);
+});
+
+// 12.12.2026: eine Tabelle fuer Haltezeit der Route und Klasse der inneren
+// Aufrufer. Bisherige Werte bleiben, wie sie waren.
+test('Comp-Gruende: innere Klasse je Kopfwert, bisherige Werte unveraendert', () => {
+  const res = (v) => ({ headers: { get: (n) => (n === 'x-metastats-fallback' ? v : null) } });
+  const erwartet = {
+    'catalog-failed': 'degraded', 'merge-failed': 'degraded', 'catalog-last-good': 'short',
+    [DETAIL_NET_TAG]: 'short', 'no-outcome': 'short', 'no-emblems': 'short', 'no-pairs': null,
+    'precomputed-stale': null, 'snapshot:comps-v2': null, toString: null, '': null,
+  };
+  for (const [v, klasse] of Object.entries(erwartet)) assert.equal(innerCatalogFallback(res(v)), klasse, v);
+  const tabelle = Object.keys(erwartet).filter((k) => Object.prototype.hasOwnProperty.call(COMP_FALLBACK_REASONS, k));
+  assert.deepEqual(Object.keys(COMP_FALLBACK_REASONS).sort(), tabelle.sort());
+});
+
+test('pickCompFallback: Haltezeit = strengster Grund, Kopfwert = wichtigster fuer Brett/Companion', () => {
+  assert.deepEqual(pickCompFallback([]), { header: null, hold: null });
+  assert.deepEqual(pickCompFallback([null, undefined, '']), { header: null, hold: null });
+  // Einzelgruende wie vor dem 12.12.: catalog-last-good 5 min, alles andere 10 s.
+  assert.deepEqual(pickCompFallback(['catalog-last-good']), { header: 'catalog-last-good', hold: 'short' });
+  assert.deepEqual(pickCompFallback(['catalog-failed']), { header: 'catalog-failed', hold: 'degraded' });
+  assert.deepEqual(pickCompFallback(['merge-failed']), { header: 'merge-failed', hold: 'degraded' });
+  assert.deepEqual(pickCompFallback([null, null, 'no-pairs']), { header: 'no-pairs', hold: 'degraded' });
+  // Neu: Ergebnis gescheitert allein → 5 min, sichtbar fuer Brett/Companion.
+  assert.deepEqual(pickCompFallback([null, 'no-outcome', null]), { header: 'no-outcome', hold: 'short' });
+  assert.deepEqual(pickCompFallback([null, 'no-emblems', null]), { header: 'no-emblems', hold: 'short' });
+  // Paare UND Ergebnis gescheitert: eigene Antwort 10 s, das Brett erfaehrt es trotzdem.
+  assert.deepEqual(pickCompFallback([null, 'no-outcome', 'no-pairs']), { header: 'no-outcome', hold: 'degraded' });
+  assert.deepEqual(pickCompFallback(['catalog-last-good', null, 'no-pairs']), { header: 'catalog-last-good', hold: 'degraded' });
+  // Katalog gescheitert schlaegt alles: innen degraded.
+  assert.deepEqual(pickCompFallback(['catalog-failed', 'no-outcome', 'no-pairs']), { header: 'catalog-failed', hold: 'degraded' });
+  assert.deepEqual(pickCompFallback(['no-outcome', 'merge-failed']), { header: 'merge-failed', hold: 'degraded' });
+  // Unbekannter Grund: wie bisher 10 s, innen ohne Wirkung.
+  assert.deepEqual(pickCompFallback(['irgendwas']), { header: 'irgendwas', hold: 'degraded' });
+  assert.deepEqual(pickCompFallback(['irgendwas', 'no-outcome']), { header: 'no-outcome', hold: 'degraded' });
 });

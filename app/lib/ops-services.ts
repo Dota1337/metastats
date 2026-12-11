@@ -56,6 +56,8 @@ export const OPS_SERVICES: Record<string, OpsService> = {
     'Waechter fuer den Tageslauf. Schaut dreimal ab dem spaeten Nachmittag, ob Regionen fehlen, und startet dann den Nachhol-Lauf — aber nur, wenn gerade nichts anderes laeuft.' },
   'metastats-snapshot-publisher.service': { kind: 'oneshot', maxAgeMs: CRAWL_CHAIN, text:
     'Baut nach dem Tageslauf die Vorab-Antworten der Statistik-Seiten (Comps, Units, Items, Traits, Comp-Details) und legt sie als Dateien ab. Die Seiten lesen zuerst dort und sind dadurch schnell und auch bei einem Datenbank-Ausfall noch da. Dauert rund 2 Stunden.' },
+  'metastats-publisher-retry.service': { kind: 'oneshot', maxAgeMs: 26 * H, text:
+    'Taeglich 14:00 UTC (15 Uhr MEZ). Stehen die Seiten noch auf dem Datenstand von vorgestern, obwohl der Sammeltag von gestern fertig ist, startet er den Snapshot-Publisher ein zweites Mal — nur wenn gerade nichts anderes laeuft. Sonst nur eine Zeile im Protokoll.' },
   'metastats-explorer-build.service': { kind: 'oneshot', maxAgeMs: 26 * H, text:
     'Fuehrt den Analyse-Speicher des Data Explorers nach: naechtlich, sonntags ein zweites Mal und zusaetzlich am Ende jedes Tageslaufs.' },
 

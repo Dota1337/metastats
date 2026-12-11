@@ -708,6 +708,29 @@
       "persistent": false
     },
     {
+      "name": "metastats-publisher-retry.service",
+      "kind": "service",
+      "description": "metastats Pruefdienst 15 Uhr: Snapshot-Publisher nachholen, wenn der Morgenlauf ausgefallen ist",
+      "scripts": [
+        "scripts/publisher-retry-check.mjs"
+      ]
+    },
+    {
+      "name": "metastats-publisher-retry.timer",
+      "kind": "timer",
+      "description": "metastats Pruefdienst Publisher, taeglich 14:00 UTC (15 Uhr MEZ)",
+      "scripts": [],
+      "Requires": [
+        "metastats-publisher-retry.service"
+      ],
+      "onCalendar": [
+        "*-*-* 14:00:00 UTC"
+      ],
+      "interval": [],
+      "activates": "metastats-publisher-retry.service",
+      "persistent": false
+    },
+    {
       "name": "metastats-refresh-api.service",
       "kind": "service",
       "description": "metastats TFT on-demand refresh API",
@@ -1144,6 +1167,13 @@
       "timer": "metastats-position-aggregator.timer",
       "activates": "metastats-position-aggregator.service",
       "onCalendar": []
+    },
+    {
+      "timer": "metastats-publisher-retry.timer",
+      "activates": "metastats-publisher-retry.service",
+      "onCalendar": [
+        "*-*-* 14:00:00 UTC"
+      ]
     },
     {
       "timer": "metastats-supa-oldset-prune.timer",

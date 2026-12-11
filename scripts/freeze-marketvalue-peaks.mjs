@@ -90,23 +90,12 @@ import { ownStateDir, removeFiles } from './lib/state-dir.mjs';
 import {
   MV_SYNC_STATE_NAME, decidePeaksMode, readHeartbeat, readPending, readWindowMark, writeWindowMark,
 } from './lib/mv-peaks-pending.mjs';
+import { BOX_ENV_FILE, fillProcessEnv } from './lib/env-file.mjs';
 
 const args = process.argv.slice(2);
 const arg = (k, def) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : def; };
 
-function loadEnv() {
-  for (const path of ['/etc/metastats-crawler/env', resolve(process.cwd(), '.env.local')]) {
-    if (!existsSync(path)) continue;
-    for (const line of readFileSync(path, 'utf8').split('\n')) {
-      if (!line.includes('=') || line.startsWith('#')) continue;
-      const i = line.indexOf('=');
-      const k = line.slice(0, i).trim();
-      if (!process.env[k]) process.env[k] = line.slice(i + 1).trim();
-    }
-    break;
-  }
-}
-loadEnv();
+fillProcessEnv([BOX_ENV_FILE, resolve(process.cwd(), '.env.local')]);
 
 // Die Peaks-Tabelle liegt NUR auf Supabase (auf der Box gemessen: to_regclass
 // = NULL). supabasePgUrl: auf der Box SUPABASE_DB_URL, lokal DATABASE_URL, und

@@ -27,7 +27,7 @@
  *   node scripts/backfill-companion-placements.mjs [--dry-run]
  */
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { getRegionalRouting, getAccountRouting, isValidRegion } from './lib/regional-routing.mjs';
@@ -35,19 +35,9 @@ import { createRiotClient } from './lib/riot-client.mjs';
 import { riotWindowFor } from './lib/riot-limits.mjs';
 import { isRiotHandle, regionFromMatchId, PRIVACY_DEADLINE_MS } from './lib/companion-positions.mjs';
 import { pickMatch, shouldRetryUnresolvable, MATCH_ALGO_VERSION } from './lib/companion-match-pick.mjs';
+import { BOX_ENV_FILE, fillProcessEnv } from './lib/env-file.mjs';
 
-function loadEnv() {
-  const candidates = ['/etc/metastats-crawler/env', resolve(process.cwd(), '.env.local')];
-  for (const path of candidates) {
-    if (!existsSync(path)) continue;
-    for (const line of readFileSync(path, 'utf8').split('\n')) {
-      const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
-      if (m && !process.env[m[1]]) process.env[m[1]] = m[2].trim().replace(/^"|"$/g, '');
-    }
-    break;
-  }
-}
-loadEnv();
+fillProcessEnv([BOX_ENV_FILE, resolve(process.cwd(), '.env.local')], { dialect: 'strict-unquote', split: 'lf' });
 
 const DRY_RUN = process.argv.includes('--dry-run');
 const SUPA_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;

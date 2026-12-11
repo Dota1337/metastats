@@ -34,7 +34,7 @@
  * Keine Riot-Anfragen, deshalb keine Riot-Sperre.
  */
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import pg from 'pg';
 import { put } from '@vercel/blob';
@@ -49,6 +49,7 @@ import {
 import {
   isValidLolChampionStats, LOL_CHAMPION_STATS_PATH, LOL_CHAMPION_STATS_REGION,
 } from '../app/lib/lol-champion-stats-blob.mjs';
+import { BOX_ENV_FILE, fillProcessEnv } from './lib/env-file.mjs';
 
 const args = process.argv.slice(2);
 const DRY_RUN = args.includes('--dry-run');
@@ -66,19 +67,7 @@ const MIN_ROLE_GAMES = 10;
 
 const log = (msg) => console.log(`[lol-builds ${new Date().toISOString()}] ${msg}`);
 
-function loadEnv() {
-  for (const path of ['/etc/metastats-crawler/env', resolve(process.cwd(), '.env.local')]) {
-    if (!existsSync(path)) continue;
-    for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
-      if (!line.includes('=') || line.startsWith('#')) continue;
-      const i = line.indexOf('=');
-      const k = line.slice(0, i).trim();
-      if (!process.env[k]) process.env[k] = line.slice(i + 1).trim();
-    }
-    break;
-  }
-}
-loadEnv();
+fillProcessEnv([BOX_ENV_FILE, resolve(process.cwd(), '.env.local')]);
 
 function encodePasswordInPgUrl(url) {
   const schemeEnd = url.indexOf('://');

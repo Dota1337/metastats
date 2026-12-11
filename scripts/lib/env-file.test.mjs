@@ -45,8 +45,11 @@ const TEXTS = [
   '1A=x\n_U=x\n-N=x\nA.B=x\n',
   'noequals\n=novalue\n  =x\n',
   'A=1\r\nA=2\r\nQ1="q"\r\n',
+  'RIOT_API_KEY=first\nRIOT_API_KEY=second\nR2=" pad "\nR3=\' x\' \n',
+  '# RIOT_API_KEY=kommentar\n RIOT_API_KEY = spaced \nR4="unpaar\nR5=unpaar\'\n',
 ];
-const PREFILLS = [{}, { A: 'pre', D: 'env', Q1: 'pre' }, { A: '', D: '', E: '' }, { K2: 'x', 'export K': 'y' }];
+const PREFILLS = [{}, { A: 'pre', D: 'env', Q1: 'pre' }, { A: '', D: '', E: '', RIOT_API_KEY: '' },
+  { K2: 'x', 'export K': 'y', RIOT_API_KEY: 'pre' }];
 
 function setFiles(local, box) {
   for (const [p, t] of [[LOCAL, local], [BOX, box]]) {
@@ -91,11 +94,14 @@ const FILL = {
   V12: (env) => fillProcessEnv([BOX, localPath()], { dialect: 'plain-unquote', env }),
   V10: (env) => fillProcessEnv([BOX, localPath()], { dialect: 'strict-unquote', split: 'lf', env }),
   V11: (env) => fillProcessEnv([localPath()], { dialect: 'strict', split: 'lf', env }),
+  V15: (env) => fillProcessEnv([BOX, localPath()], { env }),
+  V18: (env) => fillProcessEnv([localPath()], { dialect: 'strict-quote', env }),
 };
 
 test('Originale vollstaendig, Server-Pfad wird im Test wirklich umgelenkt', () => {
-  assert.deepEqual(Object.keys(ORIGINALS).sort(), ['V1', 'V10', 'V11', 'V12', 'V14', 'V2', 'V3', 'V4', 'V5', 'V6', 'V7', 'V8', 'V9']);
-  for (const v of ['V4', 'V5', 'V6', 'V7', 'V9', 'V10', 'V12']) {
+  assert.deepEqual(Object.keys(ORIGINALS).sort(), ['V1', 'V10', 'V11', 'V12', 'V14', 'V15', 'V16', 'V17', 'V18', 'V19',
+    'V2', 'V20', 'V3', 'V4', 'V5', 'V6', 'V7', 'V8', 'V9']);
+  for (const v of ['V4', 'V5', 'V6', 'V7', 'V9', 'V10', 'V12', 'V15']) {
     assert.ok(ORIGINALS[v].text.includes(BOX_LITERAL), `${v} liest die Server-Datei`);
   }
   assert.equal(BOX_ENV_FILE, '/etc/metastats-crawler/env');
@@ -120,7 +126,7 @@ test('Differenztest: fuellende Varianten (V1, V4-V7, V9-V12)', () => {
   assert.ok(changed > 500, `Test nicht leer (${changed} Faelle mit Aenderung)`);
 });
 
-test('Differenztest: Listen-Varianten V2 (Pfad), V3 (wirft ohne Datei), V8, V14', () => {
+test('Differenztest: Listen- und relative Varianten V2, V3 (wirft ohne Datei), V8, V14, V16, V17, V19, V20', () => {
   const cwd = process.cwd();
   process.chdir(tmp); // V3 liest '.env.local' relativ zum Arbeitsordner
   try {
@@ -142,6 +148,28 @@ test('Differenztest: Listen-Varianten V2 (Pfad), V3 (wirft ohne Datei), V8, V14'
         const a14 = outcome(() => original('V14', { env: { ...pre } })());
         const n14 = outcome(() => fillProcessEnv([besideScripts()], { dialect: 'strict', env: { ...pre } }));
         assert.deepEqual(n14, a14, `V14 ${JSON.stringify([l, pre])}`);
+        // V16 (build-comp-merges) und V17 (publish-*) lesen '.env.local' relativ.
+        for (const [v, call] of [['V16', (o) => o('.env.local')], ['V17', (o) => o()]]) {
+          const proc = { env: { ...pre }, cwd: () => tmp };
+          const a = outcome(() => call(original(v, proc)));
+          const env = { ...pre };
+          const n = outcome(() => fillProcessEnv(['.env.local'], { dialect: 'strict-dq', env }));
+          assert.equal(n.ok, a.ok, `${v} Fehlerfall`);
+          assert.deepEqual(env, proc.env, `${v} ${JSON.stringify([l, pre])}`);
+        }
+        // V20 (refresh-highelo-marketvalues): nur RIOT_API_KEY, Umgebung zuerst.
+        const a20 = outcome(() => original('V20', { env: { ...pre }, cwd: () => tmp })());
+        const n20 = outcome(() => {
+          let API_KEY = pre.RIOT_API_KEY;
+          if (!API_KEY && existsSync(resolve(tmp, '.env.local'))) API_KEY = readEnvObject(resolve(tmp, '.env.local')).RIOT_API_KEY;
+          return API_KEY;
+        });
+        assert.deepEqual(n20, a20, `V20 ${JSON.stringify([l, pre])}`);
+      }
+      // V19 (sync-vercel-blob-env): Liste, Anfuehrungszeichen nur paarweise.
+      for (const p of [LOCAL, BOX]) {
+        assert.deepEqual(outcome(() => readEnvObject(p, { dialect: 'dotenv-pair' })), outcome(() => original('V19', {})(p)),
+          `V19 ${p} ${JSON.stringify([l, b])}`);
       }
     }
   } finally {
@@ -188,7 +216,7 @@ test('laedt ohne Test-Hook (wie auf der Box)', () => {
 // ---------------------------------------------------------------------------
 // Umgestellte Skripte und Waechter
 
-// Diese Dateien nutzen env-file.mjs (Welle 1, 10.12.2026).
+// Diese Dateien nutzen env-file.mjs (Welle 1 und 2, 10.12.2026).
 const CONVERTED = [
   'classify-tft-pros', 'crawl-tft-pro-categories', 'crawl-tft-pro-players', 'crawl-tft-pro-portal-stats',
   'crawl-tft-tournaments', 'crawl-tft-tpc-roster', 'enrich-tft-esportsearnings', 'enrich-tft-pro-history',
@@ -197,28 +225,28 @@ const CONVERTED = [
   'anon-lockout', 'db-exec',
   'deploy-revalidate-secret', 'rotate-refresh-token', 'supabase-restart',
   'check-companion-data',
+  // Welle 2: Sammler und Waechter auf der Box
+  'build-comp-catalog', 'close-tft-set', 'collect-tft-low', 'freeze-marketvalue-peaks', 'precompute-comp-windows',
+  'build-player-scoring-population', 'collect-tft-apex', 'collect-tft-ladder',
+  'collect-tft-marketvalues', 'daily-marketvalue-snapshot', 'sync-marketvalue-to-supabase',
+  'aggregate-lol-builds', 'collect-lol-matches', 'aggregate-position-observations', 'fetch-tft-live-standings',
+  'backfill-companion-placements', 'health-monitor', 'lol-key-check', 'vercel-build-check',
+  'refresh-riot-key', 'relabel-tft-bpatch',
+  // Welle 2b: anders gebaute Kopien
+  'recount-comp-day', 'build-comp-merges', 'publish-lol-builds', 'publish-meta-pulse-diffs',
+  'backfill-tft-rank-logs', 'sync-vercel-blob-env', 'refresh-highelo-marketvalues',
 ].map((n) => `scripts/${n}.mjs`);
 
 // Dateien, die NOCH eine eigene Kopie tragen. Darf nur schrumpfen: eine neue
 // Kopie macht den Test rot, eine umgestellte Datei muss hier raus.
 const KNOWN_COPIES = new Set([
-  // Welle 2 (Zweig env-lader-box, nach dem Lauf 11.12. einzuspielen)
-  'scripts/aggregate-lol-builds.mjs', 'scripts/aggregate-position-observations.mjs',
-  'scripts/backfill-companion-placements.mjs', 'scripts/build-comp-catalog.mjs',
-  'scripts/build-player-scoring-population.mjs', 'scripts/close-tft-set.mjs',
-  'scripts/collect-lol-matches.mjs', 'scripts/collect-tft-apex.mjs', 'scripts/collect-tft-ladder.mjs',
-  'scripts/collect-tft-low.mjs', 'scripts/collect-tft-marketvalues.mjs',
-  'scripts/daily-marketvalue-snapshot.mjs', 'scripts/fetch-tft-live-standings.mjs',
-  'scripts/freeze-marketvalue-peaks.mjs', 'scripts/health-monitor.mjs', 'scripts/lol-key-check.mjs',
-  'scripts/precompute-comp-windows.mjs', 'scripts/refresh-riot-key.mjs', 'scripts/relabel-tft-bpatch.mjs',
-  'scripts/sync-marketvalue-to-supabase.mjs', 'scripts/vercel-build-check.mjs',
   // bleibt: refresh-api darf nur feste Namen aus process.env lesen (refresh-api-env.test.mjs)
   'scripts/refresh-api-server.mjs',
-  // andere Bauart (eigene Funktionsnamen oder ohne Funktion), noch nicht umgestellt
-  'scripts/build-comp-merges.mjs', 'scripts/lib/contracts.mjs',
-  'scripts/backfill-tft-rank-logs.mjs', 'scripts/mirror-tft-icons.mjs', 'scripts/publish-lol-builds.mjs',
-  'scripts/publish-meta-pulse-diffs.mjs', 'scripts/recount-comp-day.mjs',
-  'scripts/refresh-highelo-marketvalues.mjs', 'scripts/sync-vercel-blob-env.mjs',
+  // liest gezielt nur BLOB_READ_WRITE_TOKEN, erste Zeile gewinnt — kein allgemeines Einlesen
+  'scripts/mirror-tft-icons.mjs',
+  // oeffentlicher Name loadEnv der Vertragspruefung (eigene Leseweise: eingerueckte
+  // Kommentare); Umbau zusammen mit der Aufteilung von contracts.mjs
+  'scripts/lib/contracts.mjs',
 ]);
 
 const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1');
@@ -236,7 +264,8 @@ function hasOwnLoader(src) {
 
 function scriptFiles() {
   const out = execFileSync('git', ['ls-files', 'scripts'], { cwd: ROOT, encoding: 'utf8' });
-  return out.split('\n').filter((f) => /^scripts\/(?:lib\/)?[^/]+\.mjs$/.test(f)
+  // eine Unterordner-Ebene unter scripts/lib mitpruefen (z. B. scripts/lib/contracts/)
+  return out.split('\n').filter((f) => /^scripts\/(?:lib\/(?:[^/]+\/)?)?[^/]+\.mjs$/.test(f)
     && !/\.test\.mjs$/.test(f) && !/^scripts\/lib\/env-file(?:\.originals)?\.mjs$/.test(f));
 }
 

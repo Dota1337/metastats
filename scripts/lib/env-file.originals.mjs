@@ -155,4 +155,71 @@ export const ORIGINALS = {
   }
   return env;
 }` },
+  // Nachtrag 10.12.2026 (Welle 2b): anders gebaute Kopien; Inline-Bloecke als Funktion verpackt.
+  // publish-meta-pulse-diffs.mjs trug denselben Block wie publish-lol-builds.mjs (V17).
+  V15: { from: 'recount-comp-day.mjs', name: 'inline', text: String.raw`function inline() {
+for (const path of ['/etc/metastats-crawler/env', resolve(process.cwd(), '.env.local')]) {
+  if (!existsSync(path)) continue;
+  for (const line of readFileSync(path, 'utf8').split('\n')) {
+    if (!line.includes('=') || line.startsWith('#')) continue;
+    const i = line.indexOf('=');
+    const k = line.slice(0, i).trim();
+    if (!process.env[k]) process.env[k] = line.slice(i + 1).trim();
+  }
+  break;
+}
+}` },
+  V16: { from: 'build-comp-merges.mjs', name: 'loadEnvFile', text: String.raw`function loadEnvFile(path) {
+  if (!existsSync(path)) return;
+  for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
+    const m = /^([A-Z0-9_]+)=(.*)$/.exec(line);
+    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^"|"$/g, '');
+  }
+}` },
+  V17: { from: 'publish-lol-builds.mjs', name: 'inline', text: String.raw`function inline() {
+if (existsSync('.env.local')) {
+  for (const line of readFileSync('.env.local', 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
+    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^"|"$/g, '');
+  }
+}
+}` },
+  V18: { from: 'backfill-tft-rank-logs.mjs', name: 'inline', text: String.raw`function inline() {
+const envPath = resolve(process.cwd(), '.env.local');
+if (existsSync(envPath)) {
+  for (const l of readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+    const m = /^([A-Z0-9_]+)=(.*)$/.exec(l);
+    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+  }
+}
+}` },
+  V19: { from: 'sync-vercel-blob-env.mjs', name: 'parseDotenv', text: String.raw`function parseDotenv(path) {
+  if (!existsSync(path)) return {};
+  const out = {};
+  for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
+    const m = /^([A-Z_][A-Z0-9_]*)=(.*)$/i.exec(line.trim());
+    if (!m) continue;
+    let v = m[2].trim();
+    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+      v = v.slice(1, -1);
+    }
+    out[m[1]] = v;
+  }
+  return out;
+}` },
+  V20: { from: 'refresh-highelo-marketvalues.mjs', name: 'inline', text: String.raw`function inline() {
+let API_KEY = process.env.RIOT_API_KEY;
+if (!API_KEY) {
+  const envPath = resolve(process.cwd(), '.env.local');
+  if (existsSync(envPath)) {
+    const envFile = readFileSync(envPath, 'utf8');
+    const env = Object.fromEntries(
+      envFile.split('\n').filter(l => l.includes('=') && !l.startsWith('#'))
+        .map(l => { const i = l.indexOf('='); return [l.slice(0, i).trim(), l.slice(i + 1).trim()]; })
+    );
+    API_KEY = env.RIOT_API_KEY;
+  }
+}
+return API_KEY;
+}` },
 };

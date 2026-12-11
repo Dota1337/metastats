@@ -39,6 +39,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from '
 import { dirname } from 'node:path';
 import { applyHysteresis, activeKinds, dispatchPlan, afterDispatch } from './lib/health-decide.mjs';
 import { dispatchWorkflow, loadToken } from './lib/gh-workflow-dispatch.mjs';
+import { BOX_ENV_FILE, readEnvObject } from './lib/env-file.mjs';
 
 const STATE_FILE = process.env.BUILD_CHECK_STATE_PATH
   || (existsSync('/var/lib/metastats-health') ? '/var/lib/metastats-health/build-check.json' : 'build-check-state.json');
@@ -48,16 +49,6 @@ const BRANCH_DEFAULT = 'main';
 const COOL_DOWN_MS = 30 * 60 * 1000;
 const MAX_RETRIGGERS_PER_DAY = 3;
 const COMMIT_MAX_AGE_MS = 30 * 60 * 1000;
-
-function loadDotEnv(path) {
-  if (!existsSync(path)) return {};
-  const out = {};
-  for (const line of readFileSync(path, 'utf8').split('\n')) {
-    const m = /^([A-Z_][A-Z0-9_]*)=(.*)$/i.exec(line.trim());
-    if (m) out[m[1]] = m[2].replace(/^['"]|['"]$/g, '');
-  }
-  return out;
-}
 
 function loadState() {
   try { return JSON.parse(readFileSync(STATE_FILE, 'utf8')); }
@@ -161,7 +152,7 @@ async function triggerRetrigger(token, repo, branch) {
 }
 
 async function main() {
-  const env = { ...process.env, ...loadDotEnv('.env.local'), ...loadDotEnv('/etc/metastats-crawler/env') };
+  const env = { ...process.env, ...readEnvObject('.env.local', { dialect: 'dotenv' }), ...readEnvObject(BOX_ENV_FILE, { dialect: 'dotenv' }) };
   const token = env.GH_TOKEN;
   if (!token) { console.error('FAIL: GH_TOKEN missing'); process.exit(1); }
   const repo = env.VERCEL_CHECK_REPO || REPO_DEFAULT;

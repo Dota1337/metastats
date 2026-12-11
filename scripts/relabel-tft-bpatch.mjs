@@ -24,7 +24,7 @@
 // Der Dateiname bleibt, obwohl das Skript mehr als B-Patches kann:
 // precompute-comp-windows.mjs fuehrt ihn in WRITER_SCRIPTS.
 
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
@@ -32,20 +32,9 @@ import { releaseLock, tryAcquire } from './lib/advisory-lock.mjs';
 import { LOCK_OWNER_ENV, dailyCrawlLockPath } from './lib/daily-crawl-post.mjs';
 import { pgUrlHost, supabasePgUrl } from './lib/pg-url.mjs';
 import { USAGE, parseArgs, runRelabel } from './lib/tft-patch-relabel.mjs';
+import { fillProcessEnv } from './lib/env-file.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-
-function readEnv() {
-  const envPath = resolve(__dirname, '..', '.env.local');
-  const env = { ...process.env };
-  if (existsSync(envPath)) {
-    for (const line of readFileSync(envPath, 'utf8').split(/\r?\n/)) {
-      const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
-      if (m && !env[m[1]]) env[m[1]] = m[2];
-    }
-  }
-  return env;
-}
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
@@ -67,7 +56,7 @@ async function main() {
     metaError = err.message;
   }
 
-  const env = readEnv();
+  const env = fillProcessEnv([resolve(__dirname, '..', '.env.local')], { dialect: 'strict', env: { ...process.env } });
   const connect = async () => {
     // Auf der Box zeigt DATABASE_URL auf die Hetzner-PG — die Tagesstatistik
     // liegt in Supabase. Nie die URL ausgeben, nur den Host.

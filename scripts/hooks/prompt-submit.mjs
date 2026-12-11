@@ -8,7 +8,7 @@
 //    verliert in langen Sessions gegen die Rezenz; hier landet der Text direkt
 //    vor der Antwort.
 import { readInput, readState, writeState, clearApproval, planHash, planSnapshot, AUTONOM_MODE, EXPLICIT_RESETS_TOPIC, PLAN_FILE, PLAN_ARCHIVE } from './lib/state.mjs';
-import { isTrivialPrompt, isNewTopic, isMachinePrompt, approvalKind, isAutonomousPrompt, isManualPrompt, withoutManual } from './lib/prompt-words.mjs';
+import { isTrivialPrompt, isNewTopic, isMachinePrompt, approvalKind, isAutonomousPrompt, isManualPrompt, withoutManual, overlongApproval, MAX_SATZ_TEXT } from './lib/prompt-words.mjs';
 // Dynamisch: ein Fehler in der Archiv-Bibliothek darf das Erteilen von
 // Freigaben nicht mitreissen (sonst bliebe die Sperre die ganze Sitzung zu).
 let planArchiv = null;
@@ -161,14 +161,37 @@ const ZUSATZ = AUTONOM_MODE && jetzt.autonomous === true && jetzt.approvedAt
   : '';
 const TEXT = POINTER + ZUSATZ;
 
+// Hinweis bei zu langer Freigabe (12.12.2026): Freigabe-Satz oder Autonom-Wort
+// in einer Nachricht ueber MAX_SATZ_TEXT Zeichen wird bewusst nicht gelesen
+// (Runde 11) — bisher still. Aendert keinen Zustand und steht deshalb erst NACH
+// dem Zustandsblock, in try/catch: ein Fehler hier darf eine Freigabe in
+// derselben Nachricht nicht mitreissen. Schweigt, wenn schon erkannt, bei
+// Maschinen-Meldungen, „manuelle Freigabe" und laufendem Autonom-Modus.
+let LANG_HINWEIS = '';
+try {
+  const schonAutonom = AUTONOM_MODE && jetzt.autonomous === true && Boolean(jetzt.approvedAt);
+  if (!MACHINE && !MANUAL && !KIND && !AUTO && !schonAutonom) {
+    const arten = overlongApproval(prompt).filter((a) => a !== 'autonom' || AUTONOM_MODE);
+    if (arten.length) {
+      const was = arten.length === 2 ? 'Freigabe und „autonom"' : arten[0] === 'autonom' ? '„autonom"' : 'die Freigabe';
+      LANG_HINWEIS = `Nachricht hat ${prompt.length} Zeichen (über ${MAX_SATZ_TEXT}): ${was} darin wird nicht gelesen — bitte als kurze eigene Nachricht schicken.`;
+    }
+  }
+} catch { /* Hinweis ist Zugabe */ }
+
 // Groessenbremse: waechst der Zeiger zum zweiten Regeltext heran, ist der Zweck
 // verfehlt. Dann lieber abschneiden als still teuer werden.
 const POINTER_LIMIT = 500;
-const systemMessage = [meldung, ...archivMeldungen.map((m) => `[metastats] ${m}`)].filter(Boolean).join(' · ');
-// Archiv-Hinweis ausserhalb des Zeiger-Deckels: er kommt nur beim Themenwechsel.
-const ARCHIV_TEXT = archivMeldungen.length
+const systemMessage = [
+  meldung,
+  ...archivMeldungen.map((m) => `[metastats] ${m}`),
+  LANG_HINWEIS && `[metastats] ${LANG_HINWEIS}`,
+].filter(Boolean).join(' · ');
+// Archiv- und Laengen-Hinweis ausserhalb des Zeiger-Deckels: sie kommen selten,
+// und im Zeiger wuerden sie ihn ueber POINTER_LIMIT in die FEHLER-Zeile kippen.
+const ARCHIV_TEXT = (archivMeldungen.length
   ? `\n${archivMeldungen.join(' ')}. Neuen Plan unter die Zeigerzeile in .claude/plan-current.md schreiben.`
-  : '';
+  : '') + (LANG_HINWEIS ? `\n${LANG_HINWEIS} Keine Freigabe erteilt.` : '');
 process.stdout.write(JSON.stringify({
   suppressOutput: true,
   ...(systemMessage ? { systemMessage } : {}),

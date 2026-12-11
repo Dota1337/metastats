@@ -684,3 +684,54 @@ test('Runde 12: Archiv-Skript archiviert und holt byte-gleich zurueck, ueberschr
   assert.ok(readFileSync(planPfad(project)).equals(Buffer.from(inhalt, 'utf8')));
   rmSync(project, { recursive: true, force: true });
 });
+
+// Hinweis bei Freigabe ueber 600 Zeichen (12.12.2026): sichtbar, aendert nichts.
+const LANG = (anfang) => (anfang + ' ' + 'Brett Items Level Runde '.repeat(60)).slice(0, 720);
+
+test('Laengen-Hinweis: lange Autonom-Nachricht meldet, gibt aber nichts frei', () => {
+  const project = makeProject();
+  const out = runHook('prompt-submit.mjs', project, { session_id: 'lang1', prompt: LANG('Arbeite autonom weiter.') });
+  assert.match(out.systemMessage || '', /7\d\d Zeichen \(über 600\): „autonom" darin wird nicht gelesen/);
+  const ctx = out.hookSpecificOutput.additionalContext;
+  assert.doesNotMatch(ctx, /^FEHLER/);
+  assert.match(ctx, /Keine Freigabe erteilt/);
+  const s = readSessionState(project, 'lang1');
+  assert.equal(s.approvedAt, undefined);
+  assert.notEqual(s.autonomous, true);
+  rmSync(project, { recursive: true, force: true });
+});
+
+test('Laengen-Hinweis: bestehende Freigabe bleibt unveraendert, nur der Zaehler laeuft', () => {
+  const project = makeProject();
+  approve(project, 'lang2', 'ja');
+  const vorher = readSessionState(project, 'lang2');
+  const out = runHook('prompt-submit.mjs', project, { session_id: 'lang2', prompt: LANG('Du hast hiermit mein Go, mach weiter.') });
+  assert.match(out.systemMessage || '', /die Freigabe darin wird nicht gelesen/);
+  const nachher = readSessionState(project, 'lang2');
+  assert.equal(nachher.approvedAt, vorher.approvedAt);
+  assert.equal(nachher.autonomous, vorher.autonomous);
+  assert.equal(nachher.promptsSinceApproval, (vorher.promptsSinceApproval || 0) + 1);
+  rmSync(project, { recursive: true, force: true });
+});
+
+test('Laengen-Hinweis: schweigt bei laufendem Autonom-Modus, Agent-Meldung und manueller Freigabe', () => {
+  const project = makeProject();
+  approve(project, 'lang3', 'autonom');
+  assert.equal(readSessionState(project, 'lang3').autonomous, true);
+  const lauf = runHook('prompt-submit.mjs', project, { session_id: 'lang3', prompt: LANG('Arbeite autonom weiter.') });
+  assert.doesNotMatch(lauf.systemMessage || '', /nicht gelesen/);
+  const agent = runHook('prompt-submit.mjs', project, { session_id: 'lang3b', prompt: LANG('Another Claude session sent a message: <agent-message from="x"> Arbeite autonom weiter.') });
+  assert.equal(agent.systemMessage, undefined);
+  const manuell = runHook('prompt-submit.mjs', project, { session_id: 'lang3c', prompt: LANG('Arbeite autonom weiter. Ab jetzt manuelle Freigabe.') });
+  assert.doesNotMatch(manuell.systemMessage || '', /nicht gelesen/);
+  rmSync(project, { recursive: true, force: true });
+});
+
+test('Laengen-Hinweis: langes Code:-Thema archiviert den Plan UND meldet', () => {
+  const project = makeProject({ plan: '# Plan: altes Thema\n' });
+  const out = runHook('prompt-submit.mjs', project, { session_id: 'lang4', prompt: LANG('Code: neues Thema. Arbeite autonom weiter.') });
+  assert.match(out.systemMessage || '', /archiviert/);
+  assert.match(out.systemMessage || '', /nicht gelesen/);
+  assert.equal(readSessionState(project, 'lang4').approvedAt ?? null, null);
+  rmSync(project, { recursive: true, force: true });
+});

@@ -158,10 +158,9 @@ export function withoutManual(prompt) {
   return p.replace(/[ \t]+/g, ' ').trim();
 }
 
-/** Autonom-Modus AN: „autonom", „Arbeite autonom weiter", „GO für autonome Freigabe!". */
-export function isAutonomousPrompt(prompt) {
-  const roh = String(prompt || '').trim();
-  if (!roh || roh.length > MAX_SATZ_TEXT || isMachinePrompt(roh)) return false;
+// Pruefkerne OHNE Laengengrenze — eine Quelle fuer die Erkennung (bis 600
+// Zeichen) und den Hinweis darueber (overlongApproval, 12.12.2026).
+function autonomKern(roh) {
   // Spricht ueber das Wort statt es zu sagen, z. B. Zitat aus AGENTS.md.
   if (/`\s*autonom/i.test(roh)) return false;
   if (isManualPrompt(roh)) return false;
@@ -172,12 +171,38 @@ export function isAutonomousPrompt(prompt) {
   return false;
 }
 
+function freigabeSatzKern(roh) {
+  return saetze(ohneZitate(roh)).some((s) => satzTraegt(s) && FREIGABE_SATZ.some((re) => re.test(s)));
+}
+
+/** Autonom-Modus AN: „autonom", „Arbeite autonom weiter", „GO für autonome Freigabe!". */
+export function isAutonomousPrompt(prompt) {
+  const roh = String(prompt || '').trim();
+  if (!roh || roh.length > MAX_SATZ_TEXT || isMachinePrompt(roh)) return false;
+  return autonomKern(roh);
+}
+
 /** Ausdruecklicher Freigabe-Satz irgendwo in einer Nachricht bis 600 Zeichen. */
 export function isSentenceApproval(prompt) {
   const roh = String(prompt || '').trim();
   if (!roh || roh.length > MAX_SATZ_TEXT || isMachinePrompt(roh)) return false;
-  return saetze(ohneZitate(roh)).some((s) => satzTraegt(s) && FREIGABE_SATZ.some((re) => re.test(s)));
+  return freigabeSatzKern(roh);
 }
+
+/**
+ * Was eine Nachricht UEBER der Laengengrenze freigegeben haette, waere sie
+ * kuerzer: ['autonom'] / ['freigabe'] / beides, sonst []. Gibt nichts frei —
+ * nur fuer den Hinweis in prompt-submit.mjs. Bis 12.12.2026 blieb das still:
+ * am 10.12. wirkte eine lange Freigabe („Du hast hiermit mein Go, …") nicht,
+ * und niemand merkte es. Nie bei Maschinen-Meldungen oder „manuelle Freigabe".
+ */
+export function overlongApproval(prompt) {
+  const roh = String(prompt || '').trim();
+  if (!roh || roh.length <= MAX_SATZ_TEXT || isMachinePrompt(roh) || isManualPrompt(roh)) return [];
+  return [autonomKern(roh) && 'autonom', freigabeSatzKern(roh) && 'freigabe'].filter(Boolean);
+}
+
+export { MAX_SATZ_TEXT };
 
 /**
  * 'explicit' (go, passt, los, freigabe, `Code: <Freigabe>`, Freigabe-Satz) startet

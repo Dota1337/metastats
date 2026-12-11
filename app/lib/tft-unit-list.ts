@@ -113,3 +113,24 @@ export function unitsTieredFirst<T extends Pick<UnitRow, 'avgPlacement' | 'games
   }
   return [...tiered, ...untiered];
 }
+
+/**
+ * Ø-Platz, Top 4 und Sieg der Units-Liste erst ab so vielen Spielen, darunter
+ * „—“; Spiele und Pickrate immer (Welle 1, User 11.12.2026: „Ab 30 Spielen“).
+ * Gemessen vorher: Units mit einer Handvoll Spielen zeigten Werte wie 1,00 und
+ * 100 % Sieg.
+ */
+export const UNIT_STATS_MIN_GAMES = 30;
+export const unitShowsStats = (u: Pick<UnitRow, 'games'>): boolean => u.games >= UNIT_STATS_MIN_GAMES;
+
+/**
+ * Reihenfolge der Units-Liste der Seite: wie unitsTieredFirst, Units unter
+ * UNIT_STATS_MIN_GAMES ans Ende und dort nach Spielen (ihr Ø ist nicht
+ * gezeigt, also auch kein Sortiergrund). Die Companion-App bleibt bei
+ * unitsTieredFirst.
+ */
+export function unitsForList<T extends Pick<UnitRow, 'avgPlacement' | 'games'>>(units: readonly T[]): T[] {
+  const shown = unitsTieredFirst(units.filter(unitShowsStats));
+  const thin = units.filter(u => !unitShowsStats(u)).sort((a, b) => b.games - a.games);
+  return [...shown, ...thin];
+}

@@ -22,7 +22,7 @@ import TftItemIcon from '../../components/tft/TftItemIcon';
 import { tipAttrs } from '../../lib/tft-tip';
 import UnitUnlockLock from '../../components/tft/UnitUnlockLock';
 import {
-  unitExtraOk, unitItemBase, unitItemShowsValue, unitItemTone, unitSetStartRows, unitShownIds, unitsTieredFirst,
+  unitExtraOk, unitItemBase, unitItemShowsValue, unitItemTone, unitSetStartRows, unitShownIds, unitShowsStats, unitsForList,
   type UnitItem, type UnitItemTone, type UnitRow,
 } from '../../lib/tft-unit-list';
 import { twinLabels } from '../../lib/tft-twin-labels';
@@ -114,8 +114,8 @@ export default function UnitsClient({ initialFilters, initial }: {
       }
       return true;
     }).filter(u => keep.has(u.characterId));
-    // Units mit Buchstaben zuerst (unitsTieredFirst).
-    return unitsTieredFirst(passFilter);
+    // Units mit Buchstaben zuerst, unter 30 Spielen ans Ende nach Spielen (unitsForList).
+    return unitsForList(passFilter);
   }, [units, assets, costFilter, traitFilter, search, shownIds, labels, lang]);
 
   // Over all loaded units, not `filtered`, so the item column doesn't shift
@@ -217,10 +217,12 @@ export default function UnitsClient({ initialFilters, initial }: {
               const costColor = costColorOf(cost);
               const url = tftChampionTileUrl(assets, ch);
               const letter = tierLetterOf({ avgPlacement: u.avgPlacement, games: u.games }, 'units');
-              const top4ShareTip = u.top4Share != null
+              // Unter 30 Spielen kein Ø/Top 4/Sieg und keine Anteils-Hinweise (unitShowsStats).
+              const stats = unitShowsStats(u);
+              const top4ShareTip = stats && u.top4Share != null
                 ? t('tft.shares.top4ShareTooltip.unit').replace('{share}', (u.top4Share * 100).toFixed(1))
                 : undefined;
-              const winShareTip = u.winShare != null
+              const winShareTip = stats && u.winShare != null
                 ? t('tft.shares.winShareTooltip.unit').replace('{share}', (u.winShare * 100).toFixed(1))
                 : undefined;
               return (
@@ -254,10 +256,10 @@ export default function UnitsClient({ initialFilters, initial }: {
                     </div>
                   </div>
                   <div className={`grid ${deltaOn ? 'grid-cols-5' : 'grid-cols-4'} gap-2 mt-1.5 pl-12 md:pl-0 md:mt-0 md:contents`}>
-                    <Cell label={t('tft.avgPlacement')} value={u.avgPlacement?.toFixed(2) ?? '—'} accent="white" align="center" />
+                    <Cell label={t('tft.avgPlacement')} value={stats && u.avgPlacement != null ? u.avgPlacement.toFixed(2) : '—'} accent="white" align="center" />
                     <Cell label={t('tft.pickRate')} value={u.pickRate != null ? `${(u.pickRate * 100).toFixed(1)}%` : '—'} title={top4ShareTip} />
-                    <Cell label={t('tft.top4')} value={u.top4Rate != null ? `${(u.top4Rate * 100).toFixed(1)}%` : '—'} title={top4ShareTip} />
-                    <Cell label={t('tft.top1')} value={u.top1Rate != null ? `${(u.top1Rate * 100).toFixed(1)}%` : '—'} title={winShareTip} />
+                    <Cell label={t('tft.top4')} value={stats && u.top4Rate != null ? `${(u.top4Rate * 100).toFixed(1)}%` : '—'} title={top4ShareTip} />
+                    <Cell label={t('tft.top1')} value={stats && u.top1Rate != null ? `${(u.top1Rate * 100).toFixed(1)}%` : '—'} title={winShareTip} />
                     <div className="hidden md:block text-right text-fg-muted">{u.games > 0 ? u.games : '—'}</div>
                     {deltaOn && (
                       <PatchDeltaCell delta={patchDeltaOf(delta.index, u.characterId)} pair={delta.pair} loading={delta.loading} label={deltaHeader(t, delta.pair)} />

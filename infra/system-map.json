@@ -1948,6 +1948,7 @@
       "snapshot-publisher/comp-list-precomputed",
       "snapshot-publisher/item-list-precomputed",
       "snapshot/manifest-frische",
+      "snapshot/manifest-datenende",
       "snapshot/comp-trend-frische"
     ],
     "metastats-marketvalue-snapshot.service": [

@@ -1347,7 +1347,8 @@
       "via": [],
       "used": true,
       "usedBy": [
-        "apps/overwolf-app/src/windows/background.ts"
+        "apps/overwolf-app/src/windows/background.ts",
+        "scripts/lib/vercel-firewall-rules.test.mjs"
       ]
     },
     {

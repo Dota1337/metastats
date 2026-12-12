@@ -328,6 +328,11 @@ node scripts/check-contrast.mjs --remind 2>/dev/null || true
 # Datum schieben, oder raus. Blockt bewusst nicht (siehe Wecker oben).
 node scripts/check-kill-switches.mjs --remind 2>/dev/null || true
 
+# --- Vercel-Firewall-Auswertung faellig? (kein Gate) ----------------------
+# Eine Zeile, wenn ein pruefen_ab in infra/vercel/firewall.json erreicht ist
+# (z. B. Bot Protection nach der Mitzaehl-Woche). Ohne Netz, ohne Box-Adresse.
+node scripts/vercel-firewall.mjs --remind 2>/dev/null || true
+
 # --- Memory-Index nachziehen (kein Gate) ---------------------------------
 # Der Indexer ist inkrementell: unveraenderte Sections werden uebersprungen
 # (gemessen 2026-09-01: 0,1 s bei nichts zu tun, 3,7 s fuer 30 neue Sections).

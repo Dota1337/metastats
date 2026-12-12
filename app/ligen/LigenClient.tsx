@@ -7,7 +7,7 @@ import Footer from '../components/Footer';
 import { useI18n, LOCALE_MAP } from '../lib/i18n';
 import { parseRegion } from '../lib/regions';
 import {
-  localDayKey, dateFromDayKey, nextMatchDayKey, standingGroups, distinctTeamCount,
+  localDayKey, dateFromDayKey, nextMatchDayKey, standingGroups, distinctTeamCount, groupTinted,
   type LolMatchGroup, type StandingEntry,
 } from '../lib/lol-league-schedule';
 
@@ -419,8 +419,9 @@ export default function LigenClient({ initialLeagues }: {
                                 const wr = total > 0 ? Math.round((team.wins / total) * 100) : 0;
                                 const wrBar = total > 0 ? (team.wins / total) * 100 : 50;
                                 const roster = getTeamRoster(team.name);
-                                const isTop3 = rank !== null && rank <= 3;
-                                const isBottom2 = group.played && position > group.rows.length - 2;
+                                const tinted = groupTinted(group);
+                                const isTop3 = tinted && rank !== null && rank <= 3;
+                                const isBottom2 = tinted && position > group.rows.length - 2;
 
                                 return (
                                   <tr

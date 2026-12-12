@@ -275,6 +275,16 @@ export function standingGroups(entries: readonly StandingEntry[]): StandingGroup
   return nonEmpty;
 }
 
+/** Faerbung Top 3 / letzte 2 erst ab so vielen Teams je Gruppe (User 12.12.2026):
+ *  bei 5 Teams waere jede Zeile gefaerbt, bei 4 ueberschneiden sich beide. */
+export const STANDING_TINT_MIN_TEAMS = 6;
+
+/** Zeilen-Faerbung einer Gruppe? Nur mit Spielen und ab STANDING_TINT_MIN_TEAMS.
+ *  Die Medaillen fuer Platz 1–3 haengen nicht daran. */
+export function groupTinted(group: StandingGroupView): boolean {
+  return group.played && group.rows.length >= STANDING_TINT_MIN_TEAMS;
+}
+
 /** Kopfzahl „Teams": jedes Team einmal, auch wenn es in mehreren Gruppen steht. */
 export function distinctTeamCount(groups: readonly StandingGroupView[]): number {
   const seen = new Set<string>();

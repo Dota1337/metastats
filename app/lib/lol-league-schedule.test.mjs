@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   pickLeagueTournaments, standingsMatchIds, assignLeagueMatches, matchGroup,
   needsOlderPage, needsNewerPage, localDayKey, dateFromDayKey, nextMatchDayKey,
-  tournamentDayMs, STALE_UNSTARTED_MS, parseStandingsV3, standingGroups, distinctTeamCount,
+  tournamentDayMs, STALE_UNSTARTED_MS, parseStandingsV3, standingGroups, distinctTeamCount, groupTinted,
 } from './lol-league-schedule.ts';
 
 // ── Tabelle: Gruppen (echte Riot-Faelle, getStandingsV3 am 12.12.2026) ─────
@@ -81,6 +81,15 @@ test('alte Antwort ohne group/groupKey = eine Gruppe ohne Namen', () => {
   assert.equal(groups.length, 1);
   assert.equal(groups[0].name, null);
   assert.deepEqual(groups[0].rows.map((r) => r.rank), [1, 2]);
+});
+
+test('Faerbung erst ab 6 Teams je Gruppe und nur mit Spielen', () => {
+  const grp = (n, w) => standingGroups(parseStandingsV3(v3([{ name: 'S', sections: [{ name: 'S', rankings:
+    Array.from({ length: n }, (_, i) => ({ ordinal: i + 1, teams: [team(`T${i}`, w, 0)] })) }] }])))[0];
+  assert.equal(groupTinted(grp(5, 1)), false); // LCK Legend Group
+  assert.equal(groupTinted(grp(6, 1)), true);
+  assert.equal(groupTinted(grp(10, 1)), true);  // LEC
+  assert.equal(groupTinted(grp(10, 0)), false); // vor dem ersten Spiel
 });
 
 test('kaputte oder leere Eingabe → leere Tabelle', () => {

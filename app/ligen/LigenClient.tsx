@@ -8,7 +8,7 @@ import { useI18n, LOCALE_MAP } from '../lib/i18n';
 import { parseRegion } from '../lib/regions';
 import {
   localDayKey, dateFromDayKey, nextMatchDayKey, standingGroups, distinctTeamCount, groupTinted,
-  mainListFromKey, calendarDayLeagues, calendarCoveredKey, firstFullDayKey,
+  mainListFromKey, calendarDayLeagues, calendarCoveredKey, firstFullDayKey, matchTeamCount,
   type LolMatchGroup, type StandingEntry, type CalendarYearEvent,
 } from '../lib/lol-league-schedule';
 
@@ -341,8 +341,12 @@ export default function LigenClient({ initialLeagues }: {
   // Tabelle in Gruppen (LCK Legend/Rise, LPL Ascend/Nirvana, Prime League Round 1 + Gruppen).
   const standingGroupViews = standingGroups(leagueDetail?.standings || []);
   // Kopfzahl „Spiele": nur das Turnier im Kopf (alte Antworten ohne group zaehlen ganz).
-  const currentMatchCount = (leagueDetail?.matches || []).filter(m => (m.group ?? 'current') === 'current').length
-    + archivedMatches.length;
+  const currentMatches = (leagueDetail?.matches || []).filter(m => (m.group ?? 'current') === 'current');
+  const currentMatchCount = currentMatches.length + archivedMatches.length;
+  // Kopfzahl „Teams": aus der Tabelle; ohne Tabelle (Worlds, MSI, eingestellte Ligen) aus denselben Spielen.
+  const teamCount = standingGroupViews.length > 0
+    ? distinctTeamCount(standingGroupViews)
+    : matchTeamCount([...currentMatches, ...archivedMatches]);
   // Name des naechsten Turniers ueber seinem ersten kommenden Spiel.
   const nextTournamentName = leagueDetail?.nextTournament?.name && leagueDetail.nextTournament.name !== leagueDetail.tournament?.name
     ? leagueDetail.nextTournament.name
@@ -404,7 +408,7 @@ export default function LigenClient({ initialLeagues }: {
                   {/* Quick stats */}
                   <div className="hidden sm:flex gap-4">
                     <div className="text-center">
-                      <div className="text-lg font-bold text-white">{distinctTeamCount(standingGroupViews)}</div>
+                      <div className="text-lg font-bold text-white">{teamCount}</div>
                       <div className="text-[10px] text-fg-muted uppercase tracking-wider">{t('ligen.teams')}</div>
                     </div>
                     <div className="text-center">

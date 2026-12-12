@@ -431,3 +431,14 @@ export function calendarCoveredKey(mainFromKey: string | null, yearFromKey: stri
   if (yearFromKey === null) return mainFromKey;
   return yearFromKey < mainFromKey ? yearFromKey : mainFromKey;
 }
+
+/** Kopfzahl „Teams" ohne Tabelle (Worlds, MSI, eingestellte Ligen …): jedes
+ *  Team der Spiele einmal, Platzhalter „TBD" nicht (12.12.2026: 22 Ligen
+ *  zeigten „0 Teams", Worlds 2026 hat 19 inkl. Play-Ins). */
+export function matchTeamCount(matches: readonly { teams?: readonly { name?: string; code?: string }[] }[]): number {
+  const seen = new Set<string>();
+  for (const m of matches) for (const t of m.teams ?? []) seen.add((t.code || t.name || '').toLowerCase());
+  seen.delete('');
+  seen.delete('tbd');
+  return seen.size;
+}

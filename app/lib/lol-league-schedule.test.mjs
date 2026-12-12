@@ -5,7 +5,7 @@ import {
   needsOlderPage, needsNewerPage, localDayKey, dateFromDayKey, nextMatchDayKey,
   tournamentDayMs, STALE_UNSTARTED_MS, parseStandingsV3, standingGroups, distinctTeamCount, groupTinted,
   standingsCompletedMatches, calendarCoverStartMs, firstFullDayKey, mainListFromKey, calendarDayLeagues,
-  calendarCoveredKey,
+  calendarCoveredKey, matchTeamCount,
 } from './lol-league-schedule.ts';
 
 // ── Tabelle: Gruppen (echte Riot-Faelle, getStandingsV3 am 12.12.2026) ─────
@@ -327,4 +327,11 @@ test('Naechster Spieltag nur im abgedeckten Bereich (sonst Sprung ueber den Augu
   assert.equal(nextMatchDayKey(keys, '2026-08-10', '2026-08-16', '2025-12-01'), '2026-08-20');
   assert.equal(nextMatchDayKey(keys, '2026-12-07', '2026-12-13', '2026-09-04'), '2027-01-15');
   assert.equal(nextMatchDayKey(keys, '2026-08-10', '2026-08-16'), '2026-08-20'); // ohne Grenze wie bisher
+});
+
+test('Teams ohne Tabelle: aus den Spielen, jedes einmal, ohne TBD', () => {
+  const m = (a, b) => ({ teams: [{ code: a, name: a }, { code: b, name: b }] });
+  assert.equal(matchTeamCount([m('KC', 'BLG'), m('BLG', 'T1'), m('TBD', 'TBD'), m('kc', 'GEN')]), 4);
+  assert.equal(matchTeamCount([{ teams: [{ name: 'Shifters', code: '' }, { name: 'Golden Guardians' }] }]), 2);
+  assert.equal(matchTeamCount([{}, { teams: [] }]), 0);
 });

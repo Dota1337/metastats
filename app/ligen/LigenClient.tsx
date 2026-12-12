@@ -6,12 +6,7 @@ import Nav from '../components/Nav';
 import Footer from '../components/Footer';
 import { useI18n, LOCALE_MAP } from '../lib/i18n';
 import { parseRegion } from '../lib/regions';
-
-// Kalender-Schluessel aus LOKALEN Datumsteilen. toISOString() rechnet in UTC
-// zurueck — lokale Mitternacht wird in DE zum Vortag 22:00.
-function localDayKey(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
+import { localDayKey, dateFromDayKey, nextMatchDayKey, type LolMatchGroup } from '../lib/lol-league-schedule';
 
 export interface LeagueInfo {
   slug: string;
@@ -44,12 +39,15 @@ interface StandingEntry {
 interface LeagueDetail {
   league: { slug: string; name: string; region: string; image: string };
   tournament: { name: string; startDate: string; endDate: string } | null;
+  // Optional: Antworten von vor dem 12.12.2026 koennen noch bis 30 min an der Edge liegen.
+  nextTournament?: { name: string; startDate: string; endDate: string } | null;
   standings: StandingEntry[];
   matches: {
     startTime: string;
     state: string;
     blockName: string;
     teams?: Team[];
+    group?: LolMatchGroup;
   }[];
 }
 
@@ -268,6 +266,17 @@ export default function LigenClient({ initialLeagues }: {
   const weekDays = calendarView === 'week' ? getWeekDays(calendarDate) : [];
   const monthDays = calendarView === 'month' ? getMonthDays(calendarDate) : [];
 
+  // „Naechster Spieltag": nur wenn im sichtbaren Zeitraum kein Spiel liegt.
+  const visibleFromKey = calendarView === 'week'
+    ? (weekDays[0] ? localDayKey(weekDays[0]) : '')
+    : localDayKey(new Date(calendarDate.getFullYear(), calendarDate.getMonth(), 1));
+  const visibleToKey = calendarView === 'week'
+    ? (weekDays[6] ? localDayKey(weekDays[6]) : '')
+    : localDayKey(new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1, 0));
+  const nextMatchday = visibleFromKey && visibleToKey
+    ? nextMatchDayKey(Object.keys(calendarEvents), visibleFromKey, visibleToKey)
+    : null;
+
   const headerLabel = calendarView === 'week'
     ? `${weekDays[0]?.toLocaleDateString(locale, { day: '2-digit', month: 'short' })} – ${weekDays[6]?.toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric' })}`
     : `${monthNames[calendarDate.getMonth()]} ${calendarDate.getFullYear()}`;
@@ -286,6 +295,13 @@ export default function LigenClient({ initialLeagues }: {
   // Split detail matches
   const pastMatches = (leagueDetail?.matches || []).filter(m => m.state === 'completed').reverse();
   const upcomingMatches = (leagueDetail?.matches || []).filter(m => m.state === 'unstarted' || m.state === 'inProgress');
+  // Kopfzahl „Spiele": nur das Turnier im Kopf (alte Antworten ohne group zaehlen ganz).
+  const currentMatchCount = (leagueDetail?.matches || []).filter(m => (m.group ?? 'current') === 'current').length;
+  // Name des naechsten Turniers ueber seinem ersten kommenden Spiel.
+  const nextTournamentName = leagueDetail?.nextTournament?.name && leagueDetail.nextTournament.name !== leagueDetail.tournament?.name
+    ? leagueDetail.nextTournament.name
+    : null;
+  const firstNextIndex = nextTournamentName ? upcomingMatches.findIndex(m => m.group === 'next') : -1;
 
   return (
     <div className="min-h-screen bg-surface-sunken text-white">
@@ -346,7 +362,7 @@ export default function LigenClient({ initialLeagues }: {
                       <div className="text-[10px] text-fg-muted uppercase tracking-wider">{t('ligen.teams')}</div>
                     </div>
                     <div className="text-center">
-                      <div className="text-lg font-bold text-white">{(leagueDetail.matches || []).length}</div>
+                      <div className="text-lg font-bold text-white">{currentMatchCount}</div>
                       <div className="text-[10px] text-fg-muted uppercase tracking-wider">{t('ligen.games')}</div>
                     </div>
                   </div>
@@ -503,7 +519,14 @@ export default function LigenClient({ initialLeagues }: {
                         {t('ligen.noUpcoming')}
                       </div>
                     ) : upcomingMatches.map((match, i) => (
-                      <MatchRow key={`up-${i}`} match={match} formatDate={formatDate} formatTime={formatTime} getTeamLink={getTeamLink} />
+                      <div key={`up-${i}`}>
+                        {i === firstNextIndex && nextTournamentName && (
+                          <div className={`text-[11px] font-medium uppercase tracking-wider text-fg-muted px-1 pb-2 ${i > 0 ? 'pt-3' : ''}`}>
+                            {formatTournamentName(nextTournamentName)}
+                          </div>
+                        )}
+                        <MatchRow match={match} formatDate={formatDate} formatTime={formatTime} getTeamLink={getTeamLink} />
+                      </div>
                     ))}
                   </div>
                 )}
@@ -532,7 +555,7 @@ export default function LigenClient({ initialLeagues }: {
             {scheduleReady ? (
             <div className="bg-surface-base rounded-xl border border-border-subtle p-4 mb-6">
               {/* Calendar header */}
-              <div className="flex items-center justify-between mb-4">
+              <div className="flex flex-wrap items-center justify-between gap-y-2 mb-4">
                 <div className="flex gap-1 bg-surface-raised rounded-lg p-0.5">
                   <button
                     onClick={() => setCalendarView('week')}
@@ -567,6 +590,14 @@ export default function LigenClient({ initialLeagues }: {
                   <button onClick={() => navigateCalendar(1)} className="p-1.5 text-fg-secondary hover:text-white transition-colors rounded hover:bg-surface-raised">
                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
                   </button>
+                  {nextMatchday && (
+                    <button
+                      onClick={() => setCalendarDate(dateFromDayKey(nextMatchday))}
+                      className="px-3 py-1 text-xs text-accent hover:text-white transition-colors font-medium rounded hover:bg-surface-raised"
+                    >
+                      {t('cal.nextMatchday')}
+                    </button>
+                  )}
                 </div>
               </div>
 

@@ -25,11 +25,13 @@ export function lolesportsKeyMissingResponse(): NextResponse | null {
 export const LOLESPORTS_TIMEOUT_MS = 5000;
 
 // Gemeinsamer Abruf: Key-Header, Zeitlimit, und eine Fehlerseite wird zum
-// Fehler statt still als leere Liste weiterzulaufen.
-export async function lolesportsJson(url: string): Promise<any> {
+// Fehler statt still als leere Liste weiterzulaufen. `budget` = optionale
+// Gesamtfrist des Aufrufers (z. B. Liga-Ansicht: alle Abrufe zusammen 8 s).
+export async function lolesportsJson(url: string, budget?: AbortSignal): Promise<any> {
+  const perCall = AbortSignal.timeout(LOLESPORTS_TIMEOUT_MS);
   const res = await fetch(url, {
     headers: { 'x-api-key': LOLESPORTS_API_KEY },
-    signal: AbortSignal.timeout(LOLESPORTS_TIMEOUT_MS),
+    signal: budget ? AbortSignal.any([budget, perCall]) : perCall,
   });
   if (!res.ok) throw new Error(`lolesports ${res.status}`);
   return res.json();

@@ -1079,6 +1079,7 @@ export const translations = {
   'cal.week': t6('Woche', 'Week', '\uC8FC\uAC04', '\u5468', 'Semana', 'Semaine'),
   'cal.month': t6('Monat', 'Month', '\uC6D4\uAC04', '\u6708', 'Mes', 'Mois'),
   'cal.today': t6('Heute', 'Today', '\uC624\uB298', '\u4ECA\u5929', 'Hoy', 'Aujourd\'hui'),
+  'cal.nextMatchday': t6('N\u00E4chster Spieltag', 'Next match day', '\uB2E4\uC74C \uACBD\uAE30\uC77C', '\u4E0B\u4E00\u4E2A\u6BD4\u8D5B\u65E5', 'Pr\u00F3xima jornada', 'Prochaine journ\u00E9e'),
 
   // SideDrawer
   'drawer.close': t6('Men\u00FC schlie\u00DFen', 'Close menu', '\uBA54\uB274 \uB2EB\uAE30', '\u5173\u95ED\u83DC\u5355', 'Cerrar men\u00FA', 'Fermer le menu'),

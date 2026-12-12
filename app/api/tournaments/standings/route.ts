@@ -4,6 +4,10 @@ import { lolesportsJson } from '../../../lib/lolesports';
 import { cachedJson, ASSET_CACHE_CONTROL } from '../../../lib/api-cache';
 import { isSnapshotPublisher } from '../../../lib/snapshot-lookup';
 import { readRouteMirror, withSnapshotHeader } from '../../../lib/route-mirror-read';
+import {
+  pickLeagueTournaments, standingsMatchIds, assignLeagueMatches,
+  needsOlderPage, needsNewerPage, type LolTournamentRef,
+} from '../../../lib/lol-league-schedule';
 
 const API = 'https://esports-api.lolesports.com/persisted/gw/';
 
@@ -14,6 +18,13 @@ const standingsCache: Record<string, { data: unknown; time: number; degraded: bo
 const CACHE_TTL = 15 * 60 * 1000;
 const DEGRADED_TTL = 60 * 1000;
 
+// Alle Riot-Abrufe einer Liga-Ansicht zusammen. Der Browser bricht nach 15 s
+// ab (LigenClient.tsx); laenger rechnen hiesse fuer niemanden rechnen.
+const DETAIL_BUDGET_MS = 8000;
+// Spielplan-Seiten je Richtung (80 Spiele je Seite). Gemessen 12.12.2026:
+// LPL/LEC brauchen je 1 aeltere, LEC 1 neuere Seite.
+const MAX_PAGES_PER_DIRECTION = 3;
+
 function fromCache(key: string, now: number) {
   const e = standingsCache[key];
   if (!e || now - e.time >= (e.degraded ? DEGRADED_TTL : CACHE_TTL)) return null;
@@ -21,8 +32,8 @@ function fromCache(key: string, now: number) {
 }
 
 // Wirft bei Fehler: ein leerer Ligen-Katalog hiesse sonst „Liga nicht gefunden".
-async function fetchLeagues(): Promise<any[]> {
-  const data = await lolesportsJson(`${API}getLeagues?hl=en-US`);
+async function fetchLeagues(budget?: AbortSignal): Promise<any[]> {
+  const data = await lolesportsJson(`${API}getLeagues?hl=en-US`, budget);
   return data?.data?.leagues || [];
 }
 
@@ -78,115 +89,102 @@ async function getLeaguesOverview(request: NextRequest) {
   }
 }
 
+// ── Liga-Ansicht (?league=) ─────────────────────────────────────────────────
+
+interface RiotTeam {
+  name?: string;
+  code?: string;
+  image?: string;
+  record?: { wins?: number; losses?: number };
+  result?: { outcome?: string | null; gameWins?: number };
+}
+
+interface RiotScheduleEvent {
+  type?: string;
+  startTime?: string;
+  state?: string;
+  blockName?: string;
+  league?: { slug?: string };
+  match?: { id?: string; teams?: RiotTeam[] };
+}
+
+interface RiotSchedule {
+  events?: RiotScheduleEvent[];
+  pages?: { older?: string | null; newer?: string | null };
+}
+
+interface DetailEvent {
+  id: string;
+  startTime: string;
+  state: string;
+  blockName: string;
+  teams?: { name?: string; code?: string; image?: string; outcome: string | null; gameWins: number }[];
+}
+
+function tournamentInfo(t: LolTournamentRef | null) {
+  return t ? { name: t.slug || t.id, startDate: t.startDate, endDate: t.endDate } : null;
+}
+
+// Tabelle aus getStandingsV3: standings[0].stages[].sections[].rankings[],
+// erster Abschnitt mit Plaetzen (meist „Regular Season").
+function parseStandingsV3(data: { data?: { standings?: { stages?: { sections?: { rankings?: { ordinal: number; teams?: RiotTeam[] }[] }[] }[] }[] } } | null) {
+  const entry = data?.data?.standings?.[0];
+  for (const stage of entry?.stages || []) {
+    for (const section of stage.sections || []) {
+      if (section.rankings && section.rankings.length > 0) {
+        return section.rankings.map((r) => ({
+          ordinal: r.ordinal,
+          teams: (r.teams || []).map((t) => ({
+            name: t.name,
+            code: t.code,
+            image: t.image,
+            wins: t.record?.wins || 0,
+            losses: t.record?.losses || 0,
+          })),
+        }));
+      }
+    }
+  }
+  return [];
+}
+
 async function getLeagueDetail(leagueSlug: string) {
   const now = Date.now();
   const hit = fromCache(leagueSlug, now);
   if (hit) return hit;
 
+  const budget = AbortSignal.timeout(DETAIL_BUDGET_MS);
+
   let leagues: Awaited<ReturnType<typeof fetchLeagues>>;
   try {
-    leagues = await fetchLeagues();
+    leagues = await fetchLeagues(budget);
   } catch {
     return unavailable();
   }
 
   try {
-    const league = leagues.find((l: any) => l.slug === leagueSlug);
+    const league = leagues.find((l: { slug?: string }) => l.slug === leagueSlug);
     if (!league) {
       return NextResponse.json({ error: 'Liga nicht gefunden' }, { status: 404 });
     }
 
-    // Ein Teil-Ausfall ist kein leeres Ergebnis: merken, nur kurz halten.
+    // Ein Teil-Ausfall (Fehler oder Fristablauf) ist kein leeres Ergebnis:
+    // merken, nur kurz halten.
     let failed = false;
+    const fail = <T,>(fallback: T) => () => { failed = true; return fallback; };
 
-    // Turnierliste und Spielplan haengen nicht voneinander ab -> parallel.
-    const schedPromise = lolesportsJson(`${API}getSchedule?hl=en-US`).catch(() => null);
-
-    let tournaments = [] as typeof leagues;
-    try {
-      const tournData = await lolesportsJson(
-        `${API}getTournamentsForLeague?hl=en-US&leagueId=${league.id}`,
-      );
-      tournaments = tournData?.data?.leagues?.[0]?.tournaments || [];
-    } catch {
-      failed = true;
-    }
-
-    // Sort by startDate descending and find current tournament
-    const nowDate = new Date();
-    const sorted = tournaments.sort((a: any, b: any) =>
-      new Date(b.startDate).getTime() - new Date(a.startDate).getTime()
-    );
-
-    const currentTournament = sorted.find((t: any) => {
-      const start = new Date(t.startDate);
-      const end = new Date(t.endDate);
-      return start <= nowDate && end >= nowDate;
-    }) || sorted[0]; // fallback to most recent
-
-    // Fetch standings for current tournament
-    let standings: any[] = [];
-    if (currentTournament) {
-      try {
-        const standingsData = await lolesportsJson(
-          `${API}getStandingsV3?hl=en-US&tournamentId=${currentTournament.id}`,
-        );
-        const rawStandings = standingsData?.data?.standings || [];
-
-        // Parse the nested structure correctly:
-        // standings[0].stages[].sections[].rankings[]
-        if (rawStandings.length > 0) {
-          const entry = rawStandings[0];
-          const stages = entry.stages || [];
-          // Use the first stage with rankings (usually "Regular Season")
-          for (const stage of stages) {
-            const sections = stage.sections || [];
-            for (const section of sections) {
-              if (section.rankings && section.rankings.length > 0) {
-                standings = section.rankings.map((r: any) => ({
-                  ordinal: r.ordinal,
-                  teams: (r.teams || []).map((t: any) => ({
-                    name: t.name,
-                    code: t.code,
-                    image: t.image,
-                    wins: t.record?.wins || 0,
-                    losses: t.record?.losses || 0,
-                  })),
-                }));
-                break; // use first section with data
-              }
-            }
-            if (standings.length > 0) break; // found standings, stop
-          }
-        }
-      } catch {
-        failed = true;
-      }
-    }
-
-    // Fetch schedule matches for this league (all pages)
-    let allMatches: any[] = [];
-    try {
-      const schedData = await schedPromise;
-      if (!schedData) throw new Error('schedule');
-
-      // Neuere und aeltere Seite parallel nachladen.
-      const page = (token: string | undefined) => token
-        ? lolesportsJson(`${API}getSchedule?hl=en-US&pageToken=${token}`)
-            .then(d => d?.data?.schedule?.events || [])
-            .catch(() => { failed = true; return []; })
-        : Promise.resolve([]);
-      const pages = schedData?.data?.schedule?.pages || {};
-      const [newer, older] = await Promise.all([page(pages.newer), page(pages.older)]);
-      const events = [...older, ...(schedData?.data?.schedule?.events || []), ...newer];
-
-      allMatches = events
-        .filter((e: any) => e.type === 'match' && e.league?.slug === leagueSlug)
-        .map((e: any) => ({
-          startTime: e.startTime,
-          state: e.state,
+    const scheduleUrl = (token?: string | null) =>
+      `${API}getSchedule?hl=en-US&leagueId=${league.id}${token ? `&pageToken=${encodeURIComponent(token)}` : ''}`;
+    const toEvents = (s: RiotSchedule | undefined): DetailEvent[] =>
+      (s?.events || [])
+        .filter((e) => e?.type === 'match' && typeof e.startTime === 'string'
+          && (!e.league?.slug || e.league.slug === leagueSlug))
+        .map((e) => ({
+          id: String(e.match?.id ?? ''),
+          startTime: e.startTime as string,
+          state: e.state || '',
           blockName: e.blockName || '',
-          teams: e.match?.teams?.map((t: any) => ({
+          teams: e.match?.teams?.map((t) => ({
             name: t.name,
             code: t.code,
             image: t.image,
@@ -194,9 +192,71 @@ async function getLeagueDetail(leagueSlug: string) {
             gameWins: t.result?.gameWins ?? 0,
           })),
         }));
-    } catch {
-      failed = true;
-    }
+
+    // Stufe 1: Turnierliste und erste Spielplan-Seite der Liga parallel.
+    const [tournData, firstPage] = await Promise.all([
+      lolesportsJson(`${API}getTournamentsForLeague?hl=en-US&leagueId=${league.id}`, budget).catch(fail(null)),
+      lolesportsJson(scheduleUrl(), budget).catch(fail(null)),
+    ]);
+    // Antwort ohne Liga-Eintrag ist kein echtes „keine Turniere".
+    const leagueEntry = tournData?.data?.leagues?.[0];
+    if (tournData && !leagueEntry) failed = true;
+    const tournaments: LolTournamentRef[] = Array.isArray(leagueEntry?.tournaments) ? leagueEntry.tournaments : [];
+    const { current, next } = pickLeagueTournaments(tournaments, now);
+
+    const schedule0: RiotSchedule | undefined = firstPage?.data?.schedule;
+    if (firstPage && !schedule0) failed = true;
+    const events0 = toEvents(schedule0);
+
+    // Blaettern je Richtung nacheinander, beendet nach Zeit statt starr.
+    const walk = async (dir: 'older' | 'newer', firstToken: string | null | undefined) => {
+      const got: DetailEvent[] = [];
+      const needed = () => (dir === 'older'
+        ? needsOlderPage([...got, ...events0], current)
+        : needsNewerPage([...events0, ...got]));
+      let token = firstToken;
+      for (let i = 0; i < MAX_PAGES_PER_DIRECTION && token && needed(); i++) {
+        const page = await lolesportsJson(scheduleUrl(token), budget).catch(fail(null));
+        const s: RiotSchedule | undefined = page?.data?.schedule;
+        if (!s) { failed = true; return got; }
+        got.push(...toEvents(s));
+        token = s.pages?.[dir];
+      }
+      // Seitengrenze erreicht, obwohl noch etwas fehlt → unvollstaendig.
+      if (token && needed()) failed = true;
+      return got;
+    };
+
+    // Riots Spiel-Liste je Turnier (getStandings v1): ordnet Spiele genau zu,
+    // auch bei ueberlappenden Turnieren. Leer → Zeitfenster als Rueckfall.
+    const matchIds = (t: LolTournamentRef | null) => (t
+      ? lolesportsJson(`${API}getStandings?hl=en-US&tournamentId=${t.id}`, budget)
+        .then(standingsMatchIds)
+        .catch(fail(null))
+      : Promise.resolve(null));
+
+    // Stufe 2: Tabelle, Spiel-Listen und Blaettern parallel.
+    const [standings, currentIds, nextIds, older, newer] = await Promise.all([
+      current
+        ? lolesportsJson(`${API}getStandingsV3?hl=en-US&tournamentId=${current.id}`, budget)
+          .then(parseStandingsV3)
+          .catch(fail([] as ReturnType<typeof parseStandingsV3>))
+        : Promise.resolve([] as ReturnType<typeof parseStandingsV3>),
+      matchIds(current),
+      matchIds(next),
+      walk('older', schedule0?.pages?.older),
+      walk('newer', schedule0?.pages?.newer),
+    ]);
+
+    const matches = assignLeagueMatches([...older, ...events0, ...newer], {
+      current, next, currentIds, nextIds, nowMs: now,
+    }).map((m) => ({
+      startTime: m.startTime,
+      state: m.state,
+      blockName: m.blockName,
+      teams: m.teams,
+      group: m.group,
+    }));
 
     const result = {
       league: {
@@ -205,21 +265,18 @@ async function getLeagueDetail(leagueSlug: string) {
         region: league.region || '',
         image: league.image || '',
       },
-      tournament: currentTournament ? {
-        name: currentTournament.slug || currentTournament.id,
-        startDate: currentTournament.startDate,
-        endDate: currentTournament.endDate,
-      } : null,
+      tournament: tournamentInfo(current),
+      nextTournament: tournamentInfo(next),
       standings,
-      matches: allMatches,
+      matches,
     };
 
-    // Leere Tabelle ausserhalb der Saison ist legitim; degraded nur bei echtem
-    // Abruf-Fehler oder wenn gar nichts kam.
-    const degraded = failed || (standings.length === 0 && allMatches.length === 0);
+    // Leere Tabelle oder leere Liste ist ausserhalb der Saison legitim (Liga
+    // ohne je ein Turnier, Winterpause) — gestoert nur bei echtem Abruf-Fehler.
+    const degraded = failed;
     standingsCache[leagueSlug] = { data: result, time: now, degraded };
     return cachedJson(result, { cache: ASSET_CACHE_CONTROL, degraded });
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: 'Fehler beim Laden der Liga-Details' }, { status: 500 });
   }
 }

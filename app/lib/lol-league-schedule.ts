@@ -1,0 +1,189 @@
+// LoL-Ligen-Seite (/ligen): welches Turnier eine Liga gerade zeigt, welche
+// Spiele dazugehoeren und wohin der Kalender-Knopf „Naechster Spieltag" springt.
+//
+// Rein und browser-tauglich (kein process.env, keine Abrufe): die Route
+// app/api/tournaments/standings/route.ts holt die Daten, LigenClient.tsx
+// nutzt die Kalender-Helfer.
+//
+// Warum es das gibt (12.12.2026): in der Winterpause zeigte die LEC
+// „Summer 2027" (das Turnier mit dem spaetesten Start), und LCK/LPL zeigten
+// 0 Ergebnisse, weil die Spiele nur im weltweiten Spielplan rund um heute
+// gesucht wurden.
+//
+// Bewusst NICHT angeglichen: app/api/cron/update-esports, scripts/enrich-*.mjs
+// waehlen ihr Turnier anders (Kader/Logos wollen eher das kommende).
+
+const DAY_MS = 86_400_000;
+/** Ungestartete Spiele mit Startzeit vor jetzt − 6 h gelten als liegengeblieben
+ *  (LCK CL: zwei Spiele vom 30.05.2025 stehen bis heute auf „unstarted"). */
+export const STALE_UNSTARTED_MS = 6 * 3_600_000;
+
+export interface LolTournamentRef {
+  id: string;
+  slug?: string;
+  startDate: string;
+  endDate: string;
+}
+
+export interface LolScheduleEvent {
+  id: string;
+  startTime: string;
+  state: string;
+}
+
+export type LolMatchGroup = 'current' | 'next' | 'other';
+
+/** Riot liefert Turnier-Daten als „YYYY-MM-DD" (ohne Uhrzeit) → Mitternacht UTC. */
+export function tournamentDayMs(date: string): number {
+  return Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(date) ? `${date}T00:00:00Z` : date);
+}
+
+/**
+ * Haupt-Turnier und naechstes Turnier einer Liga.
+ * - Haupt: laeuft gerade (Start ≤ jetzt < Ende + 1 Tag, das Enddatum ist ein
+ *   ganzer Tag); laufen mehrere, das zuletzt gestartete. Sonst das zuletzt
+ *   gestartete. Gibt es nur kuenftige: keins.
+ * - Naechstes: das kuenftige mit dem fruehesten Start.
+ * Die Eingabe wird nicht veraendert.
+ */
+export function pickLeagueTournaments<T extends LolTournamentRef>(
+  tournaments: readonly T[],
+  nowMs: number,
+): { current: T | null; next: T | null } {
+  const valid = tournaments.filter(
+    (t) => Number.isFinite(tournamentDayMs(t.startDate)) && Number.isFinite(tournamentDayMs(t.endDate)),
+  );
+  const byStartDesc = [...valid].sort((a, b) =>
+    (tournamentDayMs(b.startDate) - tournamentDayMs(a.startDate))
+    || (tournamentDayMs(b.endDate) - tournamentDayMs(a.endDate)));
+  const started = byStartDesc.filter((t) => tournamentDayMs(t.startDate) <= nowMs);
+  const running = started.filter((t) => nowMs < tournamentDayMs(t.endDate) + DAY_MS);
+  const future = byStartDesc.filter((t) => tournamentDayMs(t.startDate) > nowMs);
+  return {
+    current: running[0] ?? started[0] ?? null,
+    next: future.length > 0 ? future[future.length - 1] : null,
+  };
+}
+
+/** Spiel-Kennungen aus Riots getStandings (v1): stages[].sections[].matches[].id.
+ *  Leer oder ohne Struktur → null, dann ordnet das Zeitfenster zu. */
+export function standingsMatchIds(standingsV1: unknown): Set<string> | null {
+  const ids = new Set<string>();
+  const entries = (standingsV1 as { data?: { standings?: unknown[] } })?.data?.standings;
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    for (const stage of (entry as { stages?: unknown[] })?.stages ?? []) {
+      for (const section of (stage as { sections?: unknown[] })?.sections ?? []) {
+        for (const m of (section as { matches?: unknown[] })?.matches ?? []) {
+          const id = (m as { id?: unknown })?.id;
+          if (typeof id === 'string' && id) ids.add(id);
+        }
+      }
+    }
+  }
+  return ids.size > 0 ? ids : null;
+}
+
+export interface AssignInput {
+  current: LolTournamentRef | null;
+  next: LolTournamentRef | null;
+  /** Riots Spiel-Liste je Turnier; null = nicht verfuegbar → Zeitfenster. */
+  currentIds: Set<string> | null;
+  nextIds: Set<string> | null;
+  nowMs: number;
+}
+
+/** Zu welchem Turnier ein Spiel gehoert. Riots Liste je Turnier geht vor;
+ *  ohne sie das Zeitfenster [Start, min(Ende + 1 Tag, naechster Start)). */
+export function matchGroup(e: LolScheduleEvent, input: AssignInput): LolMatchGroup {
+  const { current, next, currentIds, nextIds } = input;
+  if (current) {
+    if (currentIds) {
+      if (currentIds.has(e.id)) return 'current';
+    } else {
+      const t = Date.parse(e.startTime);
+      const from = tournamentDayMs(current.startDate);
+      let to = tournamentDayMs(current.endDate) + DAY_MS;
+      if (next) to = Math.min(to, tournamentDayMs(next.startDate));
+      if (t >= from && t < to) return 'current';
+    }
+  }
+  if (next) {
+    if (nextIds) {
+      if (nextIds.has(e.id)) return 'next';
+    } else if (Date.parse(e.startTime) >= tournamentDayMs(next.startDate)) {
+      return 'next';
+    }
+  }
+  return 'other';
+}
+
+/** Ergebnisse = gespielte Spiele des Haupt-Turniers. Kommend = laufende Spiele
+ *  und ungestartete ab jetzt − 6 h, egal welches Turnier (der Spielplan ist
+ *  schon nach Liga gefiltert). Alles andere faellt weg. Aufsteigend nach Zeit,
+ *  jede Kennung nur einmal. */
+export function assignLeagueMatches<E extends LolScheduleEvent>(
+  events: readonly E[],
+  input: AssignInput,
+): Array<E & { group: LolMatchGroup }> {
+  const seen = new Set<string>();
+  const out: Array<E & { group: LolMatchGroup }> = [];
+  for (const e of events) {
+    if (!e || typeof e.startTime !== 'string' || !Number.isFinite(Date.parse(e.startTime))) continue;
+    if (e.id) {
+      if (seen.has(e.id)) continue;
+      seen.add(e.id);
+    }
+    const group = matchGroup(e, input);
+    const keep = e.state === 'completed'
+      ? group === 'current'
+      : e.state === 'inProgress'
+        || (e.state === 'unstarted' && Date.parse(e.startTime) >= input.nowMs - STALE_UNSTARTED_MS);
+    if (keep) out.push({ ...e, group });
+  }
+  return out.sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime));
+}
+
+/** Aeltere Seite noch noetig? Nur solange das frueheste geladene Spiel nicht
+ *  vor dem Start des Haupt-Turniers liegt. */
+export function needsOlderPage(events: readonly LolScheduleEvent[], current: LolTournamentRef | null): boolean {
+  if (!current) return false;
+  if (events.length === 0) return true;
+  const earliest = Math.min(...events.map((e) => Date.parse(e.startTime)).filter(Number.isFinite));
+  return !(earliest < tournamentDayMs(current.startDate));
+}
+
+/** Neuere Seite noch noetig? Nur wenn das spaeteste geladene Spiel noch nicht
+ *  gespielt ist — dann koennen weitere angesetzte folgen. */
+export function needsNewerPage(events: readonly LolScheduleEvent[]): boolean {
+  let latest: LolScheduleEvent | null = null;
+  for (const e of events) {
+    if (!latest || Date.parse(e.startTime) > Date.parse(latest.startTime)) latest = e;
+  }
+  return !!latest && latest.state !== 'completed';
+}
+
+// ── Kalender (Browser): Tages-Schluessel YYYY-MM-DD in der Zeitzone des Besuchers
+
+/** Kalender-Schluessel aus LOKALEN Datumsteilen. toISOString() rechnet in UTC
+ *  zurueck — lokale Mitternacht wird in DE zum Vortag 22:00. */
+export function localDayKey(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Lokales Datum (Mitternacht) aus einem Tages-Schluessel. */
+export function dateFromDayKey(key: string): Date {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+/** Ziel des Knopfs „Naechster Spieltag": der erste Spieltag nach dem
+ *  sichtbaren Zeitraum [fromKey, toKey] — nur wenn darin kein Spiel liegt.
+ *  null = kein Knopf. */
+export function nextMatchDayKey(dayKeys: Iterable<string>, fromKey: string, toKey: string): string | null {
+  let next: string | null = null;
+  for (const k of dayKeys) {
+    if (k >= fromKey && k <= toKey) return null;
+    if (k > toKey && (next === null || k < next)) next = k;
+  }
+  return next;
+}

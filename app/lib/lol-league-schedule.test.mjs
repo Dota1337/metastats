@@ -1,0 +1,172 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  pickLeagueTournaments, standingsMatchIds, assignLeagueMatches, matchGroup,
+  needsOlderPage, needsNewerPage, localDayKey, dateFromDayKey, nextMatchDayKey,
+  tournamentDayMs, STALE_UNSTARTED_MS,
+} from './lol-league-schedule.ts';
+
+const T = (slug, startDate, endDate) => ({ id: `id_${slug}`, slug, startDate, endDate });
+const at = (iso) => Date.parse(iso);
+
+// Echte LEC-Turniere (Riot, 12.12.2026)
+const LEC = [
+  T('lec_summer_2027', '2027-07-26', '2027-10-03'),
+  T('lec_spring_2027', '2027-04-19', '2027-06-20'),
+  T('lec_winter_2027', '2027-01-15', '2027-03-14'),
+  T('lec_split_3_2026', '2026-07-23', '2026-09-20'),
+  T('lec_split_2_2026', '2026-03-27', '2026-06-07'),
+];
+
+test('Pause zwischen zwei Turnieren: zuletzt gestartetes + fruehestes kuenftiges', () => {
+  const { current, next } = pickLeagueTournaments(LEC, at('2026-12-12T18:00:00Z'));
+  assert.equal(current.slug, 'lec_split_3_2026');
+  assert.equal(next.slug, 'lec_winter_2027');
+});
+
+test('Eingabe wird nicht umsortiert', () => {
+  const copy = LEC.map((t) => t.slug);
+  pickLeagueTournaments(LEC, at('2026-12-12T18:00:00Z'));
+  assert.deepEqual(LEC.map((t) => t.slug), copy);
+});
+
+test('laufendes Turnier', () => {
+  const { current, next } = pickLeagueTournaments(LEC, at('2027-02-01T12:00:00Z'));
+  assert.equal(current.slug, 'lec_winter_2027');
+  assert.equal(next.slug, 'lec_spring_2027');
+});
+
+test('letzter Turniertag spaet abends zaehlt noch als laufend (Enddatum ganzer Tag)', () => {
+  const list = [T('lck_split_3_2026', '2026-07-28', '2026-09-13'), T('lck_split_2_2026', '2026-03-31', '2026-06-14')];
+  // 13.09. 23:30 MESZ = 21:30 UTC
+  const { current } = pickLeagueTournaments(list, at('2026-09-13T21:30:00Z'));
+  assert.equal(current.slug, 'lck_split_3_2026');
+});
+
+test('nur kuenftige Turniere: kein Haupt-Turnier', () => {
+  const { current, next } = pickLeagueTournaments([T('x_2027', '2027-01-22', '2027-03-01')], at('2026-12-12T00:00:00Z'));
+  assert.equal(current, null);
+  assert.equal(next.slug, 'x_2027');
+});
+
+test('keine Turniere', () => {
+  assert.deepEqual(pickLeagueTournaments([], Date.now()), { current: null, next: null });
+});
+
+test('zwei laufen gleichzeitig: das zuletzt gestartete', () => {
+  const list = [T('summer', '2024-05-31', '2024-09-02'), T('qualifier', '2024-08-30', '2024-09-03')];
+  assert.equal(pickLeagueTournaments(list, at('2024-09-01T10:00:00Z')).current.slug, 'qualifier');
+});
+
+test('falsches Enddatum (eu_lcs_summer_2013 laut Riot bis 2022) verdraengt keine neueren Turniere', () => {
+  const list = [T('eu_lcs_summer_2013', '2013-05-01', '2022-08-26'), T('eu_lcs_spring_2018', '2018-01-19', '2018-04-08')];
+  // Beide laufen am 01.03.2018 laut Daten — das zuletzt gestartete gewinnt.
+  assert.equal(pickLeagueTournaments(list, at('2018-03-01T00:00:00Z')).current.slug, 'eu_lcs_spring_2018');
+});
+
+test('Turnier ohne gueltige Daten wird ignoriert', () => {
+  const list = [T('kaputt', '', 'x'), T('ok', '2026-01-01', '2026-02-01')];
+  assert.equal(pickLeagueTournaments(list, at('2026-12-01T00:00:00Z')).current.slug, 'ok');
+});
+
+test('standingsMatchIds: Kennungen aus allen Abschnitten, leer → null', () => {
+  const v1 = { data: { standings: [{ stages: [
+    { sections: [{ matches: [{ id: 'a' }, { id: 'b' }] }, { matches: [{ id: 'c' }] }] },
+    { sections: [{ matches: [{ id: 'a' }] }] },
+  ] }] } };
+  assert.deepEqual([...standingsMatchIds(v1)].sort(), ['a', 'b', 'c']);
+  assert.equal(standingsMatchIds({ data: { standings: [] } }), null);
+  assert.equal(standingsMatchIds(null), null);
+});
+
+const now = at('2026-12-12T18:00:00Z');
+const cur = T('lec_split_3_2026', '2026-07-23', '2026-09-20');
+const nxt = T('lec_winter_2027', '2027-01-15', '2027-03-14');
+const E = (id, startTime, state) => ({ id, startTime, state });
+
+test('Ergebnisse nur aus dem Haupt-Turnier, Kommend aus der ganzen Liga', () => {
+  const events = [
+    E('old', '2026-05-01T16:00:00Z', 'completed'),     // Vor-Turnier → raus
+    E('r1', '2026-07-24T16:00:00Z', 'completed'),
+    E('r2', '2026-09-20T16:00:00Z', 'completed'),
+    E('u1', '2027-01-15T16:00:00Z', 'unstarted'),
+    E('u2', '2027-01-16T16:00:00Z', 'unstarted'),
+  ];
+  const out = assignLeagueMatches(events, {
+    current: cur, next: nxt, currentIds: new Set(['r1', 'r2']), nextIds: new Set(['u1', 'u2']), nowMs: now,
+  });
+  assert.deepEqual(out.map((m) => `${m.id}:${m.group}`), ['r1:current', 'r2:current', 'u1:next', 'u2:next']);
+});
+
+test('Riots Spiel-Liste schlaegt das Zeitfenster (ueberlappende Turniere, LPL 2024)', () => {
+  const summer = T('lpl_summer_2024', '2024-05-31', '2024-09-02');
+  const quali = T('lpl_regional_qualifier_2024', '2024-08-30', '2024-09-03');
+  const final = E('final', '2024-08-30T08:00:00Z', 'completed');
+  // Nur Zeitfenster: das Finale faellt in den Qualifier
+  assert.equal(matchGroup(final, { current: quali, next: null, currentIds: null, nextIds: null, nowMs: now }), 'current');
+  // Mit Riots Liste des Qualifiers: gehoert nicht dazu
+  assert.equal(matchGroup(final, { current: quali, next: null, currentIds: new Set(['q1']), nextIds: null, nowMs: now }), 'other');
+});
+
+test('Rueckfall Zeitfenster endet am Start des naechsten Turniers und am Ende + 1 Tag', () => {
+  const input = { current: cur, next: nxt, currentIds: null, nextIds: null, nowMs: now };
+  assert.equal(matchGroup(E('a', '2026-09-20T22:00:00Z', 'completed'), input), 'current');
+  assert.equal(matchGroup(E('b', '2026-09-21T00:00:00Z', 'completed'), input), 'other');
+  assert.equal(matchGroup(E('c', '2027-01-15T16:00:00Z', 'unstarted'), input), 'next');
+});
+
+test('laufendes Spiel bleibt, liegengebliebenes ungestartetes faellt raus', () => {
+  const events = [
+    E('live', '2026-12-12T16:00:00Z', 'inProgress'),
+    E('late', new Date(now - STALE_UNSTARTED_MS + 60_000).toISOString(), 'unstarted'),
+    E('stale', '2025-05-30T08:00:00Z', 'unstarted'),
+  ];
+  const out = assignLeagueMatches(events, { current: cur, next: null, currentIds: null, nextIds: null, nowMs: now });
+  assert.deepEqual(out.map((m) => m.id), ['late', 'live']); // aufsteigend nach Startzeit
+});
+
+test('doppelte Kennung nur einmal, kaputte Zeit faellt raus, Reihenfolge aufsteigend', () => {
+  const events = [
+    E('r2', '2026-08-02T16:00:00Z', 'completed'),
+    E('r1', '2026-07-24T16:00:00Z', 'completed'),
+    E('r1', '2026-07-24T16:00:00Z', 'completed'),
+    E('x', 'kaputt', 'completed'),
+  ];
+  const out = assignLeagueMatches(events, { current: cur, next: null, currentIds: null, nextIds: null, nowMs: now });
+  assert.deepEqual(out.map((m) => m.id), ['r1', 'r2']);
+});
+
+test('ohne Haupt-Turnier keine Ergebnisse', () => {
+  const out = assignLeagueMatches([E('r', '2026-08-01T00:00:00Z', 'completed')], {
+    current: null, next: nxt, currentIds: null, nextIds: null, nowMs: now,
+  });
+  assert.equal(out.length, 0);
+});
+
+test('Blaettern: aeltere Seite bis vor den Turnierstart, neuere nur bei offenen Spielen', () => {
+  assert.equal(needsOlderPage([E('a', '2026-08-03T00:00:00Z', 'completed')], cur), true);
+  assert.equal(needsOlderPage([E('a', '2026-07-01T00:00:00Z', 'completed')], cur), false);
+  assert.equal(needsOlderPage([E('a', '2026-08-03T00:00:00Z', 'completed')], null), false);
+  assert.equal(needsNewerPage([E('a', '2026-09-20T00:00:00Z', 'completed')]), false);
+  assert.equal(needsNewerPage([E('a', '2026-09-20T00:00:00Z', 'completed'), E('b', '2027-02-08T00:00:00Z', 'unstarted')]), true);
+  assert.equal(needsNewerPage([]), false);
+});
+
+test('tournamentDayMs: Datum ohne Uhrzeit = Mitternacht UTC', () => {
+  assert.equal(tournamentDayMs('2026-11-15'), at('2026-11-15T00:00:00Z'));
+});
+
+test('Kalender-Schluessel: hin und zurueck unabhaengig von der Zeitzone', () => {
+  for (const k of ['2026-12-31', '2027-01-15', '2027-03-28', '2026-10-25']) {
+    assert.equal(localDayKey(dateFromDayKey(k)), k);
+  }
+});
+
+test('Naechster Spieltag: nur bei leerem Zeitraum, erster Tag danach', () => {
+  const keys = ['2026-11-14', '2027-01-15', '2027-01-16', '2027-02-21'];
+  assert.equal(nextMatchDayKey(keys, '2026-12-07', '2026-12-13'), '2027-01-15');
+  assert.equal(nextMatchDayKey(keys, '2027-01-11', '2027-01-17'), null); // Woche mit Spielen
+  assert.equal(nextMatchDayKey(keys, '2026-12-01', '2026-12-31'), '2027-01-15'); // Monat
+  assert.equal(nextMatchDayKey(keys, '2027-02-22', '2027-02-28'), null); // nichts danach
+  assert.equal(nextMatchDayKey(keys, '2026-11-16', '2026-11-22'), '2027-01-15'); // leere Woche in der Vergangenheit
+});

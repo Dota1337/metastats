@@ -1,9 +1,9 @@
 {
   "note": "Deckel je ESLint-Regel (Fehler, severity 2). Gelesen von scripts/check-eslint-budget.mjs (CI + pre-push). Faellt ein Ist-Wert unter den Deckel, senkt der pre-push den Deckel hier selbst (--lower) und bricht ab, damit die Senkung mitcommittet wird. Anheben nur von Hand mit Begruendung im note-Feld der Regel. Liegt unter infra/, weil scripts/** den Box-Deploy ausloest.",
-  "updated": "2026-12-10",
+  "updated": "2026-12-12",
   "rules": {
     "@typescript-eslint/no-explicit-any": {
-      "cap": 491
+      "cap": 480
     },
     "@next/next/no-html-link-for-pages": {
       "cap": 0,

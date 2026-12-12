@@ -9,8 +9,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  decideDay, buildAfterLoop, catalogFassung, catalogFileBody, checkCatalogFile, prevDayCatalogFile, WARMUP_DAYS,
+  decideDay, buildAfterLoop, catalogDayFallback, catalogFassung, catalogFileBody, checkCatalogFile, prevDayCatalogFile, WARMUP_DAYS,
 } from './comp-catalog-day.mjs';
+import { evaluateCompCatalogDays } from './contracts/catalog.mjs';
 import { catalogHash } from '../../app/lib/tft-comp-catalog.mjs';
 import { dayScopeKey, patchFamily } from './comp-catalog-store.mjs';
 
@@ -164,4 +165,34 @@ test('Katalog-Datei: Fassung 2 mit Modell (Protokoll 4), Fassung 1 bleibt Protok
   // Vortages-Datei der Fassung 2 taugt als Rueckfall.
   const prev = prevDayCatalogFile({ day: '2026-12-10', set: 19, readFile: d => (d === '2026-12-09' ? body : null) });
   assert.deepEqual([prev?.day, prev?.catalogId], ['2026-12-09', 9]);
+});
+
+test('Datenbank weg am 9. Familientag: eingefrorene Version gilt weiter (keine Altersgrenze in Fassung 2)', async () => {
+  const store = memStore({ days: days('19.1', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'), versions: [ver(9, '2026-12-05', '19.1', V2())] });
+  store.version = async () => { throw new Error('db down'); };
+  const d = await decideDay({ ...base, day: '2026-12-11', patch: '19.1c', store, buildV2: builder(OK) });
+  assert.deepEqual([d.mode, d.reason, d.catalogId], ['catalog', 'error-prev', 9]);
+});
+
+test('Vortages-Datei nur derselben Fassung: am Umschalttag nie die Datei der anderen Fassung', () => {
+  const v1 = V1();
+  const v2 = V2();
+  const file = (cat, id) => catalogFileBody({ day: '2026-12-11', decision: { mode: 'catalog', catalogId: id, hash: catalogHash(cat), set: 19, patch: '19.1c', catalog: cat } });
+  const only1 = d => (d === '2026-12-11' ? JSON.parse(JSON.stringify(file(v1, 74))) : null);
+  assert.equal(prevDayCatalogFile({ day: '2026-12-12', set: 19, readFile: only1, rulesVersion: 2 }), null);
+  assert.equal(prevDayCatalogFile({ day: '2026-12-12', set: 19, readFile: only1, rulesVersion: 1 })?.catalogId, 74);
+  assert.equal(prevDayCatalogFile({ day: '2026-12-12', set: 19, readFile: only1 })?.catalogId, 74, 'ohne Angabe jede Fassung');
+  const fb = catalogDayFallback({ day: '2026-12-12', set: 19, patch: '19.1c', readFile: only1, why: 'test', rulesVersion: 2 });
+  assert.equal(fb.decision.mode, 'classic');
+  const only2 = d => (d === '2026-12-11' ? JSON.parse(JSON.stringify(file(v2, 90))) : null);
+  assert.equal(catalogDayFallback({ day: '2026-12-12', set: 19, patch: '19.1c', readFile: only2, why: 'test', rulesVersion: 2 }).decision.catalogId, 90);
+});
+
+test('Vertrag: ein Tag mit zwei Katalogen ist rot (halb nachgezaehlt)', () => {
+  const perfect = new Map([['euw1', 5], ['kr', 5]]);
+  const ok = evaluateCompCatalogDays({ day: '2026-12-11', metaRows: [{ region: 'euw1', catalog_id: 74 }, { region: 'kr', catalog_id: 74 }], perfectByRegion: perfect });
+  assert.equal(ok.status, 'ok');
+  const mixed = evaluateCompCatalogDays({ day: '2026-12-11', metaRows: [{ region: 'euw1', catalog_id: 74 }, { region: 'kr', catalog_id: 90 }], perfectByRegion: perfect });
+  assert.equal(mixed.status, 'broken');
+  assert.match(mixed.detail, /2 Katalogen gezaehlt \(74, 90\)/);
 });

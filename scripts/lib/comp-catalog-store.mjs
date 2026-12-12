@@ -95,15 +95,19 @@ export function createCatalogStore(client) {
     /**
      * Comps aller Kataloge, mit denen Tage dieser Patch-Familie bis `day` schon
      * gezaehlt wurden (crawl_meta.catalog_id), je Name die juengste Fassung.
+     * rulesVersion: nur Kataloge dieser Regel-Fassung (Fassung 1 darf keine
+     * Namen der Fassung 2 als Comps uebernehmen, logic-flow-critic 12.12.2026);
+     * ohne = alle (Bau der Fassung 2 nimmt auch Namen der Fassung 1 auf).
      */
-    async usedComps(set, family, day) {
+    async usedComps(set, family, day, { rulesVersion = null } = {}) {
       const r = await client.query(
         `with ids as (
-           select distinct catalog_id from public.tft_daily_crawl_meta
-            where set_number = $1 and regexp_replace(patch, '[a-z]$', '') = $2 and day <= $3::date and catalog_id is not null)
+           select distinct m.catalog_id from public.tft_daily_crawl_meta m
+            where m.set_number = $1 and regexp_replace(m.patch, '[a-z]$', '') = $2 and m.day <= $3::date and m.catalog_id is not null
+              and ($4::int is null or exists (select 1 from public.tft_comp_catalog c where c.catalog_id = m.catalog_id and c.rules_version = $4::int)))
          select distinct on (e.comp_key) ${COMP_COLS.split(', ').map(c => `e.${c}`).join(', ')}
            from public.tft_comp_catalog_entry e join ids on ids.catalog_id = e.catalog_id
-          order by e.comp_key, e.catalog_id desc`, [set, family, day]);
+          order by e.comp_key, e.catalog_id desc`, [set, family, day, rulesVersion]);
       return r.rows.map(c => ({ ...c, games: Number(c.games) || 0 }));
     },
     /** Gibt es im Set schon einen Tag nach `day`? (dann ist `day` ein Nachholtag) */

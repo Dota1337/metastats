@@ -408,6 +408,7 @@ async function prepareCatalogDay(targetDay, label, cursor) {
       })),
       log: msg => console.log(`    ${msg}`),
       warn: msg => console.error(`    ${msg}`),
+      rulesVersion: FASSUNG.rulesVersion,
     });
     if (res.kind === 'defer') return { defer: res };
     return applyCatalogDecision(targetDay, cursor, res);
@@ -707,6 +708,7 @@ async function main() {
     catalogDay = applyCatalogDecision(targetDay, cursor, catalogDayFallback({
       day: targetDay, set: label.set, patch: label.patch, readFile: readCatalogFileOf,
       why: `Zurueckstellung nicht speicherbar (${reason})`, warn: msg => console.error(`    ${msg}`),
+      rulesVersion: FASSUNG.rulesVersion,
     }));
   }
   // Pro-Liste einmal fuer alle Regionen (10.12.2026, tft-pro-puuids.mjs): ein

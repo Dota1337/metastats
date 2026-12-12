@@ -98,7 +98,10 @@ async function fallbackVersion({ store, set, family, day, firstDay, rulesVersion
     if (!v || v.scope !== 'day' || !v.catalogId || !v.catalog?.comps?.length) return null;
     if (v.catalog.version !== rulesVersion) return null;
     const vDay = isoDay(v.day);
-    if (vDay < firstDay || vDay < addDays(day, -FALLBACK_MAX_AGE_DAYS) || vDay > day) return null;
+    // Fassung 2 ist je Familie eingefroren: ihre Version gilt fuer jeden Tag der
+    // Familie, egal wie alt (sonst griffe der Ersatz ab dem 4. Tag nie).
+    const tooOld = rulesVersion !== CLUSTER_RULES.version && vDay < addDays(day, -FALLBACK_MAX_AGE_DAYS);
+    if (vDay < firstDay || tooOld || vDay > day) return null;
     return { ...v, day: vDay };
   } catch {
     return null;
@@ -172,7 +175,7 @@ export async function decideDay({ day, set, patch, switchOn, store, isUnit, hero
       const catalog = prev
         ? buildCatalog(families, { isUnit, prev: prev.catalog, freeze: true, minGames })
         : buildCatalog(families, { isUnit, names, minGames });
-      carryKeys(catalog, await store.usedComps(set, family, end));
+      carryKeys(catalog, await store.usedComps(set, family, end, { rulesVersion: CATALOG_RULES.version }));
       if (heroes?.length) withHeroComps(catalog, heroes);
       if (prev && catalogHash(catalog) === prev.hash) {
         v = prev;
@@ -295,7 +298,7 @@ export async function buildAfterLoop({ day, set, patch, decision, store, isUnit,
   const minGames = scaledMinGames(totalGames);
   // Klassischer Zwischentag nach dem Anlauf: die Familie hat je Brett gezaehlte
   // Tage, ihre Comps bleiben fest (nie frei neu bauen).
-  const used = await store.usedComps(set, family, day);
+  const used = await store.usedComps(set, family, day, { rulesVersion: CATALOG_RULES.version });
   const warm = days.filter(d => d < day).length < WARMUP_DAYS;
   const freeze = !warm && used.length > 0 && own?.catalog?.version === CATALOG_RULES.version;
   const catalog = freeze
@@ -409,21 +412,24 @@ const tryRead = (readFile, d) => { try { return readFile(d) ?? null; } catch { r
 /**
  * Neueste gueltige lokale Katalog-Datei vor `day` (hoechstens `maxAgeDays`
  * Tage zurueck, gleiches Set), geprueft gegen ihren eigenen Tag und Patch.
+ * rulesVersion: nur Dateien dieser Fassung (am Umschalttag nie die Datei der
+ * anderen Fassung vom Vortag, logic-flow-critic 12.12.2026); null = jede.
  */
-export function prevDayCatalogFile({ day, set, readFile, maxAgeDays = PREV_FILE_MAX_AGE_DAYS }) {
+export function prevDayCatalogFile({ day, set, readFile, maxAgeDays = PREV_FILE_MAX_AGE_DAYS, rulesVersion = null }) {
   for (let i = 1; i <= maxAgeDays; i++) {
     const d = addDays(day, -i);
     const body = tryRead(readFile, d);
     if (!body || body.set !== set) continue;
     const chk = checkCatalogFile(body, { set, patch: body.patch, day: d });
+    if (chk.ok && rulesVersion != null && chk.catalog?.version !== rulesVersion) continue;
     if (chk.ok) return { day: d, ...chk };
   }
   return null;
 }
 
 /** Letzter Rueckfall nach DEFER_MAX Zurueckstellungen (oder wenn der Zaehler nicht speicherbar ist). */
-export function catalogDayFallback({ day, set, patch, readFile, why, warn = () => {} }) {
-  const prev = prevDayCatalogFile({ day, set, readFile });
+export function catalogDayFallback({ day, set, patch, readFile, why, warn = () => {}, rulesVersion = null }) {
+  const prev = prevDayCatalogFile({ day, set, readFile, rulesVersion });
   if (prev) {
     warn(`[comp-catalog] ${day}: ${why} — zaehle mit Katalog ${prev.catalogId} aus der Datei vom ${prev.day}`);
     return {
@@ -451,7 +457,7 @@ export async function resolveCatalogDay({
   day, set, patch, cursorDecision = null, deferral = null, readFile, loadById, decide,
   now = () => Date.now(), sleep = ms => new Promise(res => setTimeout(res, ms)),
   log = () => {}, warn = () => {},
-  retryBudgetMs = DECIDE_RETRY_BUDGET_MS, retryWaitMs = DECIDE_RETRY_WAIT_MS,
+  retryBudgetMs = DECIDE_RETRY_BUDGET_MS, retryWaitMs = DECIDE_RETRY_WAIT_MS, rulesVersion = null,
 }) {
   const classic = (reason, save) => ({ kind: 'use', decision: { mode: 'classic', reason, set, patch }, catalog: null, save });
   const catalogUse = (d, catalog, save) => ({
@@ -481,7 +487,7 @@ export async function resolveCatalogDay({
 
   const deferOrFallback = why => {
     if ((deferral?.count ?? 0) >= DEFER_MAX) {
-      return catalogDayFallback({ day, set, patch, readFile, why: `nach ${DEFER_MAX} Zurueckstellungen weiter ${why}`, warn });
+      return catalogDayFallback({ day, set, patch, readFile, why: `nach ${DEFER_MAX} Zurueckstellungen weiter ${why}`, warn, rulesVersion });
     }
     return { kind: 'defer', reason: why, deferral: nextDeferral(deferral, { now: now(), reason: why }) };
   };

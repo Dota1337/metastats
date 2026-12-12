@@ -47,6 +47,12 @@ export function evaluateCompCatalogDays({ day, metaRows, perfectByRegion, expect
   if (unmarked.length > 0) {
     return { status: 'broken', detail: `${day} gemischt gezaehlt, klassisch: ${unmarked.join(', ')} — mit scripts/recount-comp-day.mjs nachzaehlen` };
   }
+  // Ein Tag, ein Katalog (logic-flow-critic 12.12.2026): ein halb nachgezaehlter
+  // Tag (z. B. Fassung 1 → 2) waere sonst gruen. Seit 01.11.2026 kam das nie vor.
+  const ids = [...new Set(metaRows.filter(m => m.catalog_id != null).map(m => String(m.catalog_id)))].sort();
+  if (ids.length > 1) {
+    return { status: 'broken', detail: `${day} mit ${ids.length} Katalogen gezaehlt (${ids.join(', ')}) — mit scripts/recount-comp-day.mjs nachzaehlen` };
+  }
   return { status: 'ok', detail: `${day} Katalog-Tag: ${marked.length} Regionen markiert, Perfekt-Zaehler in allen` };
 }
 

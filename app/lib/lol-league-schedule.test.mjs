@@ -3,8 +3,91 @@ import assert from 'node:assert/strict';
 import {
   pickLeagueTournaments, standingsMatchIds, assignLeagueMatches, matchGroup,
   needsOlderPage, needsNewerPage, localDayKey, dateFromDayKey, nextMatchDayKey,
-  tournamentDayMs, STALE_UNSTARTED_MS,
+  tournamentDayMs, STALE_UNSTARTED_MS, parseStandingsV3, standingGroups, distinctTeamCount,
 } from './lol-league-schedule.ts';
+
+// ── Tabelle: Gruppen (echte Riot-Faelle, getStandingsV3 am 12.12.2026) ─────
+const team = (code, w, l) => ({ name: code, code, image: '', record: { wins: w, losses: l } });
+const v3 = (stages) => ({ data: { standings: [{ stages }] } });
+
+test('alle Gruppen einer Stufe, Name = Abschnitt (LCK Legend/Rise)', () => {
+  const out = parseStandingsV3(v3([
+    { name: 'Groups', sections: [
+      { name: 'Legend Group', rankings: [{ ordinal: 1, teams: [team('GEN', 5, 3)] }, { ordinal: 2, teams: [team('T1', 5, 3)] }] },
+      { name: 'Rise Group', rankings: [{ ordinal: 1, teams: [team('BFX', 6, 2)] }] },
+    ] },
+    { name: 'Playoffs', sections: [{ name: 'Bracket', rankings: [] }] },
+  ]));
+  assert.deepEqual(out.map((e) => `${e.groupKey}:${e.group}:${e.ordinal}`), ['0-0:Legend Group:1', '0-0:Legend Group:2', '0-1:Rise Group:1']);
+  assert.deepEqual(out[0].teams[0], { name: 'GEN', code: 'GEN', image: '', wins: 5, losses: 3 });
+});
+
+test('mehrere Stufen: „Stufe · Abschnitt", gleiche Namen nur einmal (Prime League)', () => {
+  const out = parseStandingsV3(v3([
+    { name: 'Round 1', sections: [{ name: 'Round 1', rankings: [{ ordinal: 1, teams: [team('BIG', 7, 2)] }] }] },
+    { name: 'Group Stage', sections: [
+      { name: 'Group A', rankings: [{ ordinal: 1, teams: [team('BIG', 3, 1)] }] },
+      { name: 'Group B', rankings: [{ ordinal: 1, teams: [team('G2N', 4, 0)] }] },
+    ] },
+  ]));
+  assert.deepEqual([...new Set(out.map((e) => e.group))], ['Round 1', 'Group Stage · Group A', 'Group Stage · Group B']);
+  const groups = standingGroups(out);
+  assert.equal(groups.length, 3);
+  assert.equal(distinctTeamCount(groups), 2); // BIG steht zweimal, zaehlt einmal
+});
+
+test('Gleichstand: Riots Platz, nicht hochgezaehlt (lck_split_3_2025: 2 = T1 + HLE, dann 4)', () => {
+  const out = parseStandingsV3(v3([{ name: 'Groups', sections: [{ name: 'Legend Group', rankings: [
+    { ordinal: 1, teams: [team('GEN', 29, 1)] },
+    { ordinal: 2, teams: [team('T1', 20, 10), team('HLE', 20, 10)] },
+    { ordinal: 4, teams: [team('KT', 15, 16)] },
+  ] }] }]));
+  const [g] = standingGroups(out);
+  assert.deepEqual(g.rows.map((r) => `${r.team.code}:${r.rank}:${r.position}`), ['GEN:1:1', 'T1:2:2', 'HLE:2:3', 'KT:4:4']);
+  assert.equal(g.played, true);
+});
+
+test('vor dem ersten Spiel kein Platz (lec_winter_2027: alle 10 auf 1, 0-0)', () => {
+  const codes = ['SK', 'GX', 'MKOI', 'SHFT', 'TH', 'KC', 'NAVI', 'FNC', 'G2', 'VIT'];
+  const out = parseStandingsV3(v3([{ name: 'Regular Season', sections: [{ name: 'Regular Season', rankings: [
+    { ordinal: 1, teams: codes.map((c) => team(c, 0, 0)) },
+  ] }] }]));
+  const [g] = standingGroups(out);
+  assert.equal(g.played, false);
+  assert.ok(g.rows.every((r) => r.rank === null));
+  assert.equal(distinctTeamCount([g]), 10);
+});
+
+test('Platzhalter „TBD" fallen raus, leere Gruppe verschwindet (ljl_split_1_2027)', () => {
+  const tbd = { name: 'TBD', code: 'TBD', record: { wins: 0, losses: 0 } };
+  const out = parseStandingsV3(v3([{ name: 'Regular Season', sections: [
+    { name: 'Group A', rankings: [{ ordinal: 1, teams: [tbd, tbd, tbd] }] },
+    { name: 'Group B', rankings: [{ ordinal: 1, teams: [team('SG', 0, 0), tbd] }] },
+  ] }]));
+  const groups = standingGroups(out);
+  assert.deepEqual(groups.map((g) => `${g.name}:${g.rows.length}`), ['Group B:1']);
+});
+
+test('gleicher Stufenname mehrfach (ljl_storm_2025 „Swiss" ×3) bleibt getrennt', () => {
+  const out = parseStandingsV3(v3([1, 2, 3].map((n) => ({ name: 'Swiss', sections: [{ name: 'Swiss', rankings: [{ ordinal: 1, teams: [team(`T${n}`, 1, 0)] }] }] }))));
+  assert.equal(standingGroups(out).length, 3);
+});
+
+test('alte Antwort ohne group/groupKey = eine Gruppe ohne Namen', () => {
+  const groups = standingGroups([
+    { ordinal: 1, teams: [{ name: 'A', code: 'A', wins: 2, losses: 0 }] },
+    { ordinal: 2, teams: [{ name: 'B', code: 'B', wins: 1, losses: 1 }] },
+  ]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].name, null);
+  assert.deepEqual(groups[0].rows.map((r) => r.rank), [1, 2]);
+});
+
+test('kaputte oder leere Eingabe → leere Tabelle', () => {
+  assert.deepEqual(parseStandingsV3(null), []);
+  assert.deepEqual(parseStandingsV3({ data: { standings: [] } }), []);
+  assert.deepEqual(standingGroups([]), []);
+});
 
 const T = (slug, startDate, endDate) => ({ id: `id_${slug}`, slug, startDate, endDate });
 const at = (iso) => Date.parse(iso);

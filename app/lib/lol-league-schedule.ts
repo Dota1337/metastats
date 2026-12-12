@@ -1,9 +1,10 @@
 // LoL-Ligen-Seite (/ligen): welches Turnier eine Liga gerade zeigt, welche
-// Spiele dazugehoeren und wohin der Kalender-Knopf „Naechster Spieltag" springt.
+// Spiele dazugehoeren, wie die Tabelle in Gruppen zerfaellt und wohin der
+// Kalender-Knopf „Naechster Spieltag" springt.
 //
 // Rein und browser-tauglich (kein process.env, keine Abrufe): die Route
-// app/api/tournaments/standings/route.ts holt die Daten, LigenClient.tsx
-// nutzt die Kalender-Helfer.
+// app/api/tournaments/standings/route.ts holt die Daten und parst die
+// Tabelle, LigenClient.tsx nutzt Gruppen- und Kalender-Helfer.
 //
 // Warum es das gibt (12.12.2026): in der Winterpause zeigte die LEC
 // „Summer 2027" (das Turnier mit dem spaetesten Start), und LCK/LPL zeigten
@@ -160,6 +161,126 @@ export function needsNewerPage(events: readonly LolScheduleEvent[]): boolean {
     if (!latest || Date.parse(e.startTime) > Date.parse(latest.startTime)) latest = e;
   }
   return !!latest && latest.state !== 'completed';
+}
+
+// ── Tabelle: alle Gruppen (Route parst, Seite gruppiert) ───────────────────
+
+export interface StandingTeamRow {
+  name?: string;
+  code?: string;
+  image?: string;
+  wins: number;
+  losses: number;
+}
+
+export interface StandingEntry {
+  /** Riots Platz im Abschnitt; Gleichstand = mehrere Teams, danach Luecke (1, 2, 2, 4). */
+  ordinal: number;
+  /** Anzeige-Name der Gruppe; fehlt in Antworten von vor dem 12.12.2026. */
+  group?: string;
+  /** Stufe-Abschnitt-Index: trennt Gruppen, auch wenn Riot Namen wiederholt. */
+  groupKey?: string;
+  teams: StandingTeamRow[];
+}
+
+/** Riots Platzhalter fuer noch nicht feststehende Teams (LJL 2027: „TBD"). */
+function isPlaceholderTeam(t: StandingTeamRow): boolean {
+  return (t.code || '').toUpperCase() === 'TBD' && (!t.name || t.name.toUpperCase() === 'TBD');
+}
+
+/** Tabelle aus getStandingsV3: alle Stufen, alle Abschnitte mit Plaetzen, in
+ *  Riots Reihenfolge (zeitlich). Gruppenname = Abschnitt; haben mehrere Stufen
+ *  Plaetze, „Stufe · Abschnitt" (gleiche Namen nur einmal). */
+export function parseStandingsV3(data: unknown): StandingEntry[] {
+  type RawTeam = { name?: string; code?: string; image?: string; record?: { wins?: number; losses?: number } };
+  type RawSection = { name?: string; rankings?: { ordinal?: number; teams?: RawTeam[] }[] };
+  type RawStage = { name?: string; sections?: RawSection[] };
+  const stages = ((data as { data?: { standings?: { stages?: RawStage[] }[] } })?.data?.standings?.[0]?.stages) || [];
+  const ranked = stages
+    .map((stage, si) => ({
+      stage,
+      sections: (stage.sections || [])
+        .map((section, xi) => ({ section, xi }))
+        .filter(({ section }) => Array.isArray(section.rankings) && section.rankings.length > 0),
+      si,
+    }))
+    .filter((s) => s.sections.length > 0);
+  const multiStage = ranked.length > 1;
+  const out: StandingEntry[] = [];
+  for (const { stage, sections, si } of ranked) {
+    for (const { section, xi } of sections) {
+      const stageName = (stage.name || '').trim();
+      const sectionName = (section.name || '').trim();
+      const group = multiStage && stageName && sectionName && stageName !== sectionName
+        ? `${stageName} · ${sectionName}`
+        : (sectionName || stageName);
+      for (const r of section.rankings || []) {
+        out.push({
+          ordinal: Number(r.ordinal) || 0,
+          group,
+          groupKey: `${si}-${xi}`,
+          teams: (r.teams || []).map((t) => ({
+            name: t.name,
+            code: t.code,
+            image: t.image,
+            wins: t.record?.wins || 0,
+            losses: t.record?.losses || 0,
+          })),
+        });
+      }
+    }
+  }
+  return out;
+}
+
+export interface StandingRowView {
+  team: StandingTeamRow;
+  /** Riots Platz; null solange die Gruppe kein Spiel hat. */
+  rank: number | null;
+  /** 1-basierte Position in der Gruppe (fuer „letzte zwei"). */
+  position: number;
+}
+
+export interface StandingGroupView {
+  key: string;
+  name: string | null;
+  /** Mindestens ein Team hat ein Spiel — sonst keine Plaetze/Medaillen. */
+  played: boolean;
+  rows: StandingRowView[];
+}
+
+/** Aufeinanderfolgende Eintraege mit gleichem groupKey bilden eine Gruppe.
+ *  Alte Antworten ohne groupKey = eine Gruppe ohne Namen. Platzhalter raus,
+ *  leere Gruppen fallen weg. */
+export function standingGroups(entries: readonly StandingEntry[]): StandingGroupView[] {
+  const groups: StandingGroupView[] = [];
+  let lastKey: string | undefined;
+  for (const e of entries) {
+    const key = e.groupKey ?? '';
+    if (groups.length === 0 || key !== lastKey) {
+      groups.push({ key: key || 'all', name: e.group || null, played: false, rows: [] });
+      lastKey = key;
+    }
+    const g = groups[groups.length - 1];
+    for (const team of e.teams || []) {
+      if (isPlaceholderTeam(team)) continue;
+      g.rows.push({ team, rank: e.ordinal || null, position: g.rows.length + 1 });
+    }
+  }
+  const nonEmpty = groups.filter((g) => g.rows.length > 0);
+  for (const g of nonEmpty) {
+    g.played = g.rows.some((r) => r.team.wins + r.team.losses > 0);
+    if (!g.played) for (const r of g.rows) r.rank = null;
+  }
+  return nonEmpty;
+}
+
+/** Kopfzahl „Teams": jedes Team einmal, auch wenn es in mehreren Gruppen steht. */
+export function distinctTeamCount(groups: readonly StandingGroupView[]): number {
+  const seen = new Set<string>();
+  for (const g of groups) for (const r of g.rows) seen.add((r.team.code || r.team.name || '').toLowerCase());
+  seen.delete('');
+  return seen.size;
 }
 
 // ── Kalender (Browser): Tages-Schluessel YYYY-MM-DD in der Zeitzone des Besuchers

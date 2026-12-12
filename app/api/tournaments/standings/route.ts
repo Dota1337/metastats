@@ -6,7 +6,7 @@ import { isSnapshotPublisher } from '../../../lib/snapshot-lookup';
 import { readRouteMirror, withSnapshotHeader } from '../../../lib/route-mirror-read';
 import {
   pickLeagueTournaments, standingsMatchIds, assignLeagueMatches,
-  needsOlderPage, needsNewerPage, type LolTournamentRef,
+  needsOlderPage, needsNewerPage, parseStandingsV3, type LolTournamentRef, type StandingEntry,
 } from '../../../lib/lol-league-schedule';
 
 const API = 'https://esports-api.lolesports.com/persisted/gw/';
@@ -95,7 +95,6 @@ interface RiotTeam {
   name?: string;
   code?: string;
   image?: string;
-  record?: { wins?: number; losses?: number };
   result?: { outcome?: string | null; gameWins?: number };
 }
 
@@ -123,29 +122,6 @@ interface DetailEvent {
 
 function tournamentInfo(t: LolTournamentRef | null) {
   return t ? { name: t.slug || t.id, startDate: t.startDate, endDate: t.endDate } : null;
-}
-
-// Tabelle aus getStandingsV3: standings[0].stages[].sections[].rankings[],
-// erster Abschnitt mit Plaetzen (meist „Regular Season").
-function parseStandingsV3(data: { data?: { standings?: { stages?: { sections?: { rankings?: { ordinal: number; teams?: RiotTeam[] }[] }[] }[] }[] } } | null) {
-  const entry = data?.data?.standings?.[0];
-  for (const stage of entry?.stages || []) {
-    for (const section of stage.sections || []) {
-      if (section.rankings && section.rankings.length > 0) {
-        return section.rankings.map((r) => ({
-          ordinal: r.ordinal,
-          teams: (r.teams || []).map((t) => ({
-            name: t.name,
-            code: t.code,
-            image: t.image,
-            wins: t.record?.wins || 0,
-            losses: t.record?.losses || 0,
-          })),
-        }));
-      }
-    }
-  }
-  return [];
 }
 
 async function getLeagueDetail(leagueSlug: string) {
@@ -240,8 +216,8 @@ async function getLeagueDetail(leagueSlug: string) {
       current
         ? lolesportsJson(`${API}getStandingsV3?hl=en-US&tournamentId=${current.id}`, budget)
           .then(parseStandingsV3)
-          .catch(fail([] as ReturnType<typeof parseStandingsV3>))
-        : Promise.resolve([] as ReturnType<typeof parseStandingsV3>),
+          .catch(fail([] as StandingEntry[]))
+        : Promise.resolve([] as StandingEntry[]),
       matchIds(current),
       matchIds(next),
       walk('older', schedule0?.pages?.older),

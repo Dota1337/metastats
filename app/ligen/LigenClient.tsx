@@ -6,7 +6,10 @@ import Nav from '../components/Nav';
 import Footer from '../components/Footer';
 import { useI18n, LOCALE_MAP } from '../lib/i18n';
 import { parseRegion } from '../lib/regions';
-import { localDayKey, dateFromDayKey, nextMatchDayKey, type LolMatchGroup } from '../lib/lol-league-schedule';
+import {
+  localDayKey, dateFromDayKey, nextMatchDayKey, standingGroups, distinctTeamCount,
+  type LolMatchGroup, type StandingEntry,
+} from '../lib/lol-league-schedule';
 
 export interface LeagueInfo {
   slug: string;
@@ -23,23 +26,10 @@ interface Team {
   gameWins?: number;
 }
 
-interface StandingTeam {
-  name: string;
-  code: string;
-  image: string;
-  wins: number;
-  losses: number;
-}
-
-interface StandingEntry {
-  ordinal: number;
-  teams: StandingTeam[];
-}
-
 interface LeagueDetail {
   league: { slug: string; name: string; region: string; image: string };
   tournament: { name: string; startDate: string; endDate: string } | null;
-  // Optional: Antworten von vor dem 12.12.2026 koennen noch bis 30 min an der Edge liegen.
+  // Optional: alte Antworten koennen an der Edge noch Stunden ausgeliefert werden (stale-while-revalidate 6 h).
   nextTournament?: { name: string; startDate: string; endDate: string } | null;
   standings: StandingEntry[];
   matches: {
@@ -295,6 +285,8 @@ export default function LigenClient({ initialLeagues }: {
   // Split detail matches
   const pastMatches = (leagueDetail?.matches || []).filter(m => m.state === 'completed').reverse();
   const upcomingMatches = (leagueDetail?.matches || []).filter(m => m.state === 'unstarted' || m.state === 'inProgress');
+  // Tabelle in Gruppen (LCK Legend/Rise, LPL Ascend/Nirvana, Prime League Round 1 + Gruppen).
+  const standingGroupViews = standingGroups(leagueDetail?.standings || []);
   // Kopfzahl „Spiele": nur das Turnier im Kopf (alte Antworten ohne group zaehlen ganz).
   const currentMatchCount = (leagueDetail?.matches || []).filter(m => (m.group ?? 'current') === 'current').length;
   // Name des naechsten Turniers ueber seinem ersten kommenden Spiel.
@@ -358,7 +350,7 @@ export default function LigenClient({ initialLeagues }: {
                   {/* Quick stats */}
                   <div className="hidden sm:flex gap-4">
                     <div className="text-center">
-                      <div className="text-lg font-bold text-white">{(leagueDetail.standings || []).flatMap(s => s.teams || []).length}</div>
+                      <div className="text-lg font-bold text-white">{distinctTeamCount(standingGroupViews)}</div>
                       <div className="text-[10px] text-fg-muted uppercase tracking-wider">{t('ligen.teams')}</div>
                     </div>
                     <div className="text-center">
@@ -395,7 +387,7 @@ export default function LigenClient({ initialLeagues }: {
                 {/* Standings */}
                 {detailTab === 'standings' && (
                   <div className="bg-surface-base rounded-xl border border-border-subtle overflow-hidden">
-                    {!leagueDetail.standings || leagueDetail.standings.length === 0 ? (
+                    {standingGroupViews.length === 0 ? (
                       <div className="py-12 text-center text-fg-muted">{t('ligen.noStandings')}</div>
                     ) : (
                       <table className="w-full">
@@ -410,22 +402,29 @@ export default function LigenClient({ initialLeagues }: {
                           </tr>
                         </thead>
                         <tbody>
-                          {(() => {
-                            let rank = 0;
-                            return (leagueDetail.standings || []).map((entry) =>
-                              (entry.teams || []).map((team) => {
-                                rank++;
+                          {standingGroupViews.map((group, gi) => [
+                            standingGroupViews.length > 1 && (
+                              <tr key={`g-${group.key}`} className="border-b border-surface-raised">
+                                <td colSpan={6} className={`px-3 sm:px-4 pb-2 text-[11px] font-medium uppercase tracking-wider text-fg-muted ${gi > 0 ? 'pt-5' : 'pt-3'}`}>
+                                  {group.name}
+                                </td>
+                              </tr>
+                            ),
+                            ...group.rows.map((row, ri) => {
+                                // Platz = Riots Wertung (Gleichstand 1, 2, 2, 4); vor dem ersten Spiel keiner.
+                                const { rank, position } = row;
+                                const team = { ...row.team, name: row.team.name || '', code: row.team.code || '' };
                                 const link = getTeamLink(team.name, team.code);
                                 const total = team.wins + team.losses;
                                 const wr = total > 0 ? Math.round((team.wins / total) * 100) : 0;
                                 const wrBar = total > 0 ? (team.wins / total) * 100 : 50;
                                 const roster = getTeamRoster(team.name);
-                                const isTop3 = rank <= 3;
-                                const isBottom2 = rank > (leagueDetail.standings || []).flatMap(s => s.teams || []).length - 2;
+                                const isTop3 = rank !== null && rank <= 3;
+                                const isBottom2 = group.played && position > group.rows.length - 2;
 
                                 return (
                                   <tr
-                                    key={`${entry.ordinal}-${team.code}`}
+                                    key={`${group.key}-${ri}`}
                                     className={`border-b border-surface-raised hover:bg-surface-raised/80 transition-colors ${
                                       isTop3 ? 'bg-accent/[0.03]' : isBottom2 ? 'bg-red-500/[0.02]' : ''
                                     }`}
@@ -437,7 +436,7 @@ export default function LigenClient({ initialLeagues }: {
                                         rank === 3 ? 'bg-[#b87333]/20 text-[#b87333]' :
                                         'text-fg-muted'
                                       }`}>
-                                        {rank}
+                                        {rank ?? '—'}
                                       </div>
                                     </td>
                                     <td className="px-3 sm:px-4 py-3">
@@ -502,9 +501,8 @@ export default function LigenClient({ initialLeagues }: {
                                     </td>
                                   </tr>
                                 );
-                              })
-                            );
-                          })()}
+                            }),
+                          ])}
                         </tbody>
                       </table>
                     )}

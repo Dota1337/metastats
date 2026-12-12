@@ -96,7 +96,9 @@ const AUSNAHMEN = {
     'nur mit Riots Antwort; loescht dort bei „Konto nicht gefunden“ die Zeile mit ' +
     'genau dieser Riot-ID (veraltete Namenszeile, ggf. eines anderen Kontos) und ' +
     'beim Eintragen aeltere Zeilen anderer puuids mit derselben Riot-ID. Sonst keine ' +
-    'Zeilen anderer Spieler. Bremse je IP (checkRateLimit). Abschalter LOL_NAMES_WRITE=0.',
+    'Zeilen anderer Spieler. Bremse je IP (checkRateLimit). Abschalter LOL_NAMES_WRITE=0. ' +
+    'Mit stream=1 (Spielerseite) laufen dieselben Schreibschritte nach dem Kopf per ' +
+    'after() zu Ende, auch wenn der Browser den Strom abbricht (LOL_PLAYER_STREAM=0 aus).',
   'app/api/leaderboard/route.ts':
     'Oeffentliche LoL-Rangliste. Traegt die Riot-IDs, die Riot in DIESER Anfrage ' +
     'per account-v1 zu puuids der gezeigten Seite aufgeloest hat (puuid, Name, Tag, ' +

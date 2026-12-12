@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin as supabase } from '../../lib/supabase';
 import { calculateMarketValue, MV_FORMULA_REV } from '../../lib/marketvalue';
 import { processMatch, toLegacyMatchData, extractParticipants, extractBans, extractTeamObjectives, type ExtendedMatchData, type TeamObjectiveCounts } from '../../lib/match-processor';
@@ -33,7 +33,95 @@ function withVisitor(list: string[] | null | undefined, visitor: string | null):
   return [...out, visitor].slice(-MAX_SEARCHED_BY);
 }
 
+// Volle Neuberechnung braucht bei Riot-Ueberlast bis ~110 s (6 Pakete × 2
+// Wiederholungen); live galt schon 300 s, hier ausdruecklich.
+export const maxDuration = 300;
+
+// Zeilen des Strom-Modus (NDJSON, je Zeile ein JSON-Objekt, Kennung X-Summoner-Stream):
+// head → matches (je 10er-Paket, nur Anzeige-Spiele) → done | error.
+type SummonerLine =
+  | { t: 'head'; summoner: Record<string, unknown>; ranked: unknown[]; storedMarketValue: number | null }
+  | { t: 'matches'; matches: unknown[]; extended: ExtendedMatchData[]; nextStart: number; missing: number }
+  | { t: 'done'; body: Record<string, unknown> }
+  | { t: 'error'; status: number };
+
+// Strom nur auf Wunsch des Browsers (Spielerseite schickt stream=1). Alle
+// anderen Aufrufer — Box-Marktwert-Lauf (refresh-highelo-marketvalues.mjs),
+// Schluessel-Probe (refresh-riot-key.mjs), Spielervergleich — bekommen die
+// unveraenderte JSON-Antwort. Notschalter LOL_PLAYER_STREAM=0: Parameter wird
+// ignoriert; die Seite entscheidet nach der Kennung X-Summoner-Stream und liest sonst JSON.
 export async function GET(request: NextRequest) {
+  const wantsStream = new URL(request.url).searchParams.get('stream') === '1'
+    && process.env.LOL_PLAYER_STREAM !== '0';
+  return wantsStream ? streamSummoner(request) : computeSummoner(request);
+}
+
+// Erst wenn die Rechnung den Kopf meldet, wird gestreamt. Alles davor
+// (Fehler, falscher Server, gespeicherter Stand) bleibt die normale Antwort.
+// Die Rechnung laeuft per after() zu Ende, auch wenn der Browser den Strom
+// abbricht — sonst fielen Marktwert, letzte Match-ID und Raenge weg und der
+// naechste Besuch rechnete wieder voll.
+async function streamSummoner(request: NextRequest): Promise<Response> {
+  const encoder = new TextEncoder();
+  let controller: ReadableStreamDefaultController<Uint8Array> | null = null;
+  let closed = false;
+  const pending: string[] = [];
+  const write = (line: SummonerLine) => {
+    if (closed) return;
+    const text = JSON.stringify(line) + '\n';
+    if (!controller) { pending.push(text); return; }
+    try { controller.enqueue(encoder.encode(text)); } catch { closed = true; }
+  };
+  let signalStart: () => void = () => {};
+  const started = new Promise<'stream'>((resolve) => { signalStart = () => resolve('stream'); });
+  const work = computeSummoner(request, (line) => { write(line); signalStart(); });
+  const first = await Promise.race([started, work]);
+  if (first !== 'stream') return first;
+
+  const body = new ReadableStream<Uint8Array>({
+    start(c) {
+      controller = c;
+      for (const text of pending.splice(0)) c.enqueue(encoder.encode(text));
+    },
+    cancel() { closed = true; },
+  });
+  const finish = work
+    .then(async (res) => {
+      if (res.status !== 200) {
+        console.error(`[summoner] Strom: Rechnung endete mit HTTP ${res.status} nach dem Kopf`);
+        write({ t: 'error', status: res.status });
+        return;
+      }
+      // Spiele kamen schon paketweise; done traegt den Rest der JSON-Antwort.
+      const data = await res.json();
+      delete data.matches;
+      delete data.extended;
+      write({ t: 'done', body: data });
+    })
+    .catch((err) => {
+      console.error('[summoner] Strom: Fehler nach dem Kopf', err);
+      write({ t: 'error', status: 500 });
+    })
+    .finally(() => {
+      if (closed) return;
+      closed = true;
+      try { controller?.close(); } catch { /* Browser schon weg */ }
+    });
+  try { after(finish); } catch { /* ausserhalb eines Requests (Test) */ }
+  // text/plain statt application/x-ndjson: nur bekannte Text-Typen werden
+  // komprimiert (gemessen lokal: x-ndjson 392 KB unkomprimiert, JSON vorher
+  // ~63 KB br). Die Seite erkennt den Strom an X-Summoner-Stream.
+  return new Response(body, {
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'X-Summoner-Stream': 'ndjson',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
+async function computeSummoner(request: NextRequest, emit?: (line: SummonerLine) => void): Promise<NextResponse> {
   const { searchParams } = new URL(request.url);
   const name = searchParams.get('name') || '';
   const region = parseRegion(searchParams.get('region'), { fallback: 'euw1' });
@@ -310,6 +398,20 @@ export async function GET(request: NextRequest) {
     const rankedOk = rankedRes.ok;
     const ranked = rankedOk ? await rankedRes.json() : [];
 
+    // Strom-Modus: Kopf jetzt schon an die Seite. Ohne Riot-Rang die
+    // gespeicherten Raenge, nie [] (sonst zeigte die Seite bis zum Ende „Unranked“).
+    if (emit) {
+      let headRanked: unknown[] = Array.isArray(ranked) ? ranked : [];
+      if (!rankedOk && cached?.id) {
+        const { data: storedRanked } = await supabase.from('ranked_stats').select('*').eq('player_id', cached.id);
+        headRanked = (storedRanked || []).map((r: { queue_type: string; tier: string; rank: string; league_points: number; wins: number; losses: number }) => ({
+          queueType: r.queue_type, tier: r.tier, rank: r.rank,
+          leaguePoints: r.league_points, wins: r.wins, losses: r.losses,
+        }));
+      }
+      emit({ t: 'head', summoner: { ...summoner, name: fullName }, ranked: headRanked, storedMarketValue: cached?.market_value ?? null });
+    }
+
     const soloQueue = Array.isArray(ranked)
       ? ranked.find((r: any) => r.queueType === 'RANKED_SOLO_5x5')
       : null;
@@ -344,59 +446,11 @@ export async function GET(request: NextRequest) {
     // Fetch display matches (30) + up to 30 extra ranked matches = max 60 match detail calls
     const allMatchIdArray = [...matchIds, ...rankedOnly.slice(0, 30)];
 
-    // Fetch match details (batched)
-    const allMatchDetails: any[] = [];
-    for (let batch = 0; batch < allMatchIdArray.length; batch += 10) {
-      const batchIds = allMatchIdArray.slice(batch, batch + 10);
-      const batchResults = await Promise.all(
-        batchIds.map(async (id) => {
-          const res = await riotFetch(`https://${regional}.api.riotgames.com/lol/match/v5/matches/${encodeURIComponent(id)}`, apiKey);
-          if (res.ok) return res.json();
-          // 404 = gibt es bei Riot nicht (mehr): endgueltig weglassen (undefined),
-          // sonst voruebergehend fehlend (null).
-          return res.status === 404 ? undefined : null;
-        })
-      );
-      allMatchDetails.push(...batchResults);
-    }
-
-    const matchDetails = allMatchDetails.filter(Boolean);
-    // Fehlt ein Abruf (meist 429, weil der Key ausgelastet ist), ist die Rechnung
-    // unvollstaendig. Dann weder einen neuen Marktwert schreiben noch die neueste
-    // Match-ID merken — sonst gilt der Spieler als aktuell und wird erst nach
-    // seinem naechsten Spiel neu gerechnet.
-    // Ein Spiel, das Riot mit 404 beantwortet, blockiert die Rechnung nicht.
-    const matchFetchComplete = !allMatchDetails.includes(null);
-    // Anzeige-Spiele stehen vorne in allMatchIdArray (gleiche Reihenfolge wie matchIds).
-    const displayDetails = allMatchDetails.slice(0, matchIds.length);
-    const displayFirstMissing = displayDetails.findIndex((d) => d === null);
-    const displayMissing = displayDetails.filter((d) => d === null).length;
-
-    // Process ALL matches with the shared processor (extracts all ~200 stats)
-    const allExtendedMatches: ExtendedMatchData[] = matchDetails
-      .map(raw => processMatch(raw, account.puuid))
-      .filter(Boolean) as ExtendedMatchData[];
-
-    // Split: display matches (recent 30, all queues) vs ranked matches (prioritized queue, for market value)
-    const rankedMatchIdSet = new Set(rankedMatchIds);
-    const rankedExtendedMatches = allExtendedMatches.filter(m => rankedMatchIdSet.has(m.matchId));
-    const displayExtendedMatches = allExtendedMatches
-      .filter(m => matchIds.includes(m.matchId))
-      .slice(0, 30);
-
-    // Use display matches for the UI, ranked matches for market value
-    const extendedMatches = displayExtendedMatches;
-
-    // Extract participant data for detailed match view
+    // Extract participant data for detailed match view — je Paket gefuellt
+    // (unten), damit der Strom-Modus fertige Spiele schon unterwegs schickt.
     const participantsMap: Record<string, any> = {};
     const bansMap: Record<string, any> = {};
     const objectivesMap: Record<string, TeamObjectiveCounts[]> = {};
-    for (const raw of matchDetails) {
-      if (!raw?.metadata?.matchId) continue;
-      participantsMap[raw.metadata.matchId] = extractParticipants(raw);
-      bansMap[raw.metadata.matchId] = extractBans(raw);
-      objectivesMap[raw.metadata.matchId] = extractTeamObjectives(raw);
-    }
 
     // Helper: convert extended matches to legacy format
     const toLegacy = (m: ExtendedMatchData) => ({
@@ -426,6 +480,76 @@ export async function GET(request: NextRequest) {
       effectiveHealAndShielding: m.challenges.effectiveHealAndShielding,
       epicMonsterSteals: m.challenges.epicMonsterSteals,
     });
+
+    // Fetch match details (batched)
+    const allMatchDetails: any[] = [];
+    for (let batch = 0; batch < allMatchIdArray.length; batch += 10) {
+      const batchIds = allMatchIdArray.slice(batch, batch + 10);
+      const batchResults = await Promise.all(
+        batchIds.map(async (id) => {
+          // Strom-Modus: nennt Riot eine Wartezeit ueber allen Wiederholungen,
+          // sofort aufgeben — die Seite zeigt dann „Erneut versuchen“.
+          const res = emit
+            ? await riotFetch(`https://${regional}.api.riotgames.com/lol/match/v5/matches/${encodeURIComponent(id)}`, apiKey, {}, undefined, { giveUpAboveRetryAfter: true })
+            : await riotFetch(`https://${regional}.api.riotgames.com/lol/match/v5/matches/${encodeURIComponent(id)}`, apiKey);
+          if (res.ok) return res.json();
+          // 404 = gibt es bei Riot nicht (mehr): endgueltig weglassen (undefined),
+          // sonst voruebergehend fehlend (null).
+          return res.status === 404 ? undefined : null;
+        })
+      );
+      allMatchDetails.push(...batchResults);
+      for (const raw of batchResults) {
+        if (!raw?.metadata?.matchId) continue;
+        participantsMap[raw.metadata.matchId] = extractParticipants(raw);
+        bansMap[raw.metadata.matchId] = extractBans(raw);
+        objectivesMap[raw.metadata.matchId] = extractTeamObjectives(raw);
+      }
+      // Strom-Modus: Anzeige-Spiele dieses Pakets (sie stehen vorn, in der
+      // Reihenfolge von matchIds). Versatz und Luecken kumulativ, gleiche
+      // Regel wie matchesNextStart unten.
+      if (emit && batch < matchIds.length) {
+        const shown = (batchResults.slice(0, matchIds.length - batch).filter(Boolean)
+          .map(raw => processMatch(raw, account.puuid))
+          .filter(Boolean)) as ExtendedMatchData[];
+        const soFar = allMatchDetails.slice(0, matchIds.length);
+        const firstMissing = soFar.findIndex((d) => d === null);
+        emit({
+          t: 'matches',
+          matches: shown.map(toLegacy),
+          extended: shown,
+          nextStart: firstMissing >= 0 ? firstMissing : soFar.length,
+          missing: soFar.filter((d) => d === null).length,
+        });
+      }
+    }
+
+    const matchDetails = allMatchDetails.filter(Boolean);
+    // Fehlt ein Abruf (meist 429, weil der Key ausgelastet ist), ist die Rechnung
+    // unvollstaendig. Dann weder einen neuen Marktwert schreiben noch die neueste
+    // Match-ID merken — sonst gilt der Spieler als aktuell und wird erst nach
+    // seinem naechsten Spiel neu gerechnet.
+    // Ein Spiel, das Riot mit 404 beantwortet, blockiert die Rechnung nicht.
+    const matchFetchComplete = !allMatchDetails.includes(null);
+    // Anzeige-Spiele stehen vorne in allMatchIdArray (gleiche Reihenfolge wie matchIds).
+    const displayDetails = allMatchDetails.slice(0, matchIds.length);
+    const displayFirstMissing = displayDetails.findIndex((d) => d === null);
+    const displayMissing = displayDetails.filter((d) => d === null).length;
+
+    // Process ALL matches with the shared processor (extracts all ~200 stats)
+    const allExtendedMatches: ExtendedMatchData[] = matchDetails
+      .map(raw => processMatch(raw, account.puuid))
+      .filter(Boolean) as ExtendedMatchData[];
+
+    // Split: display matches (recent 30, all queues) vs ranked matches (prioritized queue, for market value)
+    const rankedMatchIdSet = new Set(rankedMatchIds);
+    const rankedExtendedMatches = allExtendedMatches.filter(m => rankedMatchIdSet.has(m.matchId));
+    const displayExtendedMatches = allExtendedMatches
+      .filter(m => matchIds.includes(m.matchId))
+      .slice(0, 30);
+
+    // Use display matches for the UI, ranked matches for market value
+    const extendedMatches = displayExtendedMatches;
 
     // Display matches (recent 30, all queues) — for match history UI
     const matches = extendedMatches.map(toLegacy);

@@ -723,6 +723,17 @@
       ]
     },
     {
+      "name": "LOL_PLAYER_STREAM",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): /api/summoner ignoriert stream=1 und antwortet wie vorher nur als JSON; die LoL-Spielerseite zeigt das Profil dann erst nach der ganzen Rechnung.",
+      "eingefuehrt": "2026-12-12",
+      "pruefen_ab": "2027-02-10",
+      "memory": [
+        "reference_lol_player_page_overload"
+      ]
+    },
+    {
       "name": "LOL_SEARCH_RIOT_PROBE",
       "art": "notschalter",
       "dauer": "laeuft-ab",

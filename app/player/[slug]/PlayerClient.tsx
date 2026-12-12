@@ -21,6 +21,24 @@ import { parseLolPlayerSlug } from '../../lib/og/slugs';
 import type { ExtendedMatchData } from '../../lib/match-processor';
 import { roleShares } from '../../lib/lol-role-assignment';
 import type { PlayerHead } from '../../lib/player-lookup';
+import { createLineSplitter, parseStreamLine } from '../../lib/ndjson-lines';
+
+// Strom von /api/summoner: so lange ohne neue Zeile gilt er als abgerissen.
+const STREAM_IDLE_MS = 45_000;
+
+// Felder der /api/summoner-Antwort (JSON, Strom-Kopf oder „done“), die hier gelesen werden.
+type SummonerData = {
+  summoner: { name?: string; puuid: string; [key: string]: unknown };
+  ranked?: unknown[];
+  storedMarketValue?: number | null;
+  matches?: unknown[];
+  extended?: unknown;
+  matchesNextStart?: number;
+  matchesMissing?: number;
+  statsOverview?: unknown;
+  rateLimited?: boolean;
+};
+type StreamBatch = { matches: { matchId?: string }[]; extended: unknown; nextStart: number; missing: number };
 
 const PerformanceCharts = dynamic(() => import('../../components/PerformanceCharts'), { ssr: false });
 const RadarStats = dynamic(() => import('../../components/RadarStats'), { ssr: false });
@@ -68,6 +86,11 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
   const [extendedById, setExtendedById] = useState<Record<string, ExtendedMatchData>>({});
   const [storedMarketValue, setStoredMarketValue] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  // Profil steht, die erste Spielliste kommt noch (Strom oder /api/matches):
+  // Analyse, Coach, Verlauf und „mehr laden“ warten, sonst springen sie je Paket.
+  const [listLoading, setListLoading] = useState(false);
+  // Strom offen: der Marktwert kann sich bei „fertig“ noch aendern.
+  const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState('');
   // Nur echtes „gibt es nicht" (Riot 404) — nicht Ueberlast oder Netzfehler.
   const [notFound, setNotFound] = useState(false);
@@ -99,6 +122,8 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
   const [seasonLoading, setSeasonLoading] = useState(false);
   const seasonReq = useRef(0);
   const loadReq = useRef(0);
+  // Laufende Profil-Anfrage (Strom): beim Spielerwechsel abbrechen.
+  const loadAbort = useRef<AbortController | null>(null);
   const region = searchParams.get('region') || 'euw1';
   const { t, lang, withLang } = useI18n();
   const numLocale = LOCALE_MAP[lang];
@@ -111,6 +136,8 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
   if (shownProfile !== profileKey) {
     setShownProfile(profileKey);
     setLoading(true);
+    setListLoading(false);
+    setStreaming(false);
     setError('');
     setNotFound(false);
     setStoredMarketValue(null);
@@ -135,6 +162,8 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
   useLayoutEffect(() => {
     loadReq.current++;
     seasonReq.current++;
+    // Wechsel oder Verlassen: offenen Strom des vorigen Profils schliessen.
+    return () => loadAbort.current?.abort();
   }, [profileKey]);
 
   // Live-Spiel getrennt, damit „Erneut versuchen“ nur diesen Teil neu holt.
@@ -168,70 +197,30 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
     // verspaetete Antworten eines alten Aufrufs ignorieren.
     // Die Werte des vorigen Profils setzt der Wechsel-Block oben schon beim Rendern zurueck.
     const req = ++loadReq.current;
-    const stale = () => req !== loadReq.current;
+    loadAbort.current?.abort();
+    const abort = new AbortController();
+    loadAbort.current = abort;
+    // Abgebrochen (Spielerwechsel) zaehlt sofort als veraltet — nicht erst,
+    // wenn das naechste Laden beginnt. Sonst fragt der alte Spieler noch
+    // Meisterschaft und Live-Spiel bei Riot ab.
+    const stale = () => req !== loadReq.current || abort.signal.aborted;
     // Spaete Saison-Antwort des vorigen Spielers verwerfen.
     seasonReq.current++;
-    try {
-      const version = await getDdragonVersion();
-      if (version) setDdVersion(version);
-
-      const res = await fetch(`/api/summoner?name=${encodeURIComponent(name + '#' + tag)}&region=${region}`);
-      const data = await res.json();
-      if (stale()) return;
-      if (!res.ok) {
-        // Servertext ist deutsch — ueber den Code uebersetzen.
-        const code = data?.code;
-        // Konto liegt auf einem anderen Server: dorthin wechseln (gleicher Link).
-        if (code === 'wrong_region' && typeof data.region === 'string' && regionJump.current !== String(slug)) {
-          regionJump.current = String(slug);
-          // Ladeanzeige stehen lassen bis zum neuen Aufruf (finally prueft stale).
-          loadReq.current++;
-          router.replace(`${window.location.pathname}?region=${encodeURIComponent(data.region)}`);
-          return;
-        }
-        if (code === 'not_found' || res.status === 404) setNotFound(true);
-        throw new Error(code === 'riot_rate_limit' ? t('player.rateLimited')
-          : code === 'not_found' || res.status === 404 ? t('player.notFound')
-          : t('player.riotUnavailable'));
-      }
-      setPlayer(data);
-      if (data.storedMarketValue) setStoredMarketValue(data.storedMarketValue);
-
+    // Steht das Profil schon, gehoert ein spaeterer Fehler zur Spielliste —
+    // nie „Spieler nicht gefunden“ ueber einem geladenen Profil.
+    let profileShown = false;
+    const showProfile = (data: SummonerData, version: string | null) => {
+      profileShown = true;
+      applySummary(data);
+      setLoading(false);
       // Check if this player is a pro
       loadProLookup().then(lookup => {
         if (stale()) return;
         const pro = lookupPro(lookup, data.summoner?.name || '');
         if (pro) setProInfo(pro);
       });
-
-      // Use matches from summoner response (fresh), fallback to /api/matches (cached)
-      if (data.matches && data.matches.length > 0) {
-        setMatches(data.matches);
-        setMatchesNextStart(typeof data.matchesNextStart === 'number' ? data.matchesNextStart : data.matches.length);
-        // Einzelne Spiele fehlen (Riot ueberlastet): Hinweis + „Erneut" holt sie nach.
-        if (data.matchesMissing > 0) flagRate();
-        if (data.statsOverview) setStatsOverview(data.statsOverview);
-        addExtended(data.extended);
-      } else {
-        const page = await fetchMatchPage(data.summoner.puuid, 0, stale);
-        if (stale()) return;
-        if (page) {
-          setMatches(page.matches);
-          setMatchesNextStart(page.nextStart);
-          setHasMoreMatches(page.hasMore);
-          if (page.statsOverview) setStatsOverview(page.statsOverview);
-          addExtended(page.extended);
-          if (page.missing > 0) flagRate();
-        }
-      }
-
-      if (stale()) return;
+      // Saison-Analyse kommt aus der eigenen Ablage (keine Riot-Abrufe).
       loadSeasonStats(data.summoner.puuid);
-
-      // Champion-Liste, Meisterschaft und Live-Spiel laufen im Hintergrund:
-      // das Profil wartet nicht auf sie (das Live-Spiel braucht bei Riot-
-      // Ueberlast ~10 s). Jede Kette fuer sich, ein Fehler stoert die anderen
-      // nicht und zeigt nie „Spieler nicht gefunden“.
       // Champion map from ddragon (nur Meisterschaft und Live-Detail)
       if (version) {
         fetch(`https://ddragon.leagueoflegends.com/cdn/${version}/data/en_US/champion.json`)
@@ -245,12 +234,30 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
           })
           .catch(() => {});
       }
+    };
+    try {
+      const version = await getDdragonVersion();
+      if (version) setDdVersion(version);
 
-      // Gespeicherter Stand wegen Riot-Ueberlast: Mastery und Live-Spiel laufen
-      // ueber denselben ausgelasteten Schluessel und wuerden nur warten lassen.
-      if (data.rateLimited) return;
+      const res = await fetch(`/api/summoner?name=${encodeURIComponent(name + '#' + tag)}&region=${region}&stream=1`, { signal: abort.signal });
+      if (stale()) return;
+      // Strom nur bei voller Neuberechnung; Fehler, falscher Server und
+      // gespeicherter Stand kommen als JSON (auch bei Notschalter LOL_PLAYER_STREAM=0).
+      let extras: { puuid: string; rateLimited: boolean } | null;
+      if (res.headers.get('x-summoner-stream') === 'ndjson' && res.body) {
+        extras = await readProfileStream(res.body, stale, (head) => showProfile(head, version));
+        if (stale()) return;
+        if (!extras) throw new Error(t('player.riotUnavailable'));
+      } else {
+        extras = await loadProfileJson(res, stale, (data) => showProfile(data, version));
+        if (!extras) return;
+      }
 
-      const puuid = encodeURIComponent(data.summoner.puuid);
+      // Meisterschaft und Live-Spiel erst nach der Spielliste: sie laufen ueber
+      // denselben knappen Riot-Schluessel. Bei gespeichertem Stand wegen
+      // Riot-Ueberlast gar nicht — sie wuerden nur warten lassen.
+      if (stale() || extras.rateLimited) return;
+      const puuid = encodeURIComponent(extras.puuid);
       fetch(`/api/mastery?puuid=${puuid}&region=${region}`)
         .then(async masteryRes => {
           if (!masteryRes.ok) return;
@@ -259,14 +266,165 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
           setMasteries(masteryData.masteries || []);
         })
         .catch(() => {});
-      loadLive(data.summoner.puuid, stale);
+      loadLive(extras.puuid, stale);
     } catch (e: any) {
       if (stale()) return;
-      setError(e.message || t('player.notFound'));
+      if (profileShown) setMatchesError('down');
+      else setError(e.message || t('player.notFound'));
     } finally {
-      if (!stale()) setLoading(false);
+      if (!stale()) {
+        setLoading(false);
+        setListLoading(false);
+        setStreaming(false);
+      }
     }
   };
+
+  // Gemeinsame Auswertung der fertigen Antwort (JSON und Strom-„done“).
+  function applySummary(data: SummonerData) {
+    setPlayer(data);
+    if (data.storedMarketValue) setStoredMarketValue(data.storedMarketValue);
+  }
+  function applyListMeta(data: SummonerData, fallbackNextStart: number) {
+    setMatchesNextStart(typeof data.matchesNextStart === 'number' ? data.matchesNextStart : fallbackNextStart);
+    // Einzelne Spiele fehlen (Riot ueberlastet): Hinweis + „Erneut" holt sie nach.
+    if ((data.matchesMissing ?? 0) > 0) flagRate();
+    if (data.statsOverview) setStatsOverview(data.statsOverview);
+  }
+
+  // Erste Spielliste ueber /api/matches (gespeicherter Stand oder keine
+  // Anzeige-Spiele in der Antwort).
+  async function loadFirstMatchPage(puuid: string, stale: () => boolean) {
+    setListLoading(true);
+    const page = await fetchMatchPage(puuid, 0, stale);
+    if (stale()) return;
+    if (page) {
+      setMatches(page.matches);
+      setMatchesNextStart(page.nextStart);
+      setHasMoreMatches(page.hasMore);
+      if (page.statsOverview) setStatsOverview(page.statsOverview);
+      addExtended(page.extended);
+      if (page.missing > 0) flagRate();
+    }
+    setListLoading(false);
+  }
+
+  // JSON-Antwort (heutiger Weg): Profil sofort, Spielliste danach.
+  async function loadProfileJson(
+    res: Response,
+    stale: () => boolean,
+    show: (data: SummonerData) => void,
+  ): Promise<{ puuid: string; rateLimited: boolean } | null> {
+    const data = await res.json();
+    if (stale()) return null;
+    if (!res.ok) {
+        // Servertext ist deutsch — ueber den Code uebersetzen.
+        const code = data?.code;
+        // Konto liegt auf einem anderen Server: dorthin wechseln (gleicher Link).
+        if (code === 'wrong_region' && typeof data.region === 'string' && regionJump.current !== String(slug)) {
+          regionJump.current = String(slug);
+          // Ladeanzeige stehen lassen bis zum neuen Aufruf (finally prueft stale).
+          loadReq.current++;
+          router.replace(`${window.location.pathname}?region=${encodeURIComponent(data.region)}`);
+          return null;
+        }
+        if (code === 'not_found' || res.status === 404) setNotFound(true);
+        throw new Error(code === 'riot_rate_limit' ? t('player.rateLimited')
+          : code === 'not_found' || res.status === 404 ? t('player.notFound')
+          : t('player.riotUnavailable'));
+      }
+      // Profil sofort, auch beim gespeicherten Stand (die Liste kommt danach).
+      show(data);
+
+      // Use matches from summoner response (fresh), fallback to /api/matches (cached)
+      if (data.matches && data.matches.length > 0) {
+        setMatches(data.matches);
+        applyListMeta(data, data.matches.length);
+        addExtended(data.extended);
+      } else {
+        await loadFirstMatchPage(data.summoner.puuid, stale);
+        if (stale()) return null;
+      }
+      return { puuid: data.summoner.puuid, rateLimited: !!data.rateLimited };
+  }
+
+  // Strom der vollen Neuberechnung: head → Profil sofort; matches → Liste
+  // waechst (nur hinten anhaengen, nie sortieren: aufgeklappte Spiele haengen
+  // am Index); done → Analyse, Marktwert, Versatz. Bricht der Strom ab, bleibt
+  // das Gezeigte und „Erneut versuchen“ erscheint. null = kein Kopf angekommen.
+  async function readProfileStream(
+    body: ReadableStream<Uint8Array>,
+    stale: () => boolean,
+    show: (head: SummonerData) => void,
+  ): Promise<{ puuid: string; rateLimited: boolean } | null> {
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    const lines = createLineSplitter();
+    let puuid: string | null = null;
+    let summary: SummonerData | null = null;
+    let nextStart: number | null = null;
+    let shown = 0;
+    let ended = false;
+    try {
+      while (!ended) {
+        let timer: number | undefined;
+        const chunk = await Promise.race([
+          reader.read(),
+          new Promise<'idle'>((resolve) => { timer = window.setTimeout(() => resolve('idle'), STREAM_IDLE_MS); }),
+        ]).finally(() => window.clearTimeout(timer));
+        if (stale()) { reader.cancel().catch(() => {}); return null; }
+        if (chunk === 'idle') { reader.cancel().catch(() => {}); break; }
+        if (chunk.done) break;
+        for (const text of lines.push(decoder.decode(chunk.value, { stream: true }))) {
+          const line = parseStreamLine(text);
+          if (!line) continue;
+          if (line.t === 'head' && !puuid) {
+            const head = line as unknown as SummonerData;
+            puuid = head.summoner.puuid;
+            setStreaming(true);
+            setListLoading(true);
+            show({ summoner: head.summoner, ranked: head.ranked, storedMarketValue: head.storedMarketValue });
+          } else if (line.t === 'matches' && puuid) {
+            const batch = line as unknown as StreamBatch;
+            nextStart = batch.nextStart;
+            shown += batch.matches.length;
+            setMatches(prev => {
+              const seen = new Set(prev.map((m: { matchId?: string }) => m.matchId));
+              return [...prev, ...batch.matches.filter((m: { matchId?: string }) => !m.matchId || !seen.has(m.matchId))];
+            });
+            addExtended(batch.extended);
+          } else if (line.t === 'done' && puuid) {
+            summary = (line as unknown as { body: SummonerData }).body;
+            ended = true;
+          } else if (line.t === 'error') {
+            ended = true;
+          }
+        }
+      }
+    } catch {
+      // Netz weg oder Abbruch: wie ein Strom ohne „done“
+    }
+    if (stale()) return null;
+    if (!puuid) return null;
+    setStreaming(false);
+    if (summary) {
+      applySummary(summary);
+      if (shown > 0) {
+        applyListMeta(summary, nextStart ?? shown);
+      } else {
+        // Keine Anzeige-Spiele in der Rechnung: Liste wie beim gespeicherten Stand.
+        await loadFirstMatchPage(puuid, stale);
+        if (stale()) return null;
+      }
+      setListLoading(false);
+      return { puuid, rateLimited: !!summary.rateLimited };
+    }
+    // Abgerissen: Gezeigtes bleibt, Versatz aus der letzten Zeile (nie aus matches.length).
+    setMatchesNextStart(nextStart);
+    setMatchesError('down');
+    setListLoading(false);
+    return { puuid, rateLimited: false };
+  }
 
   // Saison-/Split-Analyse aus der eigenen Match-Ablage. Solange der Spieler
   // dort noch keine Saison mit genug Spielen hat, bleibt die Analyse ueber die
@@ -375,7 +533,8 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
   }, [slug, region]);
 
   const loadMoreMatches = async () => {
-    if (!player?.summoner?.puuid || loadingMore) return;
+    // Waehrend die erste Liste noch kommt: sonst Doppelte und falscher Versatz.
+    if (!player?.summoner?.puuid || loadingMore || listLoading) return;
     const req = loadReq.current;
     const stale = () => req !== loadReq.current;
     setLoadingMore(true);
@@ -584,6 +743,9 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
                   <div className="text-fg-secondary text-xs mb-1">{t('player.aiMarketValue')}</div>
                   {marketValue.rated ? (
                     <div className="text-accent text-2xl sm:text-3xl font-medium">{marketValue.formatted}</div>
+                  ) : streaming ? (
+                    // Wert wird noch gerechnet: unbekannt ist nicht „nicht bewertet“.
+                    <div className="h-8 sm:h-9 w-32 sm:ml-auto rounded bg-surface-overlay animate-pulse" />
                   ) : (
                     <div className="text-fg-muted text-lg">{t('player.notRated')}</div>
                   )}
@@ -710,7 +872,7 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
             )}
 
             {/* Market Value Breakdown */}
-            {marketValue.rated && marketValue.breakdown.length > 0 && (
+            {!listLoading && marketValue.rated && marketValue.breakdown.length > 0 && (
               <div className="bg-surface-base border border-border-subtle rounded p-4 sm:p-6 mb-4">
                 <div className="text-fg-secondary text-xs uppercase tracking-widest mb-4">
                   {t('player.marketBreakdown')}
@@ -786,12 +948,13 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
             )}
 
             {/* Market Value History Chart */}
-            {marketValue.rated && player?.summoner?.puuid && (
+            {/* Erst nach der Rechnung: sonst fehlt der eben geschriebene Verlaufspunkt. */}
+            {!listLoading && marketValue.rated && player?.summoner?.puuid && (
               <MarketValueChart puuid={player.summoner.puuid} currentValue={marketValue.value} />
             )}
 
-            {/* AI Coach */}
-            {riftMatches.length >= MIN_RIFT_GAMES && (
+            {/* AI Coach — einmal je Laden, nicht je Paket */}
+            {!listLoading && riftMatches.length >= MIN_RIFT_GAMES && (
               <div className="mb-4">
                 <AICoach
                   matches={riftMatches}
@@ -802,7 +965,7 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
             )}
 
             {/* 20 Stat Categories */}
-            {(seasonMode || (recentOverview && recentOverview.categories && recentOverview.categories.length > 0)) && (
+            {(seasonMode || (!listLoading && recentOverview && recentOverview.categories && recentOverview.categories.length > 0)) && (
               <div className="bg-surface-base border border-border-subtle rounded p-3 sm:p-6 mb-4">
                 <div className="flex items-center justify-between mb-4">
                   <div className="min-w-0 flex-1">
@@ -946,7 +1109,7 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
             )}
 
             {/* Radar Stats */}
-            {shownOverview?.categories?.length >= 4 && (
+            {(seasonMode || !listLoading) && shownOverview?.categories?.length >= 4 && (
               <RadarStats categories={shownOverview.categories} />
             )}
 
@@ -999,13 +1162,22 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
             )}
 
             {/* Performance Charts */}
-            {matches.length > 0 && (
+            {!listLoading && matches.length > 0 && (
               <PerformanceCharts matches={matches} ddVersion={ddVersion} />
             )}
 
             {/* Champion Breakdown */}
-            {matches.length > 0 && (
+            {!listLoading && matches.length > 0 && (
               <ChampionBreakdown matches={matches} ddVersion={ddVersion} />
+            )}
+
+            {/* Erste Spielliste kommt noch: Platzhalter wie der Icon-Platz im Lade-Kopf */}
+            {listLoading && matches.length === 0 && (
+              <div className="bg-surface-base border border-border-subtle rounded p-3 sm:p-6 space-y-2">
+                {[0, 1, 2].map(i => (
+                  <div key={i} className="h-16 rounded bg-surface-overlay animate-pulse" />
+                ))}
+              </div>
             )}
 
             {/* Match History with Role Filter */}
@@ -1055,10 +1227,10 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
                 {(hasMoreMatches || matchesError) && roleFilter === 'all' && (
                   <button
                     onClick={loadMoreMatches}
-                    disabled={loadingMore || (matchesError === 'rate' && retryCooldown)}
+                    disabled={loadingMore || listLoading || (matchesError === 'rate' && retryCooldown)}
                     className="mt-4 w-full py-2.5 rounded bg-surface-raised border border-border-subtle text-fg-secondary hover:text-white hover:border-accent-a50 text-xs transition-colors disabled:opacity-50"
                   >
-                    {loadingMore ? t('common.loading') : matchesError ? t('error.retry') : t('player.loadMoreMatches')}
+                    {loadingMore || listLoading ? t('common.loading') : matchesError ? t('error.retry') : t('player.loadMoreMatches')}
                   </button>
                 )}
               </div>

@@ -42,6 +42,11 @@ test('Auffuell-Zone passt zu den Wiederholungen der Live-Seite', () => {
   // Spielerseite: Details mit Standard-Wiederholungen ueberbruecken die ganze Zone (+2 s Luft).
   assert.ok(endZoneMs + 2_000 <= attempts * maxMs, `${endZoneMs} vs ${attempts}×${maxMs}`);
   assert.match(read('../../app/api/summoner/route.ts'), /matches\/\$\{encodeURIComponent\(id\)\}`, apiKey\);/);
+  // Strom-Modus der Spielerseite bricht erst ab, wenn Riot mehr als alle
+  // Wiederholungen zusammen nennt — die Zone bleibt also ueberbrueckt.
+  const giveUp = Number(/export const RETRY_GIVE_UP_AFTER_MS = (\d+);/.exec(src)?.[1]);
+  assert.equal(giveUp, attempts * maxMs);
+  assert.ok(endZoneMs + 2_000 <= giveUp, `${endZoneMs} vs ${giveUp}`);
   // „mehr laden" (1 Wiederholung, bis 1+30 Abrufe): in den ersten (Zone − 5 s) schafft der
   // Sammler hoechstens 8 je 1,1 s — danach reicht eine Wiederholung bis zum Fensterwechsel.
   const early = Math.ceil((endZoneMs - maxMs) / 1100) * LOL_DEV_KEY_BATCH.shortWindowRequests;

@@ -17,15 +17,29 @@
 const RETRY_ATTEMPTS = 2;
 const RETRY_MAX_MS = 5000;
 
+// Nennt Riot eine laengere Wartezeit, als alle Wiederholungen zusammen abwarten
+// (RETRY_ATTEMPTS × RETRY_MAX_MS), sind sie zwecklos: das Fenster ist danach noch
+// voll. `giveUpAboveRetryAfter` bricht dann sofort ab (Spielerseite im Strom-Modus,
+// app/api/summoner). Die Auffuell-Zone des Box-Sammlers (Retry-After ≤ 8 s) bleibt
+// darunter, siehe riot-limits-lol.test.mjs.
+export const RETRY_GIVE_UP_AFTER_MS = 10000;
+
 // retries: 0, wenn der Aufrufer einen gespeicherten Stand als Rueckfall hat —
 // dann ist Warten teurer als der Rueckfall und belastet den Schluessel weiter.
-export async function riotFetch(url: string, apiKey: string, init: RequestInit = {}, retries: number = RETRY_ATTEMPTS): Promise<Response> {
+export async function riotFetch(
+  url: string,
+  apiKey: string,
+  init: RequestInit = {},
+  retries: number = RETRY_ATTEMPTS,
+  opts: { giveUpAboveRetryAfter?: boolean } = {},
+): Promise<Response> {
   let res = await fetch(url, {
     ...init,
     headers: { ...(init.headers as Record<string, string> | undefined), 'X-Riot-Token': apiKey },
   });
   for (let attempt = 0; attempt < retries && res.status === 429; attempt++) {
     const header = parseFloat(res.headers.get('retry-after') || '');
+    if (opts.giveUpAboveRetryAfter && Number.isFinite(header) && header * 1000 > RETRY_GIVE_UP_AFTER_MS) break;
     const waitMs = Math.min(Number.isFinite(header) && header > 0 ? header * 1000 : 1000, RETRY_MAX_MS);
     await new Promise(r => setTimeout(r, waitMs));
     res = await fetch(url, {

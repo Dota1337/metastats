@@ -71,6 +71,7 @@ import {
   COMP_PRECOMPUTE_MIN_GAMES,
   META_PULSE_COMPLETE_LOOKBACK_DAYS,
   PRECOMPUTE_GROUP_TARGETS,
+  NET_MAX_AGE_DAYS,
 } from '../app/lib/snapshot-matrix.generated.mjs';
 import { ACTIVE_REGIONS, ACTIVE_REGIONS_WEST, ACTIVE_REGIONS_ASIA } from './lib/active-regions.mjs';
 import { CURRENT_SET } from './lib/current-set.mjs';
@@ -815,9 +816,10 @@ async function main() {
 
   // Aufraeumen je Tabelle: Eintraege aus frueheren Laeufen, die heute nicht neu
   // gerechnet wurden (anderer Tag, alter Patch, altes Set). Ist diese Tabelle
-  // heute vollstaendig, wie bisher alles Alte. Mit Endtag bleibt die
-  // Generation E-1 stehen (window_end >= E-1): Besucher lesen bis zum neuen
-  // Manifest des Publishers noch mit dem alten Endtag. Teil-Laeufe und
+  // heute vollstaendig, wie bisher alles Alte. Mit Endtag bleiben seit
+  // 12.12.2026 die Generationen ab E-1-NET_MAX_AGE_DAYS stehen (bis dahin E-1):
+  // Besucher lesen bis zum neuen Manifest des Publishers noch mit dem alten
+  // Endtag, das Vortags-Netz davon noch zwei Tage zurueck. Teil-Laeufe und
   // abgeschaltete Sorten raeumen nicht auf.
   // Seit 10.12.2026 auch bei Fehlern, aber nur Zeilen ohne Patchfilter mit
   // window_end < E-1: die Seite liest sie nie mehr (Abfrage verlangt window_end
@@ -840,22 +842,38 @@ async function main() {
     }
     const complete = st.failed === 0 && st.skipped === 0;
     if (!complete && !dataEnd) continue;
+    // Aufbewahrung seit 12.12.2026: ab E − 1 − NET_MAX_AGE_DAYS bleibt alles
+    // stehen. Das Vortags-Netz der Route liest E′−1/E′−2, und E′ (Endtag der
+    // Besucher, aus dem Manifest) liegt bis zum neuen Manifest bei E−1
+    // (logic-flow-critic). Geloescht wird je Endtag einzeln: der erste Lauf
+    // raeumt ~1 GB, in EINER Anweisung ein grosser Schreibschub (perf-critic).
+    // computed_at aufbewahrter Zeilen wird nie angefasst (Vertrag zaehlt es).
+    const keepFrom = dataEnd ? addDays(dataEnd, -(1 + NET_MAX_AGE_DAYS)) : null;
+    const deleteByDay = async (extra) => {
+      const days = await conn.client.query(
+        `select distinct window_end::text as d from ${K.table} where computed_at < $1 and window_end < $2::date${extra} order by 1`,
+        [runStart, keepFrom],
+      );
+      let n = 0;
+      for (const { d } of days.rows) {
+        const del = await conn.client.query(
+          `delete from ${K.table} where computed_at < $1 and window_end = $2::date${extra}`,
+          [runStart, d],
+        );
+        n += del.rowCount;
+      }
+      return n;
+    };
     try {
       if (!complete) {
-        const del = await conn.client.query(
-          `delete from ${K.table} where computed_at < $1 and window_end < $2::date and patch_key = ''`,
-          [runStart, addDays(dataEnd, -1)],
-        );
-        console.log(`[precompute] ${kind}: ${del.rowCount} abgelaufene Eintraege ohne Patchfilter entfernt (Lauf unvollstaendig)`);
+        const n = await deleteByDay(` and patch_key = ''`);
+        console.log(`[precompute] ${kind}: ${n} abgelaufene Eintraege ohne Patchfilter entfernt (Lauf unvollstaendig, aufbewahrt ab ${keepFrom})`);
         continue;
       }
-      const del = dataEnd
-        ? await conn.client.query(
-          `delete from ${K.table} where computed_at < $1 and window_end < $2::date`,
-          [runStart, addDays(dataEnd, -1)],
-        )
-        : await conn.client.query(`delete from ${K.table} where computed_at < $1`, [runStart]);
-      console.log(`[precompute] ${kind}: ${del.rowCount} alte Eintraege entfernt`);
+      const n = keepFrom
+        ? await deleteByDay('')
+        : (await conn.client.query(`delete from ${K.table} where computed_at < $1`, [runStart])).rowCount;
+      console.log(`[precompute] ${kind}: ${n} alte Eintraege entfernt${keepFrom ? ` (aufbewahrt ab ${keepFrom})` : ''}`);
     } catch (e) {
       // Die Zusammenfassung unten soll trotzdem im Journal stehen.
       console.error(`[precompute] ${kind}: Aufraeumen gescheitert: ${e.message}`);

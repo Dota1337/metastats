@@ -41,10 +41,10 @@ fillProcessEnv([BOX_ENV_FILE, resolve(process.cwd(), '.env.local')]);
 
 // Erst nach der Env laden: der Writer liest sie beim Laden.
 const [{ aggregateMatch, compMinGames, emptyAggregate, finalize, SAVE_MIN_GAMES }, { openMatchStore },
-  { writeTftStatsToSupabase, matchupKeepFrom }, { createCatalogStore }, { CATALOG_RULES }, { ACTIVE_REGIONS },
+  { writeTftStatsToSupabase, matchupKeepFrom }, { createCatalogStore }, { KNOWN_RULES }, { ACTIVE_REGIONS },
   { supabasePgUrl }, { blockAcquire, releaseLock, tryAcquire, wantPending }, { dailyCrawlLockPath }, { compareWithMeta }] = await Promise.all([
   import('./lib/tft-build-aggregator.mjs'), import('./lib/tft-match-store.mjs'), import('./lib/tft-supabase-writer.mjs'),
-  import('./lib/comp-catalog-store.mjs'), import('../app/lib/tft-comp-catalog.mjs'), import('./lib/active-regions.mjs'),
+  import('./lib/comp-catalog-store.mjs'), import('./lib/comp-catalog-day.mjs'), import('./lib/active-regions.mjs'),
   import('./lib/pg-url.mjs'), import('./lib/advisory-lock.mjs'), import('./lib/daily-crawl-post.mjs'),
   import('./lib/recount-day.mjs'),
 ]);
@@ -100,7 +100,7 @@ async function main() {
          from tft_daily_crawl_meta where day = $1::date`, [DAY])).rows,
   }));
   if (!version?.catalog?.comps?.length) fail(`Katalog ${CATALOG_ID} nicht gefunden`);
-  if (version.catalog.version !== CATALOG_RULES.version) fail(`Katalog ${CATALOG_ID} hat andere Regeln`);
+  if (!KNOWN_RULES.has(version.catalog.version)) fail(`Katalog ${CATALOG_ID} hat Regeln ${version.catalog.version}, bekannt sind ${[...KNOWN_RULES].join('/')}`);
   const regions = readdirSync(`${STORE}/${DAY}`).filter(r => ACTIVE_REGIONS.includes(r) && (!only || only.includes(r))).sort();
   console.log(`=== Nachzaehlen ${DAY} mit Katalog ${CATALOG_ID} (${version.catalog.comps.length} Comps, Version ab ${String(version.day).slice(0, 10)}), Regionen ${regions.join(',')}${DRY ? ', Probelauf' : ''}${HEROES ? ', mit Helden' : ''} ===`);
 

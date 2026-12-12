@@ -77,8 +77,9 @@ export function scaledMinGames(totalGames) {
 
 // Haeufigste Stufe der Top-4-Bretter; liegen die zwei haeufigsten weniger als
 // 10 Prozentpunkte auseinander, die niedrigere (data-skeptic 20.10.2026: bei
-// 2 von 31 Comps knapp, je Tag kippte sonst die Zielstufe).
-function targetLevelOf(top4ByLevel) {
+// 2 von 31 Comps knapp, je Tag kippte sonst die Zielstufe). Auch Fassung 2
+// (tft-comp-cluster.mjs catalogFromModel) bestimmt die Zielstufe so.
+export function targetLevelOf(top4ByLevel) {
   const lv = Object.entries(top4ByLevel || {})
     .map(([l, n]) => ({ level: Number(l), n: Number(n) || 0 }))
     .filter(x => x.level > 0 && x.n > 0)
@@ -621,11 +622,16 @@ export function mergedAliasMap(catalogs) {
  */
 export function catalogHash(catalog) {
   // label nur, wenn gesetzt: Kataloge von vor dem 04.12.2026 behalten ihre Pruefsumme.
+  // Fassung 2 (Schwerpunkte, tft-comp-cluster.mjs): Spalten und die gerundeten
+  // Schwerpunkte gehoeren dazu — sonst prueft die Datei nicht, wonach der Sammler
+  // zuordnet. Fassung 1 hat beides nicht, ihre Pruefsumme bleibt.
   const norm = (catalog?.comps || [])
     .map(c => [c.key, [...c.core].sort(), [...c.reroll].sort(), [...c.carries].sort(), c.targetLevel ?? null,
-      [...c.members].sort(), [...(c.adopted || [])].sort(), ...(c.label ? [c.label] : [])])
+      [...c.members].sort(), [...(c.adopted || [])].sort(), ...(c.label ? [c.label] : []),
+      ...(Array.isArray(c.centroids) ? [c.centroids] : [])])
     .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-  const s = JSON.stringify([catalog?.version ?? null, norm]);
+  const cols = Array.isArray(catalog?.model?.columns) ? [catalog.model.columns] : [];
+  const s = JSON.stringify([catalog?.version ?? null, norm, ...cols]);
   // Zwei FNV-1a-32 mit verschiedenem Start — reicht als Pruefsumme und braucht
   // kein node:crypto (das Modul landet auch im Browser-Bundle).
   let a = 0x811c9dc5;

@@ -37,6 +37,7 @@ import { damageCarryItemsForSet, defensiveItemsForSet } from './tft-item-classes
 import { classifyComp as classifyCompUnified } from './tft-classify-comp.mjs';
 import { familyKeyFromCluster } from './companion-positions.mjs';
 import { assignAny, compClusterKey, isHeroComp, isPerfect, keyCarryOf, perfectEvaluable, splitFamilyKey } from '../../app/lib/tft-comp-catalog.mjs';
+import { CLUSTER_RULES, assignCatalogBoard, boardFeatures, isRestBoard } from '../../app/lib/tft-comp-cluster.mjs';
 import { heroBuildItemsFor, heroOfBoard } from '../../app/lib/tft-hero-builds.mjs';
 
 // Fertige Items fuer persistTopItems (DB-Tabelle tft_daily_unit_top_items,
@@ -399,13 +400,24 @@ function classifyComp(participant, opts = {}) {
 // Helden (User 06.12.2026, heroes): traegt der Held den Augment-Build, zaehlt das
 // Brett in der Helden-Comp `<Trait der Gast-Comp>__<Held>` — fehlt sie im
 // Katalog, bleibt es in der Gast-Comp.
-function catalogRowOf(participant, catalog, heroes = null) {
+// Fassung 2 (catalog.version = CLUSTER_RULES.version, User 12.12.2026): Comp =
+// naechster typischer Brett-Schwerpunkt (MetaTFT-Verfahren), Helden stecken im
+// Fingerabdruck (kein Umlegen); „unfertig“ = Core-Regel der Fassung 1 gegen die
+// zugeordnete Comp nicht erfuellt (isRestBoard). Brett ohne Unit → null.
+function catalogRowOf(participant, catalog, heroes = null, currentSet = null) {
   const units = new Set();
   for (const u of participant.units || []) if (isPlayableUnitId(u.character_id)) units.add(u.character_id);
-  const hit = assignAny(units, catalog);
-  if (!hit) return null;
-  let { comp } = hit;
-  const { rest } = hit;
+  let comp;
+  let rest;
+  if (catalog.version === CLUSTER_RULES.version) {
+    comp = assignCatalogBoard(boardFeatures(participant, { heroLists: heroBuildItemsFor(currentSet) }), catalog);
+    if (!comp) return null;
+    rest = isRestBoard(units, comp);
+  } else {
+    const hit = assignAny(units, catalog);
+    if (!hit) return null;
+    ({ comp, rest } = hit);
+  }
   if (heroes) {
     const hero = heroOfBoard(participant.units, heroes.lists);
     const hc = hero ? heroes.byKey.get(`${splitFamilyKey(comp.key)[0]}__${hero}`) : null;
@@ -517,8 +529,9 @@ export function aggregateMatch(rawMatch, agg, opts) {
   // „umkaempft“; die klassische Einteilung bleibt fuer den Schaden-Atlas und
   // die Schattenzaehlung (aus ihr wird der naechste Katalog gebaut).
   const catalog = opts.catalog ?? null;
-  const heroes = catalog && opts.heroes === true ? heroSetup(catalog, currentSet) : null;
-  const rowClass = catalog ? participants.map(p => catalogRowOf(p, catalog, heroes)) : compClass;
+  // Helden umlegen nur in Fassung 1; Fassung 2 hat die Helden-Spalte im Fingerabdruck.
+  const heroes = catalog && opts.heroes === true && catalog.version !== CLUSTER_RULES.version ? heroSetup(catalog, currentSet) : null;
+  const rowClass = catalog ? participants.map(p => catalogRowOf(p, catalog, heroes, currentSet)) : compClass;
   if (catalog) {
     for (const c of rowClass) {
       if (c && !c.rest) continue;

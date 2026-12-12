@@ -79,12 +79,13 @@ import {
   migrateLegacyCursor, pruneOldCursors, setCatalogDecision, writeCursor, CURSOR_DIR,
 } from './lib/daily-crawl-cursor.mjs';
 import {
-  decideDay, buildAfterLoop, catalogFileBody, catalogCollectOn,
+  decideDay, buildAfterLoop, catalogFileBody, catalogCollectOn, catalogFassung,
   resolveCatalogDay, catalogDayFallback, nextDeferral, DEFER_MAX, DEFER_EXIT_CODE,
 } from './lib/comp-catalog-day.mjs';
 import { createCatalogStore, unitCheckForSet } from './lib/comp-catalog-store.mjs';
 import { loadProPuuids, defaultProListFile, proListLogLine, PRO_LIST_EXIT_CODE } from './lib/tft-pro-puuids.mjs';
 import { heroIdsFor } from '../app/lib/tft-hero-builds.mjs';
+import { buildCatalogFromFeed } from './lib/comp-cluster-build.mjs';
 import { loadCurrentSet } from './lib/current-set.mjs';
 import { waitForBundle, bundleReady, BUNDLE_WAIT_MS } from './lib/tft-bundle-ready.mjs';
 
@@ -344,6 +345,21 @@ const CATALOG_BUILD = process.env.COMP_CATALOG_BUILD !== '0';
 // Helden-Bretter um. Aus (Standard) → nichts davon.
 const HERO_COLLECT = process.env.COMP_HERO_COLLECT === '1';
 const heroesFor = set => (HERO_COLLECT ? heroIdsFor(set) : null);
+// Bau-Fassung (User 12.12.2026): COMP_CATALOG_FASSUNG=2 baut und waehlt Kataloge
+// nach dem MetaTFT-Verfahren aus den Explorer-Tagesdateien; leer/1 = Core-Regel.
+const FASSUNG = catalogFassung(process.env);
+// Ein Bau je (Set, Familie, Tage) und Lauf: wiederholt resolveCatalogDay den
+// Tagesentscheid nach einem Datenbankfehler, baut er nicht noch einmal
+// (architect 12.12.2026, A4 — ein Bau dauert Minuten).
+const builtV2 = new Map();
+const buildV2For = set => (o) => {
+  const k = JSON.stringify([set, o.family, o.days]);
+  if (!builtV2.has(k)) {
+    builtV2.set(k, buildCatalogFromFeed({ ...o, set, isUnit: unitCheckForSet(set), log: msg => console.log(`    ${msg}`) })
+      .then(r => { if (!r?.catalog) builtV2.delete(k); return r; }));
+  }
+  return builtV2.get(k);
+};
 
 async function withCatalogStore(fn) {
   // Grenzen auf unserer Seite (pg-url.mjs): error-Listener (ein abgerissener
@@ -373,6 +389,9 @@ async function prepareCatalogDay(targetDay, label, cursor) {
   if (collect.reason === 'from-patch-invalid') {
     console.error(`    [comp-catalog] COMP_CATALOG_COLLECT_FROM_PATCH=${JSON.stringify(process.env.COMP_CATALOG_COLLECT_FROM_PATCH)} ungueltig (erwartet z. B. 18.5) — klassisch`);
   }
+  if (FASSUNG.reason === 'invalid') {
+    console.error(`    [comp-catalog] COMP_CATALOG_FASSUNG=${JSON.stringify(process.env.COMP_CATALOG_FASSUNG)} ungueltig (erwartet 1 oder 2) — Fassung 1`);
+  }
   if (label.error) return classic('no-label');
   try {
     // Regeln (lokale Datei, Wiederholung, Zurueckstellen, Vortages-Datei):
@@ -385,6 +404,7 @@ async function prepareCatalogDay(targetDay, label, cursor) {
       decide: () => withCatalogStore(store => decideDay({
         day: targetDay, set: label.set, patch: label.patch, switchOn: collect.on, store,
         isUnit: unitCheckForSet(label.set), heroes: heroesFor(label.set), log: msg => console.log(`    ${msg}`),
+        rulesVersion: FASSUNG.rulesVersion, buildV2: buildV2For(label.set),
       })),
       log: msg => console.log(`    ${msg}`),
       warn: msg => console.error(`    ${msg}`),
@@ -426,6 +446,7 @@ async function runCatalogAfterLoop(targetDay, label, decision) {
       return buildAfterLoop({
         day: targetDay, set: label.set, patch, decision, store,
         isUnit: unitCheckForSet(label.set), heroes: heroesFor(label.set), log: msg => console.log(`    ${msg}`),
+        rulesVersion: FASSUNG.rulesVersion, buildV2: buildV2For(label.set),
       });
     });
     if (!res.built) console.log(`    [comp-catalog] nach dem Lauf keine neue Version (${res.reason})`);

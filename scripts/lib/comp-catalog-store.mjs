@@ -5,6 +5,10 @@
 // Versionen (0099/0101): scope 'day' = gueltig ab Tag `day`, scope_key
 // `<Patch-Familie>:<Tag>`, patch = Patch-Familie (18.5b → 18.5); nie ersetzt
 // oder geloescht. scope 'patch' = von Hand gebaute Patch-Kataloge (bis 18.4).
+// Fassung 2 (rules_version 2, Migration 0134): scope_key `<Familie>:<Tag>:r2`,
+// damit beide Fassungen am selben Tag nebeneinander stehen koennen (Rueckweg);
+// Kopf-Spalte model (Spalten, Startwert), je Comp centroids. Alle Lese-
+// Funktionen hier waehlen genau eine Fassung (Standard 1).
 
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -13,8 +17,9 @@ import { CATALOG_RULES, catalogHash, familyOfCluster } from '../../app/lib/tft-c
 /** Patch-Familie: B-Patch gehoert zum Grund-Patch (18.5b → 18.5). */
 export const patchFamily = patch => String(patch || '').replace(/[a-z]$/, '');
 
-/** scope_key einer Tages-Version. */
-export const dayScopeKey = (family, day) => `${family}:${day}`;
+/** scope_key einer Tages-Version (Fassung 1 ohne Zusatz, sonst :r<Fassung>). */
+export const dayScopeKey = (family, day, rulesVersion = CATALOG_RULES.version) =>
+  (rulesVersion === CATALOG_RULES.version ? `${family}:${day}` : `${family}:${day}:r${rulesVersion}`);
 
 // Pflanzen (Elderwood) und Beschwoerungen haben Kosten 0 und sind keine Units.
 export function unitCheckForSet(set, cwd = process.cwd()) {
@@ -49,21 +54,28 @@ export function familiesFromInputRows(rows) {
 
 // label: Adress-Name der Comp (Migration 0131), null in Katalogen davor.
 const COMP_COLS = `comp_key as key, core, reroll, carries, target_level as "targetLevel", members, adopted, games, label`;
+// centroids/pos/model nur Fassung 2 (0134), gelesen ueber to_jsonb: dieselbe
+// Abfrage laeuft vor und nach der Migration; in Fassung 1 null und nicht im Objekt.
+const compRow = ({ centroids, ...c }) => ({ ...c, games: Number(c.games) || 0, ...(centroids == null ? {} : { centroids }) });
 
 /**
  * @param {import('pg').Client} client
  */
 export function createCatalogStore(client) {
   async function compsOf(catalogId) {
-    const r = await client.query(`select ${COMP_COLS} from public.tft_comp_catalog_entry where catalog_id = $1`, [catalogId]);
-    return r.rows.map(c => ({ ...c, games: Number(c.games) || 0 }));
+    // Reihenfolge fest (Bau-Reihenfolge = Comp-Index): bei gleichem Abstand
+    // gewinnt in Fassung 2 die fruehere Comp, das darf nicht vom Lesen abhaengen.
+    const r = await client.query(
+      `select ${COMP_COLS}, to_jsonb(e) -> 'centroids' as centroids from public.tft_comp_catalog_entry e
+        where catalog_id = $1 order by (to_jsonb(e) ->> 'pos')::int nulls last, comp_key`, [catalogId]);
+    return r.rows.map(compRow);
   }
   async function withComps(head) {
     if (!head) return null;
-    const catalog = { version: head.rules_version, comps: await compsOf(head.catalog_id) };
+    const catalog = { version: head.rules_version, comps: await compsOf(head.catalog_id), ...(head.model ? { model: head.model } : {}) };
     return { catalogId: Number(head.catalog_id), hash: head.hash, day: head.day, patch: head.patch, scope: head.scope, catalog };
   }
-  const HEAD = `catalog_id, hash, rules_version, patch, scope, day::text as day`;
+  const HEAD = `catalog_id, hash, rules_version, patch, scope, day::text as day, to_jsonb(c) -> 'model' as model`;
 
   return {
     /** Tage (mit Patch-Label) der Patch-Familie laut crawl_meta, aufsteigend. */
@@ -110,15 +122,15 @@ export function createCatalogStore(client) {
       const families = familiesFromInputRows(rows);
       return { families, totalGames: families.reduce((s, f) => s + f.games, 0) };
     },
-    /** Tages-Version der Familie fuer genau diesen Tag. */
-    async version(set, family, day) {
+    /** Tages-Version der Familie fuer genau diesen Tag (eine Fassung, Standard 1). */
+    async version(set, family, day, { rulesVersion = CATALOG_RULES.version } = {}) {
       const r = await client.query(
-        `select ${HEAD} from public.tft_comp_catalog where set_number = $1 and scope = 'day' and scope_key = $2`,
-        [set, dayScopeKey(family, day)]);
+        `select ${HEAD} from public.tft_comp_catalog c where set_number = $1 and scope = 'day' and scope_key = $2 and rules_version = $3`,
+        [set, dayScopeKey(family, day, rulesVersion), rulesVersion]);
       return withComps(r.rows[0]);
     },
     async versionById(catalogId) {
-      const r = await client.query(`select ${HEAD} from public.tft_comp_catalog where catalog_id = $1`, [catalogId]);
+      const r = await client.query(`select ${HEAD} from public.tft_comp_catalog c where catalog_id = $1`, [catalogId]);
       return withComps(r.rows[0]);
     },
     /**
@@ -126,14 +138,15 @@ export function createCatalogStore(client) {
      * Mit `family`: nur diese Patch-Familie (Tages-Versionen, sonst ihr
      * Patch-Katalog). Ohne: neueste des Sets (Namen fuer einen neuen Patch).
      */
-    async latestVersion(set, { family = null, beforeDay, inclusive = false }) {
+    async latestVersion(set, { family = null, beforeDay, inclusive = false, rulesVersion = CATALOG_RULES.version }) {
       const op = inclusive ? '<=' : '<';
       const r = await client.query(
-        `select ${HEAD} from public.tft_comp_catalog
+        `select ${HEAD} from public.tft_comp_catalog c
           where set_number = $1 and ($2::text is null or patch = $2)
+            and rules_version = $4
             and ((scope = 'day' and day ${op} $3::date) or (scope = 'patch' and coalesce(input_to, $3::date) ${op} $3::date))
           order by coalesce(day, input_to) desc nulls last, (scope = 'day') desc, built_at desc, catalog_id desc
-          limit 1`, [set, family, beforeDay]);
+          limit 1`, [set, family, beforeDay, rulesVersion]);
       return withComps(r.rows[0]);
     },
     /**
@@ -142,25 +155,34 @@ export function createCatalogStore(client) {
      */
     async insertVersion({ set, family, day, catalog, inputFrom, inputTo, families }) {
       const hash = catalogHash(catalog);
+      const rulesVersion = catalog.version ?? CATALOG_RULES.version;
       await client.query('begin');
       try {
         await client.query("set local lock_timeout = '5s'");
         const head = await client.query(
-          `insert into public.tft_comp_catalog (set_number, scope, scope_key, patch, day, rules_version, hash, input_from, input_to, families)
-           values ($1, 'day', $2, $3, $4::date, $5, $6, $7::date, $8::date, $9)
+          `insert into public.tft_comp_catalog (set_number, scope, scope_key, patch, day, rules_version, hash, input_from, input_to, families${catalog.model ? ', model' : ''})
+           values ($1, 'day', $2, $3, $4::date, $5, $6, $7::date, $8::date, $9${catalog.model ? ', $10::jsonb' : ''})
            on conflict (set_number, scope, scope_key) do nothing
            returning catalog_id`,
-          [set, dayScopeKey(family, day), family, day, catalog.version ?? CATALOG_RULES.version, hash, inputFrom, inputTo, families]);
+          [set, dayScopeKey(family, day, rulesVersion), family, day, rulesVersion, hash, inputFrom, inputTo, families,
+            ...(catalog.model ? [JSON.stringify(catalog.model)] : [])]);
         const id = head.rows[0]?.catalog_id;
         if (!id) {
           await client.query('rollback');
-          return { ...(await this.version(set, family, day)), stored: false };
+          return { ...(await this.version(set, family, day, { rulesVersion })), stored: false };
         }
-        for (const c of catalog.comps) {
+        // Fassung 1 schreibt wie vor 0134 (ohne die neuen Spalten): dieser Code
+        // darf vor der Migration auf die Box, solange die Fassung 1 bleibt.
+        const v2 = Array.isArray(catalog.model?.columns);
+        for (const [pos, c] of catalog.comps.entries()) {
           await client.query(
-            `insert into public.tft_comp_catalog_entry (catalog_id, comp_key, core, reroll, carries, target_level, members, adopted, games, label)
-             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-            [id, c.key, c.core, c.reroll, c.carries, c.targetLevel, c.members, c.adopted || [], c.games, c.label ?? null]);
+            v2
+              ? `insert into public.tft_comp_catalog_entry (catalog_id, comp_key, core, reroll, carries, target_level, members, adopted, games, label, centroids, pos)
+                 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12)`
+              : `insert into public.tft_comp_catalog_entry (catalog_id, comp_key, core, reroll, carries, target_level, members, adopted, games, label)
+                 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+            [id, c.key, c.core, c.reroll, c.carries, c.targetLevel, c.members, c.adopted || [], c.games, c.label ?? null,
+              ...(v2 ? [JSON.stringify(c.centroids ?? []), pos] : [])]);
         }
         await client.query('commit');
         return { catalogId: Number(id), hash, day, patch: family, scope: 'day', catalog, stored: true };

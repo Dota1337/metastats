@@ -2,7 +2,7 @@
 // Pruefarten comp-catalog-days und comp-coverage.
 // Importiert nie contracts.mjs (kein Ring).
 
-import { catalogCollectOn, catalogDayRule } from '../comp-catalog-day.mjs';
+import { catalogCollectOn, catalogDayRule, catalogFassung } from '../comp-catalog-day.mjs';
 import { patchFamily } from '../comp-catalog-store.mjs';
 import { readCurrentSet } from './core.mjs';
 import { supaCount, supaGet, supaMaxDate } from './supabase.mjs';
@@ -129,11 +129,14 @@ async function catalogDayExpected(set, day, metaRows) {
   const days = rows.filter(x => patchFamily(x.patch) === family).map(x => String(x.day).slice(0, 10));
   const priorDays = new Set(days).size;
   const famStart = days.reduce((a, b) => (b < a ? b : a), day);
+  // Nur die Bau-Fassung des Sammlers (COMP_CATALOG_FASSUNG, dieselbe Env-Datei):
+  // eine Version der anderen Fassung waere fuer den Anlauf nicht nutzbar.
+  const { rulesVersion } = catalogFassung(process.env);
   const head = (await (await supaGet(
-    `tft_comp_catalog?select=scope,patch,rules_version&set_number=eq.${set}&scope=eq.day&day=lt.${famStart}&order=day.desc,catalog_id.desc&limit=1`,
+    `tft_comp_catalog?select=scope,patch,rules_version&set_number=eq.${set}&scope=eq.day&rules_version=eq.${rulesVersion}&day=lt.${famStart}&order=day.desc,catalog_id.desc&limit=1`,
   )).json())[0];
   const prev = head ? { scope: head.scope, family: head.patch, rulesVersion: head.rules_version } : null;
-  return catalogDayRule({ family, priorDays, prev }) === 'warmup' ? null : { patch, priorDays };
+  return catalogDayRule({ family, priorDays, prev, rulesVersion }) === 'warmup' ? null : { patch, priorDays };
 }
 
 /**

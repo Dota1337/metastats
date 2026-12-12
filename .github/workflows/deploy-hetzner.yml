@@ -33,6 +33,8 @@ on:
       - 'app/lib/tft-what-to-build-star.mjs'
       # Comp-Katalog-Regeln (Sammler, Tagestreiber, build-comp-catalog.mjs).
       - 'app/lib/tft-comp-catalog.mjs'
+      # Comp-Katalog Fassung 2: Schwerpunkte, Zuordnung, Katalog aus Modell (Sammler, Tagestreiber).
+      - 'app/lib/tft-comp-cluster.mjs'
       # Helden-Builds je Brett (Sammler, Tagestreiber).
       - 'app/lib/tft-hero-builds.mjs'
       # Gepinntes Zertifikat + boxFetch (refresh-api-server, Vertrag tls-cert, Skripte).

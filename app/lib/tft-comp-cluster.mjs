@@ -18,6 +18,7 @@
 // per Hash der Brett-Kennung, sortierte Spalten, gerundete Schwerpunkte) —
 // sonst baute jede Nacht eine neue Katalog-Version (comp-catalog-day decideDay).
 import crypto from 'node:crypto';
+import { CATALOG_RULES, splitFamilyKey, targetLevelOf } from './tft-comp-catalog.mjs';
 
 export const CLUSTER_RULES = Object.freeze({
   version: 2,
@@ -262,32 +263,250 @@ export function buildClusterModel(boards, { rules = CLUSTER_RULES, k = rules.k, 
  */
 export function assignBoard(features, model, { rules = CLUSTER_RULES } = {}) {
   if (!model?.comps?.length || !features?.some(([n]) => n.startsWith('u:'))) return -1;
-  const prep = model.__prep || prepareModel(model, rules);
+  let prep = prepCache.get(model);
+  if (!prep) { prep = prepCentroids(model.columns, model.comps, rules); prepCache.set(model, prep); }
+  return nearest(features, prep);
+}
+
+// Schwerpunkte dicht in einem Feld (Comp-Index je Teil-Schwerpunkt), einmal je
+// Modell- bzw. Katalog-Objekt. Feld statt Map: der Sammler ordnet je Nacht
+// ~600.000 Bretter gegen ~150 Teil-Schwerpunkte zu.
+const prepCache = new WeakMap();
+
+function prepCentroids(columns, comps, rules) {
+  const idx = new Map((columns || []).map((c, i) => [c, i]));
+  const D = idx.size;
+  const owner = [];
+  const parts = [];
+  comps.forEach((comp, ci) => { for (const cen of comp.centroids || []) { owner.push(ci); parts.push(cen); } });
+  const C = new Float64Array(parts.length * D);
+  const sum = new Float64Array(parts.length);
+  parts.forEach((cen, k) => {
+    let s = 0;
+    for (const [j, v] of cen) { if (!(j >= 0 && j < D)) continue; const x = v / rules.scale; C[k * D + j] = x; s += x; }
+    sum[k] = s;
+  });
+  return { idx, D, C, sum, owner };
+}
+
+// Naechster Teil-Schwerpunkt (L1), sein Comp-Index; Gleichstand → der fruehere.
+// Spalten, die der Bau nicht kannte (neue Unit), zaehlen nicht.
+function nearest(features, prep) {
+  if (prep.owner.length === 0) return -1;
   const x = new Map();
   for (const [n, v] of features) { const j = prep.idx.get(n); if (j !== undefined) x.set(j, (x.get(j) || 0) + v); }
+  const js = [...x.keys()];
+  const vs = js.map(j => x.get(j));
   let best = -1;
   let bd = Infinity;
-  for (const c of prep.cents) {
-    let d = c.sum;
-    for (const [j, v] of x) { const cv = c.dense.get(j) || 0; d += Math.abs(v - cv) - cv; }
-    if (d < bd) { bd = d; best = c.comp; }
+  for (let k = 0; k < prep.owner.length; k++) {
+    let d = prep.sum[k];
+    const base = k * prep.D;
+    for (let p = 0; p < js.length; p++) { const c = prep.C[base + js[p]]; d += Math.abs(vs[p] - c) - c; }
+    if (d < bd) { bd = d; best = prep.owner[k]; }
   }
   return best;
 }
 
-function prepareModel(model, rules) {
-  const idx = new Map(model.columns.map((c, i) => [c, i]));
-  const cents = [];
-  model.comps.forEach((comp, ci) => {
-    for (const cen of comp.centroids) {
-      const dense = new Map(cen.map(([j, v]) => [j, v / rules.scale]));
-      let sum = 0;
-      for (const v of dense.values()) sum += v;
-      cents.push({ comp: ci, dense, sum });
+/** Version der Zuordnung in Fassung 2 (steht in der Katalog-Datei, der Sammler prueft sie). */
+export const CLUSTER_ASSIGN_VERSION = 1;
+
+/**
+ * Comp eines Bretts ueber einen gespeicherten Katalog der Fassung 2
+ * (catalog.model.columns + comps[].centroids): die Comp selbst oder null (kein
+ * Unit auf dem Brett, kein Katalog). Comps ohne Schwerpunkt (uebernommene alte
+ * Namen) bekommen nie ein neues Brett.
+ * @param {[string, number][]} features boardFeatures
+ * @param {{ version?: number, model?: { columns: string[] }, comps: object[] }} catalog
+ */
+export function assignCatalogBoard(features, catalog, { rules = CLUSTER_RULES } = {}) {
+  if (!catalog?.comps?.length || !Array.isArray(catalog.model?.columns) || !features?.some(([n]) => n.startsWith('u:'))) return null;
+  let prep = prepCache.get(catalog);
+  if (!prep) { prep = prepCentroids(catalog.model.columns, catalog.comps, rules); prepCache.set(catalog, prep); }
+  const ci = nearest(features, prep);
+  return ci < 0 ? null : catalog.comps[ci];
+}
+
+/**
+ * „Unfertig“ in Fassung 2 (Zaehler rest_boards, Vertrag comp-abdeckung): das
+ * Brett erfuellt die Core-Regel der Fassung 1 fuer seine Comp nicht (Treffer ≥
+ * min(Core, 3) und Anteil ≥ 0,5). Zaehlt trotzdem in dieser Comp, nur nie als
+ * „perfekt“. Comp mit Core unter minCore (4) → nie unfertig.
+ * @param {Iterable<string>} units
+ * @param {{ core?: string[] }} comp
+ */
+export function isRestBoard(units, comp) {
+  const core = comp?.core || [];
+  // Kleiner Core: die Regel misst dort nichts (data-skeptic 12.12.2026: Comps
+  // mit Core ≤ 3 hatten 28–56 % „unfertig“). Fassung 1 fuehrt sie gar nicht.
+  if (core.length < CATALOG_RULES.minCore) return false;
+  const ids = units instanceof Set ? units : new Set(units);
+  let hits = 0;
+  for (const id of core) if (ids.has(id)) hits++;
+  return !(hits >= Math.min(core.length, CATALOG_RULES.minHits) && hits / core.length >= CATALOG_RULES.minShare);
+}
+
+/** Leere Statistik einer Comp fuer catalogFromModel. */
+export function newCompStats() {
+  return { games: 0, sumPlacement: 0, build: 0, units: new Map(), top4ByLevel: {}, fams: new Map() };
+}
+
+/**
+ * Ein Brett in die Statistik seiner Comp. board: { placement, level, fam,
+ * units } (units in Riot- oder Explorer-Form, fam = klassische Familie).
+ * Spiele, Familien und Top-4 je Stufe aus allen Brettern; Core, Reroll und
+ * Carries nur aus Brettern ab buildMinLevel — aus denen sind auch die
+ * typischen Bretter gebaut. Doppelte Units zaehlen je Brett einmal (hoechster
+ * Stern, meiste Items).
+ */
+export function addBoardToStats(st, board, { rules = CLUSTER_RULES } = {}) {
+  st.games++;
+  const placement = Number(board.placement) || 0;
+  st.sumPlacement += placement;
+  if (board.fam) st.fams.set(board.fam, (st.fams.get(board.fam) || 0) + 1);
+  const level = Number(board.level) || 0;
+  if (placement >= 1 && placement <= 4 && level > 0) st.top4ByLevel[level] = (st.top4ByLevel[level] || 0) + 1;
+  if (level < rules.buildMinLevel) return;
+  st.build++;
+  const per = new Map();
+  for (const u of board.units || []) {
+    const id = u?.character_id ?? u?.characterId;
+    if (!id || id.endsWith('_Emblem')) continue;
+    const items = (u.itemNames ?? u.items ?? []).filter(Boolean).length;
+    const star = Number(u.tier) || 0;
+    const p = per.get(id);
+    if (!p) per.set(id, { star, items });
+    else { if (star > p.star) p.star = star; if (items > p.items) p.items = items; }
+  }
+  for (const [id, p] of per) {
+    const x = st.units.get(id) || { g: 0, s3: 0, items: 0 };
+    x.g++;
+    if (p.star >= 3) x.s3++;
+    x.items += p.items;
+    st.units.set(id, x);
+  }
+}
+
+const PLAYABLE_UNIT_ID_RE = /^(?:TFT\d+|Set\d+|DA)_(?:\d+_)?[A-Z]/;
+const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * Katalog der Fassung 2 aus dem Modell und der Statistik je Comp (gleiche
+ * Reihenfolge wie model.comps). Felder wie Fassung 1, damit Seite, „perfekt“
+ * und Vertraege unveraendert lesen:
+ *   members = klassische Familien, deren Bretter hier am haeufigsten landen
+ *             (relative Mehrheit, Gleichstand: fruehere Comp) — jede Familie
+ *             mit Brettern hat genau eine Comp; alte Adressen und klassische
+ *             Tage finden so ihre Comp.
+ *   core    = Units in ≥ coreMinPresence der Bretter ab buildMinLevel.
+ *   key     = die groesste eigene Familie, deren Carry im Core steht; sonst die
+ *             eigene Familie, deren Carry auf den meisten Brettern steht; ohne
+ *             eigene Familie der MetaTFT-Name <Trait>__<Unit>, der keine Familie
+ *             einer anderen Comp ist. label = key. (data-skeptic 12.12.2026: mit
+ *             „groesste Familie“ allein hiessen 8 von 57 Comps nach einer Unit
+ *             auf unter 50 % ihrer Bretter, Frontman__TwistedFate auf 9,7 %.)
+ *   carries = Namens-Unit, dann die Carries weiterer eigener Familien mit ≥ 10 %
+ *             der Bretter — alle im Core, hoechstens 3. Die Carry-Erkennung der
+ *             klassischen Einteilung (Item-Muster, Tank-Items) bleibt so die eine
+ *             Quelle; nach reiner Itemzahl kamen Tanks dazu (Thresh, Zac).
+ *   reroll, targetLevel wie Fassung 1 — nur bei Core ≥ minCore (4); kleinere
+ *             Cores sind nicht bewertbar (keine „perfekt“-Werte, nie „unfertig“),
+ *             wie Fassung 1 sie gar nicht erst als Comp gefuehrt haette.
+ * Eine Comp darf nie wie eine Helden-Comp aussehen (isHeroComp: Core = Carries =
+ * [Namens-Unit]) — dann bleibt carries leer.
+ * @param {{ columns: string[], seed?: number, comps: { centroids: [number, number][][] }[] }} model
+ * @param {ReturnType<typeof newCompStats>[]} stats
+ * @param {{ isUnit?: (id: string) => boolean, rules?: typeof CLUSTER_RULES }} [opts]
+ */
+export function catalogFromModel(model, stats, { isUnit = id => PLAYABLE_UNIT_ID_RE.test(String(id || '')), rules = CLUSTER_RULES } = {}) {
+  const R = CATALOG_RULES;
+  const owner = new Map();
+  stats.forEach((st, ci) => {
+    for (const [f, n] of st.fams) {
+      const o = owner.get(f);
+      if (!o || n > o.n) owner.set(f, { ci, n });
     }
   });
-  Object.defineProperty(model, '__prep', { value: { idx, cents }, enumerable: false, configurable: true });
-  return model.__prep;
+  const members = model.comps.map(() => []);
+  for (const [f, o] of owner) members[o.ci].push(f);
+  for (const m of members) m.sort(cmp);
+  const carryOf = f => splitFamilyKey(f)[1];
+  const cores = stats.map((st) => {
+    const base = st.build;
+    return [...st.units.entries()]
+      .filter(([id]) => isUnit(id))
+      .map(([id, x]) => ({ id, p: base > 0 ? x.g / base : 0, g: x.g, s3: x.s3 }))
+      .sort((a, b) => b.p - a.p || cmp(a.id, b.id));
+  });
+  const presence = (ci, id) => cores[ci].find(x => x.id === id)?.p ?? 0;
+  const names = members.map((m, ci) => {
+    const coreSet = new Set(cores[ci].filter(x => x.p >= R.coreMinPresence).map(x => x.id));
+    const games = f => stats[ci].fams.get(f) || 0;
+    const inCore = m.filter(f => coreSet.has(carryOf(f))).sort((a, b) => games(b) - games(a) || cmp(a, b));
+    if (inCore.length) return inCore[0];
+    return [...m].sort((a, b) => presence(ci, carryOf(b)) - presence(ci, carryOf(a)) || games(b) - games(a) || cmp(a, b))[0] ?? null;
+  });
+  // Nur Comps ohne eigene Familie bekommen einen MetaTFT-Namen (sonst verbrauchten
+  // die benannten Comps die Ausweichnamen).
+  const open = model.comps.map((_, ci) => ci).filter(ci => !names[ci]);
+  const extra = compNames({ columns: model.columns, comps: open.map(ci => model.comps[ci]) },
+    { taken: new Set([...owner.keys(), ...names.filter(Boolean)]), rules });
+  open.forEach((ci, i) => { names[ci] = extra[i]; });
+  const comps = model.comps.map((mc, ci) => {
+    const st = stats[ci];
+    const key = names[ci];
+    const core = cores[ci].filter(x => x.p >= R.coreMinPresence);
+    const coreSet = new Set(core.map(x => x.id));
+    const ratable = core.length >= R.minCore;
+    const reroll = ratable ? core.filter(x => x.g >= R.rerollMinGames && x.s3 / x.g >= R.rerollStar3).map(x => x.id) : [];
+    const games = f => st.fams.get(f) || 0;
+    const famCarries = members[ci]
+      .filter(f => f !== key && coreSet.has(carryOf(f)) && games(f) >= 0.10 * st.games)
+      .sort((a, b) => games(b) - games(a) || cmp(a, b))
+      .map(carryOf);
+    const nameUnit = carryOf(key);
+    let carries = [...new Set([...(coreSet.has(nameUnit) ? [nameUnit] : []), ...famCarries])].slice(0, 3);
+    if (core.length === 1 && reroll.length === 0 && carries.length === 1 && carries[0] === core[0].id && core[0].id === nameUnit) carries = [];
+    // Core < minCore: „perfekt getroffen“ nicht bewertbar (Zielstufe null, kein
+    // Reroll-Satz → perfectEvaluable false); isRestBoard zaehlt sie nie als unfertig.
+    const targetLevel = ratable ? targetLevelOf(st.top4ByLevel) : null;
+    return {
+      key, core: core.map(x => x.id), reroll, carries, targetLevel,
+      members: members[ci], adopted: [], games: st.games, label: key,
+      centroids: mc.centroids.map(c => c.map(([j, v]) => [j, v])),
+    };
+  });
+  return { version: rules.version, model: { columns: [...model.columns], seed: model.seed ?? null }, comps };
+}
+
+/**
+ * Comp-Namen, mit denen Tage dieser Patch-Familie schon gezaehlt sind, in einen
+ * neuen Katalog der Fassung 2 uebernehmen (wie carryKeys in Fassung 1): kennt
+ * ihn der Katalog nicht (weder Name noch Familie), geht er an die Comp, der ein
+ * Brett aus seinem Core zugeordnet wird; sonst bleibt er als Comp ohne
+ * Schwerpunkt stehen (bekommt nie ein neues Brett, alte Zeilen behalten ihre
+ * Comp). Aendert `catalog` und gibt ihn zurueck.
+ * @param {ReturnType<typeof catalogFromModel>} catalog
+ * @param {{ key: string, core?: string[], reroll?: string[], carries?: string[], targetLevel?: number|null }[]} used
+ */
+export function carryKeysV2(catalog, used) {
+  const known = new Set();
+  for (const c of catalog.comps) { known.add(c.key); for (const f of [...c.members, ...(c.adopted || [])]) known.add(f); }
+  for (const u of [...(used || [])].sort((a, b) => cmp(String(a?.key), String(b?.key)))) {
+    if (!u?.key || known.has(u.key)) continue;
+    known.add(u.key);
+    // Core als Brett mit 2★-Units ohne Items; nur Units, die der Bau kennt —
+    // sonst ginge der Name an die Comp mit dem kleinsten Schwerpunkt.
+    const cols = new Set(catalog.model?.columns || []);
+    const feats = (u.core || []).map(id => [`u:${id}`, 2 * CLUSTER_RULES.weights.unitStar]).filter(([n]) => cols.has(n));
+    const host = feats.length > 0 ? assignCatalogBoard(feats, catalog) : null;
+    if (host) { host.adopted = [...(host.adopted || []), u.key]; continue; }
+    catalog.comps.push({
+      key: u.key, core: [...(u.core || [])], reroll: [...(u.reroll || [])], carries: [...(u.carries || [])],
+      targetLevel: u.targetLevel ?? null, members: [u.key], adopted: [], games: 0, label: u.key, centroids: [],
+    });
+  }
+  return catalog;
 }
 
 /** Mittlerer Schwerpunkt einer Comp (nach Groesse der Teile ungewichtet) als Map Spalte → Wert. */

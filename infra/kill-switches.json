@@ -194,6 +194,18 @@
       ]
     },
     {
+      "name": "COMP_CATALOG_FASSUNG",
+      "art": "eingabe",
+      "dauer": "laeuft-ab",
+      "zweck": "Fassung der Comp-Katalog-Regeln, mit der der TFT-Nachtlauf neue Katalog-Versionen baut: leer oder 1 = Core-Regel (Fassung 1), 2 = typische Bretter nach MetaTFT-Verfahren (Fassung 2); ein ungueltiger Wert faellt mit Logzeile auf 1 zurueck.",
+      "eingefuehrt": "2026-12-12",
+      "pruefen_ab": "2027-02-10",
+      "gruppe": "comp-katalog",
+      "memory": [
+        "reference_tft_comp_catalog"
+      ]
+    },
+    {
       "name": "COMP_CATALOG_LAST_GOOD",
       "art": "notschalter",
       "dauer": "laeuft-ab",

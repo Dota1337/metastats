@@ -36,11 +36,34 @@
 // Datenbank testbar sind (comp-catalog-day.test.mjs).
 
 import { buildCatalog, carryKeys, catalogHash, scaledMinGames, withHeroComps, ASSIGN_VERSION, CATALOG_RULES } from '../../app/lib/tft-comp-catalog.mjs';
+import { CLUSTER_RULES, CLUSTER_ASSIGN_VERSION } from '../../app/lib/tft-comp-cluster.mjs';
 import { patchFamily } from './comp-catalog-store.mjs';
 
-export const CATALOG_FILE_PROTOCOL = 3; // 2 = mit assignVersion (02.12.2026), 3 = mit heroes (06.12.2026)
+// 2 = mit assignVersion (02.12.2026), 3 = mit heroes (06.12.2026),
+// 4 = Fassung 2 mit model (12.12.2026); Protokoll 3 bleibt fuer Fassung 1 lesbar.
+export const CATALOG_FILE_PROTOCOL = 4;
 export const WARMUP_DAYS = 3;
 export const FALLBACK_MAX_AGE_DAYS = 3;
+
+// Katalog-Fassungen (= rules_version): 1 = Core-Regel (tft-comp-catalog.mjs),
+// 2 = Schwerpunkte nach dem MetaTFT-Verfahren (tft-comp-cluster.mjs, User
+// 12.12.2026). Je Fassung die Zuordnungs-Version, die der Sammler prueft.
+const ASSIGN_BY_RULES = new Map([[CATALOG_RULES.version, ASSIGN_VERSION], [CLUSTER_RULES.version, CLUSTER_ASSIGN_VERSION]]);
+export const KNOWN_RULES = new Set(ASSIGN_BY_RULES.keys());
+
+/**
+ * Bau-Fassung aus der Box-Env COMP_CATALOG_FASSUNG (leer/1 → 1, 2 → 2). Sie
+ * bestimmt nur, welche Fassung NEU gebaut und fuer neue Tage gewaehlt wird; der
+ * Sammler ordnet nach catalog.version zu. Ungueltig → 1, Grund 'invalid' (laut).
+ * @returns {{ rulesVersion: number, reason: 'default' | 'env' | 'invalid' }}
+ */
+export function catalogFassung(env = process.env) {
+  const raw = String(env.COMP_CATALOG_FASSUNG ?? '').trim();
+  if (raw === '') return { rulesVersion: CATALOG_RULES.version, reason: 'default' };
+  if (raw === '1') return { rulesVersion: CATALOG_RULES.version, reason: 'env' };
+  if (raw === '2') return { rulesVersion: CLUSTER_RULES.version, reason: 'env' };
+  return { rulesVersion: CATALOG_RULES.version, reason: 'invalid' };
+}
 
 const addDays = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const prevDay = d => addDays(d, -1);
@@ -57,9 +80,9 @@ const isoDay = d => (d instanceof Date
  * @param {{ family: string, priorDays: number, prev?: { scope?: string, family?: string|null, rulesVersion?: unknown } | null }} o
  * @returns {'catalog' | 'warmup-prev' | 'warmup'}
  */
-export function catalogDayRule({ family, priorDays, prev = null }) {
+export function catalogDayRule({ family, priorDays, prev = null, rulesVersion = CATALOG_RULES.version }) {
   if (priorDays >= WARMUP_DAYS) return 'catalog';
-  if (prev && prev.scope === 'day' && prev.family !== family && prev.rulesVersion === CATALOG_RULES.version) return 'warmup-prev';
+  if (prev && prev.scope === 'day' && prev.family !== family && prev.rulesVersion === rulesVersion) return 'warmup-prev';
   return 'warmup';
 }
 
@@ -68,12 +91,12 @@ export function catalogDayRule({ family, priorDays, prev = null }) {
  * Familie bis einschliesslich D. Nie eine Patch-Version, nie aelter als
  * FALLBACK_MAX_AGE_DAYS, nie vor dem ersten Tag der Familie. Wirft nie.
  */
-async function fallbackVersion({ store, set, family, day, firstDay }) {
+async function fallbackVersion({ store, set, family, day, firstDay, rulesVersion = CATALOG_RULES.version }) {
   try {
     if (!family || !firstDay) return null;
-    const v = await store.latestVersion(set, { family, beforeDay: day, inclusive: true });
+    const v = await store.latestVersion(set, { family, beforeDay: day, inclusive: true, rulesVersion });
     if (!v || v.scope !== 'day' || !v.catalogId || !v.catalog?.comps?.length) return null;
-    if (v.catalog.version !== CATALOG_RULES.version) return null;
+    if (v.catalog.version !== rulesVersion) return null;
     const vDay = isoDay(v.day);
     if (vDay < firstDay || vDay < addDays(day, -FALLBACK_MAX_AGE_DAYS) || vDay > day) return null;
     return { ...v, day: vDay };
@@ -109,9 +132,11 @@ export function catalogCollectOn({ collect, fromPatch, patch }) {
  * @returns {Promise<{ mode: 'classic' | 'catalog', reason: string, set: number, patch: string,
  *   catalogId?: number, hash?: string, catalog?: import('../../app/lib/tft-comp-catalog.mjs').Catalog }>}
  */
-export async function decideDay({ day, set, patch, switchOn, store, isUnit, heroes = null, log = () => {} }) {
+export async function decideDay({ day, set, patch, switchOn, store, isUnit, heroes = null, log = () => {},
+  rulesVersion = CATALOG_RULES.version, buildV2 = null }) {
   const base = { set, patch };
   if (!switchOn) return { mode: 'classic', reason: 'switch-off', ...base };
+  if (rulesVersion === CLUSTER_RULES.version) return decideDayV2({ day, set, patch, store, buildV2, log });
   const family = patchFamily(patch);
   let firstDay = null; // gesetzt erst nach bestandenem Anlauf — davor gibt es keinen Ersatz
   try {
@@ -172,8 +197,90 @@ export async function decideDay({ day, set, patch, switchOn, store, isUnit, hero
   }
 }
 
+// --- Fassung 2 (Schwerpunkte, User 12.12.2026) ------------------------------
+// Je Patch-Familie EINE Version, danach eingefroren (gleiche Comps, Namen und
+// Adressen fuer den ganzen Patch). Gebaut nach dem Lauf des WARMUP_DAYS-ten
+// Familientags aus dessen Explorer-Tagesdateien (buildV2, scripts/lib/
+// comp-cluster-build.mjs); die Anlauftage zaehlen mit der Fassung-2-Version der
+// vorigen Familie. Fehlt die Version am Katalog-Tag (Bau gescheitert), baut der
+// Tagesentscheid aus den Tagen vor D; geht das nicht (Zufluss fehlt), zaehlt der
+// Tag mit der juengsten Fassung-2-Version des Sets ('feed-missing-prev'), sonst
+// klassisch. buildV2({ set, family, days, used }) → { catalog, reason, feedDays, families }.
+
+async function decideDayV2({ day, set, patch, store, buildV2, log }) {
+  const base = { set, patch };
+  const rulesVersion = CLUSTER_RULES.version;
+  const family = patchFamily(patch);
+  let firstDay = null;
+  try {
+    const rows = (await store.patchDays(set, family)).filter(r => r.day < day);
+    const days = [...new Set(rows.map(r => r.day))].sort();
+    const famStart = days.reduce((a, b) => (b < a ? b : a), day);
+    if (days.length < WARMUP_DAYS) {
+      const prev = await store.latestVersion(set, { beforeDay: famStart, rulesVersion });
+      const usable = prev?.catalogId && prev.catalog?.comps?.length > 0
+        ? { scope: prev.scope, family: prev.patch ?? prev.family, rulesVersion: prev.catalog.version } : null;
+      if (catalogDayRule({ family, priorDays: days.length, prev: usable, rulesVersion }) !== 'warmup-prev') return { mode: 'classic', reason: 'warmup', ...base };
+      log(`[comp-catalog] ${day}: Anlauf ${days.length + 1}/${WARMUP_DAYS}, zaehle mit Katalog ${prev.catalogId} (Fassung 2) der vorigen Patch-Familie`);
+      return { mode: 'catalog', reason: 'warmup-prev', catalogId: prev.catalogId, hash: prev.hash, catalog: prev.catalog, ...base };
+    }
+    firstDay = famStart;
+    let v = await store.version(set, family, day, { rulesVersion })
+      ?? await store.latestVersion(set, { family, beforeDay: day, inclusive: true, rulesVersion });
+    if (!v) {
+      if (await store.hasLaterDay(set, day)) return { mode: 'classic', reason: 'gap-no-catalog', ...base };
+      const used = await store.usedComps(set, family, prevDay(day));
+      const t0 = Date.now();
+      const built = buildV2 ? await buildV2({ set, family, days, used }) : { catalog: null, reason: 'no-builder' };
+      if (built?.catalog?.comps?.length) {
+        v = await store.insertVersion({ set, family, day, catalog: built.catalog, inputFrom: built.feedDays[0], inputTo: built.feedDays[built.feedDays.length - 1], families: built.families });
+        log(`[comp-catalog] ${day}: Version ${v.catalogId} Fassung 2 im Tagesentscheid (${built.catalog.comps.length} Comps aus ${built.feedDays.join(', ')}, ${Math.round((Date.now() - t0) / 1000)} s)`);
+      } else {
+        const fb = await store.latestVersion(set, { beforeDay: day, rulesVersion });
+        if (fb?.catalogId && fb.catalog?.comps?.length && fb.catalog.version === rulesVersion) {
+          log(`[comp-catalog] WARNUNG ${day}: Fassung 2 nicht baubar (${built?.reason ?? 'unbekannt'}), zaehle mit Katalog ${fb.catalogId} vom ${isoDay(fb.day)}`);
+          return { mode: 'catalog', reason: 'feed-missing-prev', catalogId: fb.catalogId, hash: fb.hash, catalog: fb.catalog, ...base };
+        }
+        log(`[comp-catalog] ${day}: Fassung 2 nicht baubar (${built?.reason ?? 'unbekannt'}) und keine fruehere Version — klassisch`);
+        return { mode: 'classic', reason: 'no-catalog', ...base };
+      }
+    }
+    if (!v?.catalogId || !v.catalog?.comps?.length) return { mode: 'classic', reason: 'no-catalog', ...base };
+    if (v.catalog.version !== rulesVersion) return { mode: 'classic', reason: 'rules-version', ...base };
+    return { mode: 'catalog', reason: 'catalog-day', catalogId: v.catalogId, hash: v.hash, catalog: v.catalog, ...base };
+  } catch (err) {
+    const fb = await fallbackVersion({ store, set, family, day, firstDay, rulesVersion });
+    if (fb) {
+      log(`[comp-catalog] WARNUNG Tagesentscheid fuer ${day} fehlgeschlagen, weiter mit Katalog ${fb.catalogId} (Fassung 2) vom ${fb.day}: ${err.message}`);
+      return { mode: 'catalog', reason: 'error-prev', catalogId: fb.catalogId, hash: fb.hash, catalog: fb.catalog, ...base };
+    }
+    log(`[comp-catalog] Tagesentscheid fuer ${day} fehlgeschlagen, keine Ersatz-Version: ${err.message}`);
+    return { mode: 'classic', reason: 'error', ...base };
+  }
+}
+
+async function buildAfterLoopV2({ day, set, patch, decision, store, buildV2, log }) {
+  const rulesVersion = CLUSTER_RULES.version;
+  if (decision?.mode === 'catalog' && decision.reason !== 'warmup-prev') return { built: false, reason: 'catalog-day' };
+  const family = patchFamily(patch);
+  if (await store.hasLaterDay(set, day)) return { built: false, reason: 'not-newest' };
+  if (await store.latestVersion(set, { family, beforeDay: day, inclusive: true, rulesVersion })) return { built: false, reason: 'frozen' };
+  const days = [...new Set((await store.patchDays(set, family)).filter(r => r.day <= day).map(r => r.day))].sort();
+  if (!days.includes(day)) return { built: false, reason: 'no-data' };
+  if (days.length < WARMUP_DAYS) return { built: false, reason: 'warmup' };
+  if (!buildV2) return { built: false, reason: 'no-builder' };
+  const t0 = Date.now();
+  const built = await buildV2({ set, family, days, used: await store.usedComps(set, family, day) });
+  if (!built?.catalog?.comps?.length) return { built: false, reason: built?.reason ?? 'empty' };
+  const v = await store.insertVersion({ set, family, day, catalog: built.catalog, inputFrom: built.feedDays[0], inputTo: built.feedDays[built.feedDays.length - 1], families: built.families });
+  log(`[comp-catalog] ${day}: Version ${v.catalogId} Fassung 2 nach dem Lauf (${built.catalog.comps.length} Comps aus ${built.feedDays.join(', ')}, ${Math.round((Date.now() - t0) / 1000)} s)`);
+  return { built: true, catalogId: v.catalogId, comps: built.catalog.comps.length, families: built.families };
+}
+
 /** Version D nach einem klassischen Tag oder einem Anlauftag mit dem vorigen Katalog. */
-export async function buildAfterLoop({ day, set, patch, decision, store, isUnit, heroes = null, log = () => {} }) {
+export async function buildAfterLoop({ day, set, patch, decision, store, isUnit, heroes = null, log = () => {},
+  rulesVersion = CATALOG_RULES.version, buildV2 = null }) {
+  if (rulesVersion === CLUSTER_RULES.version) return buildAfterLoopV2({ day, set, patch, decision, store, buildV2, log });
   if (decision?.mode === 'catalog' && decision.reason !== 'warmup-prev') return { built: false, reason: 'catalog-day' };
   const family = patchFamily(patch);
   if (await store.hasLaterDay(set, day)) return { built: false, reason: 'not-newest' };
@@ -210,17 +317,21 @@ export async function buildAfterLoop({ day, set, patch, decision, store, isUnit,
  * Katalog Helden-Comps hat).
  */
 export function catalogFileBody({ day, decision, heroes = false }) {
+  const rv = decision.catalog.version;
   return {
-    protocol: CATALOG_FILE_PROTOCOL,
+    // Fassung 1 bleibt bei Protokoll 3: ein Treiber mit altem Code und Kinder mit
+    // neuem (oder umgekehrt, Deploy mitten im Lauf) lesen dieselbe Datei.
+    protocol: rv === CATALOG_RULES.version ? 3 : CATALOG_FILE_PROTOCOL,
     heroes: heroes === true,
-    rulesVersion: decision.catalog.version,
-    assignVersion: ASSIGN_VERSION,
+    rulesVersion: rv,
+    assignVersion: ASSIGN_BY_RULES.get(rv) ?? null,
     set: decision.set,
     patch: decision.patch,
     day,
     catalogId: decision.catalogId,
     hash: decision.hash,
     comps: decision.catalog.comps,
+    ...(decision.catalog.model ? { model: decision.catalog.model } : {}),
   };
 }
 
@@ -230,16 +341,19 @@ export function catalogFileBody({ day, decision, heroes = false }) {
  */
 export function checkCatalogFile(body, { set, patch, day }) {
   if (!body || typeof body !== 'object') return { ok: false, error: 'keine Katalog-Datei' };
-  if (body.protocol !== CATALOG_FILE_PROTOCOL) return { ok: false, error: `Protokoll ${body.protocol} statt ${CATALOG_FILE_PROTOCOL}` };
-  if (body.rulesVersion !== CATALOG_RULES.version) return { ok: false, error: `Regeln ${body.rulesVersion} statt ${CATALOG_RULES.version}` };
-  if (body.assignVersion !== ASSIGN_VERSION) return { ok: false, error: `Zuordnung ${body.assignVersion} statt ${ASSIGN_VERSION}` };
+  const v1Old = body.protocol === 3 && body.rulesVersion === CATALOG_RULES.version;
+  if (body.protocol !== CATALOG_FILE_PROTOCOL && !v1Old) return { ok: false, error: `Protokoll ${body.protocol} statt ${CATALOG_FILE_PROTOCOL}` };
+  if (!KNOWN_RULES.has(body.rulesVersion)) return { ok: false, error: `Regeln ${body.rulesVersion} unbekannt (${[...KNOWN_RULES].join('/')})` };
+  const wantAssign = ASSIGN_BY_RULES.get(body.rulesVersion);
+  if (body.assignVersion !== wantAssign) return { ok: false, error: `Zuordnung ${body.assignVersion} statt ${wantAssign}` };
+  if (body.rulesVersion === CLUSTER_RULES.version && !Array.isArray(body.model?.columns)) return { ok: false, error: 'Fassung 2 ohne Modell' };
   if (typeof body.heroes !== 'boolean') return { ok: false, error: 'Helden-Angabe fehlt' };
   if (body.set !== set || body.patch !== patch || body.day !== day) {
     return { ok: false, error: `Datei fuer ${body.set}/${body.patch}/${body.day}, Lauf ${set}/${patch}/${day}` };
   }
   if (!Number.isInteger(body.catalogId) || body.catalogId <= 0) return { ok: false, error: 'Katalog-Kennung fehlt' };
   if (!Array.isArray(body.comps) || body.comps.length === 0) return { ok: false, error: 'Katalog ohne Comps' };
-  const catalog = { version: body.rulesVersion, comps: body.comps };
+  const catalog = { version: body.rulesVersion, comps: body.comps, ...(body.model ? { model: body.model } : {}) };
   if (catalogHash(catalog) !== body.hash) return { ok: false, error: 'Pruefsumme passt nicht' };
   return { ok: true, catalog, catalogId: body.catalogId, hash: body.hash, heroes: body.heroes };
 }
@@ -401,8 +515,8 @@ export async function resolveCatalogDay({
       warn(`[comp-catalog] ${day}: Katalog ${cd.catalogId} aus der Cursor-Datei fehlt in der Datenbank oder passt nicht — zaehle klassisch`);
       return classic('cursor-catalog-missing', false);
     }
-    if (v.catalog.version !== CATALOG_RULES.version) {
-      warn(`[comp-catalog] ${day}: Katalog ${cd.catalogId} hat Regeln ${v.catalog.version}, der Code ${CATALOG_RULES.version} — zaehle klassisch`);
+    if (!KNOWN_RULES.has(v.catalog.version)) {
+      warn(`[comp-catalog] ${day}: Katalog ${cd.catalogId} hat Regeln ${v.catalog.version}, der Code kennt ${[...KNOWN_RULES].join('/')} — zaehle klassisch`);
       return classic('rules-changed', false);
     }
     return catalogUse(cd, v.catalog, !sameLabel);

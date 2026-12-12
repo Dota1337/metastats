@@ -619,6 +619,10 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
       Math.max(headerMatches.reduce((s, m) => s + m.deaths, 0), 1)).toFixed(2)
     : null;
 
+  // Kopfwerte aus den Spielen erst, wenn die Liste steht — sonst springen
+  // Siegquote, Rolle und Schaden mit jedem nachgeladenen Paket.
+  const valuePulse = <div className="h-5 w-12 mx-auto rounded bg-surface-overlay animate-pulse" />;
+
   const timeAgo = (timestamp: number) => {
     if (!timestamp) return '';
     const now = Date.now();
@@ -736,7 +740,9 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
                     {proInfo ? (
                       <span><span className="text-accent">{proInfo.proName}</span> · {proInfo.team}{proInfo.league ? ` · ${proInfo.league}` : ''} · </span>
                     ) : null}
-                    Level {player.summoner.summonerLevel} · {regionLabel(region)} · {roleLabels[marketValue.role] || '-'}
+                    Level {player.summoner.summonerLevel} · {regionLabel(region)} · {listLoading
+                      ? <span className="inline-block align-middle h-3.5 w-10 rounded bg-surface-overlay animate-pulse" />
+                      : (roleLabels[marketValue.role] || '-')}
                   </div>
                 </div>
                 <div className="sm:text-right">
@@ -789,19 +795,21 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
                   )}
                 </div>
                 <div className="bg-surface-raised rounded p-4 text-center">
-                  <div className="text-fg-secondary text-xs mb-1">{t('player.winrate30').replace('{n}', String(headerMatches.length))}</div>
-                  <div className={`font-medium text-sm ${winrate && winrate >= 50 ? 'text-green-400' : 'text-red-400'}`}>
-                    {winrate !== null ? winrate + '%' : '-'}
-                  </div>
+                  <div className="text-fg-secondary text-xs mb-1">{listLoading ? t('mv.winrate') : t('player.winrate30').replace('{n}', String(headerMatches.length))}</div>
+                  {listLoading ? valuePulse : (
+                    <div className={`font-medium text-sm ${winrate && winrate >= 50 ? 'text-green-400' : 'text-red-400'}`}>
+                      {winrate !== null ? winrate + '%' : '-'}
+                    </div>
+                  )}
                 </div>
                 <div className="bg-surface-raised rounded p-4 text-center">
                   <div className="text-fg-secondary text-xs mb-1">{t('player.avgKDA')}</div>
-                  <div className="text-white font-medium text-sm">{kda || '-'}</div>
+                  {listLoading ? valuePulse : <div className="text-white font-medium text-sm">{kda || '-'}</div>}
                 </div>
                 <div className="bg-surface-raised rounded p-4 text-center">
                   <div className="text-fg-secondary text-xs mb-1">{t('player.mainRole')}</div>
-                  <div className="text-white font-medium text-sm">{roleLabels[marketValue.role] || '-'}</div>
-                  {roleSplit && (
+                  {listLoading ? valuePulse : <div className="text-white font-medium text-sm">{roleLabels[marketValue.role] || '-'}</div>}
+                  {!listLoading && roleSplit && (
                     <div className="text-fg-muted text-xs mt-1 leading-snug">
                       <div>{t('player.rolePrimary')} {roleSplit.primary}%</div>
                       <div>{t('player.roleSecondary')} {roleSplit.secondary}%</div>
@@ -809,12 +817,12 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
                     </div>
                   )}
                 </div>
-                {headerMatches.length > 0 && (
+                {(listLoading || headerMatches.length > 0) && (
                   <div className="bg-surface-raised rounded p-4 text-center">
                     <div className="text-fg-secondary text-xs mb-1">DMG/Min</div>
-                    <div className="text-white font-medium text-sm">
+                    {listLoading ? valuePulse : <div className="text-white font-medium text-sm">
                       {Math.round(headerMatches.reduce((s: number, m: any) => s + m.damageDealt, 0) / Math.max(headerMatches.reduce((s: number, m: any) => s + m.gameDuration, 0) / 60, 1)).toLocaleString(numLocale)}
-                    </div>
+                    </div>}
                   </div>
                 )}
               </div>

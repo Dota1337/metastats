@@ -13,7 +13,7 @@
 //   Anfrage den Stand unter dem Patch des Manifests — nach einem Patchwechsel,
 //   wenn der Daten-Pin nicht greift (Manifest > 50 h alt). Eigener Tag.
 import { lookupSnapshot, type LookupOptions } from './snapshot-lookup';
-import { addDays, DETAIL_MIN_GAMES, type SnapshotEndpoint } from './snapshot-matrix';
+import { addDays, DETAIL_MIN_GAMES, NET_MAX_AGE_DAYS, type SnapshotEndpoint } from './snapshot-matrix';
 import { familyPayloadFor, type DetailCatalog } from './comp-detail-snapshot';
 import { familyKeyForMerge } from './tft-comp-family-merge';
 
@@ -21,8 +21,10 @@ export const FALLBACK_HEADER = 'x-metastats-fallback';
 
 /** Kopfwert der Comp-Detail-Antwort aus dem Netz (lookupDetailLastGood). */
 export const DETAIL_NET_TAG = 'detail-last-good';
-/** Hoechstens so viele Tage aelter als das Fenster der Anfrage (User 11.12.2026). */
-export const DETAIL_NET_MAX_AGE_DAYS = 2;
+/** Hoechstens so viele Tage aelter als das Fenster der Anfrage (User 11.12.2026); eine Zahl mit dem Listen-Netz. */
+export const DETAIL_NET_MAX_AGE_DAYS = NET_MAX_AGE_DAYS;
+/** Kopfwert der Comp-/Item-Liste aus dem Vortags-Netz (Vorrat E−1/E−2, 12.12.2026). */
+export const LIST_NET_TAG = 'list-last-good';
 
 export type CompFallbackHold = 'short' | 'degraded';
 type CompFallbackInfo = { hold: CompFallbackHold; inner: 'degraded' | 'short' | null };
@@ -45,6 +47,10 @@ export const COMP_FALLBACK_REASONS: Readonly<Record<string, CompFallbackInfo>> =
   'no-outcome': { hold: 'short', inner: 'short' },
   'no-emblems': { hold: 'short', inner: 'short' },
   'no-pairs': { hold: 'degraded', inner: null },
+  // Liste aus dem Vortags-Netz: 5 min, auch bei gescheitertem Katalog
+  // (perf-critic 12.12.: 10 s hiesse bis 360 Neuabrufe/h je Adresse, jeder
+  // liest ~22 MB Text). Kein innerer Aufrufer liest Listen-Koepfe.
+  [LIST_NET_TAG]: { hold: 'short', inner: null },
 };
 
 function compReasonInfo(r: string): CompFallbackInfo | null {

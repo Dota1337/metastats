@@ -11,7 +11,7 @@ import {
   type ResolvedFilters,
 } from '../../../lib/tft-supabase-reader';
 import { cachedJson, cacheControlForPatches, maybeRedirectByPatchAlias, DEGRADED_CACHE_CONTROL, STATS_CACHE_CONTROL_FRESH } from '../../../lib/api-cache';
-import { DETAIL_NET_TAG, FALLBACK_HEADER, lookupDetailLastGood, lookupFallbackSnapshot, pickCompFallback } from '../../../lib/snapshot-fallback';
+import { DETAIL_NET_TAG, FALLBACK_HEADER, LIST_NET_TAG, lookupDetailLastGood, lookupFallbackSnapshot, pickCompFallback } from '../../../lib/snapshot-fallback';
 import { snapshotFilterOpts, transitionCacheControl, withDisplayPatch } from '../../../lib/stats-patch-display';
 import { isExcludedUnit, isExcludedItem, setContainsExcludedItem } from '../../../lib/tft-excluded';
 import { lookupSnapshot, isSnapshotPublisher } from '../../../lib/snapshot-lookup';
@@ -51,9 +51,12 @@ import {
 import {
   COMP_LIST_MIN_GAMES,
   COMP_PRECOMPUTE_BUCKETS,
+  isHeavyCompWindow,
   listKey,
+  listNetWindows,
   precomputeCovers,
   precomputedEntryUsable,
+  type DataWindow,
 } from '../../../lib/snapshot-matrix';
 import { publicError } from '../../../lib/public-error';
 
@@ -99,52 +102,97 @@ const PRECOMPUTED_TIMEOUT_MS = 5000;
 // listBoard liest (scripts/lib/comp-list-trim.mjs). Nur einzeln durch listBoard
 // schicken — nie mehrere Zeilen zusammenlegen (Familien, Varianten): dafuer
 // fehlen die hinteren Units.
-async function readPrecomputedList(
-  filters: Awaited<ReturnType<typeof resolveFilters>>,
-  latestDay: string | undefined,
-  requestedMinGames: number,
-  timeoutMs: number = PRECOMPUTED_TIMEOUT_MS,
-): Promise<{ fresh: CompRow[] | null; stale: CompRow[] | null; totals: CompTotals | null }> {
-  const none = { fresh: null, stale: null, totals: null };
+// Lese-Zustand des Vorrats (12.12.2026, fuer das Vortags-Netz): 'uncovered' =
+// die Box rechnet dieses Fenster nicht; 'error' = Lesen gescheitert (dann kein
+// weiterer Vorrats-Versuch, er waere nur Last); 'missing' = kein Eintrag mit
+// Zeilen fuer genau dieses Fenster; 'found' = Eintrag da (frisch oder alt).
+type PrecomputedStatus = 'uncovered' | 'error' | 'missing' | 'found';
+type ListEntry = { last_day: string; window_end?: string | null; min_games: number; computed_at: string; comp_rows: CompRow[]; totals?: unknown };
+
+function precomputedListKey(filters: Awaited<ReturnType<typeof resolveFilters>>) {
   // Region alle immer, West/Asien nur in den schweren Fenstern (Plan 2026-10-29).
   if (filters.setNumber == null || !precomputeCovers({
     regionLabel: filters.regionLabel,
     bucketLabel: filters.bucketLabel,
     requestedDays: filters.requestedDays,
     patchKey: filters.patchFilter ?? '',
-  })) return none;
+  })) return null;
   const tiers = COMP_PRECOMPUTE_BUCKETS[filters.bucketLabel];
   // Nur wenn die Gruppe hier dieselben Raenge meint wie in der Rang-Datei —
   // sonst gehoert der Eintrag zu einer anderen Abfrage.
-  if (!tiers || listKey(tiers) !== listKey(filters.buckets)) return none;
+  if (!tiers || listKey(tiers) !== listKey(filters.buckets)) return null;
+  return {
+    p_patch_key: filters.patchFilter ?? '',
+    p_set: filters.setNumber,
+    p_regions_key: listKey(filters.regions),
+    p_buckets_key: listKey(filters.buckets),
+  };
+}
+
+// Volle Tage (0095): mit Endtag sucht die Abfrage den Eintrag genau dieses
+// Fensters (window_end = Endtag). v2 (0130) liefert die Summen aller Zeilen
+// mit; ohne die Migration die alte Funktion, die Summen kommen dann aus
+// loadCompTotals.
+async function fetchListEntry(args: Record<string, unknown>, timeoutMs: number): Promise<ListEntry | null> {
+  const found = await callRpc<ListEntry[]>('get_tft_comp_list_precomputed_v2', args, timeoutMs)
+    .catch(err => {
+      if (!isMissingRpc(err)) throw err;
+      return callRpc<ListEntry[]>('get_tft_comp_list_precomputed', args, timeoutMs);
+    });
+  return found?.[0] ?? null;
+}
+
+async function readPrecomputedList(
+  filters: Awaited<ReturnType<typeof resolveFilters>>,
+  latestDay: string | undefined,
+  requestedMinGames: number,
+  timeoutMs: number = PRECOMPUTED_TIMEOUT_MS,
+): Promise<{ fresh: CompRow[] | null; stale: CompRow[] | null; totals: CompTotals | null; status: PrecomputedStatus }> {
+  const key = precomputedListKey(filters);
+  if (!key) return { fresh: null, stale: null, totals: null, status: 'uncovered' };
   try {
-    // Volle Tage (0095): mit Endtag sucht die Abfrage den Eintrag genau dieses
-    // Fensters (window_end = Endtag), ohne wie bisher den des letzten Datentags.
-    type Entry = { last_day: string; window_end?: string | null; min_games: number; computed_at: string; comp_rows: CompRow[]; totals?: unknown };
-    const entryArgs = {
-      p_patch_key: filters.patchFilter ?? '',
-      p_set: filters.setNumber,
-      p_regions_key: listKey(filters.regions),
-      p_buckets_key: listKey(filters.buckets),
-      ...rpcWindowArgs(filters),
-    };
-    // v2 (0130) liefert die Summen aller Zeilen mit; ohne die Migration die alte
-    // Funktion, die Summen kommen dann aus loadCompTotals.
-    const found = await callRpc<Entry[]>('get_tft_comp_list_precomputed_v2', entryArgs, timeoutMs)
-      .catch(err => {
-        if (!isMissingRpc(err)) throw err;
-        return callRpc<Entry[]>('get_tft_comp_list_precomputed', entryArgs, timeoutMs);
-      });
-    const e = found?.[0];
+    const e = await fetchListEntry({ ...key, ...rpcWindowArgs(filters) }, timeoutMs);
     const rows = e && Array.isArray(e.comp_rows) && e.comp_rows.length > 0 ? e.comp_rows : null;
+    const status: PrecomputedStatus = rows ? 'found' : 'missing';
     // Nicht mehr frisch, aber vorhanden: bleibt als Notreserve, falls die
     // Live-Abfrage gleich scheitert (naechtliche Vollauslastung der DB).
-    if (!precomputedEntryUsable(e, { latestDay, endDay: filters.endDay, requestedMinGames, now: Date.now() })) return { fresh: null, stale: rows, totals: null };
-    return { fresh: rows, stale: rows, totals: parseCompTotals(e?.totals) };
+    if (!precomputedEntryUsable(e, { latestDay, endDay: filters.endDay, requestedMinGames, now: Date.now() })) return { fresh: null, stale: rows, totals: null, status };
+    return { fresh: rows, stale: rows, totals: parseCompTotals(e?.totals), status };
   } catch (err) {
     console.error('[tft/comps] precomputed read failed, live fallback:', (err as Error).message);
-    return none;
+    return { fresh: null, stale: null, totals: null, status: 'error' };
   }
+}
+
+/**
+ * Vortags-Netz der Liste (12.12.2026, User: Liste von gestern statt leerer
+ * Seite): derselbe Vorrat mit Endtag E−1, dann E−2 (listNetWindows). Erster
+ * Treffer mit Zeilen gewinnt; nach einem Lesefehler kein weiterer Versuch.
+ * Mindestspiele wie precomputedEntryUsable, aber ohne 72-h-Grenze — die
+ * Fenster sind schon auf NET_MAX_AGE_DAYS begrenzt (logic-flow-critic).
+ */
+async function readPrecomputedNet(
+  filters: Awaited<ReturnType<typeof resolveFilters>>,
+  requestedMinGames: number,
+): Promise<{ rows: CompRow[]; totals: CompTotals | null; window: DataWindow } | null> {
+  const key = precomputedListKey(filters);
+  if (!key) return null;
+  const wins = listNetWindows({
+    dataEnd: filters.dataEnd, endDay: filters.endDay, requestedDays: filters.requestedDays,
+    patchFilter: filters.patchFilter, partialThrough: filters.partialThrough,
+  });
+  for (const w of wins) {
+    let e: ListEntry | null;
+    try {
+      e = await fetchListEntry({ ...key, ...rpcWindowArgs(w) }, PRECOMPUTED_TIMEOUT_MS);
+    } catch (err) {
+      console.error('[tft/comps] Vortags-Netz nicht lesbar:', (err as Error).message);
+      return null;
+    }
+    const rows = e && Array.isArray(e.comp_rows) && e.comp_rows.length > 0 ? e.comp_rows : null;
+    if (rows && Number(e!.min_games) <= requestedMinGames) return { rows, totals: parseCompTotals(e!.totals), window: w };
+  }
+  return null;
 }
 
 // PostgREST meldet eine fehlende Funktion mit 404 / PGRST202.
@@ -1056,6 +1104,17 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
     const listMinGames = adaptiveMin ? ADAPTIVE_FLOOR : minGames;
     let staleRows: CompRow[] | null = null;
     let servedStale = false;
+    // Vortags-Netz (12.12.2026): Stand desselben Fensters mit Endtag E−1/E−2.
+    // In einem Objekt, weil die Werte in den Promise-Rueckrufen gesetzt werden.
+    const net: { status: PrecomputedStatus; tried: boolean; hit: Awaited<ReturnType<typeof readPrecomputedNet>> } = {
+      status: 'uncovered', tried: false, hit: null,
+    };
+    const tryNet = async () => {
+      if (net.tried || publisher || source !== 'data') return null;
+      net.tried = true;
+      net.hit = await readPrecomputedNet(filters, listMinGames);
+      return net.hit;
+    };
     // Kleine Zeilen in der Comp-Summe (tft-comp-minor-rows): jedes Spiel zaehlt,
     // die Schwelle gilt fuer die Comp. Die Live-Liste kommt weiter mit Schwelle je
     // Zeile (0083, Tempo); Spiele und Platzierungen ALLER Zeilen holt parallel die
@@ -1103,9 +1162,20 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
     // Rollback ist genau dieser eine Bezeichner — 0027 bleibt deployed.
     const rows = await (source === 'data'
       ? readPrecomputedList(filters, patches[0]?.last_day, listMinGames, publisher ? 25_000 : PRECOMPUTED_TIMEOUT_MS)
-          .then(r => {
+          .then(async r => {
             staleRows = r.stale;
-            if (!r.fresh) return liveList();
+            net.status = r.status;
+            if (!r.fresh) {
+              // Schweres Fenster ohne Tagesstand: gleich der Vortag statt
+              // eines Live-Versuchs, der auf Supabase praktisch nie in 8 s
+              // durchkommt und die DB dabei bis 20 s belastet (perf-critic +
+              // logic-flow-critic 12.12.2026). Ohne Vortag live wie bisher.
+              if (r.status === 'missing' && isHeavyCompWindow(filters.bucketLabel, filters.requestedDays)) {
+                const hit = await tryNet();
+                if (hit) { rowsComplete = true; return hit.rows; }
+              }
+              return liveList();
+            }
             // Vorgerechnet: alle Zeilen ab COMP_ROW_FLOOR mit Brett, dazu die
             // Summen aller Zeilen. Eintraege von vor 0130 tragen keine Summen.
             rowsComplete = true;
@@ -1114,20 +1184,40 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
             return r.fresh;
           })
       : liveList()
-    ).catch((err: unknown) => {
+    ).catch(async (err: unknown) => {
       // Notreserve nur fuer Besucher. Der Publisher muss scheitern, sonst
       // schriebe er alte Zahlen als neuen Stand in die Snapshots.
-      if (publisher || !staleRows) throw err;
-      console.error('[api/tft/comps] Live-Liste fehlgeschlagen, alte vorberechnete Liste:', (err as Error)?.message ?? err);
-      servedStale = true;
-      rowsComplete = true;
-      return staleRows;
+      if (publisher) throw err;
+      if (staleRows) {
+        console.error('[api/tft/comps] Live-Liste fehlgeschlagen, alte vorberechnete Liste:', (err as Error)?.message ?? err);
+        servedStale = true;
+        rowsComplete = true;
+        return staleRows;
+      }
+      // Vortags-Netz: nur ohne Eintrag fuer E (nach einem Lesefehler nicht)
+      // und nur, wenn kein gespeicherter Stand desselben Fensters bereitliegt.
+      if (net.status === 'missing' && !fallback) {
+        const hit = await tryNet();
+        if (hit) {
+          console.error('[api/tft/comps] Live-Liste fehlgeschlagen, Vortags-Netz', hit.window.endDay, ':', (err as Error)?.message ?? err);
+          rowsComplete = true;
+          return hit.rows;
+        }
+      }
+      throw err;
     });
+
+    // Vortags-Netz geliefert: Zeilen UND Summen gehoeren zum verschobenen
+    // Fenster; nichts aus dem Fenster E dazumischen (Summen, Nachladen).
+    const servedNet = net.hit;
+    if (servedNet) console.warn('[api/tft/comps] Liste aus dem Vortags-Netz', servedNet.window.startDay, '..', servedNet.window.endDay);
 
     // Ohne vollen Treffer kennt nur die schlanke Abfrage die Teilnahmen. Alte
     // Notreserve: ihre Zeilen sind die einzige Quelle — frische Summen gehoeren
     // zu einem anderen Stand.
-    const pendingTotals = (servedStale ? null : totalsLoad) as Promise<CompTotals | null> | null;
+    const pendingTotals = (servedStale ? null
+      : servedNet ? (minorWanted && servedNet.totals ? Promise.resolve(servedNet.totals) : null)
+      : totalsLoad) as Promise<CompTotals | null> | null;
     const totals = pendingTotals ? await pendingTotals : null;
     const participants = rows[0]?.participants || totals?.participants || 0;
     const effectiveMinGames = effectiveMinFor(Number(participants));
@@ -1143,7 +1233,7 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
     // Zeilen voll nachladen (0103 p_cluster_keys), soweit die vorgerechnete Liste
     // sie nicht schon hat. Die alte Notreserve laedt nichts nach.
     const haveRow = new Set(rows.map(r => r.cluster_key));
-    const missingFill = servedStale ? [] : (plan?.fillKeys ?? []).filter(k => !haveRow.has(k));
+    const missingFill = servedStale || servedNet ? [] : (plan?.fillKeys ?? []).filter(k => !haveRow.has(k));
     let fillRows: CompRow[] = [];
     if (missingFill.length > 0) {
       fillRows = await callRpc<CompRow[]>('get_tft_comp_stats_list_v2', {
@@ -1187,7 +1277,7 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
       }), catalog);
     dataComps.sort((a, b) => (a.avgPlacement ?? 9) - (b.avgPlacement ?? 9));
 
-    const listReason = servedStale ? null : catalogFallbackReason(catState);
+    const listReason = servedStale || servedNet ? null : catalogFallbackReason(catState);
     const listResp = cachedJson({
       hasData: dataComps.length > 0,
       filters: {
@@ -1200,8 +1290,11 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
         patchStartDay: filters.patchStartDay,
         set: filters.setNumber,
         anchorOffsetDays: filters.anchorOffsetDays,
-        startDay: filters.startDay,
-        endDay: filters.endDay,
+        // Vortags-Netz: das Fenster, aus dem die Zahlen stammen. dataEnd bleibt
+        // E — die Detail-Links (&end=) und der Δ-Vergleich lesen es, und ihre
+        // Vorraete passen nur zu E (logic-flow-critic 12.12.2026).
+        startDay: servedNet ? servedNet.window.startDay : filters.startDay,
+        endDay: servedNet ? servedNet.window.endDay : filters.endDay,
         dataEnd: filters.dataEnd,
         ...partialFields(filters),
       },
@@ -1217,8 +1310,9 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
       catalogId: catalog?.id ?? null,
       source,
       comps: source === 'editorial' ? [] : dataComps,
-    }, { cache: servedStale ? DEGRADED_CACHE_CONTROL : fallbackCache(listReason, cacheControl) });
+    }, { cache: servedStale ? DEGRADED_CACHE_CONTROL : servedNet ? STATS_CACHE_CONTROL_FRESH : fallbackCache(listReason, cacheControl) });
     if (servedStale) listResp.headers.set(FALLBACK_HEADER, 'precomputed-stale');
+    else if (servedNet) listResp.headers.set(FALLBACK_HEADER, LIST_NET_TAG);
     else if (listReason) listResp.headers.set(FALLBACK_HEADER, listReason);
     return listResp;
   } catch (e: any) {

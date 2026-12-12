@@ -112,7 +112,7 @@ test('Comp-Gruende: innere Klasse je Kopfwert, bisherige Werte unveraendert', ()
   const erwartet = {
     'catalog-failed': 'degraded', 'merge-failed': 'degraded', 'catalog-last-good': 'short',
     [DETAIL_NET_TAG]: 'short', 'no-outcome': 'short', 'no-emblems': 'short', 'no-pairs': null,
-    'precomputed-stale': null, 'snapshot:comps-v2': null, toString: null, '': null,
+    'precomputed-stale': null, 'snapshot:comps-v2': null, toString: null, '': null, 'list-last-good': null,
   };
   for (const [v, klasse] of Object.entries(erwartet)) assert.equal(innerCatalogFallback(res(v)), klasse, v);
   const tabelle = Object.keys(erwartet).filter((k) => Object.prototype.hasOwnProperty.call(COMP_FALLBACK_REASONS, k));

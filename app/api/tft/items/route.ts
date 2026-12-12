@@ -15,12 +15,12 @@ import {
   type ResolvedFilters,
 } from '../../../lib/tft-supabase-reader';
 import { isExcludedItem, isExcludedUnit } from '../../../lib/tft-excluded';
-import { cachedJson, cacheControlForPatches, maybeRedirectByPatchAlias, DEGRADED_CACHE_CONTROL } from '../../../lib/api-cache';
+import { cachedJson, cacheControlForPatches, maybeRedirectByPatchAlias, DEGRADED_CACHE_CONTROL, STATS_CACHE_CONTROL_FRESH } from '../../../lib/api-cache';
 import { lookupSnapshot, isSnapshotPublisher } from '../../../lib/snapshot-lookup';
-import { lookupFallbackSnapshot, FALLBACK_HEADER, type FallbackFilters } from '../../../lib/snapshot-fallback';
+import { lookupFallbackSnapshot, FALLBACK_HEADER, LIST_NET_TAG, type FallbackFilters } from '../../../lib/snapshot-fallback';
 import { snapshotFilterOpts, transitionCacheControl, withDisplayPatch } from '../../../lib/stats-patch-display';
 import { publicError } from '../../../lib/public-error';
-import { COMP_PRECOMPUTE_BUCKETS, listKey, precomputeCovers, precomputedEntryUsable } from '../../../lib/snapshot-matrix';
+import { COMP_PRECOMPUTE_BUCKETS, listKey, listNetWindows, precomputeCovers, precomputedEntryUsable, type DataWindow } from '../../../lib/snapshot-matrix';
 
 // C3 (2026-07-04): raised so the snapshot publisher's per-permutation fetch of a
 // heavy detoast perm doesn't 504 on the Vercel default (~15s) and leave a gap.
@@ -50,41 +50,72 @@ const PUBLISHER_RPC_TIMEOUT_MS = 25_000;
 // Reserve), oder Code-Revert. Den Env-Schalter TFT_ITEM_PRECOMPUTED_DISABLED
 // gibt es seit 10.12.2026 nicht mehr.
 const PRECOMPUTED_TIMEOUT_MS = 5000;
-async function readPrecomputedItems(
-  filters: ResolvedFilters,
-  latestDay: string | undefined,
-  timeoutMs: number = PRECOMPUTED_TIMEOUT_MS,
-): Promise<{ fresh: ItemListRow[] | null; stale: ItemListRow[] | null }> {
-  const none = { fresh: null, stale: null };
-  if (filters.setNumber == null) return none;
+// Lese-Zustand wie in der Comp-Route (12.12.2026, Vortags-Netz).
+type ItemPrecomputedStatus = 'uncovered' | 'error' | 'missing' | 'found';
+type ItemListEntry = { last_day: string; window_end?: string | null; min_games: number; computed_at: string; item_rows: ItemListRow[] };
+
+function precomputedItemsKey(filters: ResolvedFilters) {
+  if (filters.setNumber == null) return null;
   if (!precomputeCovers({
     regionLabel: filters.regionLabel,
     bucketLabel: filters.bucketLabel,
     requestedDays: filters.requestedDays,
     patchKey: filters.patchFilter ?? '',
-  })) return none;
+  })) return null;
   const tiers = COMP_PRECOMPUTE_BUCKETS[filters.bucketLabel];
-  if (!tiers || listKey(tiers) !== listKey(filters.buckets)) return none;
+  if (!tiers || listKey(tiers) !== listKey(filters.buckets)) return null;
+  return {
+    p_patch_key: filters.patchFilter ?? '',
+    p_set: filters.setNumber,
+    p_regions_key: listKey(filters.regions),
+    p_buckets_key: listKey(filters.buckets),
+  };
+}
+
+async function fetchItemsEntry(args: Record<string, unknown>, timeoutMs: number): Promise<ItemListEntry | null> {
+  const found = await callRpc<ItemListEntry[]>('get_tft_item_list_precomputed', args, timeoutMs);
+  return found?.[0] ?? null;
+}
+
+async function readPrecomputedItems(
+  filters: ResolvedFilters,
+  latestDay: string | undefined,
+  timeoutMs: number = PRECOMPUTED_TIMEOUT_MS,
+): Promise<{ fresh: ItemListRow[] | null; stale: ItemListRow[] | null; status: ItemPrecomputedStatus }> {
+  const key = precomputedItemsKey(filters);
+  if (!key) return { fresh: null, stale: null, status: 'uncovered' };
   try {
-    const found = await callRpc<Array<{ last_day: string; window_end?: string | null; min_games: number; computed_at: string; item_rows: ItemListRow[] }>>(
-      'get_tft_item_list_precomputed',
-      {
-        p_patch_key: filters.patchFilter ?? '',
-        p_set: filters.setNumber,
-        p_regions_key: listKey(filters.regions),
-        p_buckets_key: listKey(filters.buckets),
-        ...rpcWindowArgs(filters),
-      },
-      timeoutMs,
-    );
-    const e = found?.[0];
+    const e = await fetchItemsEntry({ ...key, ...rpcWindowArgs(filters) }, timeoutMs);
     const rows = e && Array.isArray(e.item_rows) && e.item_rows.length > 0 ? e.item_rows : null;
-    if (!precomputedEntryUsable(e, { latestDay, endDay: filters.endDay, requestedMinGames: 0, now: Date.now() })) return { fresh: null, stale: rows };
-    return { fresh: rows, stale: rows };
+    const status: ItemPrecomputedStatus = rows ? 'found' : 'missing';
+    if (!precomputedEntryUsable(e, { latestDay, endDay: filters.endDay, requestedMinGames: 0, now: Date.now() })) return { fresh: null, stale: rows, status };
+    return { fresh: rows, stale: rows, status };
   } catch (err) {
     console.error('[tft/items] precomputed read failed, live fallback:', (err as Error).message);
-    return none;
+    return { fresh: null, stale: null, status: 'error' };
   }
+}
+
+/** Vortags-Netz der Item-Liste (12.12.2026): Vorrat E−1, dann E−2 (listNetWindows); nach Lesefehler Schluss. */
+async function readPrecomputedItemsNet(filters: ResolvedFilters): Promise<{ rows: ItemListRow[]; window: DataWindow } | null> {
+  const key = precomputedItemsKey(filters);
+  if (!key) return null;
+  const wins = listNetWindows({
+    dataEnd: filters.dataEnd, endDay: filters.endDay, requestedDays: filters.requestedDays,
+    patchFilter: filters.patchFilter, partialThrough: filters.partialThrough,
+  });
+  for (const w of wins) {
+    let e: ItemListEntry | null;
+    try {
+      e = await fetchItemsEntry({ ...key, ...rpcWindowArgs(w) }, PRECOMPUTED_TIMEOUT_MS);
+    } catch (err) {
+      console.error('[tft/items] Vortags-Netz nicht lesbar:', (err as Error).message);
+      return null;
+    }
+    const rows = e && Array.isArray(e.item_rows) && e.item_rows.length > 0 ? e.item_rows : null;
+    if (rows) return { rows, window: w };
+  }
+  return null;
 }
 
 // Traeger einer Zeile von get_tft_item_stats_list fuer das Fenster der Items-Seite und
@@ -233,18 +264,34 @@ export async function GET(request: NextRequest) {
     const pre = await readPrecomputedItems(filters, patches[0]?.last_day,
       publisher ? PUBLISHER_RPC_TIMEOUT_MS : undefined);
     let servedStale = false;
+    // Vortags-Netz (12.12.2026): Fenster, aus dem die Zeilen stammen. In einem
+    // Objekt, weil es im Rueckruf gesetzt wird.
+    const net: { window: DataWindow | null } = { window: null };
     const rows = pre.fresh ?? await callRpc<ItemListRow[]>('get_tft_item_stats_list', {
       p_regions: filters.regions,
       p_buckets: filters.buckets,
       ...rpcWindowArgs(filters),
       p_patch: filters.patchFilter,
       p_set: filters.setNumber,
-    }, publisher ? PUBLISHER_RPC_TIMEOUT_MS : undefined).catch((err: unknown) => {
-      if (publisher || !pre.stale) throw err;
-      console.error('[api/tft/items] Live-Liste fehlgeschlagen, alte vorberechnete Liste:', (err as Error)?.message ?? err);
-      servedStale = true;
-      return pre.stale;
+    }, publisher ? PUBLISHER_RPC_TIMEOUT_MS : undefined).catch(async (err: unknown) => {
+      if (publisher) throw err;
+      if (pre.stale) {
+        console.error('[api/tft/items] Live-Liste fehlgeschlagen, alte vorberechnete Liste:', (err as Error)?.message ?? err);
+        servedStale = true;
+        return pre.stale;
+      }
+      // Kein Eintrag fuer E (nach Lesefehler nicht): Stand von E−1/E−2.
+      if (pre.status === 'missing') {
+        const hit = await readPrecomputedItemsNet(filters);
+        if (hit) {
+          console.error('[api/tft/items] Live-Liste fehlgeschlagen, Vortags-Netz', hit.window.endDay, ':', (err as Error)?.message ?? err);
+          net.window = hit.window;
+          return hit.rows;
+        }
+      }
+      throw err;
     });
+    const servedNet = net.window;
     const totalSlots = rows[0]?.total_item_slots || 0;
 
     const items = rows
@@ -299,16 +346,18 @@ export async function GET(request: NextRequest) {
         patchStartDay: filters.patchStartDay,
         set: filters.setNumber,
         anchorOffsetDays: filters.anchorOffsetDays,
-        startDay: filters.startDay,
-        endDay: filters.endDay,
+        // Vortags-Netz: Fenster der Zahlen; dataEnd bleibt E (wie Comp-Liste).
+        startDay: servedNet ? servedNet.startDay : filters.startDay,
+        endDay: servedNet ? servedNet.endDay : filters.endDay,
         dataEnd: filters.dataEnd,
         ...partialFields(filters),
       },
       patches,
       items,
-    }, { cache: servedStale ? DEGRADED_CACHE_CONTROL : cacheControl });
+    }, { cache: servedStale ? DEGRADED_CACHE_CONTROL : servedNet ? STATS_CACHE_CONTROL_FRESH : cacheControl });
     if (pre.fresh) listResp.headers.set('x-precomputed', '1');
     if (servedStale) listResp.headers.set(FALLBACK_HEADER, 'precomputed-stale');
+    else if (servedNet) listResp.headers.set(FALLBACK_HEADER, LIST_NET_TAG);
     return listResp;
   } catch (e: any) {
     // Trifft v. a. Anfragen, die am Bundle vorbei live laufen: dann lieber

@@ -578,6 +578,38 @@ export const COMP_PRECOMPUTE_MIN_GAMES = 30;
 export const COMP_LIST_MIN_GAMES = 100;
 // Ein Eintrag, der aelter ist, gilt als verwaist (Publisher laeuft nicht mehr).
 export const COMP_PRECOMPUTE_MAX_AGE_MS = 72 * 60 * 60 * 1000;
+// Schwere Comp-Fenster: breite Raenge ab 4 Tagen (Journal 10.12.: all 4d 109 s,
+// 5d 151 s auf Supabase). EINE Quelle fuer die Reihenfolge der Vorab-Rechnung
+// (scripts/lib/precompute-plan.mjs) und das Vortags-Netz der Route.
+export const HEAVY_COMP_BUCKETS = ['all', 'platinum_plus', 'emerald_plus'];
+export const HEAVY_COMP_MIN_DAYS = 4;
+export function isHeavyCompWindow(bucketLabel, days) {
+    return HEAVY_COMP_BUCKETS.includes(bucketLabel) && days >= HEAVY_COMP_MIN_DAYS;
+}
+// Netz mit aelteren Staenden (User 11.12.: Detailseite „bis 2 Tage", 12.12.:
+// dasselbe fuer die Listen). EINE Zahl fuer Detail-Netz, Listen-Netz und die
+// Aufbewahrung der Vorab-Rechnung (behaelt ab E − 1 − NET_MAX_AGE_DAYS, weil
+// Besucher bis zum neuen Manifest noch mit E − 1 lesen).
+export const NET_MAX_AGE_DAYS = 2;
+/**
+ * Fenster des Listen-Netzes (12.12.2026): dasselbe Fenster mit Endtag E−1,
+ * dann E−2 — nur fuer Fenster, die heute genau an E enden, ohne Patch-Filter
+ * (Schluessel '') und ohne Teiltag. Jedes verschobene Fenster endet genau auf
+ * E−k, sonst entfaellt es (logic-flow-critic: dataWindow liefert am Patch-Start
+ * ein anderes Ende). Leere Liste = kein Netz.
+ */
+export function listNetWindows(o) {
+    if (!o.dataEnd || o.endDay !== o.dataEnd || o.patchFilter != null || o.partialThrough)
+        return [];
+    const out = [];
+    for (let k = 1; k <= NET_MAX_AGE_DAYS; k++) {
+        const e = addDays(o.dataEnd, -k);
+        const w = dataWindow({ dataEnd: e, requestedDays: o.requestedDays, patchFilter: null, patch: null });
+        if (w.endDay === e)
+            out.push(w);
+    }
+    return out;
+}
 /** Sortiert + kommagetrennt — Schluessel fuer Regionen und Raenge. */
 export function listKey(values) {
     return [...values].sort().join(',');

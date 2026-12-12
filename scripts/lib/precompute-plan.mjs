@@ -20,9 +20,13 @@
  * Notschalter PRECOMPUTE_RECONNECT=0: anhalten wie vor dem 10.12.
  */
 
+import { HEAVY_COMP_BUCKETS, HEAVY_COMP_MIN_DAYS } from '../../app/lib/snapshot-matrix.generated.mjs';
+
 /** Rang-Gruppen, die in den langen Fenstern teuer sind (Journal 10.12.: all 4d 109 s, 5d 151 s). */
-export const HEAVY_BUCKETS = new Set(['all', 'platinum_plus', 'emerald_plus']);
-export const HEAVY_MIN_DAYS = 4;
+// Regel seit 12.12.2026 aus app/lib/snapshot-matrix.ts (eine Quelle mit dem
+// Vortags-Netz der Route).
+export const HEAVY_BUCKETS = new Set(HEAVY_COMP_BUCKETS);
+export const HEAVY_MIN_DAYS = HEAVY_COMP_MIN_DAYS;
 export const MAX_RECONNECTS = 1;
 export const MAX_TIMEOUTS_IN_ROW = 3;
 /** Pause vor dem Neuverbinden: die Datenbank bekommt Luft, ein Neustart ist dann erkennbar. */

@@ -980,3 +980,40 @@ test('Detail-Vorrat: nur Region alle, 15 Achsen je Familie', () => {
   const axes = DETAIL_PATCHES.length * DETAIL_REGIONS.length * DETAIL_DAYS.length * DETAIL_BUCKETS.length;
   assert.equal(axes, 15);
 });
+
+// ------------------------------------------------ Vortags-Netz (12.12.2026)
+import {
+  listNetWindows, isHeavyCompWindow, NET_MAX_AGE_DAYS, HEAVY_COMP_BUCKETS, HEAVY_COMP_MIN_DAYS,
+} from './snapshot-matrix.generated.mjs';
+import { HEAVY_BUCKETS, HEAVY_MIN_DAYS } from '../../scripts/lib/precompute-plan.mjs';
+import { DETAIL_NET_MAX_AGE_DAYS } from './snapshot-fallback.ts';
+
+test('listNetWindows: dasselbe Fenster mit Endtag E-1 und E-2', () => {
+  assert.equal(NET_MAX_AGE_DAYS, 2);
+  const w = listNetWindows({ dataEnd: '2026-12-10', endDay: '2026-12-10', requestedDays: 7, patchFilter: null });
+  assert.deepEqual(w, [
+    { startDay: '2026-12-03', endDay: '2026-12-09', days: 7 },
+    { startDay: '2026-12-02', endDay: '2026-12-08', days: 7 },
+  ]);
+  const one = listNetWindows({ dataEnd: '2026-12-10', endDay: '2026-12-10', requestedDays: 1, patchFilter: null });
+  assert.deepEqual(one.map((x) => [x.startDay, x.endDay]), [['2026-12-09', '2026-12-09'], ['2026-12-08', '2026-12-08']]);
+});
+
+test('listNetWindows: kein Netz bei Patch-Filter, Teiltag, Fenster nicht an E oder ohne Endtag', () => {
+  const base = { dataEnd: '2026-12-10', endDay: '2026-12-10', requestedDays: 3, patchFilter: null };
+  assert.deepEqual(listNetWindows({ ...base, patchFilter: '19.1c' }), []);
+  assert.deepEqual(listNetWindows({ ...base, partialThrough: '2026-12-11' }), []);
+  assert.deepEqual(listNetWindows({ ...base, endDay: '2026-12-08' }), [], 'beendeter Patch / Patch-Tag-Ausnahme');
+  assert.deepEqual(listNetWindows({ ...base, dataEnd: null, endDay: null }), []);
+  assert.deepEqual(listNetWindows({ ...base, endDay: '2026-12-11' }), [], 'Teiltag-Ende E+1');
+});
+
+test('schwere Comp-Fenster: eine Regel fuer Route und Vorab-Rechnung', () => {
+  assert.deepEqual([...HEAVY_BUCKETS], [...HEAVY_COMP_BUCKETS]);
+  assert.equal(HEAVY_MIN_DAYS, HEAVY_COMP_MIN_DAYS);
+  assert.equal(isHeavyCompWindow('all', 7), true);
+  assert.equal(isHeavyCompWindow('emerald_plus', 4), true);
+  assert.equal(isHeavyCompWindow('all', 3), false);
+  assert.equal(isHeavyCompWindow('master_plus', 7), false);
+  assert.equal(DETAIL_NET_MAX_AGE_DAYS, NET_MAX_AGE_DAYS, 'eine Zahl fuer Detail- und Listen-Netz');
+});

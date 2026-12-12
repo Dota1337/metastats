@@ -841,15 +841,28 @@ export function precomputedEntryUsable(
 // Comps um −0,24…+0,34 Plaetze (10–90 %). Comp-Vergleiche nehmen deshalb beide
 // Seiten in derselben Zaehlart; die Katalog-Tage je Patch liefert
 // get_tft_comp_marked_days, die Funktionen filtern per p_assign.
-export type CompAssign = 'catalog' | 'classic';
+// Katalog-Fassung 2 (MetaTFT-Verfahren, 12.12.2026) ist eine eigene Zaehlart
+// 'catalog2': ihre Comps sind andere als die der Fassung 1, ein Vergleich
+// ueber beide Fassungen waere ebenso Schein-Bewegung (Plan P3, Z1).
+export type CompAssign = 'catalog' | 'catalog2' | 'classic';
 
 /**
  * Tage eines Patches je Zaehlart (Region×Tage, get_tft_comp_marked_days):
- * marked = Katalog-Tage, classic = region_days − marked_days (Migration 0107).
+ * marked = Katalog-Tage beider Fassungen, classic = region_days − marked_days
+ * (Migration 0107), marked2 = davon Tage der Fassung 2 (0134; fehlt = 0).
  */
 export interface CompPatchDays {
   marked: number;
   classic: number;
+  marked2?: number;
+}
+
+/** Katalog-Tage der Fassung 2 bzw. 1 eines Patches. */
+export function compV2Days(d: CompPatchDays): number {
+  return Math.max(0, Number(d.marked2) || 0);
+}
+export function compV1Days(d: CompPatchDays): number {
+  return Math.max(0, d.marked - compV2Days(d));
 }
 
 // Klassische Tage eines Patches, der spaeter Katalog-Tage bekam, liefen mit
@@ -869,10 +882,12 @@ function compHasClassic(d: CompPatchDays): boolean {
  * Vergleich. Haben beide Seiten Katalog-Tage, zaehlen beide nur diese. Sonst,
  * wenn beide klassische Tage haben, zaehlen beide nur die klassischen (Plan
  * 29.10.2026: ein gemischter Patch vergleicht so seine Starttage mit dem rein
- * klassischen Vorpatch). Sonst keiner.
+ * klassischen Vorpatch). Sonst keiner. Katalog-Tage nur in derselben Fassung:
+ * erst Fassung 2, dann Fassung 1 (Plan P3, Z1).
  */
 export function compDeltaAssign(current: CompPatchDays, previous: CompPatchDays): CompAssign | null {
-  if (current.marked > 0 && previous.marked > 0) return 'catalog';
+  if (compV2Days(current) > 0 && compV2Days(previous) > 0) return 'catalog2';
+  if (compV1Days(current) > 0 && compV1Days(previous) > 0) return 'catalog';
   if (compHasClassic(current) && compHasClassic(previous)) return 'classic';
   return null;
 }
@@ -927,10 +942,20 @@ export function compMinRowGames(assign: CompAssign, days: CompPatchDays): number
  * Fassungen, die die Box fuer die Comp-Datei eines Patches rechnet: mit
  * Katalog-Tagen die Katalog-Fassung, bei gemischten Patches zusaetzlich die
  * klassische (Vergleich mit einem rein klassischen Vorpatch), sonst klassisch.
+ * Je Katalog-Fassung mit Tagen eine eigene Datei (Fassung 2 zuerst).
  */
 export function compFileAssigns(days: CompPatchDays): CompAssign[] {
   if (days.marked <= 0) return ['classic'];
-  return days.classic > 0 ? ['catalog', 'classic'] : ['catalog'];
+  const out: CompAssign[] = [];
+  if (compV2Days(days) > 0) out.push('catalog2');
+  if (compV1Days(days) > 0) out.push('catalog');
+  if (days.classic > 0) out.push('classic');
+  return out;
+}
+
+/** Katalog-Tage, die eine Datei dieser Zaehlart kennen muss (compMarkedBehind). */
+function compAssignDays(assign: CompAssign, days: CompPatchDays): number {
+  return assign === 'catalog2' ? compV2Days(days) : assign === 'catalog' ? compV1Days(days) : days.marked;
 }
 
 /** Stand, den eine Comp-Datei dieser Zaehlart tragen muss (Felder der Pruefung unten). */
@@ -943,7 +968,7 @@ export function compFileWant(assign: CompAssign, days: CompPatchDays): {
   const minRowGames = compMinRowGames(assign, days);
   return {
     assign,
-    markedDays: days.marked,
+    markedDays: compAssignDays(assign, days),
     ...(minRowGames != null ? { classicDays: days.classic, minRowGames } : {}),
   };
 }
@@ -953,6 +978,11 @@ export function compFileWant(assign: CompAssign, days: CompPatchDays): {
 // Katalog-Tage war „alle Tage“ genau das). Katalog-Dateien muessen mindestens
 // so viele Katalog-Tage kennen wie die Anfrage, sonst sind sie hinter dem
 // Stand (der Marker kommt nach den Spielzahlen).
+// Unterordner der Comp-Dateien je Zaehlart: klassisch oben, Katalog-Fassung 1
+// in catalog/, Fassung 2 in catalog2/ (eine Datei je Fassung, A3 architect).
+function compAssignFolder(assign: CompAssign): string {
+  return assign === 'catalog' ? 'catalog/' : assign === 'catalog2' ? 'catalog2/' : '';
+}
 function compAssignMatches(s: { assign?: unknown }, want: { assign?: CompAssign }): boolean {
   return (s.assign ?? 'classic') === (want.assign ?? 'classic');
 }
@@ -1024,7 +1054,7 @@ function withinRunningGrace(
 }
 
 export function metaPulseDiffPath(patch: string, bucketLabel: string, assign: CompAssign = 'classic'): string {
-  return `tft/meta-pulse/diff/${patch}/${assign === 'catalog' ? 'catalog/' : ''}all__${bucketLabel}.json`;
+  return `tft/meta-pulse/diff/${patch}/${compAssignFolder(assign)}all__${bucketLabel}.json`;
 }
 
 export interface MetaPulseDiffRow {
@@ -1151,7 +1181,7 @@ export const PATCH_DIFF_MIN_GAMES = 50;
 // klassische Zaehlart behaelt die Grenze — ab 1 waeren es ueber 4.600 Cluster je
 // Tag, PostgREST liefert hoechstens 1000 Zeilen.
 export function compDiffMinGames(assign: CompAssign | null | undefined): number {
-  return assign === 'catalog' ? 1 : PATCH_DIFF_MIN_GAMES;
+  return assign === 'catalog' || assign === 'catalog2' ? 1 : PATCH_DIFF_MIN_GAMES;
 }
 export const PATCH_DIFF_MAX_AGE_MS = 36 * 60 * 60 * 1000;
 export const PATCH_DIFF_CLOSED_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
@@ -1181,7 +1211,7 @@ export const PATCH_DIFF_CORE_BUCKETS: readonly string[] = ['all', 'diamond', 'ma
 // Comp-Dateien in Katalog-Zaehlart liegen eine Ebene tiefer: dieselbe Datei
 // dient als „jetzt“ eines Vergleichs und als Vorpatch des naechsten.
 export function patchDiffPath(patch: string, entity: PatchDiffEntity, bucketLabel: string, assign: CompAssign = 'classic'): string {
-  return `tft/patch-diff/${patch}/${entity}/${entity === 'comp' && assign === 'catalog' ? 'catalog/' : ''}all__${bucketLabel}.json`;
+  return `tft/patch-diff/${patch}/${entity}/${entity === 'comp' ? compAssignFolder(assign) : ''}all__${bucketLabel}.json`;
 }
 
 export interface PatchDiffRow {
@@ -1369,6 +1399,12 @@ export interface MetaPulseVelocityWindow {
   anchorDay: string;
   /** Volle, gleich gezaehlte Tage bis einschliesslich Anker (hoechstens 2 × 7). */
   availableDays: number;
+  /**
+   * 2 = die Tage des Fensters sind mit Katalog-Fassung 2 gezaehlt (Plan P3).
+   * Steckt im Pfad und in der Datei: nach dem Nachzaehlen derselben Tage in
+   * der anderen Fassung gilt die alte Datei nicht mehr. Fehlt = Fassung 1 oder klassisch.
+   */
+  fassung?: 2;
 }
 
 /**
@@ -1396,28 +1432,36 @@ export function patchFirstFullDay(
 }
 
 /** Zaehlart eines Tages ueber die gewaehlten Regionen: 'catalog' = jede Region
- *  mit Katalog-Zeilen, 'classic' = keine, 'mixed' = teils. Je Region und Tag
- *  bool_or ueber alle Raenge — dieselbe Regel wie get_tft_comp_velocity (0102). */
-export type RisingDayType = 'catalog' | 'classic' | 'mixed';
+ *  mit Katalog-Zeilen der Fassung 1, 'catalog2' = jede mit Fassung 2, 'classic'
+ *  = keine, 'mixed' = sonst. Je Region und Tag ueber alle Raenge die hoechste
+ *  Art (0 klassisch, 1, 2) — dieselbe Regel wie get_tft_comp_velocity (0134). */
+export type RisingDayType = 'catalog' | 'catalog2' | 'classic' | 'mixed';
 
 export function risingDayTypes(
-  rows: ReadonlyArray<{ region: string; day: string; marked: boolean | null | undefined }>,
+  rows: ReadonlyArray<{
+    region: string;
+    day: string;
+    marked: boolean | null | undefined;
+    /** Fassung des Katalogs der Zeile (tft_comp_catalog.rules_version); fehlt = 1. */
+    rules?: number | null;
+  }>,
   regions: ReadonlyArray<string>,
 ): Map<string, RisingDayType> {
   const wanted = new Set(regions);
-  const byDay = new Map<string, Map<string, boolean>>();
+  const byDay = new Map<string, Map<string, number>>();
   for (const r of rows) {
     if (!wanted.has(r.region)) continue;
     const day = String(r.day).slice(0, 10);
     let m = byDay.get(day);
     if (!m) byDay.set(day, (m = new Map()));
-    m.set(r.region, (m.get(r.region) ?? false) || !!r.marked);
+    const kind = r.marked ? (Number(r.rules) === 2 ? 2 : 1) : 0;
+    m.set(r.region, Math.max(m.get(r.region) ?? 0, kind));
   }
   const out = new Map<string, RisingDayType>();
   for (const [day, m] of byDay) {
-    const vals = [...m.values()];
-    const k = vals.filter(Boolean).length;
-    out.set(day, k === 0 ? 'classic' : k === vals.length ? 'catalog' : 'mixed');
+    const kinds = new Set(m.values());
+    const only = kinds.size === 1 ? [...kinds][0] : null;
+    out.set(day, only === 0 ? 'classic' : only === 1 ? 'catalog' : only === 2 ? 'catalog2' : 'mixed');
   }
   return out;
 }
@@ -1463,7 +1507,7 @@ export function metaPulseRisingWindow(o: {
   if (!Number.isFinite(anchorNum)) return none(NaN);
   const floorNum = dayNum(o.firstFullDay);
   const anchorType = o.dayTypes ? o.dayTypes.get(dayIso(anchorNum)) : undefined;
-  if (o.dayTypes && anchorType !== 'catalog' && anchorType !== 'classic') return none(anchorNum);
+  if (o.dayTypes && anchorType !== 'catalog' && anchorType !== 'catalog2' && anchorType !== 'classic') return none(anchorNum);
   let available = 0;
   for (let d = anchorNum; available < 2 * META_PULSE_RISING_MAX_DAYS; d--) {
     if (Number.isFinite(floorNum) && d < floorNum) break;
@@ -1478,6 +1522,7 @@ export function metaPulseRisingWindow(o: {
     anchorOffsetDays: Math.max(0, o.todayNum - anchorNum),
     anchorDay: dayIso(anchorNum),
     availableDays: available,
+    ...(anchorType === 'catalog2' ? { fassung: 2 as const } : {}),
   };
 }
 
@@ -1528,7 +1573,7 @@ export function metaPulseCompleteDay(
 
 /** Je Set, nicht je Patch: das Fenster haengt nicht am gewaehlten Patch. */
 export function metaPulseVelocityPath(setNumber: number, bucketLabel: string, w: MetaPulseVelocityWindow): string {
-  return `tft/meta-pulse/velocity/set${setNumber}/all__${bucketLabel}__${w.mode}_a${w.anchorDay}_d${w.effDays}_s${w.effShift}.json`;
+  return `tft/meta-pulse/velocity/set${setNumber}/all__${bucketLabel}__${w.mode}_a${w.anchorDay}_d${w.effDays}_s${w.effShift}${w.fassung === 2 ? '_f2' : ''}.json`;
 }
 
 export interface MetaPulseVelocityRow {
@@ -1550,6 +1595,8 @@ export interface MetaPulseVelocitySnapshot {
   anchorDay: string;
   effDays: number;
   effShift: number;
+  /** 2 = Tage mit Katalog-Fassung 2 gezaehlt (MetaPulseVelocityWindow.fassung); fehlt = 1 oder klassisch. */
+  fassung?: 2;
   rows: MetaPulseVelocityRow[];
 }
 
@@ -1573,6 +1620,7 @@ export function isValidMetaPulseVelocity(snap: unknown, want: {
   const w = want.window;
   if (w.mode !== 'window' || s.mode !== w.mode || s.anchorDay !== w.anchorDay
     || Number(s.effDays) !== w.effDays || Number(s.effShift) !== w.effShift) return false;
+  if ((s.fassung === 2) !== (w.fassung === 2)) return false;
   const age = want.now - Date.parse(String(s.generatedAt));
   return Number.isFinite(age) && age >= -5 * 60 * 1000 && age <= META_PULSE_VELOCITY_MAX_AGE_MS;
 }

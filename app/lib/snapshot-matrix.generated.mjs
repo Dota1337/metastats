@@ -708,6 +708,13 @@ export function precomputedEntryUsable(e, o) {
         return false;
     return Number(e.min_games) <= o.requestedMinGames;
 }
+/** Katalog-Tage der Fassung 2 bzw. 1 eines Patches. */
+export function compV2Days(d) {
+    return Math.max(0, Number(d.marked2) || 0);
+}
+export function compV1Days(d) {
+    return Math.max(0, d.marked - compV2Days(d));
+}
 // Klassische Tage eines Patches, der spaeter Katalog-Tage bekam, liefen mit
 // Mindestspielen 3 je Zeile statt 8 (crawl-allranks-all-regions.mjs
 // --min-comp-games); ~10 % ihrer Spiele lagen in Zeilen unter 8 und verzerrten
@@ -723,10 +730,13 @@ function compHasClassic(d) {
  * Vergleich. Haben beide Seiten Katalog-Tage, zaehlen beide nur diese. Sonst,
  * wenn beide klassische Tage haben, zaehlen beide nur die klassischen (Plan
  * 29.10.2026: ein gemischter Patch vergleicht so seine Starttage mit dem rein
- * klassischen Vorpatch). Sonst keiner.
+ * klassischen Vorpatch). Sonst keiner. Katalog-Tage nur in derselben Fassung:
+ * erst Fassung 2, dann Fassung 1 (Plan P3, Z1).
  */
 export function compDeltaAssign(current, previous) {
-    if (current.marked > 0 && previous.marked > 0)
+    if (compV2Days(current) > 0 && compV2Days(previous) > 0)
+        return 'catalog2';
+    if (compV1Days(current) > 0 && compV1Days(previous) > 0)
         return 'catalog';
     if (compHasClassic(current) && compHasClassic(previous))
         return 'classic';
@@ -770,18 +780,30 @@ export function compMinRowGames(assign, days) {
  * Fassungen, die die Box fuer die Comp-Datei eines Patches rechnet: mit
  * Katalog-Tagen die Katalog-Fassung, bei gemischten Patches zusaetzlich die
  * klassische (Vergleich mit einem rein klassischen Vorpatch), sonst klassisch.
+ * Je Katalog-Fassung mit Tagen eine eigene Datei (Fassung 2 zuerst).
  */
 export function compFileAssigns(days) {
     if (days.marked <= 0)
         return ['classic'];
-    return days.classic > 0 ? ['catalog', 'classic'] : ['catalog'];
+    const out = [];
+    if (compV2Days(days) > 0)
+        out.push('catalog2');
+    if (compV1Days(days) > 0)
+        out.push('catalog');
+    if (days.classic > 0)
+        out.push('classic');
+    return out;
+}
+/** Katalog-Tage, die eine Datei dieser Zaehlart kennen muss (compMarkedBehind). */
+function compAssignDays(assign, days) {
+    return assign === 'catalog2' ? compV2Days(days) : assign === 'catalog' ? compV1Days(days) : days.marked;
 }
 /** Stand, den eine Comp-Datei dieser Zaehlart tragen muss (Felder der Pruefung unten). */
 export function compFileWant(assign, days) {
     const minRowGames = compMinRowGames(assign, days);
     return {
         assign,
-        markedDays: days.marked,
+        markedDays: compAssignDays(assign, days),
         ...(minRowGames != null ? { classicDays: days.classic, minRowGames } : {}),
     };
 }
@@ -790,6 +812,11 @@ export function compFileWant(assign, days) {
 // Katalog-Tage war „alle Tage“ genau das). Katalog-Dateien muessen mindestens
 // so viele Katalog-Tage kennen wie die Anfrage, sonst sind sie hinter dem
 // Stand (der Marker kommt nach den Spielzahlen).
+// Unterordner der Comp-Dateien je Zaehlart: klassisch oben, Katalog-Fassung 1
+// in catalog/, Fassung 2 in catalog2/ (eine Datei je Fassung, A3 architect).
+function compAssignFolder(assign) {
+    return assign === 'catalog' ? 'catalog/' : assign === 'catalog2' ? 'catalog2/' : '';
+}
 function compAssignMatches(s, want) {
     return (s.assign ?? 'classic') === (want.assign ?? 'classic');
 }
@@ -850,7 +877,7 @@ function withinRunningGrace(s, wantLastDay, now, graceMs) {
     return Number.isFinite(lag) && lag <= 1;
 }
 export function metaPulseDiffPath(patch, bucketLabel, assign = 'classic') {
-    return `tft/meta-pulse/diff/${patch}/${assign === 'catalog' ? 'catalog/' : ''}all__${bucketLabel}.json`;
+    return `tft/meta-pulse/diff/${patch}/${compAssignFolder(assign)}all__${bucketLabel}.json`;
 }
 export function isValidMetaPulseDiff(snap, want) {
     if (!snap || typeof snap !== 'object')
@@ -919,7 +946,7 @@ export const PATCH_DIFF_MIN_GAMES = 50;
 // klassische Zaehlart behaelt die Grenze — ab 1 waeren es ueber 4.600 Cluster je
 // Tag, PostgREST liefert hoechstens 1000 Zeilen.
 export function compDiffMinGames(assign) {
-    return assign === 'catalog' ? 1 : PATCH_DIFF_MIN_GAMES;
+    return assign === 'catalog' || assign === 'catalog2' ? 1 : PATCH_DIFF_MIN_GAMES;
 }
 export const PATCH_DIFF_MAX_AGE_MS = 36 * 60 * 60 * 1000;
 export const PATCH_DIFF_CLOSED_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
@@ -948,7 +975,7 @@ export const PATCH_DIFF_CORE_BUCKETS = ['all', 'diamond', 'master_plus', 'grandm
 // Comp-Dateien in Katalog-Zaehlart liegen eine Ebene tiefer: dieselbe Datei
 // dient als „jetzt“ eines Vergleichs und als Vorpatch des naechsten.
 export function patchDiffPath(patch, entity, bucketLabel, assign = 'classic') {
-    return `tft/patch-diff/${patch}/${entity}/${entity === 'comp' && assign === 'catalog' ? 'catalog/' : ''}all__${bucketLabel}.json`;
+    return `tft/patch-diff/${patch}/${entity}/${entity === 'comp' ? compAssignFolder(assign) : ''}all__${bucketLabel}.json`;
 }
 // RPC-Zeilen → eine Zeile je Schluessel, bei Traits je Schluessel und Stufe.
 // Teilnehmer = Gesamtzahl der ersten Zeile.
@@ -1088,13 +1115,14 @@ export function risingDayTypes(rows, regions) {
         let m = byDay.get(day);
         if (!m)
             byDay.set(day, (m = new Map()));
-        m.set(r.region, (m.get(r.region) ?? false) || !!r.marked);
+        const kind = r.marked ? (Number(r.rules) === 2 ? 2 : 1) : 0;
+        m.set(r.region, Math.max(m.get(r.region) ?? 0, kind));
     }
     const out = new Map();
     for (const [day, m] of byDay) {
-        const vals = [...m.values()];
-        const k = vals.filter(Boolean).length;
-        out.set(day, k === 0 ? 'classic' : k === vals.length ? 'catalog' : 'mixed');
+        const kinds = new Set(m.values());
+        const only = kinds.size === 1 ? [...kinds][0] : null;
+        out.set(day, only === 0 ? 'classic' : only === 1 ? 'catalog' : only === 2 ? 'catalog2' : 'mixed');
     }
     return out;
 }
@@ -1131,7 +1159,7 @@ export function metaPulseRisingWindow(o) {
         return none(NaN);
     const floorNum = dayNum(o.firstFullDay);
     const anchorType = o.dayTypes ? o.dayTypes.get(dayIso(anchorNum)) : undefined;
-    if (o.dayTypes && anchorType !== 'catalog' && anchorType !== 'classic')
+    if (o.dayTypes && anchorType !== 'catalog' && anchorType !== 'catalog2' && anchorType !== 'classic')
         return none(anchorNum);
     let available = 0;
     for (let d = anchorNum; available < 2 * META_PULSE_RISING_MAX_DAYS; d--) {
@@ -1150,6 +1178,7 @@ export function metaPulseRisingWindow(o) {
         anchorOffsetDays: Math.max(0, o.todayNum - anchorNum),
         anchorDay: dayIso(anchorNum),
         availableDays: available,
+        ...(anchorType === 'catalog2' ? { fassung: 2 } : {}),
     };
 }
 // Letzter Tag, fuer den alle Regionen ihre Tageszahlen haben. Quelle:
@@ -1189,7 +1218,7 @@ settleMs = META_PULSE_COMPLETE_SETTLE_MS) {
 }
 /** Je Set, nicht je Patch: das Fenster haengt nicht am gewaehlten Patch. */
 export function metaPulseVelocityPath(setNumber, bucketLabel, w) {
-    return `tft/meta-pulse/velocity/set${setNumber}/all__${bucketLabel}__${w.mode}_a${w.anchorDay}_d${w.effDays}_s${w.effShift}.json`;
+    return `tft/meta-pulse/velocity/set${setNumber}/all__${bucketLabel}__${w.mode}_a${w.anchorDay}_d${w.effDays}_s${w.effShift}${w.fassung === 2 ? '_f2' : ''}.json`;
 }
 // Gueltig je Fenster: Anker, Laenge und Zaehlart stecken im Fenster (ein neuer
 // Tag oder eine nachgezaehlte Zaehlart ergibt einen anderen Pfad). Keine
@@ -1210,6 +1239,8 @@ export function isValidMetaPulseVelocity(snap, want) {
     const w = want.window;
     if (w.mode !== 'window' || s.mode !== w.mode || s.anchorDay !== w.anchorDay
         || Number(s.effDays) !== w.effDays || Number(s.effShift) !== w.effShift)
+        return false;
+    if ((s.fassung === 2) !== (w.fassung === 2))
         return false;
     const age = want.now - Date.parse(String(s.generatedAt));
     return Number.isFinite(age) && age >= -5 * 60 * 1000 && age <= META_PULSE_VELOCITY_MAX_AGE_MS;

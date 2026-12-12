@@ -207,3 +207,13 @@ test('catalogIdOf / catalogIdOnBase: Grund-Stand mit Zuordnung erkannt, nichts a
   assert.equal(catalogIdOnBase(null, '19.1b:abc'), false);
   assert.equal(catalogIdOnBase(undefined, '19.1b:abc'), false);
 });
+
+test('Kennung je Fassung: Fassung 1 unveraendert, andere mit Kennzeichen (Plan P3)', async () => {
+  const { catalogBasePart, catalogIdFassung } = await import('./tft-comp-merge.mjs');
+  assert.equal(catalogBasePart('19.1', 'abc', 1), '19.1:abc');
+  assert.equal(catalogBasePart('19.1', 'abc', null), '19.1:abc');
+  assert.equal(catalogBasePart('19.1', 'abc', 2), '19.1:f2-abc');
+  assert.equal(catalogIdFassung('19.1:abc,19.1b:def|m3-x'), 1);
+  assert.equal(catalogIdFassung('19.1:f2-abc,19.1b:f2-def'), 2);
+  assert.equal(catalogIdFassung(null), 1);
+});

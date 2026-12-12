@@ -949,7 +949,7 @@ export function dedupeRank(families: CompFamily[]): Map<string, number> {
  * nur eine Teil-Comp des Vorpatches.
  */
 export function compDeltaKeysOf(f: Pick<CompFamily, 'familyKey' | 'memberKeys' | 'partKeys'>, assign?: CompAssign): string[] {
-  return assign === 'catalog'
+  return assign === 'catalog' || assign === 'catalog2'
     ? (f.partKeys ?? [f.familyKey])
     : [...new Set([...(f.memberKeys ?? [f.familyKey]), ...(f.partKeys ?? [])])];
 }

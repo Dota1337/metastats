@@ -194,11 +194,17 @@ async function main() {
   const daysBySet = new Map();
   const daysOf = async (set, patch) => {
     if (!daysBySet.has(set)) {
+      // select *: marked2_days (Fassung-2-Tage) gibt es erst ab Migration 0134,
+      // davor fehlt die Spalte und zaehlt als 0.
       daysBySet.set(set, await pool.query(
-        'select patch, marked_days, region_days from get_tft_comp_marked_days($1::int, $2::text[])', [set, regions],
+        'select * from get_tft_comp_marked_days($1::int, $2::text[])', [set, regions],
       ).then(r => new Map(r.rows.map(x => {
         const marked = Number(x.marked_days) || 0;
-        return [String(x.patch), { marked, classic: Math.max(0, (Number(x.region_days) || 0) - marked) }];
+        return [String(x.patch), {
+          marked,
+          classic: Math.max(0, (Number(x.region_days) || 0) - marked),
+          marked2: Number(x.marked2_days) || 0,
+        }];
       })))
         .catch((e) => { log(`Katalog-Tage fuer Set ${set} nicht lesbar: ${e.message}`); return null; }));
     }
@@ -464,17 +470,19 @@ async function main() {
     try {
       const from = isoDay(new Date(Date.now() - META_PULSE_RISING_LOOKBACK_DAYS * DAY_MS));
       const { rows: metaRows } = await pool.query(
-        `select region, day::text as day, min(finished_at) as finished_at, bool_or(catalog_id is not null) as marked
-           from tft_daily_crawl_meta
-          where set_number = $1 and region = any($2::text[]) and day >= $3::date
-          group by region, day`,
+        `select m.region, m.day::text as day, min(m.finished_at) as finished_at, bool_or(m.catalog_id is not null) as marked,
+                max(c.rules_version) as rules
+           from tft_daily_crawl_meta m
+           left join tft_comp_catalog c on c.catalog_id = m.catalog_id
+          where m.set_number = $1 and m.region = any($2::text[]) and m.day >= $3::date
+          group by m.region, m.day`,
         [setNumber, regions, from],
       );
       completeDay = metaPulseCompleteDay(
         metaRows.map(r => ({ region: r.region, day: r.day, finished_at: r.finished_at ? new Date(r.finished_at).toISOString() : null })),
         regions, Date.now(),
       );
-      dayTypes = risingDayTypes(metaRows.map(r => ({ region: r.region, day: r.day, marked: r.marked })), regions);
+      dayTypes = risingDayTypes(metaRows.map(r => ({ region: r.region, day: r.day, marked: r.marked, rules: r.rules == null ? null : Number(r.rules) })), regions);
     } catch (e) {
       failed++;
       log(`FEHLER Velocity: Tages-Eingang nicht lesbar: ${e.message}`);
@@ -538,6 +546,7 @@ async function main() {
             anchorDay: w.anchorDay,
             effDays: w.effDays,
             effShift: w.effShift,
+            ...(w.fassung === 2 ? { fassung: 2 } : {}),
             rows: rows.map(r => ({
               cluster_key: r.cluster_key,
               games_now: Number(r.games_now),

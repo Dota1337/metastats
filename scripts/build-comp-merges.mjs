@@ -70,6 +70,18 @@ async function main() {
     const window = [...new Set(days)].sort().slice(-MAX_DAYS);
     if (window.length === 0) { console.log(`[comp-merge] ${family}: keine Tage`); return; }
 
+    // Katalog-Fassung 2 legt beim Bau selbst zusammen; die Seite liest 0109 dann
+    // nicht (Resolver, Plan P3). Ein Tag des Fensters mit Fassung 2 → nichts schreiben.
+    const v2 = await client.query(
+      `select count(distinct m.day)::int as n
+         from public.tft_daily_crawl_meta m
+         join public.tft_comp_catalog c on c.catalog_id = m.catalog_id
+        where m.set_number = $1 and m.day = any($2::date[]) and c.rules_version <> 1`, [set, window]);
+    if (Number(v2.rows[0]?.n) > 0) {
+      console.log(`[comp-merge] ${family}: ${v2.rows[0].n} Tage mit Katalog-Fassung 2 — keine Zusammenlegung`);
+      return;
+    }
+
     const version = await store.latestVersion(set, { family, beforeDay: window[window.length - 1], inclusive: true })
       ?? await store.latestVersion(set, { beforeDay: window[window.length - 1], inclusive: true });
     if (!version) { console.log(`[comp-merge] ${family}: kein Katalog`); return; }

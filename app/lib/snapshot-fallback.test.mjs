@@ -140,3 +140,10 @@ test('pickCompFallback: Haltezeit = strengster Grund, Kopfwert = wichtigster fue
   assert.deepEqual(pickCompFallback(['irgendwas']), { header: 'irgendwas', hold: 'degraded' });
   assert.deepEqual(pickCompFallback(['irgendwas', 'no-outcome']), { header: 'no-outcome', hold: 'degraded' });
 });
+
+test('Netz: gleicher Comp-Name in anderer Katalog-Fassung → kein Treffer (Umschalttag, Plan P3)', () => {
+  const v2 = { ...base, catalog: { ...CAT, id: '19.1c:f2-ccc' } };
+  assert.equal(detailNetPayload(stand(), v2), null, 'Stand Fassung 1, Anfrage Fassung 2');
+  assert.ok(detailNetPayload(stand({ catalogId: '19.1c:f2-ddd' }), v2), 'beide Fassung 2');
+  assert.equal(detailNetPayload(stand({ catalogId: '19.1c:f2-ddd' }), base), null, 'Stand Fassung 2, Anfrage Fassung 1');
+});

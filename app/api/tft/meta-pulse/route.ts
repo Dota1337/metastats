@@ -9,7 +9,7 @@ import {
 import { cachedJson, maybeRedirectByPatchAlias } from '../../../lib/api-cache';
 import { CURRENT_SET } from '../../../lib/current-set';
 import { loadMetaPulseDiff, loadMetaPulseVelocity } from '../../../lib/meta-pulse-diff-snapshot';
-import { compMarkedDays, NO_COMP_DAYS } from '../../../lib/comp-assign-server';
+import { compAssignReadable, compMarkedDays, NO_COMP_DAYS } from '../../../lib/comp-assign-server';
 import { PATCH_DELTA_MIN_GAMES } from '../../../lib/tft-patch-delta';
 import {
   compDeltaSides,
@@ -116,8 +116,12 @@ export async function GET(request: NextRequest) {
     const setRows = crawlMeta ? crawlMeta.filter(r => Number(r.set_number) === risingSet) : null;
     const completeDay = setRows ? metaPulseCompleteDay(setRows, filters.regions, Date.now()) : null;
     // Ohne Tages-Eingang keine Aussage zur Zaehlart → leere Map = kein Vergleich.
+    // Notschalter Fassung 1 (compAssignReadable): Fassung-2-Tage gelten als
+    // gemischt → kein Rising statt Zahlen nach den Comps der anderen Fassung.
     const dayTypes = setRows
-      ? risingDayTypes(setRows.map(r => ({ region: r.region, day: r.day, marked: r.catalog_id != null })), filters.regions)
+      ? new Map([...risingDayTypes(setRows.map(r => ({
+        region: r.region, day: r.day, marked: r.catalog_id != null, rules: r.tft_comp_catalog?.rules_version ?? null,
+      })), filters.regions)].map(([d, t]) => [d, compAssignReadable(t) ? t : 'mixed' as const]))
       : new Map();
     // Erster voller Set-Tag: Tag nach dem spaetesten Starttag einer Region im
     // aeltesten Patch der Liste (am Set-19-Start 8 Regionen am 01.12., 7 am 02.12.).
@@ -146,7 +150,8 @@ export async function GET(request: NextRequest) {
     const marked = sel ? await compMarkedDays(Number(setNumber), filters.regions) : null;
     if (sel && !marked) degraded = true;
     const daysOf = (patch: string | null | undefined) => (patch ? marked?.get(patch) ?? NO_COMP_DAYS : NO_COMP_DAYS);
-    const compSides = marked && sel && previousPatch ? compDeltaSides(marked, sel.patch, previousPatch) : null;
+    const sidesAll = marked && sel && previousPatch ? compDeltaSides(marked, sel.patch, previousPatch) : null;
+    const compSides = sidesAll && compAssignReadable(sidesAll.assign) ? sidesAll : null;
     const compAssign = compSides?.assign ?? null;
     const diffRows = async (p: typeof sel | undefined): Promise<CompStatsRow[]> => {
       if (!p || !compAssign) return [];

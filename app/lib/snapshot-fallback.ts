@@ -16,6 +16,7 @@ import { lookupSnapshot, type LookupOptions } from './snapshot-lookup';
 import { addDays, DETAIL_MIN_GAMES, NET_MAX_AGE_DAYS, type SnapshotEndpoint } from './snapshot-matrix';
 import { familyPayloadFor, type DetailCatalog } from './comp-detail-snapshot';
 import { familyKeyForMerge } from './tft-comp-family-merge';
+import { catalogIdFassung } from './tft-comp-merge.mjs';
 
 export const FALLBACK_HEADER = 'x-metastats-fallback';
 
@@ -114,7 +115,9 @@ export function detailNetPayload(payload: unknown, opts: Pick<DetailNetOptions, 
   if (typeof pe !== 'string' || pe < addDays(opts.endDay, -DETAIL_NET_MAX_AGE_DAYS) || pe > addDays(opts.endDay, 1)) return null;
   const catalogId = typeof comp.catalogId === 'string' && comp.catalogId ? comp.catalogId : null;
   if (opts.catalog) {
-    if (!catalogId || comp.compKey !== opts.catalog.compKey) return null;
+    // Gleicher Name, andere Katalog-Fassung (Umschalttag, Plan P3): andere Comp.
+    if (!catalogId || comp.compKey !== opts.catalog.compKey
+      || catalogIdFassung(catalogId) !== catalogIdFassung(opts.catalog.id)) return null;
     return familyPayloadFor(payload, opts.slug, { id: catalogId, compKey: opts.catalog.compKey });
   }
   if (opts.catalogFailed && catalogId) {

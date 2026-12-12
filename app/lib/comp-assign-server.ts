@@ -21,15 +21,30 @@ export function compMarkedDays(set: number, regions: ReadonlyArray<string>): Pro
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < hit.ttl) return hit.value;
   const entry = { at: Date.now(), ttl: TTL_MS, value: null as unknown as Promise<Map<string, CompPatchDays> | null> };
-  entry.value = callRpc<{ patch: string; marked_days: number; region_days: number }[]>('get_tft_comp_marked_days', { p_set: set, p_regions: [...regions] })
+  // marked2_days (Tage der Katalog-Fassung 2) liefert die Funktion erst ab
+  // Migration 0134; fehlt die Spalte, zaehlt sie als 0.
+  entry.value = callRpc<{ patch: string; marked_days: number; region_days: number; marked2_days?: number }[]>('get_tft_comp_marked_days', { p_set: set, p_regions: [...regions] })
     .then(rows => new Map((Array.isArray(rows) ? rows : []).map(r => {
       const marked = Number(r.marked_days) || 0;
-      return [String(r.patch), { marked, classic: Math.max(0, (Number(r.region_days) || 0) - marked) }];
+      return [String(r.patch), {
+        marked,
+        classic: Math.max(0, (Number(r.region_days) || 0) - marked),
+        marked2: Number(r.marked2_days) || 0,
+      }];
     })))
     .catch(() => { entry.ttl = ERROR_TTL_MS; return null; });
   cache.set(key, entry);
   if (cache.size > 64) cache.delete(cache.keys().next().value as string);
   return entry.value;
+}
+
+/**
+ * Notschalter COMP_CATALOG_READ_FASSUNG=1 zeigt die Comps der Fassung 1. Vergleiche
+ * und Rising in Fassung 2 sind nach deren Comps gebaut und passten nicht dazu —
+ * dann lieber kein Vergleich als Pfeile an der falschen Comp (Plan P3).
+ */
+export function compAssignReadable(assign: CompAssign | 'mixed' | null | undefined): boolean {
+  return !(assign === 'catalog2' && process.env.COMP_CATALOG_READ_FASSUNG === '1');
 }
 
 /** Ein Patch, den eine Vergleichs-Seite liest, mit seinen Tagen. */
@@ -58,7 +73,7 @@ export async function compAssignForPair(
   const days = await compMarkedDays(set, regions);
   if (!days) return null;
   const sides = compDeltaSides(days, current, previous);
-  if (!sides) return { assign: null, current: [], previous: [] };
+  if (!sides || !compAssignReadable(sides.assign)) return { assign: null, current: [], previous: [] };
   const withDays = (list: string[]) => list.map(patch => ({ patch, days: days.get(patch) ?? NO_COMP_DAYS }));
   return { assign: sides.assign, current: withDays(sides.current), previous: withDays(sides.previous) };
 }

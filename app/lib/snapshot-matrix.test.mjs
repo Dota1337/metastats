@@ -1017,3 +1017,60 @@ test('schwere Comp-Fenster: eine Regel fuer Route und Vorab-Rechnung', () => {
   assert.equal(isHeavyCompWindow('master_plus', 7), false);
   assert.equal(DETAIL_NET_MAX_AGE_DAYS, NET_MAX_AGE_DAYS, 'eine Zahl fuer Detail- und Listen-Netz');
 });
+
+// --- Katalog-Fassung 2 als eigene Zaehlart (Plan P3, Z1, 12.12.2026) ---------
+const d2 = (marked, classic, marked2) => ({ marked, classic, marked2 });
+
+test('Fassung 2: Vergleich nur in derselben Fassung, sonst klassisch oder keiner', () => {
+  assert.equal(compDeltaAssign(d2(10, 0, 10), d2(14, 0, 14)), 'catalog2');
+  assert.equal(compDeltaAssign(d2(10, 0, 0), d2(14, 0, 0)), 'catalog', 'ohne Fassung 2 wie bisher');
+  assert.equal(compDeltaAssign(d2(10, 0, 10), d2(14, 0, 0)), null, 'Fassung 2 gegen Fassung 1 ist kein Vergleich');
+  assert.equal(compDeltaAssign(d2(10, 4, 10), d2(14, 6, 0)), 'classic', 'gemeinsame klassische Tage');
+  assert.equal(compDeltaAssign(d2(10, 0, 4), d2(14, 0, 0)), 'catalog', 'Fassung-1-Tage beider Seiten');
+  assert.equal(compDeltaAssign({ marked: 10, classic: 0 }, { marked: 14, classic: 0 }), 'catalog', 'ohne marked2 (vor 0134)');
+});
+
+test('Fassung 2: Dateien je Fassung, Tage je Fassung, eigener Ordner', () => {
+  assert.deepEqual(compFileAssigns(d2(12, 0, 12)), ['catalog2']);
+  assert.deepEqual(compFileAssigns(d2(12, 0, 8)), ['catalog2', 'catalog']);
+  assert.deepEqual(compFileAssigns(d2(12, 3, 8)), ['catalog2', 'catalog', 'classic']);
+  assert.deepEqual(compFileAssigns(d2(12, 0, 0)), ['catalog']);
+  assert.deepEqual(compFileWant('catalog2', d2(12, 0, 8)), { assign: 'catalog2', markedDays: 8 });
+  assert.deepEqual(compFileWant('catalog', d2(12, 0, 8)), { assign: 'catalog', markedDays: 4 });
+  assert.deepEqual(compFileWant('catalog', d2(12, 0, 0)), { assign: 'catalog', markedDays: 12 }, 'wie vor 0134');
+  assert.equal(metaPulseDiffPath('19.1', 'all', 'catalog2'), 'tft/meta-pulse/diff/19.1/catalog2/all__all.json');
+  assert.equal(metaPulseDiffPath('19.1', 'all', 'catalog'), 'tft/meta-pulse/diff/19.1/catalog/all__all.json');
+  assert.equal(patchDiffPath('19.1', 'comp', 'all', 'catalog2'), 'tft/patch-diff/19.1/comp/catalog2/all__all.json');
+  assert.equal(patchDiffPath('19.1', 'unit', 'all', 'catalog2'), 'tft/patch-diff/19.1/unit/all__all.json');
+});
+
+test('Fassung 2: eine Fassung-1-Datei gilt nicht fuer eine Fassung-2-Anfrage', () => {
+  const want = { ...MP_WANT, assign: 'catalog2', markedDays: 8 };
+  assert.equal(isValidMetaPulseDiff({ ...MP_SNAP, assign: 'catalog', markedDays: 8 }, want), false);
+  assert.equal(isValidMetaPulseDiff({ ...MP_SNAP, assign: 'catalog2', markedDays: 8 }, want), true);
+  assert.equal(isValidMetaPulseDiff({ ...MP_SNAP, assign: 'catalog2', markedDays: 6 }, want), false, 'hinter dem Stand');
+});
+
+test('Fassung 2: Rising-Tage, -Fenster, -Pfad und -Pruefung', () => {
+  const rows = [
+    { region: 'kr', day: '2026-12-05', marked: true, rules: 2 }, { region: 'euw1', day: '2026-12-05', marked: true, rules: 2 },
+    { region: 'kr', day: '2026-12-04', marked: true, rules: 2 }, { region: 'euw1', day: '2026-12-04', marked: true, rules: 1 },
+    { region: 'kr', day: '2026-12-03', marked: true }, { region: 'euw1', day: '2026-12-03', marked: true, rules: 1 },
+  ];
+  const t = risingDayTypes(rows, ['kr', 'euw1']);
+  assert.equal(t.get('2026-12-05'), 'catalog2');
+  assert.equal(t.get('2026-12-04'), 'mixed', 'Fassung 1 und 2 am selben Tag');
+  assert.equal(t.get('2026-12-03'), 'catalog', 'rules fehlt = Fassung 1');
+  const types = new Map(Object.entries({ '2026-12-02': 'catalog', '2026-12-03': 'catalog2', '2026-12-04': 'catalog2', '2026-12-05': 'catalog2' }));
+  const w = rWin({ dayTypes: types, requestedDays: 7 });
+  assert.equal(w.mode, 'window');
+  assert.equal(w.availableDays, 3, 'der Fassung-1-Tag beendet die Reihe');
+  assert.equal(w.fassung, 2);
+  assert.match(metaPulseVelocityPath(19, 'master_plus', w), /_f2\.json$/);
+  assert.equal(rWin().fassung, undefined, 'Fassung 1 ohne Zusatz');
+  assert.doesNotMatch(metaPulseVelocityPath(19, 'master_plus', rWin()), /_f2/);
+  const w2Want = { ...V_WANT, window: { ...V_WANT.window, fassung: 2 } };
+  assert.equal(isValidMetaPulseVelocity(V_SNAP, w2Want), false, 'alte Datei derselben Tage gilt nach dem Nachzaehlen nicht');
+  assert.equal(isValidMetaPulseVelocity({ ...V_SNAP, fassung: 2 }, w2Want), true);
+  assert.equal(isValidMetaPulseVelocity({ ...V_SNAP, fassung: 2 }, V_WANT), false);
+});

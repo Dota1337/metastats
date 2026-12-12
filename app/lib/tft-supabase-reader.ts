@@ -654,17 +654,25 @@ export async function getCrawlMetaDays(
 // eines Sets ab fromDay samt Katalog-Kennung. 17 Tage × 15 Regionen × ~7 Raenge
 // liegen ueber dem 1.000-Zeilen-Deckel von PostgREST → seitenweise, stabil
 // sortiert. Fehler wirft, der Aufrufer faellt auf „kein Vergleich" zurueck.
+export interface CrawlMetaCatalogCols {
+  set_number: number;
+  catalog_id: string | number | null;
+  /** Eingebettet ueber catalog_id; null an klassischen Tagen. */
+  tft_comp_catalog?: { rules_version: number | null } | null;
+}
 export async function getCrawlMetaRisingRows(
   regions: ReadonlyArray<string>,
   setNumber: number,
   fromDay: string,
   timeoutMs = 3000,
-): Promise<Array<CrawlMetaDayRow & { set_number: number; catalog_id: string | number | null }>> {
+): Promise<Array<CrawlMetaDayRow & CrawlMetaCatalogCols>> {
   if (!SUPA_URL || !SUPA_KEY) throw new Error('Supabase env vars missing');
   const PAGE = 1000;
   const page = async (i: number) => {
     const qs = new URLSearchParams({
-      select: 'region,day,finished_at,set_number,catalog_id',
+      // Fassung des Katalogs je Zeile ueber den Fremdschluessel (0101): Rising
+      // vergleicht nur Tage derselben Fassung (risingDayTypes, Plan P3).
+      select: 'region,day,finished_at,set_number,catalog_id,tft_comp_catalog(rules_version)',
       day: `gte.${fromDay}`,
       set_number: `eq.${setNumber}`,
       region: `in.(${regions.join(',')})`,
@@ -678,7 +686,7 @@ export async function getCrawlMetaRisingRows(
       cache: 'no-store',
     });
     if (!res.ok) throw new Error(`crawl_meta HTTP ${res.status}`);
-    return (await res.json()) as Array<CrawlMetaDayRow & { set_number: number; catalog_id: string | number | null }>;
+    return (await res.json()) as Array<CrawlMetaDayRow & CrawlMetaCatalogCols>;
   };
   // Drei Seiten parallel reichen heute (~1.800 Zeilen); laeuft die letzte voll, weiter der Reihe nach.
   const pages = await Promise.all([0, 1, 2].map(page));

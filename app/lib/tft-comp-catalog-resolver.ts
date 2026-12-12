@@ -28,7 +28,7 @@ import { loadManifestWindow, type ManifestWindow } from './snapshot-lookup';
 import { compTraitFamilyKey, parseFamilyKey } from './tft-cluster';
 import { foldHeroComps, isHeroComp, mergedAliasMap, type CatalogComp, type Catalog } from './tft-comp-catalog.mjs';
 import { compReadableEnabled, readableForKey, type CompNameTable } from './tft-comp-path';
-import { applyMerges, catalogIdOf, catalogIdOnBase, mergeRowsForWindow, mergeTargets, noMerges } from './tft-comp-merge.mjs';
+import { applyMerges, catalogBasePart, catalogIdOf, catalogIdOnBase, mergeRowsForWindow, mergeTargets, noMerges } from './tft-comp-merge.mjs';
 
 export interface CompCatalogView {
   /** Kennung des Stands (Kataloge im Fenster + Zuordnung), fuer Vorrat und Antworten. */
@@ -229,6 +229,21 @@ export function compHeroReadEnabled(): boolean {
   return process.env.COMP_HERO_READ !== '0';
 }
 
+/**
+ * Notschalter COMP_CATALOG_READ_FASSUNG=1: die Seite liest nur Katalog-Fassung 1.
+ * Ohne Schalter waehlt get_tft_comp_catalog_window die Fassung aus den Daten
+ * (Katalog des neuesten gezaehlten Tags im Fenster, Migration 0134). Erst nach
+ * 0134 setzen — die Funktion davor kennt p_rules_version nicht.
+ */
+export function compCatalogReadFassung(): 1 | null {
+  return process.env.COMP_CATALOG_READ_FASSUNG === '1' ? 1 : null;
+}
+
+/** Fassung einer Katalog-Sicht: die hoechste ihrer Zeilen (fehlt = 1). Nur bei 1 gilt 0109. */
+export function catalogRowsFassung(rows: ReadonlyArray<{ rules_version?: number | null }>): number {
+  return rows.reduce((m, r) => Math.max(m, Number(r.rules_version ?? 1) || 1), 1);
+}
+
 // 18.4 < 18.5 < 18.5b < 18.10 — aelteste zuerst, der neuere gewinnt.
 export function comparePatchLabels(a: string, b: string): number {
   const pa = /^(\d+)\.(\d+)([a-z]?)$/.exec(a);
@@ -263,8 +278,16 @@ async function loadView(
       console.error('[comp-catalog] Zuordnung nicht lesbar, Comps getrennt:', (err as Error)?.message ?? err);
       return null;
     });
-  const rows = await callRpc<CatalogRow[]>('get_tft_comp_catalog_window',
-    { p_set: set, p_start: start, p_end: end, p_patches: patches }, 8000);
+  const forced = compCatalogReadFassung();
+  const args = { p_set: set, p_start: start, p_end: end, p_patches: patches };
+  const rows = await (forced
+    ? callRpc<CatalogRow[]>('get_tft_comp_catalog_window', { ...args, p_rules_version: forced }, 8000).catch((err: unknown) => {
+      // Vor 0134 und nach seinem Rueckweg kennt die Funktion p_rules_version
+      // nicht (PGRST202) — sie liest dort ohnehin nur Fassung 1.
+      if (!/HTTP 404|PGRST202/.test(String((err as Error)?.message ?? err))) throw err;
+      return callRpc<CatalogRow[]>('get_tft_comp_catalog_window', args, 8000);
+    })
+    : callRpc<CatalogRow[]>('get_tft_comp_catalog_window', args, 8000));
   if (!Array.isArray(rows) || rows.length === 0) return null;
   // Ohne Katalog steht ein Patch nur, wenn das Set gar keinen hat → klassisch.
   if (rows.some(r => r.catalog_id == null)) return null;
@@ -280,14 +303,18 @@ async function loadView(
   }
   const comps = new Map<string, CatalogComp>();
   for (const cat of catalogs) for (const c of cat.comps) comps.set(c.key, c);
-  const baseId = sorted.map(r => `${r.patch}:${r.hash}`).join(',');
+  // hash ist hier nie null (catalog_id gesetzt); `${null}` = 'null' wie bisher.
+  const baseId = sorted.map(r => catalogBasePart(r.patch, String(r.hash), r.rules_version)).join(',');
   // Helden-Comps (User 06.12.2026): eigene Comps, nie zusammengelegt.
   // Notschalter COMP_HERO_READ=0 legt sie in eine Comp ihres Traits zurueck.
   const baseLookup = compHeroReadEnabled() ? mergedAliasMap(catalogs) : foldHeroComps(mergedAliasMap(catalogs), comps);
   const heroKeys = new Set([...comps.values()].filter(isHeroComp).map(c => c.key));
   // Comps zusammenlegen (0109): hier, damit Liste, Detail, Duelle und Vorrat
   // dieselbe Zuordnung sehen. Fehler → Comps getrennt, die Seite bleibt stehen.
-  const mergeRead_ = await mergeRead;
+  // Katalog-Fassung 2 legt schon beim Bau zusammen (eine Comp je typischem
+  // Brett): die Zuordnung 0109 gilt nur fuer Fassung 1 (Plan P3, architect).
+  const fassung1 = catalogRowsFassung(sorted) === 1;
+  const mergeRead_ = fassung1 ? await mergeRead : { rows: [] as MergeRow[], ageMs: null };
   const mergeRows = mergeRead_?.rows ?? null;
   const mergeFailed = mergeRead_ === null;
   const windowFamilies = [...new Set(sorted.map(r => r.patch.replace(/[a-z]$/, '')))];
@@ -318,7 +345,7 @@ async function compCatalogFor(set: number, start: string, end: string, patches: 
   const fromManifest = !fresh && compMergeReadEnabled() && compMergeManifestEnabled()
     ? manifestMergeRows(await loadManifestWindow().catch(() => null), set)
     : null;
-  const key = `${set}|${start}|${end}|${patches ? patches.join(',') : '*'}|${fromManifest ? `m:${fromManifest.hash}` : 'db'}`;
+  const key = `${set}|${start}|${end}|${patches ? patches.join(',') : '*'}|${fromManifest ? `m:${fromManifest.hash}` : 'db'}|f:${compCatalogReadFassung() ?? '-'}`;
   return catalogViews(key, () => loadView(set, start, end, patches, fresh, fromManifest?.rows ?? null), fresh);
 }
 

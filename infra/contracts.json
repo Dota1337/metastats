@@ -104,6 +104,7 @@
       "setColumn": "set_number",
       "minRows": 1,
       "setStartQuietDays": 14,
+      "onlyCatalogFassung1": true,
       "note": "Migration 0109 (31.10.2026): Comp → Grund-Comp je Patch-Familie, geschrieben von scripts/build-comp-merges.mjs vor jedem Publisher-Lauf. Fehlen Zeilen fuers laufende Set, zerfallen Linien wie Riftbeast wieder in mehrere Comps mit falschem Durchschnitt, ohne dass etwas abstuerzt."
     },
     {

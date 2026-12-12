@@ -33,6 +33,24 @@ export function setAxisQueries(c, set) {
 }
 
 /**
+ * Neuester Katalog-Tag aus crawl_meta-Zeilen mit eingebettetem
+ * tft_comp_catalog(rules_version) und seine hoechste Fassung (fehlt = 1);
+ * null ohne Zeilen. Wie die Datenbank (0134): bei gleichem Tag gewinnt die hoehere.
+ * @param {{ day: string, tft_comp_catalog?: { rules_version?: number|null }|null }[]} rows
+ * @returns {{ day: string, fassung: number } | null}
+ */
+export function newestCatalogFassung(rows) {
+  let head = null;
+  for (const x of rows || []) {
+    const day = String(x.day).slice(0, 10);
+    const fassung = Number(x.tft_comp_catalog?.rules_version ?? 1) || 1;
+    if (!head || day > head.day) head = { day, fassung };
+    else if (day === head.day && fassung > head.fassung) head.fassung = fassung;
+  }
+  return head;
+}
+
+/**
  * Set-Achsen-Vertrag: traegt die Tabelle ueberhaupt eine Set-Spalte, ist sie
  * vollstaendig gefuellt, und stehen dort Zeilen des laufenden Sets?
  *
@@ -51,6 +69,20 @@ export async function checkSetAxis(c, r) {
   const set = readCurrentSet();
   if (set == null) return r('error', 'public/tft-set.json fehlt oder hat keine Set-Nummer');
   if (c.backend === 'hetzner' && !isOnBox()) return r('skipped', 'nur auf der Hetzner-Box pruefbar');
+
+  // `onlyCatalogFassung1` (comp-merge/set-axis): Zusammenlegungen (0109) gibt es
+  // nur zu Katalog-Fassung 1. Zaehlt der neueste Katalog-Tag des Sets mit
+  // Fassung 2, fehlen sie zu Recht (Plan P3, 12.12.2026).
+  if (c.onlyCatalogFassung1 && c.backend === 'supabase') {
+    // Neueste Katalog-Zeilen (ein Tag ≈ 150 Zeilen), hoechste Fassung des neuesten Tags.
+    const rows = await (await supaGet(
+      `tft_daily_crawl_meta?select=day,tft_comp_catalog(rules_version)&set_number=eq.${set}&catalog_id=not.is.null&order=day.desc&limit=300`,
+    )).json();
+    const head = newestCatalogFassung(rows);
+    if (head && head.fassung !== 1) {
+      return r('skipped', `Set ${set} zaehlt am ${head.day} mit Katalog-Fassung ${head.fassung} — ohne Zusammenlegung`);
+    }
+  }
 
   const col = c.setColumn || 'set_number';
   const minRows = c.minRows ?? 1;

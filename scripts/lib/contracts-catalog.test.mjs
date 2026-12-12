@@ -98,3 +98,14 @@ test('Register: comp-catalog-days schaut 3 Tage zurueck und laeuft am Ende des N
   const driver = readFileSync(new URL('../crawl-allranks-all-regions.mjs', import.meta.url), 'utf8');
   assert.match(driver, /'daily-crawl\/comp-catalog-days',\s*\]\)\.catch/);
 });
+
+test('comp-catalog-days: Tag in anderer Fassung als der Sammler = gelb, gleiche Fassung gruen', () => {
+  const rows = (rv) => meta(['euw1', 'kr'], 74).map(m => ({ ...m, rules_version: rv }));
+  const perfect = new Map([['euw1', 5], ['kr', 5]]);
+  const off = evaluateCompCatalogDays({ day: DAY, metaRows: rows(1), perfectByRegion: perfect, fassung: 2 });
+  assert.equal(off.status, 'warn');
+  assert.match(off.detail, /Fassung 1 gezaehlt, der Sammler steht auf Fassung 2/);
+  assert.equal(evaluateCompCatalogDays({ day: DAY, metaRows: rows(2), perfectByRegion: perfect, fassung: 2 }).status, 'ok');
+  assert.equal(evaluateCompCatalogDays({ day: DAY, metaRows: rows(null), perfectByRegion: perfect, fassung: 1 }).status, 'ok', 'fehlt = Fassung 1');
+  assert.equal(evaluateCompCatalogDays({ day: DAY, metaRows: rows(2), perfectByRegion: perfect }).status, 'ok', 'ohne Sammler-Env keine Pruefung');
+});

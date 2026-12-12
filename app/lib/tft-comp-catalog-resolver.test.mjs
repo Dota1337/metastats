@@ -228,3 +228,20 @@ test('manifestMergeRows: Standard-Frische ist die 50-h-Regel des Endtags', () =>
   assert.equal(manifestMergeRows(old, 19), null);
   assert.deepEqual(manifestMergeRows(fresh, 19)?.hash, 'h1');
 });
+
+test('Fassung der Sicht und Notschalter COMP_CATALOG_READ_FASSUNG (Plan P3)', async () => {
+  const { catalogRowsFassung, compCatalogReadFassung } = await import('./tft-comp-catalog-resolver.ts');
+  assert.equal(catalogRowsFassung([{ rules_version: 1 }, { rules_version: null }, {}]), 1, 'nur Fassung 1 → Zusammenlegung gilt');
+  assert.equal(catalogRowsFassung([{ rules_version: 1 }, { rules_version: 2 }]), 2, 'eine Zeile Fassung 2 → keine Zusammenlegung');
+  const old = process.env.COMP_CATALOG_READ_FASSUNG;
+  try {
+    delete process.env.COMP_CATALOG_READ_FASSUNG;
+    assert.equal(compCatalogReadFassung(), null, 'ohne Schalter: Fassung aus den Daten');
+    process.env.COMP_CATALOG_READ_FASSUNG = '1';
+    assert.equal(compCatalogReadFassung(), 1);
+    process.env.COMP_CATALOG_READ_FASSUNG = '2';
+    assert.equal(compCatalogReadFassung(), null, 'nur =1 erzwingt');
+  } finally {
+    if (old === undefined) delete process.env.COMP_CATALOG_READ_FASSUNG; else process.env.COMP_CATALOG_READ_FASSUNG = old;
+  }
+});

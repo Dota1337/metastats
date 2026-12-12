@@ -317,3 +317,25 @@ export const catalogIdOf = (base, stamp) => (stamp ? `${base}|${stamp}` : base);
  * @returns {boolean}
  */
 export const catalogIdOnBase = (full, base) => typeof full === 'string' && full.startsWith(`${base}|m`);
+
+/**
+ * Teil des Grund-Stands je Patch: `<patch>:<hash>`; eine andere Katalog-Fassung
+ * als 1 steht davor (`<patch>:f2-<hash>`), Fassung 1 bleibt wie bisher. So
+ * erkennt ein Vorrats-Netz einen Stand der anderen Fassung (Plan P3, F3).
+ * @param {string} patch
+ * @param {string} hash
+ * @param {number | null | undefined} rulesVersion
+ * @returns {string}
+ */
+export const catalogBasePart = (patch, hash, rulesVersion) =>
+  `${patch}:${rulesVersion != null && Number(rulesVersion) !== 1 ? `f${Number(rulesVersion)}-` : ''}${hash}`;
+
+/**
+ * Katalog-Fassung einer Sicht-Kennung (catalogBasePart); ohne Kennzeichen 1.
+ * @param {unknown} id
+ * @returns {number}
+ */
+export const catalogIdFassung = (id) => {
+  const m = typeof id === 'string' ? /:f(\d+)-/.exec(id) : null;
+  return m ? Number(m[1]) : 1;
+};

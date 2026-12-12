@@ -46,7 +46,9 @@ async function side(
   }
   const index = buildPatchDeltaIndex(entity, pair, body);
   if (!index) return { pair };
-  if (entity === 'comp') return { pair, assign: index.assign ?? 'classic', sums: compDeltaFamilySums(index) };
+  // 'catalog2' (Katalog-Fassung 2) heisst fuer die App dasselbe wie 'catalog':
+  // je Katalog-Comp summieren (dkc). Die ausgelieferten Apps kennen nur diese zwei.
+  if (entity === 'comp') return { pair, assign: index.assign === 'catalog2' ? 'catalog' : index.assign ?? 'classic', sums: compDeltaFamilySums(index) };
   // Nur Zeilen mit Wert oder NEU; fehlt ein Schluessel, zeigt die App „—".
   const rows: Record<string, [number | null, 0 | 1]> = {};
   for (const k of new Set([...index.now.keys(), ...index.prev.keys()])) {

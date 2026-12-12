@@ -230,6 +230,18 @@
       ]
     },
     {
+      "name": "COMP_CATALOG_READ_FASSUNG",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "=1 (Notfall, wenn die Sicht der Katalog-Fassung 2 kaputt ist): Comp-Liste und Comp-Detailseite lesen die Comps der Fassung 1; Comps, die es nur in Fassung 2 gibt, fehlen dann, Vergleiche und Rising ueber Fassung-2-Tage bleiben leer. Ohne Schalter waehlt die Datenbank die Fassung aus den gezaehlten Tagen (Migration 0134). Der eigentliche Rueckweg ist Nachzaehlen mit Fassung 1 (recount-comp-day.mjs).",
+      "eingefuehrt": "2026-12-12",
+      "pruefen_ab": "2027-02-10",
+      "gruppe": "comp-katalog",
+      "memory": [
+        "reference_tft_comp_catalog"
+      ]
+    },
+    {
       "name": "COMP_HERO_COLLECT",
       "art": "opt-in",
       "dauer": "laeuft-ab",

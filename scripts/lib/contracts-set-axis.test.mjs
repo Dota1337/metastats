@@ -37,3 +37,14 @@ test('contracts.json: Marktwert-Set-Achse prueft je Region', () => {
   assert.equal(c.byRegion, true);
   assert.equal(c.type, 'set-axis');
 });
+
+test('newestCatalogFassung: neuester Tag, bei gleichem Tag die hoehere Fassung (Plan P3)', async () => {
+  const { newestCatalogFassung } = await import('./contracts/set-axis.mjs');
+  assert.equal(newestCatalogFassung([]), null);
+  assert.deepEqual(newestCatalogFassung([
+    { day: '2026-12-10', tft_comp_catalog: { rules_version: 1 } },
+    { day: '2026-12-11', tft_comp_catalog: { rules_version: 1 } },
+    { day: '2026-12-11', tft_comp_catalog: { rules_version: 2 } },
+  ]), { day: '2026-12-11', fassung: 2 });
+  assert.deepEqual(newestCatalogFassung([{ day: '2026-12-11', tft_comp_catalog: null }]), { day: '2026-12-11', fassung: 1 });
+});

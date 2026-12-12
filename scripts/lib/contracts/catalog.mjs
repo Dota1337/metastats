@@ -25,7 +25,7 @@ import { supaCount, supaGet, supaMaxDate } from './supabase.mjs';
  *   expected?: { patch: string, priorDays: number } | null }} o
  * @returns {{ status: 'ok'|'warn'|'broken'|'skipped', detail: string }}
  */
-export function evaluateCompCatalogDays({ day, metaRows, perfectByRegion, expected = null }) {
+export function evaluateCompCatalogDays({ day, metaRows, perfectByRegion, expected = null, fassung = null }) {
   if (!day) return { status: 'skipped', detail: 'kein Crawl-Tag im laufenden Set' };
   // crawl_meta hat je Region×Tag eine Zeile je Rang; die Datenbank wertet
   // bool_or aus (get_tft_comp_marked_days), hier genauso.
@@ -52,6 +52,16 @@ export function evaluateCompCatalogDays({ day, metaRows, perfectByRegion, expect
   const ids = [...new Set(metaRows.filter(m => m.catalog_id != null).map(m => String(m.catalog_id)))].sort();
   if (ids.length > 1) {
     return { status: 'broken', detail: `${day} mit ${ids.length} Katalogen gezaehlt (${ids.join(', ')}) — mit scripts/recount-comp-day.mjs nachzaehlen` };
+  }
+  // Andere Fassung als der Sammler (COMP_CATALOG_FASSUNG, Plan P3): nach dem
+  // Umschalten nicht nachgezaehlt — die Seite liest den Tag in der alten Fassung.
+  // Gelb, weil der Tag in sich stimmig ist. rules_version fehlt = Fassung 1.
+  if (fassung != null) {
+    const other = [...new Set(metaRows.filter(m => m.catalog_id != null).map(m => Number(m.rules_version ?? 1)))]
+      .filter(v => v !== fassung).sort();
+    if (other.length > 0) {
+      return { status: 'warn', detail: `${day} mit Katalog-Fassung ${other.join('/')} gezaehlt, der Sammler steht auf Fassung ${fassung} — mit scripts/recount-comp-day.mjs nachzaehlen` };
+    }
   }
   return { status: 'ok', detail: `${day} Katalog-Tag: ${marked.length} Regionen markiert, Perfekt-Zaehler in allen` };
 }
@@ -80,9 +90,14 @@ export async function checkCompCatalogDays(c, r) {
   // Die letzten N Tage aus einer Abfrage (Tag × Region × Rang ≈ 150 Zeilen je Tag).
   const lookback = Math.max(1, Number(c.lookbackDays ?? 3));
   const from = new Date(Date.parse(`${newest}T00:00:00Z`) - (lookback - 1) * 86_400_000).toISOString().slice(0, 10);
-  const rows = await (await supaGet(
-    `tft_daily_crawl_meta?select=day,region,catalog_id,patch&set_number=eq.${set}&day=gte.${from}&day=lte.${newest}&limit=5000`,
-  )).json();
+  const rows = (await (await supaGet(
+    `tft_daily_crawl_meta?select=day,region,catalog_id,patch,tft_comp_catalog(rules_version)&set_number=eq.${set}&day=gte.${from}&day=lte.${newest}&limit=5000`,
+  )).json()).map(({ tft_comp_catalog: cat, ...m }) => ({ ...m, rules_version: cat?.rules_version ?? null }));
+  // Fassung nur pruefen, wo die Env des Sammlers anliegt (einer der
+  // Katalog-Schalter gesetzt; die Box setzt COMP_CATALOG_COLLECT_FROM_PATCH) —
+  // anderswo hiesse eine fehlende Env „Fassung 1“.
+  const collectorEnv = process.env.COMP_CATALOG_COLLECT != null || process.env.COMP_CATALOG_COLLECT_FROM_PATCH != null;
+  const fassung = collectorEnv ? catalogFassung(process.env).rulesVersion : null;
   const byDay = new Map();
   for (const m of rows) {
     const d = String(m.day).slice(0, 10);
@@ -106,7 +121,7 @@ export async function checkCompCatalogDays(c, r) {
       for (const rg of marked) perfectByRegion.set(rg, 1);
     }
     const expected = marked.length === 0 ? await catalogDayExpected(set, day, metaRows) : null;
-    days.push({ day, metaRows, perfectByRegion, expected });
+    days.push({ day, metaRows, perfectByRegion, expected, fassung });
   }
   const res = evaluateCompCatalogWindow(days);
   return r(res.status, res.detail);

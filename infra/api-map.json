@@ -11,7 +11,7 @@
     "tables": 49,
     "rpcs": 44,
     "files": 15,
-    "edges": 496,
+    "edges": 499,
     "unused": 2,
     "unresolved": 1
   },
@@ -4601,6 +4601,11 @@
     },
     {
       "from": "fn:get_tft_comp_marked_days",
+      "to": "db:tft_comp_catalog",
+      "kind": "reads"
+    },
+    {
+      "from": "fn:get_tft_comp_marked_days",
       "to": "db:tft_daily_crawl_meta",
       "kind": "reads"
     },
@@ -4651,6 +4656,11 @@
     },
     {
       "from": "fn:get_tft_comp_stats_for_diff",
+      "to": "db:tft_comp_catalog",
+      "kind": "reads"
+    },
+    {
+      "from": "fn:get_tft_comp_stats_for_diff",
       "to": "db:tft_daily_comp_stats",
       "kind": "reads"
     },
@@ -4667,6 +4677,11 @@
     {
       "from": "fn:get_tft_comp_totals",
       "to": "db:tft_daily_comp_stats",
+      "kind": "reads"
+    },
+    {
+      "from": "fn:get_tft_comp_velocity",
+      "to": "db:tft_comp_catalog",
       "kind": "reads"
     },
     {

@@ -6,12 +6,12 @@
     "belegen laesst, steht in `unresolved` statt als geratene Kante im Graphen."
   ],
   "counts": {
-    "routes": 91,
+    "routes": 92,
     "groups": 28,
     "tables": 49,
     "rpcs": 44,
     "files": 15,
-    "edges": 499,
+    "edges": 505,
     "unused": 2,
     "unresolved": 1
   },
@@ -41,6 +41,10 @@
       "count": 3
     },
     {
+      "name": "tournaments",
+      "count": 3
+    },
+    {
       "name": "account",
       "count": 2
     },
@@ -66,10 +70,6 @@
     },
     {
       "name": "tft/positions",
-      "count": 2
-    },
-    {
-      "name": "tournaments",
       "count": 2
     },
     {
@@ -1632,6 +1632,23 @@
       "used": true,
       "usedBy": [
         "app/components/SideDrawer.tsx",
+        "app/ligen/LigenClient.tsx"
+      ]
+    },
+    {
+      "id": "api:/api/tournaments/calendar",
+      "kind": "route",
+      "label": "/api/tournaments/calendar",
+      "group": "tournaments",
+      "file": "app/api/tournaments/calendar/route.ts",
+      "via": [
+        "app/lib/current-set.ts",
+        "app/lib/meta-pulse-diff-snapshot.ts",
+        "app/lib/snapshot-lookup.ts",
+        "app/lib/tft-set-state-server.ts"
+      ],
+      "used": true,
+      "usedBy": [
         "app/ligen/LigenClient.tsx"
       ]
     },
@@ -4487,6 +4504,36 @@
     },
     {
       "from": "api:/api/tournaments",
+      "to": "fn:tft_set_rank_observe",
+      "kind": "calls"
+    },
+    {
+      "from": "api:/api/tournaments/calendar",
+      "to": "blob:manifest",
+      "kind": "fetches"
+    },
+    {
+      "from": "api:/api/tournaments/calendar",
+      "to": "db:tft_player_set_rank",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tournaments/calendar",
+      "to": "db:tft_set_region_state",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tournaments/calendar",
+      "to": "ext:lolesports",
+      "kind": "fetches"
+    },
+    {
+      "from": "api:/api/tournaments/calendar",
+      "to": "file:tft-set.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tournaments/calendar",
       "to": "fn:tft_set_rank_observe",
       "kind": "calls"
     },

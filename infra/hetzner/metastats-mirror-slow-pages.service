@@ -1,5 +1,5 @@
 [Unit]
-Description=metastats Route-Spiegel /marktwert, /tft/tournaments, /lol (Kennzahlen) als Blob-Datei
+Description=metastats Route-Spiegel /marktwert, /tft/tournaments, /lol (Kennzahlen), /ligen (Kalender 12 Monate) als Blob-Datei
 Wants=network-online.target
 After=network-online.target
 # Gestartet von metastats-mirror-slow-pages.timer alle 3 h (Soft-404-Plan
@@ -7,12 +7,13 @@ After=network-online.target
 
 [Service]
 # Keine Riot-Anfragen, keine DB-Verbindung: ruft die oeffentlichen Routen
-# (Publisher-Kopfzeile) und schreibt mirror/lolMarktwert|tftTournaments|lolHome/
+# (Publisher-Kopfzeile) und schreibt mirror/lolMarktwert|tftTournaments|lolHome|tournamentsCalendar/
 # in den Blob.
 Type=oneshot
 WorkingDirectory=/opt/metastats-crawler
 EnvironmentFile=/etc/metastats-crawler/env
-# Erwartet unter 1 min (3 Abrufe, LoL-Marktwert live bis ~5 s).
+# Erwartet unter 1 min (4 Abrufe, LoL-Marktwert live bis ~5 s, Kalender
+# kalt 2-6 s mit 85 Riot-Abrufen auf Vercel-Seite).
 TimeoutStartSec=10min
 ExecStart=/usr/bin/node scripts/publish-route-mirrors.mjs --group=slow-pages
 StandardOutput=journal

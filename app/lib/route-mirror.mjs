@@ -107,6 +107,13 @@ export const ROUTE_MIRRORS = Object.freeze({
     group: 'slow-pages', api: '/api/homepage-stats', maxAgeMs: 8 * 24 * HOUR, tftSet: false,
     params: {},
   },
+  // LoL-Kalender ueber 12 Monate (Liga + Startzeit), /ligen laedt ihn beim
+  // ersten Zurueckblaettern (12.12.2026). Vergangene Spiele aendern sich kaum.
+  // Letzter der Gruppe: ein Fehlschlag haelt die Dateien davor nicht auf.
+  tournamentsCalendar: {
+    group: 'slow-pages', api: '/api/tournaments/calendar', maxAgeMs: 26 * HOUR, tftSet: false,
+    params: {},
+  },
   // LoL-Rangliste (Riot, Dev-Key laeuft taeglich ab): alle 30 min und nach
   // jedem Key-Wechsel (refresh-riot-key.mjs). NUR die Seite liest diese Datei
   // (bis 26 h alt, frischt im Browser still nach) — /api/leaderboard bleibt
@@ -161,6 +168,7 @@ export function routeMirrorVariants(name, activeRegions) {
     case 'lolMarktwert':
     case 'tftTournaments':
     case 'lolHome':
+    case 'tournamentsCalendar':
       return [{}];
     default:
       throw new Error(`unbekannter Spiegel: ${name}`);
@@ -244,6 +252,8 @@ const BODY_OK = {
   tftTournaments: b => Array.isArray(b.tournaments) && b.tournaments.length > 0,
   lolHome: b => isObj(b.stats) && b.stats.totalTeams > 0 && b.stats.totalProPlayers > 0
     && Array.isArray(b.topChampions),
+  tournamentsCalendar: b => Array.isArray(b.events) && b.events.length > 0
+    && typeof b.coveredFrom === 'string' && Number.isFinite(Date.parse(b.coveredFrom)),
   // Nur echte Riot-Liste mit Namen: ohne Namen waere die Rangliste unbrauchbar
   // und blieb bis zu 26 h stehen.
   lolLeaderboard: (b, q) => b.source === 'riot' && Array.isArray(b.entries) && b.entries.length > 0

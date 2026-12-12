@@ -541,6 +541,17 @@
       "note": "Route-Spiegel Kennzahlen der LoL-Startseite (/api/homepage-stats) alle 3 h, scripts/publish-route-mirrors.mjs --group=slow-pages. Datei gilt 8 Tage; Startdaten von /lol. Rot heisst: Route rechnet live. Rot: journalctl -u metastats-mirror-slow-pages."
     },
     {
+      "id": "mirror/tournamentsCalendar/index-frische",
+      "owner": "metastats-mirror-slow-pages.service",
+      "type": "endpoint",
+      "url": "https://unyv1wum3kbegjer.public.blob.vercel-storage.com/mirror/tournamentsCalendar/index.json",
+      "dateField": "builtAt",
+      "entriesField": "entries",
+      "minEntries": 1,
+      "maxAgeDays": 0.5,
+      "note": "Route-Spiegel LoL-Kalender ueber 12 Monate (/api/tournaments/calendar, Liga + Startzeit; /ligen laedt ihn beim ersten Zurueckblaettern) alle 3 h, scripts/publish-route-mirrors.mjs --group=slow-pages. Datei gilt 26 h. Rot heisst: Route holt live je Liga bei lolesports (kalt 2-6 s). Rot: journalctl -u metastats-mirror-slow-pages."
+    },
+    {
       "id": "mirror/lolLeaderboard/index-frische",
       "owner": "metastats-mirror-lol-leaderboard.service",
       "type": "endpoint",

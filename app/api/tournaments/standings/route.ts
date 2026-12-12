@@ -6,7 +6,8 @@ import { isSnapshotPublisher } from '../../../lib/snapshot-lookup';
 import { readRouteMirror, withSnapshotHeader } from '../../../lib/route-mirror-read';
 import {
   pickLeagueTournaments, standingsMatchIds, assignLeagueMatches,
-  needsOlderPage, needsNewerPage, parseStandingsV3, type LolTournamentRef, type StandingEntry,
+  needsOlderPage, needsNewerPage, parseStandingsV3, standingsCompletedMatches,
+  type LolTournamentRef, type StandingEntry,
 } from '../../../lib/lol-league-schedule';
 
 const API = 'https://esports-api.lolesports.com/persisted/gw/';
@@ -205,24 +206,36 @@ async function getLeagueDetail(leagueSlug: string) {
 
     // Riots Spiel-Liste je Turnier (getStandings v1): ordnet Spiele genau zu,
     // auch bei ueberlappenden Turnieren. Leer → Zeitfenster als Rueckfall.
-    const matchIds = (t: LolTournamentRef | null) => (t
-      ? lolesportsJson(`${API}getStandings?hl=en-US&tournamentId=${t.id}`, budget)
-        .then(standingsMatchIds)
-        .catch(fail(null))
+    const matchList = (t: LolTournamentRef | null): Promise<unknown> => (t
+      ? lolesportsJson(`${API}getStandings?hl=en-US&tournamentId=${t.id}`, budget).catch(fail(null))
       : Promise.resolve(null));
 
     // Stufe 2: Tabelle, Spiel-Listen und Blaettern parallel.
-    const [standings, currentIds, nextIds, older, newer] = await Promise.all([
+    const [standings, currentList, nextList, older, newer] = await Promise.all([
       current
         ? lolesportsJson(`${API}getStandingsV3?hl=en-US&tournamentId=${current.id}`, budget)
           .then(parseStandingsV3)
           .catch(fail([] as StandingEntry[]))
         : Promise.resolve([] as StandingEntry[]),
-      matchIds(current),
-      matchIds(next),
+      matchList(current),
+      matchList(next),
       walk('older', schedule0?.pages?.older),
       walk('newer', schedule0?.pages?.newer),
     ]);
+    const currentIds = standingsMatchIds(currentList);
+    const nextIds = standingsMatchIds(nextList);
+
+    // Eingestellte Ligen (lcl 2022, wqs/duelo_de_reyes 2023): Riot liefert
+    // keinen Spielplan mehr, nur noch die Spiel-Liste des Turniers ohne Uhrzeit.
+    // Nur wenn die erste Spielplan-Seite fehlerfrei UND ganz leer kam — sonst
+    // saehe ein Riot-Aussetzer wie eine tote Liga aus. Eigenes Feld statt
+    // `startTime: null`: alte offene Tabs zeigten sonst 01.01.1970.
+    const scheduleGone = !!schedule0 && (schedule0.events ?? []).length === 0
+      && !schedule0.pages?.older && !schedule0.pages?.newer;
+    const startYear = current ? Number(String(current.startDate || '').slice(0, 4)) : NaN;
+    const archivedResults = scheduleGone && Number.isInteger(startYear)
+      ? standingsCompletedMatches(currentList).map((m) => ({ year: startYear, ...m }))
+      : [];
 
     const matches = assignLeagueMatches([...older, ...events0, ...newer], {
       current, next, currentIds, nextIds, nowMs: now,
@@ -245,6 +258,7 @@ async function getLeagueDetail(leagueSlug: string) {
       nextTournament: tournamentInfo(next),
       standings,
       matches,
+      archivedResults,
     };
 
     // Leere Tabelle oder leere Liste ist ausserhalb der Saison legitim (Liga

@@ -84,6 +84,50 @@ export function standingsMatchIds(standingsV1: unknown): Set<string> | null {
   return ids.size > 0 ? ids : null;
 }
 
+/** Gespieltes Spiel aus Riots Spiel-Liste je Turnier — ohne Uhrzeit. */
+export interface ArchivedMatch {
+  blockName: string;
+  teams: { name?: string; code?: string; image?: string; outcome: string | null; gameWins: number }[];
+}
+
+/**
+ * Gespielte Spiele aus Riots Spiel-Liste je Turnier (getStandings v1), in
+ * Riots Reihenfolge. Nur fuer eingestellte Ligen, deren Spielplan Riot nicht
+ * mehr ausliefert (lcl 2022, wqs/duelo_de_reyes 2023): die Liste hat keine
+ * Uhrzeit, deshalb zeigt die Seite nur das Jahr. Ungespielte und haengende
+ * Spiele (tft_esports: seit 2024 „inProgress") bleiben draussen.
+ */
+export function standingsCompletedMatches(standingsV1: unknown): ArchivedMatch[] {
+  const out: ArchivedMatch[] = [];
+  const entries = (standingsV1 as { data?: { standings?: unknown[] } })?.data?.standings;
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    for (const stage of (entry as { stages?: unknown[] })?.stages ?? []) {
+      const stageName = (stage as { name?: unknown })?.name;
+      for (const section of (stage as { sections?: unknown[] })?.sections ?? []) {
+        const sectionName = (section as { name?: unknown })?.name;
+        for (const raw of (section as { matches?: unknown[] })?.matches ?? []) {
+          const m = raw as { state?: unknown; teams?: unknown[] };
+          if (m?.state !== 'completed' || !Array.isArray(m.teams) || m.teams.length !== 2) continue;
+          out.push({
+            blockName: String(sectionName || stageName || ''),
+            teams: m.teams.map((t) => {
+              const team = t as { name?: string; code?: string; image?: string; result?: { outcome?: string | null; gameWins?: number } };
+              return {
+                name: team?.name,
+                code: team?.code,
+                image: team?.image,
+                outcome: team?.result?.outcome || null,
+                gameWins: Number(team?.result?.gameWins) || 0,
+              };
+            }),
+          });
+        }
+      }
+    }
+  }
+  return out;
+}
+
 export interface AssignInput {
   current: LolTournamentRef | null;
   next: LolTournamentRef | null;
@@ -310,11 +354,80 @@ export function dateFromDayKey(key: string): Date {
 /** Ziel des Knopfs „Naechster Spieltag": der erste Spieltag nach dem
  *  sichtbaren Zeitraum [fromKey, toKey] — nur wenn darin kein Spiel liegt.
  *  null = kein Knopf. */
-export function nextMatchDayKey(dayKeys: Iterable<string>, fromKey: string, toKey: string): string | null {
+export function nextMatchDayKey(
+  dayKeys: Iterable<string>, fromKey: string, toKey: string, coveredFromKey: string | null = null,
+): string | null {
+  // Vor der Abdeckung heisst „kein Spiel" nur „nicht geladen" — sonst sprang
+  // der Knopf ueber echte Spieltage hinweg (August 2026 → 03.09.).
+  if (coveredFromKey !== null && fromKey < coveredFromKey) return null;
   let next: string | null = null;
   for (const k of dayKeys) {
     if (k >= fromKey && k <= toKey) return null;
     if (k > toKey && (next === null || k < next)) next = k;
   }
   return next;
+}
+
+// ── Kalender ueber 12 Monate (/api/tournaments/calendar) ───────────────────
+
+/** Jahresliste des Kalenders: [Liga, Startzeit] je Spiel. */
+export type CalendarYearEvent = readonly [leagueSlug: string, startTime: string];
+
+/** Beginn der Jahresliste: Monatsanfang (UTC) vor `months` Monaten
+ *  (User 12.12.2026: „12 Monate rollierend", heute ab 01.12.2025). */
+export function calendarCoverStartMs(nowMs: number, months = 12): number {
+  const d = new Date(nowMs);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - months, 1);
+}
+
+/** Erster ganz abgedeckter Tag (Zeitzone des Besuchers) einer Liste, deren
+ *  aeltester Stand `fromMs` ist: der Tag danach — der Tag selbst ist an der
+ *  Seitengrenze angeschnitten (Hauptliste 03.09.2026: 8 von 13 Spielen). */
+export function firstFullDayKey(fromMs: number): string {
+  const d = new Date(fromMs);
+  return localDayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1));
+}
+
+/** Erster ganz abgedeckter Tag der Hauptliste (window=full); null = leer. */
+export function mainListFromKey(startTimes: Iterable<string>): string | null {
+  let min = Infinity;
+  for (const s of startTimes) {
+    const t = Date.parse(s);
+    if (t < min) min = t;
+  }
+  return Number.isFinite(min) ? firstFullDayKey(min) : null;
+}
+
+/** Ligen je Kalendertag: Hauptliste ganz, Jahresliste nur fuer Tage vor dem
+ *  ersten ganz abgedeckten Tag der Hauptliste (die ist frischer). Ohne
+ *  Hauptliste (Abruf gescheitert) die ganze Jahresliste. */
+export function calendarDayLeagues(
+  main: readonly { leagueSlug: string; startTime: string }[],
+  year: readonly CalendarYearEvent[] | null,
+  mainFromKey: string | null,
+): Record<string, Set<string>> {
+  const days: Record<string, Set<string>> = {};
+  const add = (slug: string, startTime: string) => {
+    const t = Date.parse(startTime);
+    if (!slug || !Number.isFinite(t)) return null;
+    const key = localDayKey(new Date(t));
+    (days[key] ??= new Set()).add(slug);
+    return key;
+  };
+  for (const e of main) add(e.leagueSlug, e.startTime);
+  for (const [slug, startTime] of year ?? []) {
+    const t = Date.parse(startTime);
+    if (!Number.isFinite(t)) continue;
+    if (mainFromKey !== null && localDayKey(new Date(t)) >= mainFromKey) continue;
+    add(slug, startTime);
+  }
+  return days;
+}
+
+/** Ab welchem Tag die Daten lueckenlos sind: Hauptliste und, wenn geladen,
+ *  Jahresliste zusammen. null = keine Grenze bekannt (wie vor dem Umbau). */
+export function calendarCoveredKey(mainFromKey: string | null, yearFromKey: string | null): string | null {
+  if (mainFromKey === null) return yearFromKey;
+  if (yearFromKey === null) return mainFromKey;
+  return yearFromKey < mainFromKey ? yearFromKey : mainFromKey;
 }

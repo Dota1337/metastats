@@ -30,10 +30,10 @@ test('Varianten: genau die Ansichten der Seiten', () => {
   // Startdaten der Uebersichtsseiten: Marktwert je Region, sonst eine Ansicht.
   assert.equal(routeMirrorVariants('tftMarktwert', ACTIVE_REGIONS).length, ACTIVE_REGIONS.length);
   assert.equal(routeMirrorVariants('tftMarktwertSparks', ACTIVE_REGIONS).length, ACTIVE_REGIONS.length);
-  for (const n of ['lolMarktwert', 'tftTournaments', 'lolHome']) assert.deepEqual(routeMirrorVariants(n, ACTIVE_REGIONS), [{}], n);
+  for (const n of ['lolMarktwert', 'tftTournaments', 'lolHome', 'tournamentsCalendar']) assert.deepEqual(routeMirrorVariants(n, ACTIVE_REGIONS), [{}], n);
   assert.deepEqual(routeMirrorVariants('lolLeaderboard', ACTIVE_REGIONS), [{ region: 'euw1', tier: 'CHALLENGER', page: '1' }]);
   assert.deepEqual(routeMirrorNames('mv-pages'), ['tftMarktwert', 'tftMarktwertSparks']);
-  assert.deepEqual(routeMirrorNames('slow-pages'), ['lolMarktwert', 'tftTournaments', 'lolHome']);
+  assert.deepEqual(routeMirrorNames('slow-pages'), ['lolMarktwert', 'tftTournaments', 'lolHome', 'tournamentsCalendar']);
   assert.deepEqual(routeMirrorNames('lol-leaderboard'), ['lolLeaderboard']);
   for (const g of ROUTE_MIRROR_GROUPS) assert.ok(routeMirrorNames(g).length > 0, g);
   for (const n of Object.keys(ROUTE_MIRRORS)) assert.ok(ROUTE_MIRROR_GROUPS.includes(ROUTE_MIRRORS[n].group), n);
@@ -155,6 +155,12 @@ test('Pruefung: Startdaten-Spiegel', () => {
   assert.equal(ok(lm, 'lolMarktwert', 'default'), true);
   assert.equal(ok({ ...lm, body: { ...lm.body, filter: { region: 'euw1', tier: 'all' } } }, 'lolMarktwert', 'default'), false);
   assert.equal(ok({ ...lm, body: { ...lm.body, tierStats: null } }, 'lolMarktwert', 'default'), false);
+
+  const tc = snap('tournamentsCalendar', 'default', { coveredFrom: '2025-11-30T00:00:00.000Z', events: [['lec', '2026-01-17T16:00:00Z']] });
+  assert.equal(ok(tc, 'tournamentsCalendar', 'default'), true);
+  assert.equal(ok({ ...tc, body: { ...tc.body, events: [] } }, 'tournamentsCalendar', 'default'), false);
+  assert.equal(ok({ ...tc, body: { ...tc.body, coveredFrom: 'kaputt' } }, 'tournamentsCalendar', 'default'), false);
+  assert.equal(ok({ ...tc, builtAt: ago(27 * 3600_000) }, 'tournamentsCalendar', 'default'), false);
 
   const tt = snap('tftTournaments', 'default', { tournaments: [{ slug: 'x' }] });
   assert.equal(ok(tt, 'tftTournaments', 'default'), true);

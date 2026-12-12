@@ -583,7 +583,7 @@
     {
       "name": "metastats-mirror-slow-pages.service",
       "kind": "service",
-      "description": "metastats Route-Spiegel /marktwert, /tft/tournaments, /lol (Kennzahlen) als Blob-Datei",
+      "description": "metastats Route-Spiegel /marktwert, /tft/tournaments, /lol (Kennzahlen), /ligen (Kalender 12 Monate) als Blob-Datei",
       "scripts": [
         "scripts/publish-route-mirrors.mjs"
       ]
@@ -2004,7 +2004,8 @@
     "metastats-mirror-slow-pages.service": [
       "mirror/lolMarktwert/index-frische",
       "mirror/tftTournaments/index-frische",
-      "mirror/lolHome/index-frische"
+      "mirror/lolHome/index-frische",
+      "mirror/tournamentsCalendar/index-frische"
     ],
     "metastats-mirror-lol-leaderboard.service": [
       "mirror/lolLeaderboard/index-frische"

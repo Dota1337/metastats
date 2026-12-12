@@ -4,6 +4,8 @@ import {
   pickLeagueTournaments, standingsMatchIds, assignLeagueMatches, matchGroup,
   needsOlderPage, needsNewerPage, localDayKey, dateFromDayKey, nextMatchDayKey,
   tournamentDayMs, STALE_UNSTARTED_MS, parseStandingsV3, standingGroups, distinctTeamCount, groupTinted,
+  standingsCompletedMatches, calendarCoverStartMs, firstFullDayKey, mainListFromKey, calendarDayLeagues,
+  calendarCoveredKey,
 } from './lol-league-schedule.ts';
 
 // ── Tabelle: Gruppen (echte Riot-Faelle, getStandingsV3 am 12.12.2026) ─────
@@ -261,4 +263,68 @@ test('Naechster Spieltag: nur bei leerem Zeitraum, erster Tag danach', () => {
   assert.equal(nextMatchDayKey(keys, '2026-12-01', '2026-12-31'), '2027-01-15'); // Monat
   assert.equal(nextMatchDayKey(keys, '2027-02-22', '2027-02-28'), null); // nichts danach
   assert.equal(nextMatchDayKey(keys, '2026-11-16', '2026-11-22'), '2027-01-15'); // leere Woche in der Vergangenheit
+});
+
+// ── Eingestellte Ligen: Ergebnisse aus Riots Spiel-Liste (getStandings v1) ──
+test('nur gespielte Spiele, Riots Reihenfolge, Abschnittsname (lcl/wqs/tft_esports)', () => {
+  const tm = (code, outcome, gameWins) => ({ name: code, code, image: 'i', result: { outcome, gameWins } });
+  const v1 = { data: { standings: [{ stages: [{ name: 'Regular Season', sections: [{ name: 'Regular Season', matches: [
+    { id: '1', state: 'completed', teams: [tm('CC', 'loss', 0), tm('BSGG', 'win', 1)] },
+    { id: '2', state: 'unstarted', teams: [tm('A', null, 0), tm('B', null, 0)] },
+    { id: '3', state: 'inProgress', teams: [tm('TFT', null, 0), tm('TFT', null, 0)] }, // tft_esports
+    { id: '4', state: 'completed', teams: [tm('SHFT', 'win', 3), tm('GGR', 'loss', 0)] },
+  ] }] }] }] } };
+  const out = standingsCompletedMatches(v1);
+  assert.deepEqual(out.map((m) => m.teams.map((t) => `${t.code}:${t.gameWins}`).join('-')), ['CC:0-BSGG:1', 'SHFT:3-GGR:0']);
+  assert.equal(out[0].blockName, 'Regular Season');
+  assert.deepEqual(out[1].teams[0], { name: 'SHFT', code: 'SHFT', image: 'i', outcome: 'win', gameWins: 3 });
+  assert.deepEqual(standingsCompletedMatches(null), []);
+  assert.deepEqual(standingsCompletedMatches({ data: {} }), []);
+});
+
+// ── Kalender ueber 12 Monate ───────────────────────────────────────────────
+test('Jahresliste beginnt am Monatsanfang vor 12 Monaten (UTC)', () => {
+  assert.equal(calendarCoverStartMs(Date.UTC(2026, 11, 12, 20)), Date.UTC(2025, 11, 1));
+  assert.equal(calendarCoverStartMs(Date.UTC(2027, 0, 15)), Date.UTC(2026, 0, 1)); // ganzes 2026 bleibt
+  assert.equal(calendarCoverStartMs(Date.UTC(2026, 2, 31)), Date.UTC(2025, 2, 1));
+});
+
+test('erster ganzer Tag = Tag nach dem angeschnittenen fruehesten Tag (lokal)', () => {
+  assert.equal(firstFullDayKey(new Date(2026, 8, 3, 17, 0).getTime()), '2026-09-04');
+  assert.equal(firstFullDayKey(new Date(2025, 11, 31, 23, 59).getTime()), '2026-01-01'); // Jahreswechsel
+  const first = new Date(2026, 8, 3, 17, 0).toISOString();
+  assert.equal(mainListFromKey([new Date(2026, 10, 14, 12).toISOString(), first]), '2026-09-04');
+  assert.equal(mainListFromKey([]), null);
+  assert.equal(mainListFromKey(['kaputt']), null);
+});
+
+test('Kalendertage: Jahresliste nur vor der Hauptliste, ohne Hauptliste ganz', () => {
+  const at = (m, d, h = 18) => new Date(2026, m, d, h).toISOString();
+  const main = [{ leagueSlug: 'lec', startTime: at(8, 3) }, { leagueSlug: 'lck', startTime: at(8, 5) }];
+  const year = [['lpl', at(7, 20)], ['lck', at(8, 3, 10)], ['lec', at(8, 5)], ['tsl', at(8, 4)], ['', at(7, 1)], ['x', 'kaputt']];
+  const mainFrom = mainListFromKey(main.map((e) => e.startTime)); // 2026-09-04
+  const days = calendarDayLeagues(main, year, mainFrom);
+  assert.deepEqual([...days['2026-08-20']], ['lpl']);
+  assert.deepEqual([...days['2026-09-03']].sort(), ['lck', 'lec']); // angeschnittener Tag aus beiden
+  assert.equal(days['2026-09-04'], undefined); // ab der Grenze nur die Hauptliste
+  assert.deepEqual([...days['2026-09-05']], ['lck']);
+  assert.equal(days['2026-08-01'], undefined); // Eintrag ohne Liga
+  const noMain = calendarDayLeagues([], year, null);
+  assert.deepEqual([...noMain['2026-09-04']], ['tsl']);
+});
+
+test('Abdeckung: frueheste der beiden Grenzen, unbekannt bleibt unbekannt', () => {
+  assert.equal(calendarCoveredKey('2026-09-04', null), '2026-09-04');
+  assert.equal(calendarCoveredKey('2026-09-04', '2025-12-01'), '2025-12-01');
+  assert.equal(calendarCoveredKey('2026-09-04', '2026-10-01'), '2026-09-04'); // Teil-Jahresliste
+  assert.equal(calendarCoveredKey(null, '2025-12-01'), '2025-12-01');
+  assert.equal(calendarCoveredKey(null, null), null);
+});
+
+test('Naechster Spieltag nur im abgedeckten Bereich (sonst Sprung ueber den August)', () => {
+  const keys = ['2026-08-20', '2026-09-03', '2027-01-15'];
+  assert.equal(nextMatchDayKey(keys, '2026-08-10', '2026-08-16', '2026-09-04'), null); // noch nicht geladen
+  assert.equal(nextMatchDayKey(keys, '2026-08-10', '2026-08-16', '2025-12-01'), '2026-08-20');
+  assert.equal(nextMatchDayKey(keys, '2026-12-07', '2026-12-13', '2026-09-04'), '2027-01-15');
+  assert.equal(nextMatchDayKey(keys, '2026-08-10', '2026-08-16'), '2026-08-20'); // ohne Grenze wie bisher
 });

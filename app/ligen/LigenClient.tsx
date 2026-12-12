@@ -8,7 +8,8 @@ import { useI18n, LOCALE_MAP } from '../lib/i18n';
 import { parseRegion } from '../lib/regions';
 import {
   localDayKey, dateFromDayKey, nextMatchDayKey, standingGroups, distinctTeamCount, groupTinted,
-  type LolMatchGroup, type StandingEntry,
+  mainListFromKey, calendarDayLeagues, calendarCoveredKey, firstFullDayKey,
+  type LolMatchGroup, type StandingEntry, type CalendarYearEvent,
 } from '../lib/lol-league-schedule';
 
 export interface LeagueInfo {
@@ -39,6 +40,18 @@ interface LeagueDetail {
     teams?: Team[];
     group?: LolMatchGroup;
   }[];
+  // Eingestellte Ligen: gespielte Spiele ohne Uhrzeit, nur mit Jahr (optional: alte Antworten).
+  archivedResults?: { year: number; blockName: string; teams: Team[] }[];
+}
+
+// Zeile der Spiel-Listen; startTime null = Ergebnis einer eingestellten Liga (nur Jahr).
+interface MatchView {
+  startTime: string | null;
+  year?: number;
+  state: string;
+  blockName: string;
+  teams?: Team[];
+  group?: LolMatchGroup;
 }
 
 interface ScheduleEvent {
@@ -86,6 +99,9 @@ export default function LigenClient({ initialLeagues }: {
   const [leagueDetail, setLeagueDetail] = useState<LeagueDetail | null>(null);
   const [calendarView, setCalendarView] = useState<CalendarView>('week');
   const [calendarDate, setCalendarDate] = useState(new Date());
+  // Kalender ueber 12 Monate: erst beim ersten Zurueckblaettern geladen.
+  const [yearCal, setYearCal] = useState<{ events: CalendarYearEvent[]; fromKey: string } | null>(null);
+  const [yearState, setYearState] = useState<'idle' | 'loading' | 'done' | 'failed'>('idle');
   const [loading, setLoading] = useState(!initialLeagues);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailTab, setDetailTab] = useState<'standings' | 'results' | 'upcoming'>('standings');
@@ -155,22 +171,40 @@ export default function LigenClient({ initialLeagues }: {
       const res = await fetch(`/api/tournaments/standings?league=${slug}`, { signal: AbortSignal.timeout(15000) });
       const data = res.ok ? await res.json() : null;
       if (req !== detailReq.current) return;
-      if (data?.league) setLeagueDetail(data);
-      else setLeagueDetail(null);
+      if (data?.league) {
+        setLeagueDetail(data);
+        // Eingestellte Liga ohne Tabelle (WQS, Duelo de Reyes): gleich die Ergebnisse.
+        if (!data.standings?.length && data.archivedResults?.length) setDetailTab('results');
+      } else setLeagueDetail(null);
     } catch { if (req === detailReq.current) setLeagueDetail(null); }
     finally { if (req === detailReq.current) setDetailLoading(false); }
   }
 
   // Calendar helpers
-  const calendarEvents = useMemo(() => {
-    const events: Record<string, Set<string>> = {};
-    for (const t of schedule) {
-      const dateKey = localDayKey(new Date(t.startTime));
-      if (!events[dateKey]) events[dateKey] = new Set();
-      events[dateKey].add(t.leagueSlug);
+  // Erster ganz abgedeckter Tag der Hauptliste (ihr fruehester Tag ist angeschnitten).
+  const mainFromKey = useMemo(() => mainListFromKey(schedule.map(t => t.startTime)), [schedule]);
+  const calendarEvents = useMemo(
+    () => calendarDayLeagues(schedule, yearCal?.events ?? null, mainFromKey),
+    [schedule, yearCal, mainFromKey],
+  );
+  // Ab hier lueckenlos; davor heisst ein leerer Tag nur „nicht geladen".
+  const coveredKey = calendarCoveredKey(mainFromKey, yearCal?.fromKey ?? null);
+
+  const loadYearCalendar = async () => {
+    if (yearState === 'loading' || yearState === 'done') return;
+    setYearState('loading');
+    try {
+      const res = await fetch('/api/tournaments/calendar', { signal: AbortSignal.timeout(15000) });
+      const data = res.ok ? await res.json() : null;
+      const from = Date.parse(data?.coveredFrom);
+      if (!Array.isArray(data?.events) || !Number.isFinite(from)) throw new Error('kalender');
+      setYearCal({ events: data.events, fromKey: firstFullDayKey(from) });
+      setYearState('done');
+    } catch {
+      // Naechster Zurueck-Klick versucht es erneut; bis dahin wie vor dem Umbau.
+      setYearState('failed');
     }
-    return events;
-  }, [schedule]);
+  };
 
   const today = useMemo(() => {
     const d = new Date();
@@ -206,11 +240,15 @@ export default function LigenClient({ initialLeagues }: {
     return days;
   };
 
-  const navigateCalendar = (direction: number) => {
-    const d = new Date(calendarDate);
+  const stepCalendar = (base: Date, direction: number) => {
+    const d = new Date(base);
     if (calendarView === 'week') d.setDate(d.getDate() + direction * 7);
-    else d.setMonth(d.getMonth() + direction);
-    setCalendarDate(d);
+    else d.setMonth(d.getMonth() + direction, 1);
+    return d;
+  };
+  const navigateCalendar = (direction: number) => {
+    if (direction < 0) loadYearCalendar();
+    setCalendarDate(stepCalendar(calendarDate, direction));
   };
 
   const getLeagueName = (slug: string) => leagues.find(l => l.slug === slug)?.name || slug;
@@ -264,8 +302,17 @@ export default function LigenClient({ initialLeagues }: {
     ? (weekDays[6] ? localDayKey(weekDays[6]) : '')
     : localDayKey(new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1, 0));
   const nextMatchday = visibleFromKey && visibleToKey
-    ? nextMatchDayKey(Object.keys(calendarEvents), visibleFromKey, visibleToKey)
+    ? nextMatchDayKey(Object.keys(calendarEvents), visibleFromKey, visibleToKey, coveredKey)
     : null;
+  // Zurueck nur, solange der vorige Zeitraum ganz in den Daten liegt — sonst
+  // saehe z. B. der November 2025 mit dem Worlds-Finale leer aus.
+  const prevStart = stepCalendar(calendarDate, -1);
+  const prevFromKey = calendarView === 'week'
+    ? localDayKey(getWeekDays(prevStart)[0])
+    : localDayKey(new Date(prevStart.getFullYear(), prevStart.getMonth(), 1));
+  const canGoBack = yearState !== 'done' || coveredKey === null || prevFromKey >= coveredKey;
+  // Kreisel nur, wenn der sichtbare Zeitraum auf die Jahresliste wartet.
+  const yearLoadingVisible = yearState === 'loading' && mainFromKey !== null && visibleFromKey < mainFromKey;
 
   const headerLabel = calendarView === 'week'
     ? `${weekDays[0]?.toLocaleDateString(locale, { day: '2-digit', month: 'short' })} – ${weekDays[6]?.toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric' })}`
@@ -283,12 +330,19 @@ export default function LigenClient({ initialLeagues }: {
   };
 
   // Split detail matches
-  const pastMatches = (leagueDetail?.matches || []).filter(m => m.state === 'completed').reverse();
+  // Eingestellte Ligen: Riots Reihenfolge, ohne Uhrzeit nicht neu sortiert.
+  const archivedMatches: MatchView[] = (leagueDetail?.archivedResults || [])
+    .map(r => ({ startTime: null, year: r.year, state: 'completed', blockName: r.blockName, teams: r.teams }));
+  const pastMatches: MatchView[] = [
+    ...(leagueDetail?.matches || []).filter(m => m.state === 'completed').reverse(),
+    ...archivedMatches,
+  ];
   const upcomingMatches = (leagueDetail?.matches || []).filter(m => m.state === 'unstarted' || m.state === 'inProgress');
   // Tabelle in Gruppen (LCK Legend/Rise, LPL Ascend/Nirvana, Prime League Round 1 + Gruppen).
   const standingGroupViews = standingGroups(leagueDetail?.standings || []);
   // Kopfzahl „Spiele": nur das Turnier im Kopf (alte Antworten ohne group zaehlen ganz).
-  const currentMatchCount = (leagueDetail?.matches || []).filter(m => (m.group ?? 'current') === 'current').length;
+  const currentMatchCount = (leagueDetail?.matches || []).filter(m => (m.group ?? 'current') === 'current').length
+    + archivedMatches.length;
   // Name des naechsten Turniers ueber seinem ersten kommenden Spiel.
   const nextTournamentName = leagueDetail?.nextTournament?.name && leagueDetail.nextTournament.name !== leagueDetail.tournament?.name
     ? leagueDetail.nextTournament.name
@@ -574,10 +628,15 @@ export default function LigenClient({ initialLeagues }: {
                   </button>
                 </div>
 
-                <div className="text-sm font-medium text-white">{headerLabel}</div>
+                <div className="flex items-center gap-2 text-sm font-medium text-white">
+                  {headerLabel}
+                  {yearLoadingVisible && (
+                    <span className="w-3 h-3 border-2 border-fg-muted border-t-transparent rounded-full animate-spin" aria-hidden="true" />
+                  )}
+                </div>
 
                 <div className="flex items-center gap-2">
-                  <button onClick={() => navigateCalendar(-1)} className="p-1.5 text-fg-secondary hover:text-white transition-colors rounded hover:bg-surface-raised">
+                  <button onClick={() => navigateCalendar(-1)} disabled={!canGoBack} className="p-1.5 text-fg-secondary hover:text-white transition-colors rounded hover:bg-surface-raised disabled:opacity-30 disabled:pointer-events-none">
                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
                   </button>
                   <button
@@ -714,7 +773,7 @@ export default function LigenClient({ initialLeagues }: {
 
 /* ── Match Row Component ── */
 function MatchRow({ match, formatDate, formatTime, getTeamLink }: {
-  match: { startTime: string; state: string; blockName: string; teams?: Team[] };
+  match: MatchView;
   formatDate: (d: string) => string;
   formatTime: (d: string) => string;
   getTeamLink: (name: string, code: string) => string | null;
@@ -729,10 +788,17 @@ function MatchRow({ match, formatDate, formatTime, getTeamLink }: {
     }`}>
       {/* Date/Time */}
       <div className="text-center flex-shrink-0 w-16">
-        <div className="text-[10px] text-fg-muted">{formatDate(match.startTime)}</div>
-        <div className={`text-xs font-medium ${isLive ? 'text-red-400' : 'text-fg-secondary'}`}>
-          {isLive ? 'LIVE' : formatTime(match.startTime)}
-        </div>
+        {match.startTime ? (
+          <>
+            <div className="text-[10px] text-fg-muted">{formatDate(match.startTime)}</div>
+            <div className={`text-xs font-medium ${isLive ? 'text-red-400' : 'text-fg-secondary'}`}>
+              {isLive ? 'LIVE' : formatTime(match.startTime)}
+            </div>
+          </>
+        ) : (
+          // Eingestellte Liga: Riot kennt nur noch das Turnierjahr.
+          <div className="text-xs font-medium text-fg-secondary">{match.year}</div>
+        )}
         {match.blockName && <div className="text-[9px] text-fg-muted mt-0.5">{match.blockName}</div>}
       </div>
 

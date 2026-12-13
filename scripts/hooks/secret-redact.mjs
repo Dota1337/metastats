@@ -114,14 +114,14 @@ try {
     if (groesse >= 0 && groesse <= 64 * 1024 * 1024 && erlaubt.some((p) => abs.startsWith(`${p}/`))) {
       const alt = readFileSync(datei, 'utf8');
       const r = lp.redactText(alt, { werte, hashes, muster: true });
-      if (r.treffer) { writeFileSync(datei, r.text); zaehler.treffer += r.treffer; }
+      if (r.treffer) { writeFileSync(datei, r.text); zaehler.treffer += r.treffer; zaehler.stellen.push({ pfad: '(abgelegte Datei)', regeln: [] }); }
     }
   }
 
   if (!zaehler.treffer) process.exit(0);
   // Leck-Protokoll ohne Werte (Werkzeug, Feldpfad, Regel) — zum Aufspueren von Fehlalarmen.
   try {
-    appendFileSync(resolve(homedir(), '.claude', 'metastats-leak-log.jsonl'), `${JSON.stringify({ t: new Date().toISOString(), tool, ev: evName, treffer: zaehler.treffer, stellen: zaehler.stellen.slice(0, 20) })}\n`);
+    appendFileSync(process.env.LEAK_LOG_FILE || resolve(homedir(), '.claude', 'metastats-leak-log.jsonl'), `${JSON.stringify({ t: new Date().toISOString(), tool, ev: evName, treffer: zaehler.treffer, stellen: zaehler.stellen.slice(0, 20) })}\n`);
   } catch { /* Protokoll ist Beiwerk */ }
   antwort({
     hookSpecificOutput: {

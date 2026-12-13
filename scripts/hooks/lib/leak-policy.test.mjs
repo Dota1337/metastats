@@ -241,7 +241,8 @@ function hookLauf(skript, input, projectDir, env = {}) {
   const r = spawnSync(process.execPath, [join(HOOKS, skript)], {
     input: typeof input === 'string' ? input : JSON.stringify(input),
     encoding: 'utf8',
-    env: { ...process.env, CLAUDE_PROJECT_DIR: projectDir, SECRET_REDACT: '', SECRET_GATE: '', ...env },
+    // Eigenes Leck-Protokoll je Testordner: sonst landen die Testtreffer im echten ~/.claude-Protokoll.
+    env: { ...process.env, CLAUDE_PROJECT_DIR: projectDir, SECRET_REDACT: '', SECRET_GATE: '', LEAK_LOG_FILE: join(projectDir, 'leak-log.jsonl'), ...env },
   });
   return { status: r.status, out: r.stdout ? JSON.parse(r.stdout) : null, stderr: r.stderr };
 }
@@ -257,6 +258,10 @@ test('secret-redact.mjs: schwaerzt Bash-Ausgabe, laesst Sauberes und Bilder in R
     const neu = a.out.hookSpecificOutput.updatedToolOutput;
     assert.deepEqual(Object.keys(neu), Object.keys(resp));
     assert.ok(!neu.stdout.includes(FAKE_ENV.REFRESH_API_TOKEN));
+    // Leck-Protokoll: im Testordner (nicht in ~/.claude), mit Feld + Regel, ohne den Wert.
+    const log = readFileSync(join(dir, 'leak-log.jsonl'), 'utf8');
+    assert.match(log, /"pfad":"stdout","regeln":\["REFRESH_API_TOKEN"\]/);
+    assert.ok(!log.includes(FAKE_ENV.REFRESH_API_TOKEN));
 
     const sauber = hookLauf('secret-redact.mjs', { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_response: { stdout: 'nichts', stderr: '' } }, dir);
     assert.equal(sauber.out, null);

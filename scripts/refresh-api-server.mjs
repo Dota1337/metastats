@@ -1151,7 +1151,7 @@ async function handleRequest(req, res) {
       const registry = JSON.parse(readFileSync(resolve('infra/contracts.json'), 'utf8'));
       const typeById = new Map((registry.contracts || registry).map((c) => [c.id, c.type ?? '']));
       res.writeHead(200, noStore);
-      return res.end(JSON.stringify(redactReport(report, typeById)));
+      return res.end(JSON.stringify(redactReport(report, typeById, { secret: CONTRACTS_READ_TOKEN })));
     } catch {
       res.writeHead(503, noStore);
       return res.end(JSON.stringify({ error: 'status_unavailable' }));

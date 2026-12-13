@@ -1405,6 +1405,32 @@
       "zweck": "Liegt die Datei im Zustandsordner, benennt die Patch-Korrektur die Patch-Namen der TFT-Tagesstatistik nicht mehr nach Riots Terminplan um.",
       "eingefuehrt": "2026-10-05",
       "pruefen_ab": "2027-12-10"
+    },
+    {
+      "name": "SECRET_GATE",
+      "art": "werkzeug",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Werkzeug-Schalter des Leck-Schutzes, nur auf Anweisung des Users.",
+      "eingefuehrt": "2026-12-13",
+      "pruefen_ab": "2027-12-13",
+      "memory": [
+        "reference_secret_leak_guard",
+        "reference_discipline_hooks"
+      ],
+      "zweck": "AUS (=0): die Leck-Sperre der Claude-Hooks laesst bekannte Geheimnis-Abrufe durch (Supabase /postgrest, vercel env pull, cat .env.local, printenv, new URL(DATABASE_URL) ...)."
+    },
+    {
+      "name": "SECRET_REDACT",
+      "art": "werkzeug",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Werkzeug-Schalter des Leck-Schutzes, nur auf Anweisung des Users.",
+      "eingefuehrt": "2026-12-13",
+      "pruefen_ab": "2027-12-13",
+      "memory": [
+        "reference_secret_leak_guard",
+        "reference_discipline_hooks"
+      ],
+      "zweck": "AUS (=0): Werkzeug-Ausgaben werden nicht mehr geschwaerzt und Bash-Fehler nicht mehr ueber die EXIT-Falle umgeleitet — Geheimnisse landen wieder im Sitzungsprotokoll."
     }
   ]
 }

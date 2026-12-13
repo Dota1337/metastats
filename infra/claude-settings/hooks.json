@@ -106,6 +106,30 @@
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Read|Grep|Glob|Agent|WebFetch|WebSearch|Edit|Write|MultiEdit|NotebookEdit|TaskOutput|BashOutput|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/secret-redact.mjs\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash|PowerShell|Read|Grep|Glob|Agent|WebFetch|WebSearch|Edit|Write|MultiEdit|NotebookEdit|TaskOutput|BashOutput|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/secret-redact.mjs\"",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }

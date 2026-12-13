@@ -23,6 +23,13 @@ TimeoutStartSec=1200
 ExecStart=/usr/bin/node scripts/check-contracts.mjs --out /var/lib/metastats/contracts-status.json
 StandardOutput=journal
 StandardError=journal
+# Vertrag sicherheit/vercel-env (13.12.2026): projekt-gebundener Vercel-Schluessel,
+# NUR fuer diese Unit — nicht in /etc/metastats-crawler/env, die 43 Dienste laden.
+# Liegt 0600 root in /etc/credstore; systemd reicht ihn unter
+# $CREDENTIALS_DIRECTORY durch. ImportCredential (nicht LoadCredential): fehlt
+# die Datei, startet die Unit trotzdem — sonst fiele wegen eines Schluessels der
+# ganze Pruef-Lauf aus. Der Vertrag meldet den fehlenden Schluessel selbst (error).
+ImportCredential=metastats-vercel-api.token
 
 # --- BEGIN metastats-hardening-floor ---
 NoNewPrivileges=yes

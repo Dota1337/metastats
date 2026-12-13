@@ -2051,6 +2051,12 @@
     "supabase/migrations/0104_revoke_anon_writes.sql": [
       "sicherheit/anon-lockout"
     ],
+    "scripts/lib/contracts/supabase-keys.mjs": [
+      "sicherheit/supabase-schluessel"
+    ],
+    "scripts/lib/contracts/vercel-env.mjs": [
+      "sicherheit/vercel-env"
+    ],
     ".github/workflows/tft-bpatch-detect.yml": [
       "tft-patch/lol-verschiebung"
     ],

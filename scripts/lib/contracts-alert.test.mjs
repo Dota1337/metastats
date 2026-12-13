@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  decide, redactReport, sign, verifySignature, keyOf, withMarker, parseMarker, BUNDLE_AT,
+  decide, redactReport, sign, verifySignature, keyOf, withMarker, parseMarker, BUNDLE_AT, hiddenId, isSensitive,
   assignTargets, assignOwner, lastDueSlot,
 } from './contracts-alert.mjs';
 
@@ -26,8 +26,9 @@ const issue = (number, state, key, extra = {}) => ({ number, state, title: 't', 
 
 test('redact: Sicherheitsvertrag verliert Detail, Fehlertext bleibt auf der Box', () => {
   const r = redactReport({ ...RAW, results: [...RAW.results, { id: 'e', status: 'error', detail: 'connect ECONNREFUSED 10.0.0.1:5432' }] }, TYPES);
-  const sec = r.results.find((x) => x.id === 'sicherheit/anon-lockout');
-  assert.equal(sec.sensitive, true);
+  const sec = r.results.find((x) => x.sensitive);
+  assert.equal(sec.id, 'sicherheit-verdeckt', 'Kennung verdeckt (ohne Geheimnis: Sammelkennung)');
+  assert.ok(!JSON.stringify(r).includes('anon-lockout'));
   assert.equal(sec.reason, null);
   assert.ok(!JSON.stringify(r).includes('tft_mv_peaks'));
   assert.ok(!JSON.stringify(r).includes('ECONNREFUSED'));
@@ -294,4 +295,25 @@ test('Vertragslauf endet vor der Nachfrist, die Nachfrist liegt vor dem Melder',
   assert.ok(cron, 'Melder-Zeitplan nicht lesbar');
   assert.equal(Number(cron[2]), SLOT_UTC_HOUR);
   assert.ok(Number(cron[1]) > SLOT_GRACE_MIN, `Melder ${cron[2]}:${cron[1]} vor dem Ende der Nachfrist`);
+});
+
+test('Sicherheitsvertraege: Kennung verdeckt, nicht aus contracts.json nachrechenbar, aber stabil', () => {
+  const raw = { ...RAW, results: [
+    { id: 'sicherheit/supabase-schluessel', status: 'broken', detail: 'HS256 nicht gesperrt' },
+    { id: 'sicherheit/vercel-env', status: 'warn', detail: 'SUPABASE_JWT_SECRET configurationId' },
+    { id: 'sicherheit/neu-ohne-typ', status: 'broken', detail: 'geheim' },
+  ] };
+  const types = new Map([['sicherheit/supabase-schluessel', 'supabase-auth-keys'], ['sicherheit/vercel-env', 'vercel-env']]);
+  const a = redactReport(raw, types, { secret: 'token-a' });
+  const text = JSON.stringify(a);
+  for (const w of ['supabase-schluessel', 'vercel-env', 'neu-ohne-typ', 'HS256', 'JWT', 'geheim']) assert.ok(!text.includes(w), w);
+  assert.ok(a.results.every((r) => r.sensitive && r.reason === null && /^sicherheit-[0-9a-f]{12}$/.test(r.id)));
+  assert.equal(redactReport(raw, types, { secret: 'token-a' }).results[0].id, a.results[0].id, 'stabil');
+  assert.notEqual(redactReport(raw, types, { secret: 'token-b' }).results[0].id, a.results[0].id);
+  const ops = decide({ kind: 'report', report: a, now: NOW }, []);
+  const body = ops.map((o) => o.body + o.title).join(' ');
+  assert.ok(!body.includes(keyOf('sicherheit/supabase-schluessel')), 'sha256 der Kennung nicht in der Markierung');
+  assert.ok(ops.every((o) => o.title === '[Vertrag] Handlungsbedarf, Details auf der Box'));
+  assert.ok(isSensitive('sicherheit/x', '') && isSensitive('a', 'vercel-env') && !isSensitive('a', ''));
+  assert.equal(hiddenId('', 'x'), 'sicherheit-verdeckt');
 });

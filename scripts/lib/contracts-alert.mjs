@@ -43,7 +43,22 @@ export function lastDueSlot(now) {
 }
 export const SIG_WINDOW_MS = 5 * 60_000;
 
-const SENSITIVE_TYPES = new Set(['anon-lockout']);
+// Sicherheitsvertraege: kein Grund, keine Kennung in der oeffentlichen Aufgabe.
+// Zusaetzlich gilt jede Kennung mit `sicherheit/` als geheim (logic-flow-critic
+// 13.12.2026: ein neuer Typ darf nicht still oeffentlich berichten).
+export const SENSITIVE_TYPES = new Set(['anon-lockout', 'supabase-auth-keys', 'vercel-env']);
+export const isSensitive = (id, type) => SENSITIVE_TYPES.has(type) || String(id || '').startsWith('sicherheit/');
+
+/**
+ * Verdeckte Kennung fuer einen Sicherheitsvertrag. Bis 13.12.2026 stand in der
+ * Aufgaben-Markierung sha256(Kennung) — aus dem oeffentlichen contracts.json
+ * nachrechenbar, also war ablesbar, WELCHE Sicherheitspruefung rot ist
+ * (Sicherheitspruefer 13.12.). Mit dem HMAC ueber CONTRACTS_READ_TOKEN bleibt
+ * der Schluessel stabil (Aufgabe wird wiedergefunden), ist aber nicht ablesbar.
+ */
+export const hiddenId = (secret, id) => (secret
+  ? `sicherheit-${createHmac('sha256', secret).update(`contract-id ${id}`).digest('hex').slice(0, 12)}`
+  : 'sicherheit-verdeckt');
 const RED = new Set(['broken', 'error']);
 
 // ---- Signatur -------------------------------------------------------------
@@ -65,20 +80,20 @@ export function verifySignature(token, tsHeader, sigHeader, now = Date.now()) {
 
 // typeById kommt aus infra/contracts.json. Unbekannte Kennung = vorsichtig:
 // kein Grund, aber auch nicht als Sicherheitsvertrag markiert.
-export function redactReport(report, typeById) {
+export function redactReport(report, typeById, { secret } = {}) {
   return {
     checkedAt: report.checkedAt,
     summary: report.summary,
     results: (report.results || []).map((r) => {
       const type = typeById.get(r.id);
-      const sensitive = SENSITIVE_TYPES.has(type);
+      const sensitive = isSensitive(r.id, type);
       let reason = null;
       if (r.status === 'error') reason = 'Pruefung fehlgeschlagen (Fehlertext auf der Box)';
       else if ((r.status === 'broken' || r.status === 'warn') && !sensitive) {
         if (type === 'endpoint') reason = 'Endpunkt antwortet nicht wie erwartet';
         else if (type !== undefined) reason = r.detail ?? null;
       }
-      return { id: r.id, status: r.status, sensitive, reason };
+      return { id: sensitive ? hiddenId(secret, r.id) : r.id, status: r.status, sensitive, reason };
     }),
   };
 }

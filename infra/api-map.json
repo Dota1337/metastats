@@ -828,6 +828,7 @@
         "app/tft/units/[id]/UnitDetailClient.tsx",
         "app/tft/unlocks/UnlocksClient.tsx",
         "scripts/compare-companion-parity.mjs",
+        "scripts/hooks/lib/leak-policy.test.mjs",
         "scripts/lib/revalidate-edge.mjs",
         "scripts/probe-aggregator-readiness.mjs",
         "scripts/publish-snapshot-bundle.mjs",

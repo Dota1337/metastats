@@ -34,8 +34,10 @@ import { checkSetAxis, checkTraitStyleAxis } from './contracts/set-axis.mjs';
 import { applySetStartQuiet } from './contracts/set-start.mjs';
 import { checkEndpoint, checkHttpStatus } from './contracts/site.mjs';
 import { supaCount, supaDistinctDays, supaMaxDate, supaMaxDateBefore } from './contracts/supabase.mjs';
+import { checkSupabaseAuthKeys } from './contracts/supabase-keys.mjs';
 import { dayAggregateParts, dayAggregatesSupported, evaluateDayAggregates, rowFilterParts, rowFilterSupported, supaPgDayAggregates } from './contracts/table-rules.mjs';
 import { checkCompBoardButtons, checkGuideCoverage, checkLiveStandings } from './contracts/tft-pages.mjs';
+import { checkVercelEnv } from './contracts/vercel-env.mjs';
 
 // Oeffentliche Namen, unveraendert seit der Aufteilung (10.12.2026). Nur benannt,
 // nie `export *` — die Liste prueft scripts/lib/contracts-modules.test.mjs.
@@ -130,6 +132,8 @@ async function runCheck(c, ctx = {}) {
     if (c.type === 'comp-board-buttons') return await checkCompBoardButtons(c, r);
     if (c.type === 'live-standings') return await checkLiveStandings(c, r);
     if (c.type === 'anon-lockout') return await checkAnonLockout(c, r);
+    if (c.type === 'supabase-auth-keys') return await checkSupabaseAuthKeys(c, r);
+    if (c.type === 'vercel-env') return await checkVercelEnv(c, r);
     if (c.type === 'set-axis') return await checkSetAxis(c, r);
     if (c.type === 'trait-style-axis') return await checkTraitStyleAxis(c, r);
     if (c.type === 'patch-axis') return await checkPatchAxis(c, r);

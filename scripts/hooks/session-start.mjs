@@ -242,6 +242,8 @@ if (wantsMemory && !REINDEX_OFF && existsSync(memDir)) {
 // dem naechsten Push waere das Gate unbemerkt aus.
 const ERWARTETE_HOOKS = [
   ['PreToolUse', 'write-gate.mjs', 'das Schreib-Gate — ohne das laufen Aenderungen ohne freigegebenen Plan durch'],
+  ['PostToolUse', 'secret-redact.mjs', 'der Leck-Schutz — ohne den landen Geheimnisse aus Befehlsausgaben im Sitzungsprotokoll'],
+  ['PostToolUseFailure', 'secret-redact.mjs', 'die Leck-Meldung bei Fehlschlaegen'],
   ['Stop', 'answer-check.mjs', 'die Antwort-Bremsen — ohne die gehen unbelegte Zahlen an den User raus'],
   ['UserPromptSubmit', 'prompt-submit.mjs', 'die Kernregeln pro Turn'],
   ['UserPromptSubmit', 'code-prompt-reviewer.mjs', 'die Spec-Pflicht bei Code:-Auftraegen'],

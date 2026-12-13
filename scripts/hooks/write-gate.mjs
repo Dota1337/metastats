@@ -35,7 +35,23 @@ const tool = input?.tool_name || '';
 const ti = input?.tool_input || {};
 const SCHREIB_TOOLS = /^(Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell)$/i;
 
-function allow() { process.exit(0); }
+// Leck-Schutz (Schritt 2): neuer Befehl mit EXIT-Falle, und eine Warnung, falls
+// die Bibliothek fehlt. Beides wird erst beim Durchlassen ausgegeben.
+let umschreiben = null;
+let leckWarnung = null;
+
+function allow() {
+  if (umschreiben || leckWarnung) {
+    const out = { hookSpecificOutput: { hookEventName: 'PreToolUse' } };
+    if (umschreiben) out.hookSpecificOutput.updatedInput = { ...ti, command: umschreiben };
+    if (leckWarnung) {
+      out.systemMessage = leckWarnung;
+      out.hookSpecificOutput.additionalContext = `${leckWarnung} Repariere scripts/hooks/lib/leak-policy.mjs zuerst und sag dem User den Befund.`;
+    }
+    process.stdout.write(JSON.stringify(out));
+  }
+  process.exit(0);
+}
 
 function deny(reason) {
   process.stdout.write(JSON.stringify({
@@ -52,6 +68,7 @@ function lautDurch(was, err) {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       additionalContext: `Das Schreib-Gate konnte ${was} nicht laden (${grund}) und hat diesen ${tool}-Aufruf ungeprueft durchgelassen. Repariere scripts/hooks/ zuerst (der Ordner ist frei schreibbar) und sag dem User diesen Befund, bevor du weiter am Projekt aenderst.`,
+      ...(umschreiben ? { updatedInput: { ...ti, command: umschreiben } } : {}),
     },
   }));
   process.exit(0);
@@ -72,6 +89,33 @@ if (process.env.SEARCH_GATE !== '0') {
     process.stderr.write(`[write-gate] Suchsperre uebersprungen: ${err?.message || err}\n`);
   }
   if (v) deny(sp.searchDenyText(v));
+}
+
+// Schritt 2: Leck-Schutz (Runde 13, 13.12.2026). Ebenfalls VOR dem
+// WRITE_GATE-Schalter: weder ein abgeschaltetes Plan-Gate noch eine Freigabe
+// darf ihn oeffnen. Zwei eigene Notschalter: SECRET_GATE=0 (Sperre bekannter
+// Geheimnis-Abrufe), SECRET_REDACT=0 (EXIT-Falle fuer das Schwaerzen bei
+// Fehlern, gehoert zu secret-redact.mjs). Ein Fehler hier wird laut gemeldet,
+// nimmt aber die Pruefungen darunter nicht mit.
+if (/^(Bash|PowerShell)$/i.test(tool) && typeof ti.command === 'string') {
+  let lp = null;
+  try {
+    lp = await import('./lib/leak-policy.mjs');
+  } catch (err) {
+    leckWarnung = `[metastats] Leck-Schutz defekt (lib/leak-policy.mjs: ${String(err?.code || 'Fehler')}) — Befehl ohne Geheimnis-Sperre durchgelassen.`;
+  }
+  if (lp) {
+    try {
+      if (process.env.SECRET_GATE !== '0') {
+        lp.ladeWerte(PROJECT_DIR);
+        const v = lp.checkLeak(tool, ti.command);
+        if (v) deny(lp.leakDenyText(v));
+      }
+      if (process.env.SECRET_REDACT !== '0' && !ti.run_in_background) umschreiben = lp.wrapCommand(tool, ti.command);
+    } catch (err) {
+      leckWarnung = `[metastats] Leck-Schutz defekt (${String(err?.name || 'Fehler')}) — Befehl ohne Geheimnis-Sperre durchgelassen.`;
+    }
+  }
 }
 
 if (process.env.WRITE_GATE === '0') allow();

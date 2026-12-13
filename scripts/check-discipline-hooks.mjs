@@ -26,10 +26,12 @@ const SRC = 'infra/claude-settings/hooks.json';
 // Freigabe, statt sie zu erteilen. Beide Ursachen sind in prompt-submit.mjs
 // behoben und in state.test.mjs festgenagelt. plan-gate.mjs ist geloescht; die
 // Policy liegt in scripts/hooks/lib/gate-policy.mjs und ist testbar.
-const REQUIRED = ['SessionStart', 'UserPromptSubmit', 'PreCompact', 'PostCompact', 'Stop', 'PreToolUse'];
+// Runde 13 (2026-12-13): PostToolUse/PostToolUseFailure = secret-redact.mjs,
+// der Leck-Schutz. Faellt er still weg, stehen Geheimnisse wieder im Protokoll.
+const REQUIRED = ['SessionStart', 'UserPromptSubmit', 'PreCompact', 'PostCompact', 'Stop', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure'];
 // Events, die auf JEDEN Tool-Call feuern wuerden, brauchen einen Matcher —
 // sonst kostet ein 80-ms-Node-Start bei jedem Read und Grep.
-const MATCHER_REQUIRED = ['PreToolUse', 'PostToolUse'];
+const MATCHER_REQUIRED = ['PreToolUse', 'PostToolUse', 'PostToolUseFailure'];
 
 const problems = [];
 

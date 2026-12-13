@@ -112,11 +112,11 @@ export function schalter(projectDir, home = homedir(), env = process.env) {
       continue;
     }
     if (j?.disableAllHooks === true) warnungen.push(`${f}: "disableAllHooks": true — ALLE Waechter sind aus`);
-    for (const k of ['WRITE_GATE', 'SEARCH_GATE', 'PROCESS_WATCHER']) {
+    for (const k of ['WRITE_GATE', 'SEARCH_GATE', 'PROCESS_WATCHER', 'SECRET_GATE', 'SECRET_REDACT']) {
       if (String(j?.env?.[k]) === '0') warnungen.push(`${f}: env.${k}=0 — dieser Waechter ist dauerhaft aus`);
     }
   }
-  for (const k of ['WRITE_GATE', 'SEARCH_GATE']) {
+  for (const k of ['WRITE_GATE', 'SEARCH_GATE', 'SECRET_GATE', 'SECRET_REDACT']) {
     if (env[k] === '0') warnungen.push(`Umgebung: ${k}=0 — dieser Waechter ist in dieser Sitzung aus`);
   }
   return warnungen;

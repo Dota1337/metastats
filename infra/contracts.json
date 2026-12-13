@@ -28,7 +28,6 @@
     "Tageslauf, nicht in den Drivern, und braucht neben dem Service-Role-Key",
     "auch NEXT_PUBLIC_SUPABASE_ANON_KEY — ohne den ist er 'error', nie 'ok'."
   ],
-
   "contracts": [
     {
       "id": "daily-crawl/comp-stats",
@@ -125,8 +124,14 @@
       "dateColumn": "day",
       "maxLagDays": 1,
       "minRows": 1,
-      "minSum": { "column": "games", "min": 1150000 },
-      "minDistinct": { "column": "region", "min": 15 },
+      "minSum": {
+        "column": "games",
+        "min": 1150000
+      },
+      "minDistinct": {
+        "column": "region",
+        "min": 15
+      },
       "note": "Seit Migration 0092 (erster Tag 10.10.2026): Comp-Duelle je Familie, Rang und Region, beide Richtungen. maxLagDays 1, weil Block 10 im Writer seine Fehler schluckt: mit 2 bliebe ein ausgefallener Duell-Tag unsichtbar. Speist Gegner auf /tft/comps/[slug], Companion-Konter und /tft/comps/compare. Seit 29.10.2026 Volumen ueber sum(games) statt Zeilen: mit dem Comp-Katalog (Sammeltag 24.10.) fielen die Zeilen von 1,14-1,25 Mio auf 381-413k, sum(games) blieb bei 2,45-3,26 Mio (= Vergleiche x2, beide Richtungen; 18.-27.10.). 1,5 Mio = ~0,6x des schwaechsten Tages. minDistinct region 15, weil eine kleine Region (me1 ~0,4 %) in keiner Summe auffaellt — bei Aenderung von ACTIVE_REGIONS mitziehen. Kein noGapsInDays: supaDistinctDays bricht nach 200.000 Zeilen ab. Seit 23.11.2026 1,15 Mio statt 1,5 Mio: die Spieleraktivitaet sank im Set 18 von 72-77k Lobbys/Tag (Start) auf 26,3-26,7k (ab 19.11., Quelle tft_daily_crawl_meta), sum(games) 20.-22.11. 1,40-1,42 Mio bei 15/15 Regionen ohne Fehler; je Lobby stabil ~53 (also kein Pipeline-Verlust). 1,15 Mio = ~0,81x des Plateaus: der Ausfall von vn2 (26 %) oder kr (21 %) faellt weiterhin auf. Beim Set-Start wieder anheben."
     },
     {
@@ -137,7 +142,10 @@
       "dateColumn": "day",
       "maxLagDays": 1,
       "minRows": 1,
-      "minSum": { "column": "games", "min": 1150000 },
+      "minSum": {
+        "column": "games",
+        "min": 1150000
+      },
       "note": "Seit Migration 0094 (2026-10-11): Tagessumme der Comp-Duelle ueber alle Regionen, gebildet am Laufende (runMatchupRollup). Seit 29.10.2026 Volumen ueber sum(games) wie daily-crawl/comp-matchups (gleiche Summe, gemessen 27.10.: 2.567.562); Zeilen fielen mit dem Comp-Katalog von ~500k auf 69-89k. Fehlt der neueste Tag, lesen Detailseite, Companion und Vergleich ihn aus der Regionen-Tabelle (richtig, aber langsam) — der Bruch heisst also: Schritt am Laufende scheitert."
     },
     {
@@ -239,7 +247,6 @@
       "backend": "supabase",
       "note": "Namensverzeichnis fuer die Spielersuche in der Nav (Migration 0072). collect-tft-allranks.mjs schreibt je Region in 1000er-Stapeln, halbiert bei Zeitabbruch bis 250 und legt danach /etc/metastats-crawler/names-writer/<region>.json an (scripts/lib/tft-player-names-writer.mjs). Rot: Region im neuesten Tageslauf fertig, aber ohne Namenslauf danach; Datei unlesbar oder aelter als 72 h; Schreiber ohne Schluessel oder mit Programmfehler; Namen in 2 Laeufen in Folge verworfen; Stichprobe (bis 3 je Region) fehlt in der Tabelle. Gelb: Namen nur im letzten Lauf verworfen. Regionen, die der Crawl selbst nicht geschafft hat, melden die Crawl-Vertraege. TFT_NAMES_WRITE=0 = uebersprungen. Seit 10.12.2026 statt der Tabellenzaehlung ueber last_seen (ohne Index, lief selbst in die 20-s-Grenze). Rot: journalctl -u metastats-daily-crawl | grep -F '[names]'. Pruefen: node scripts/check-contracts.mjs --id daily-crawl/player-names."
     },
-
     {
       "id": "daily-crawl/keine-luecken",
       "owner": "metastats-daily-crawl.service",
@@ -248,20 +255,29 @@
       "dateColumn": "day",
       "maxLagDays": 2,
       "noGapsInDays": 14,
-      "knownGaps": ["2026-07-21", "2026-07-27", "2026-08-25"],
+      "knownGaps": [
+        "2026-07-21",
+        "2026-07-27",
+        "2026-08-25"
+      ],
       "note": "Die Frischeprüfung sieht nur den neuesten Tag. Der 27.07.2026 fehlte komplett (Lauf per SIGTERM abgebrochen, Catchup hängt an OnSuccess= und lief deshalb nie) und blieb eine Woche unbemerkt; der 21.07. fiel erst durch diesen Check auf. Beide Tage sind bewusst nicht nachgezogen — der Match-Cache enthält den Zeitraum nicht mehr, es bräuchte einen ~13h-Vollcrawl, der den nächtlichen Lauf blockieren würde. Sie laufen von selbst aus dem 14-Tage-Fenster. Der 25.08.2026 kam am 2026-09-01 dazu, gleiche Klasse, aber andere Kette: der 27.08.-Lauf traf um 00:03 die Sperre eines noch laufenden Crawls und stieg aus, BEVOR er den Zieltag überhaupt aufgelöst hatte (crawl-allranks-all-regions.mjs, Lock-Abbruch lag vor startSeed) — kein Cursor, keine Spur, Exit 0. Der Catchup prüfte daraufhin die Startzeit genau dieses Leerlaufs und meldete 'no catch-up needed'. Zusätzlich lag in /etc/metastats-crawler/ ein von Hand geschriebener Cursor daily-crawl-cursor-2026-08-25.json (235 B kompakt statt 337 B eingerückt, mtime 26.08. 22:27, startedAt in der eigenen Zukunft), der alle 15 Regionen als completed auswies — deshalb meldete resume-gaps seit dem 28.08. täglich 'no incomplete day in window'. Der Handcursor wurde am 2026-09-01 durch einen ehrlichen ersetzt (Original gesichert unter /root/daily-crawl-cursor-2026-08-25.json.handwritten.bak): 0 Regionen completed, alle 15 mit attempts=DEFAULT_MAX_ATTEMPTS, also 'versucht und aufgegeben' statt 'fertig'. Damit gilt der Tag als settled und loest keinen ~13h-Nachcrawl aus, aber der Cursor behauptet nichts Falsches mehr. Ursache im Crawler und im Catchup repariert. Nicht nachgezogen, weil es ein Set-17-Tag ist: tft_daily_comp_stats hat für den 25.08. null Zeilen, 20.-24.08. sind Set 17, ab 26.08. Set 18 — kein Lesepfad der Seite zeigt ihn noch."
     },
-
     {
       "id": "marketvalue/hetzner-snapshots",
       "owner": "metastats-marketvalue-snapshot.service",
       "backend": "hetzner",
       "table": "tft_player_marketvalue_snapshots",
       "dateColumn": "snapshot_date",
-      "rowFilter": { "column": "rated", "eq": true },
+      "rowFilter": {
+        "column": "rated",
+        "eq": true
+      },
       "maxLagDays": 2,
       "minRows": 2000,
-      "minRowsRef": { "source": "ladder-d2plus", "factor": 0.5 },
+      "minRowsRef": {
+        "source": "ladder-d2plus",
+        "factor": 0.5
+      },
       "note": "Seit Migration 0088 zählen nur bewertete Zeilen (rated=true): Platzhalter für abgestiegene Spieler ('nicht bewertet') dürfen einen Tag ohne echte Werte nicht frisch aussehen lassen. Der Lauf schreibt über den Tag verteilt und dauert >24h. Die Frische misst der neueste vorhandene Tag (nicht zwingend heute), die Row-Zahl der letzte ABGESCHLOSSENE Tag — am laufenden Tag wäre sie per Konstruktion ein Teilstand (Befund B, 2026-08-18). Seit 06.12.2026 gilt min(2000, aufgerundet 0,5 × Diamant-II+-Spieler der Riot-Rangliste desselben Tages im laufenden Set, Hetzner): zum Set-19-Start leerte Riot die Ranglisten — gemessen 04.12. 1 Spieler / 5 bewertete Zeilen, 05.12. 38 / 53, 06.12. 168 / 209, vorher 28.11.–01.12. 89.493–89.657 Spieler und 83.213–139.050 Zeilen je Tag. Fehlt die Rangliste des Tages, gilt 2000. Die Frische ruht, solange die Rangliste seit dem neuesten Marktwert-Tag keinen Diamant-II+-Spieler des laufenden Sets gelistet hat."
     },
     {
@@ -295,7 +311,10 @@
       "dateColumn": "captured_at",
       "windowDays": 2,
       "minRows": 70000,
-      "minRowsRef": { "source": "marketvalue-rated", "factor": 0.3 },
+      "minRowsRef": {
+        "source": "marketvalue-rated",
+        "factor": 0.3
+      },
       "setStartQuietDays": 14,
       "armed": true,
       "note": "Lobbys aller 8 Spieler, mitgeschrieben beim Nachladen der Spiele (LOBBY_CAPTURE=1). Fehlen sie, rechnet die Bewertung nur noch mit dem erwarteten Platz 4,5. Scharf seit 08.11.2026: gemessen 108.027–298.955 Zeilen je vollem Tag (31.10.–07.11.), 189.503 in den letzten 24 h; Schwelle 50.000 = knapp die Haelfte des kleinsten Tages. Seit 06.12.2026 Fenster 2 Tage und min(70.000, aufgerundet 0,3 × bewertete Marktwerte desselben Fensters im laufenden Set, Hetzner): das 24-h-Fenster lag gegen wechselnde Laufzeiten des Marktwert-Laufs (13 h / 6 h) und meldete den 01.12. faelschlich. Ende Set 18 laut Review 0,58–0,63 Lobbys je bewerteter Zeile, kleinste 2-Tages-Summe 128.408 (nicht mehr nachmessbar, aeltester Eintrag der Tabelle 02.12. 02:20 UTC). Seit Set-19-Start 35 / 286 / 4.601 / 10.177 Lobbys (02./04./05./06.12.); am 06.12. 14.778 Lobbys gegen 262 bewertete Zeilen in 2 Tagen."
@@ -310,7 +329,13 @@
       "minShare": 0.99,
       "minRows": 500,
       "setStartQuietDays": 14,
-      "expected": { "1": 1, "2": 3, "3": 4, "4": 5, "5": 6 },
+      "expected": {
+        "1": 1,
+        "2": 3,
+        "3": 4,
+        "4": 5,
+        "5": 6
+      },
       "note": "Zählt Riot die Trait-Stufen noch wie traitTierFromRiot? Paare Riot-style → Bundle-style (Bronze, Silber, Einzigartig, Gold, Prismatisch); Riots Doku ist veraltet, die Reihe ist gemessen. Gemessen 27.10.2026 vor dem Scharfschalten: 4.512/4.512 aktive Traits der letzten 2 Tage (Stichprobe 0,2 %, 13,6 s). Rot heisst: Farben, Explorer-Bronze und Haupt-Trait der Comp-Einordnung stimmen nicht mehr."
     },
     {
@@ -319,10 +344,16 @@
       "backend": "supabase",
       "table": "tft_player_marketvalue_snapshots",
       "dateColumn": "snapshot_date",
-      "rowFilter": { "column": "rated", "eq": true },
+      "rowFilter": {
+        "column": "rated",
+        "eq": true
+      },
       "maxLagDays": 2,
       "minRows": 2000,
-      "minRowsRef": { "source": "ladder-d2plus", "factor": 0.5 },
+      "minRowsRef": {
+        "source": "ladder-d2plus",
+        "factor": 0.5
+      },
       "note": "Seit 06.12.2026 Mindestzahl und Frische-Ruhe wie marketvalue/hetzner-snapshots (Bezug Riot-Rangliste des gezaehlten Tages aus Hetzner, Set-19-Start); nicht auf der Box gilt die feste Schwelle 2000. Seit Migration 0088 nur bewertete Zeilen (rated=true), wie marketvalue/hetzner-snapshots. BRICHT AKTUELL ABSICHTLICH. Der Read-Path von Vercel liest hier; ohne diesen Vertrag bleibt ein toter Sync unsichtbar (HOCH-1). Gezählt wird der letzte abgeschlossene Tag: der Sync läuft alle 6h und hat den laufenden Tag zwangsläufig nur teilweise gespiegelt (Befund B, 2026-08-18)."
     },
     {
@@ -333,9 +364,28 @@
       "table": "tft_player_marketvalue_snapshots",
       "groupColumn": "region",
       "dateColumn": "snapshot_date",
-      "groups": ["euw1", "eun1", "tr1", "ru", "me1", "na1", "br1", "la1", "la2", "kr", "jp1", "oc1", "sg2", "tw2", "vn2"],
+      "groups": [
+        "euw1",
+        "eun1",
+        "tr1",
+        "ru",
+        "me1",
+        "na1",
+        "br1",
+        "la1",
+        "la2",
+        "kr",
+        "jp1",
+        "oc1",
+        "sg2",
+        "tw2",
+        "vn2"
+      ],
       "compareTo": "hetzner",
-      "rowFilter": { "column": "rated", "eq": true },
+      "rowFilter": {
+        "column": "rated",
+        "eq": true
+      },
       "maxLagDays": 1,
       "note": "Seit Migration 0088 nur bewertete Zeilen (rated=true) auf beiden Seiten. DIFFERENZ-MODUS seit 2026-08-05: misst je Region NUR den Spiegelverzug Supabase↔Hetzner, nicht mehr das absolute Alter. Vorher steckten beide Ursachen in einer Zahl, und der Vertrag meldete am 04.08. oc1 mit 53 Tagen, obwohl oc1 am selben Tag 951 Snapshots geschrieben hatte — es fehlte nur der Spiegellauf. Die absolute Frische liegt jetzt allein bei marketvalue/regionen-abdeckung-hetzner (maxLagDays 2); dieser Vertrag wacht über die Kette Quelle→Spiegel. maxLagDays 1, weil der Sync alle 6h läuft: alles darüber wäre bei diesem Takt bedeutungslos. Der laufende Tag ist implizit ausgeschlossen, weil gegen den Hetzner-Stand verglichen wird und nicht gegen heute."
     },
@@ -347,13 +397,34 @@
       "table": "tft_player_marketvalue_snapshots",
       "groupColumn": "region",
       "dateColumn": "snapshot_date",
-      "groups": ["euw1", "eun1", "tr1", "ru", "me1", "na1", "br1", "la1", "la2", "kr", "jp1", "oc1", "sg2", "tw2", "vn2"],
-      "rowFilter": { "column": "rated", "eq": true },
+      "groups": [
+        "euw1",
+        "eun1",
+        "tr1",
+        "ru",
+        "me1",
+        "na1",
+        "br1",
+        "la1",
+        "la2",
+        "kr",
+        "jp1",
+        "oc1",
+        "sg2",
+        "tw2",
+        "vn2"
+      ],
+      "rowFilter": {
+        "column": "rated",
+        "eq": true
+      },
       "maxLagDays": 2,
-      "minRowsRef": { "source": "ladder-d2plus", "minPlayers": 3 },
+      "minRowsRef": {
+        "source": "ladder-d2plus",
+        "minPlayers": 3
+      },
       "note": "Seit 06.12.2026 prueft er eine Region nur, wenn die Riot-Rangliste des laufenden Sets an heute-2 oder heute-1 mindestens 3 Diamant-II+-Spieler hatte; hat die Region dort gar keine Ranglisten-Zeilen, wird normal geprueft. Anlass Set-19-Start: me1 und ru am 06.12. mit 0 solchen Spielern (letzter bewerteter Tag 01.12.), 12 von 15 Regionen am 04./05.12. unter 3. Seit Migration 0088 nur bewertete Zeilen (rated=true): eine Region, die nur noch Platzhalter für abgestiegene Spieler schreibt, ist nicht frisch. Der eigentliche Rhythmus-Wächter, direkt an der Quelle. Ziel des Rundlaufs (2026-08-04) ist: jede Region spätestens alle 36h neu berechnet. Der bestehende globale Vertrag marketvalue/hetzner-snapshots kann das nicht sehen — er prüft die Tabelle als Ganzes und stand die vollen 53 Tage auf grün, während neun Regionen eingefroren waren, weil euw1 allein die 2000 Zeilen lieferte. maxLagDays 2 statt 1,5, weil snapshot_date eine DATE-Spalte ist: eine Region, die gestern um 02:00 lief und heute um 22:00 wieder drankommt, liegt bei 44h und darf nicht fälschlich Alarm auslösen. Schlägt der Vertrag an, reicht der Durchsatz nicht mehr für den Rundlauf."
     },
-
     {
       "id": "marketvalue/sync-parity",
       "owner": "scripts/sync-marketvalue-to-supabase.mjs",
@@ -366,7 +437,6 @@
       "windowDays": 7,
       "note": "Bewusst OHNE rowFilter (Migration 0088): der Spiegel muss auch die Platzhalter 'nicht bewertet' übertragen, sonst zeigt Vercel abgestiegene Spieler weiter mit altem Wert. Kernvertrag gegen HOCH-1: Supabase muss mindestens 90% der Hetzner-Rows haben. Seit 2026-08-05 über ein 7-Tage-FENSTER ohne den laufenden Tag statt über max(snapshot_date) — der neueste Tag wird gerade geschrieben, der Spiegel läuft aber nur alle 6h, und der Vertrag meldete deshalb am 04.08. 23:01 '72%, Sync läuft nicht', während beide DBs für alle 19 Tage seit dem 15.07. zeilengleich waren. Die Fenstersumme fängt zusätzlich eine Klasse, die der Einzeltag nie sah: das Sync-Script hat ein rollierendes --window 3, ein bei längerem Ausfall herausgefallener Tag bleibt DAUERHAFT ungespiegelt (Vorfall 24.07.-03.08., 38.197 nachgezogene Snapshots). minRatio bleibt bei 0.9 — der Fehler lag im Messzeitpunkt, nicht in der Schwelle. Nur auf der Box prüfbar."
     },
-
     {
       "id": "set-achse/marktwert-snapshots",
       "owner": "metastats-marketvalue-snapshot.service",
@@ -578,7 +648,9 @@
         "traits": 48,
         "comps-detail": 200
       },
-      "expectFields": { "compsDetailSource": "families" },
+      "expectFields": {
+        "compsDetailSource": "families"
+      },
       "maxAgeDays": 1.25,
       "note": "maxAgeDays am 09.12.2026 von 3 auf 1,25 (30 h): der Publisher hing vom 07.12. 09:08 bis 09.12. 06:49 UTC still, mit 3 Tagen schlug dieser Vertrag nie an. Er laeuft taeglich nach dem Nachtlauf (22 Laeufe in 21 Tagen, Journal 18.11.–09.12.); 30 h lassen einen spaeten Nachtlauf (bis 11 h) zu. Am 2026-09-01 von 650 auf 500 gesenkt und um minPerWave ergänzt. Grund: die Matrix fragt jede Listen-Kombination zweimal an (aktueller + vorheriger Patch, snapshot-matrix.ts), der Vorgänger-Patch ist seit dem Set-Wechsel aber 17.9 — und resolveFilters stempelt hart das aktuelle Set (tft-supabase-reader.ts:291), während resolvePatch('previous') ungefiltert patches[1] nimmt (ebd. 190/325). Set 18 UND Patch 17.9 trifft nie etwas, also bleiben alle 306 previous-Permutationen leer und werden als 'skipped: empty payload' verworfen. Gemessen am 2026-09-01: 524 Keys, alle unter 18.1, null unter 17.9 — Obergrenze damit rund 546, die alte 650 war rechnerisch unerreichbar. Die Summe allein ist deshalb ein schlechter Wächter über einen Set-Wechsel hinweg; minPerWave prüft stattdessen jede Welle einzeln (Ist-Stand 51/99/99/54/221) und schlägt genau dann an, wofür der Vertrag gebaut wurde: wenn eine ganze Welle ausfällt. Sobald der zweite Set-18-Patch da ist, verdoppeln sich die Listen-Wellen von selbst; minEntries darf dann wieder steigen. Alter Text: Das Manifest ist Perf-Schicht UND Ausfallpuffer bei Supabase-Problemen — veraltet es unbemerkt, liefert die Seite im Ernstfall alte Daten. Täglich neu gebaut; der Publisher wird aus crawl-allranks-all-regions.mjs per systemctl getriggert, hängt also am Crawl. minEntries am 2026-08-19 von 800 auf 650 gesenkt: die Achsen-Revision vom 17.08. (snapshot-matrix.ts) hat comps-detail von 720 auf 240 Permutationen gekürzt, damit ist die Matrix-Obergrenze 852 statt 1329 und 800 rechnerisch kaum noch erreichbar. Gesunder Lauf am 19.08.: 700 Einträge (78 comps + 149 units + 150 items + 83 traits + 240 detail), 0 Fehler. 650 schlägt weiterhin an, wenn ein Lauf spürbar ausfällt — der kaputte 17:21-Lauf am 17.08. hatte 685 und läge damit knapp darüber, ein Ausfall einer ganzen Welle (>=83 Keys) fällt sicher auf."
     },
@@ -603,7 +675,6 @@
       "maxAgeDays": 2,
       "note": "Vorberechneter Comp-Verlauf (seit 22.11.2026, scripts/publish-comp-trends.mjs als ExecStartPre des Publishers): 49 Dateien je Region x Rang unter tft/comp-trend/v1/<Endtag>/, index.json wird nur nach 49/49 Uploads geschrieben. Die Route /api/tft/comps/trend liest die Datei zum Endtag der Anfrage; fehlt sie, rechnet sie live (kalt ~13 s, Besucherfrist 8 s — genau die Abbrueche, die die Dateien beseitigen). 2 Tage = eine ausgefallene Nacht geht durch, zwei nicht. Rot: journalctl -u metastats-snapshot-publisher | grep comp-trend (Writer aktiv, kein Endtag, Grenze von 8 Tagen je Lauf, DB- oder Blob-Fehler)."
     },
-
     {
       "id": "metatft-comps/datei-frische",
       "owner": ".github/workflows/metatft-comps-daily.yml",
@@ -615,7 +686,6 @@
       "maxAgeDays": 4,
       "note": "Ersetzt die tftacademy-Guides (69 statt 38 Comps, automatisch geclustert statt redaktionell). 4 Tage lassen einen ausgefallenen Tageslauf durch, eine Woche Stillstand nicht. Rund um den Set-18-Release bricht der Import bewusst ab, bis MetaTFT umgestellt hat — dann ist dieser Vertrag der Melder. `{set}` im Pfad wird zur Laufzeit aus public/tft-set.json aufgelöst, damit hier beim Set-Wechsel nichts von Hand nachgezogen werden muss."
     },
-
     {
       "id": "metatft-cells/datei-frische",
       "owner": ".github/workflows/metatft-comps-daily.yml",
@@ -627,19 +697,17 @@
       "maxAgeDays": 4,
       "note": "Feld-Zahlen (Haeufigkeit + Top 4 je Brettfeld) fuer den Comp-Builder, aus MetaTFTs tft-stat-api/positions (scripts/refresh-metatft-cells.mjs, Gatter in scripts/lib/metatft-cells.mjs). Gleicher Tageslauf wie metatft-comps, aber eigener Schritt: scheitert er, bleibt die alte Datei liegen und dieser Vertrag meldet es. Beim Set-Wechsel rot, bis MetaTFTs Daten ueberwiegend das neue Set zeigen — gewollt, der Builder zeigt dann keine Zahlen. Abschalten: TFT_BUILDER_CELL_STATS_ENABLED in app/lib/feature-flags.ts."
     },
-
     {
       "id": "metatft-comps/familien-abdeckung",
       "owner": ".github/workflows/metatft-comps-daily.yml",
       "type": "guide-coverage",
       "url": "https://www.metastats.gg/api/companion/v1/comps?region=all&bucket=all&days=3",
       "minFamilies": 30,
-      "warnRatio": 0.80,
-      "minRatio": 0.70,
+      "warnRatio": 0.8,
+      "minRatio": 0.7,
       "maxAgeHours": 8,
       "note": "Die datei-frische daneben prüft, DASS das MetaTFT-Bundle ankommt — nicht, ob es noch das abdeckt, was gespielt wird. Gemessen an der ausgelieferten Companion-Route: je Comp liefert sie guideId aus derselben Zuordnung wie die Seite (resolveGuideId: Familien-Treffer über alle zusammengelegten Familien, sonst passendes MetaTFT-Brett). Rang: alle Ränge, der Standard der Seite (bis 02.12.2026 nach Datenlage, Diamond+), alle Patches des Sets im 3-Tage-Fenster, alle Regionen, die gezeigten Top-Comps. Abdeckung = Anteil der SPIELE mit Anleitung. Live 08.10.2026: 88,9 % bei 31/40 Comps (euw1 96,9 %, kr 88,8 %, na1 91,4 %). Unter 80 % nur Warnung (keine Mail), unter 70 % Bruch. Bis 08.10. zählte der Vertrag nur exakte familyMap-Treffer über die RPC get_metatft_family_coverage, lag damit ~20 Punkte unter der Seite und flatterte an der alten 64-%-Grenze (Fehlalarm-Mails, #19). Set kommt aus public/tft-set.json; die Route muss dasselbe Set und guides.set liefern. Dieselbe Bewertung nutzt npm run verify:coverage (scripts/lib/guide-coverage.mjs)."
     },
-
     {
       "id": "explorer/datei-frische",
       "owner": "metastats-explorer-build.service",
@@ -647,10 +715,11 @@
       "path": "/mnt/HC_Volume_105869432/explorer/status.json",
       "dateField": "builtAt",
       "maxAgeDays": 1,
-      "mustBeEmpty": ["alarms"],
+      "mustBeEmpty": [
+        "alarms"
+      ],
       "note": "Datenstand des Analyse-Speichers hinter /tft/explorer. Der Build laeuft taeglich 01:35 UTC: Teil-Aufbau (nur die seit dem letzten Lauf angekommenen Partien), einmal je Woche und bei Bedarf Vollaufbau (mode und reasons in status.json). status.json wird erst nach dem erfolgreichen Datei-Tausch geschrieben. Das Alter wird in ganzen Tagen abgerundet, 1 heisst also: rot ab 48 h, ein ausgefallener Lauf geht noch durch. alarms: Postgres-Lesen im Teil-Aufbau ueber 600 s (Vollaufbau nur ueber die Laufzeit-Grenze), Laufzeit ueber 6000 s (Nacht, Teil-Aufbau) bzw. 11000 s (Abend-Vollaufbau So 17:00 UTC; Zeitlimit 14400 s, harte Grenze fuer Teilsummen und Masken 13800 s, runLimits in build-explorer-store.mjs) oder unlesbare Vor-Datei (eingefrorene Raenge verloren). Rot: journalctl -u metastats-explorer-build — die alte Datei bleibt bei jedem Fehler stehen, die Seite zeigt dann aeltere Zahlen mit ihrem Datenstand. Exit 2 heisst: Vollaufbau noetig, aber heute schon gescheitert; mit --full erzwingen. Teilsummen (seit Paket 5b): der Build legt je Tag Summen fuer die Ansichten ohne Board-Filter an (agg_rows/agg_head, status.aggDays covered/total, aggS, aggSig); der Abfragedienst nimmt sie nur, wenn Kennung, Definition und Board-Stand zur Datei passen, sonst rechnet er live. Weitere alarms: Teilsummen-Schritt oder -Pruefung gescheitert, Absturz im Teilsummen-Schritt beim letzten Lauf (Stempel .aggtry), nach Teil-Aufbau neuester Patch nicht voll gedeckt. Ohne Summen bleibt die Seite richtig, nur langsamer (Startansichten wieder live, units/items mehrere Minuten Vorwaermen)."
     },
-
     {
       "id": "explorer/trait-stufen",
       "owner": "metastats-explorer-build.service",
@@ -658,10 +727,11 @@
       "path": "/mnt/HC_Volume_105869432/explorer/status.json",
       "dateField": "builtAt",
       "maxAgeDays": 3,
-      "mustBeEmpty": ["traitAxis.alarms"],
+      "mustBeEmpty": [
+        "traitAxis.alarms"
+      ],
       "note": "Passen die Trait-Stufen des Bundles (public/tft-assets-<Set>.json) zu Riots Spielen? Der naechtliche Explorer-Bau zaehlt auf den Brettern des neuesten Patches (ohne Patch-Randtage) je Synergie und Riot-Stufe: (a) Stufe fehlt im Bundle, (b) Unit-Zahl unter der Bundle-Schwelle, (c) Riot-Farbe passt nicht zur Bundle-Farbe (Paare wie tft/trait-style-axis). Ohne Mindestzahl, Riot ist je Brett eindeutig. Eingebaut 04.12.2026, nachdem MetaTFT Heartsteel/Pentakill/True Damage mit fehlenden Stufen lieferte und Comp-Karten Gold als Prismatisch zeigten (scripts/lib/tft-trait-tiers.mjs). Rot: status.json traitAxis.alarms lesen, dann node scripts/fetch-tft-assets.mjs und den Abschnitt Trait-Stufen im Log pruefen. Absichtlich nicht in alarms (explorer/datei-frische bleibt gruen). Alter nur als Rueckfall, die Frische prueft explorer/datei-frische."
     },
-
     {
       "id": "explorer/vollaufbau-frische",
       "owner": "metastats-explorer-build.service",
@@ -671,7 +741,6 @@
       "maxAgeDays": 8,
       "note": "Letzter Vollaufbau des Explorer-Speichers. Planmaessig alle 7 Tage; er raeumt auf, was ein Teil-Aufbau nicht sieht (in Postgres geaenderte oder geloeschte Zeilen). Rot heisst: der Vollaufbau scheitert seit ueber einer Woche, die Datei wird nur noch per Teil-Aufbau fortgeschrieben. Pruefen: journalctl -u metastats-explorer-build; Planmaessig So 17:00 UTC (bis 08.11.2026 19:30; Vollaufbau nur bei Start 17–24 Uhr UTC oder mit --full). Erzwingen: systemd-run --unit=explorer-full -p MemoryMax=2G -p TimeoutStartSec=14400 -p Environment=EXPLORER_TIMEOUT_S=14400 -p WorkingDirectory=/opt/metastats-crawler -p EnvironmentFile=/etc/metastats-crawler/env /usr/bin/node scripts/build-explorer-store.mjs --full (ohne EXPLORER_TIMEOUT_S gilt die kurze Grenze 8400 s; harte Grenze endet immer spaetestens 02:55 UTC) (nicht --scope: der Lauf haengt sonst an der SSH-Sitzung)."
     },
-
     {
       "id": "pro-teams/datei-frische",
       "owner": ".github/workflows/pro-teams-weekly.yml",
@@ -683,7 +752,6 @@
       "maxAgeDays": 10,
       "note": "Speist /teams, /teams/[id], /ligen, homepage-stats, knowledge-graph und transfer-predictions. Der Crawler existierte, hatte aber keinen Scheduler — die Datei stand vom 21.05. bis 03.08.2026 still. 10 Tage lassen einen ausgefallenen Wochenlauf durchgehen, zwei nicht."
     },
-
     {
       "id": "revalidate/edge-frische-stats",
       "owner": "metastats-daily-crawl.service",
@@ -691,10 +759,11 @@
       "path": "/etc/metastats-crawler/revalidate-status-stats.json",
       "dateField": "updatedAt",
       "maxAgeDays": 3,
-      "mustBeEmpty": ["failedPaths"],
+      "mustBeEmpty": [
+        "failedPaths"
+      ],
       "note": "Der Stats-Crawler invalidiert nach jeder Region den Vercel-Edge-Cache. Bis 2026-08-16 landete jeder Fehlschlag per console.log auf stdout und der Rückgabewert wurde an allen drei Aufrufstellen ignoriert — ein dauerhaft kaputtes Revalidate wäre erst aufgefallen, wenn jemand alte Zahlen auf der Seite bemerkt. Der Treiber darf dafür nicht mit Exit!=0 enden: das würde beide OnSuccess-Ketten (catchup + marketvalue-snapshot) reißen, was am 2026-06-16 schon einmal vier Tage Stillstand gekostet hat. Deshalb Marker + Vertrag statt Hart-Exit. 3 Tage lassen einen ausgefallenen Tageslauf und einen Bootstrap-Tag durch. Der Marker liegt in /etc/metastats-crawler, weil die Units mit ProtectSystem=strict laufen und nur dieses Verzeichnis (plus /run/lock) beschreiben dürfen."
     },
-
     {
       "id": "pro-teams/historientiefe",
       "owner": ".github/workflows/pro-teams-weekly.yml",
@@ -707,10 +776,11 @@
       "minAvgSubEntries": 15,
       "maxModeShare": 0.05,
       "modeMinCount": 25,
-      "mustBeEmpty": ["dataQuality.unknownCurrencies"],
+      "mustBeEmpty": [
+        "dataQuality.unknownCurrencies"
+      ],
       "note": "Die datei-frische daneben prüft, DASS die Datei ankommt — nicht, wie tief sie reicht. Genau diese Lücke hat zweimal die Turnierhistorie gekappt: ein slice(0, 50) im Crawler ließ totalTeams unverändert (392 -> 520, Floor grün) und schnitt trotzdem 1,5 Jahre weg — T1 reichte nur bis 2020-04-16, 43 Teams lagen exakt auf 50, 41 % der Ergebnisse fehlten. Deshalb kein absoluter Summen-Schwellwert: die Teamzahl schwankt historisch zwischen 392 und 951, jede Summe schlägt bei normaler Bewegung falsch an. Stattdessen die Modus-Spitze — ein Deckel häuft zwangsläufig auf genau einem Wert (Fehlerfall 8,7 %, gesund 2,1 %), und das fängt auch jeden künftigen Deckel bei einer anderen Zahl. minAvgSubEntries deckt den Fall ab, dass die Verteilung glatt bleibt (gekappt 17,1, nach Fix ~20, ungekappt 28,0). unknownCurrencies fängt den HUF-Vorfall: eine fehlende Kursangabe zählte als Faktor 1 und hob Lenovo Legion Honvéd mit 4,85 Mio $ auf Platz 3 der Weltrangliste."
     },
-
     {
       "id": "pro-teams/derivat-frische",
       "owner": "scripts/build-pro-teams-derivate.mjs",
@@ -723,14 +793,21 @@
       "maxAgeDays": 10,
       "note": "public/pro-teams/ ist build-generiert und bewusst nicht committet, deshalb greifen die pre-push-Frische-Gates hier strukturell nicht — dieser Vertrag ist das EINZIGE Gate gegen 'SoT frisch, Derivat alt oder nie gebaut'. Geprüft wird am ausgelieferten Endpoint, weil nur dort steht, was der Client wirklich bekommt: das Listing reicht das SoT-updatedAt unverändert durch, ein veraltetes Datum heißt also, dass der letzte Deploy vor dem letzten Crawl lag. maxAgeDays 10 spiegelt pro-teams/datei-frische — beide hängen am gleichen Wochenlauf, ein Ausfall darf durch, zwei nicht. minEntries 300 ist derselbe Floor wie dort (aktuell 521 Teams)."
     },
-
     {
       "id": "seo/detail-404",
       "owner": "middleware.ts",
       "type": "http-status",
       "baseUrlEnv": "SITE_STATUS_BASE_URL",
       "baseUrl": "https://www.metastats.gg",
-      "sitemapPrefixes": ["/tft/comps/", "/tft/units/", "/tft/items/", "/tft/traits/", "/champions/", "/en/tft/units/", "/ko/champions/"],
+      "sitemapPrefixes": [
+        "/tft/comps/",
+        "/tft/units/",
+        "/tft/items/",
+        "/tft/traits/",
+        "/champions/",
+        "/en/tft/units/",
+        "/ko/champions/"
+      ],
       "perPrefix": 3,
       "expect404": [
         "/tft/units/NoSuchUnit123",
@@ -760,75 +837,215 @@
         "/en/tft/items/TFT_Item_InfinityEdge": "/en/tft/items/DA_InfinityEdge"
       },
       "expectLangRedirect": [
-        { "path": "/impressum", "cookie": "en", "to": "/en/impressum" },
-        { "path": "/impressum", "acceptLanguage": "ko", "browser": true, "to": "/ko/impressum" },
-        { "path": "/impressum", "cookie": "de", "acceptLanguage": "en", "browser": true, "lang": "de" },
-        { "path": "/impressum", "acceptLanguage": "en", "browser": true, "userAgent": "Googlebot/2.1", "lang": "de" },
-        { "path": "/en/impressum", "cookie": "de", "lang": "en" }
+        {
+          "path": "/impressum",
+          "cookie": "en",
+          "to": "/en/impressum"
+        },
+        {
+          "path": "/impressum",
+          "acceptLanguage": "ko",
+          "browser": true,
+          "to": "/ko/impressum"
+        },
+        {
+          "path": "/impressum",
+          "cookie": "de",
+          "acceptLanguage": "en",
+          "browser": true,
+          "lang": "de"
+        },
+        {
+          "path": "/impressum",
+          "acceptLanguage": "en",
+          "browser": true,
+          "userAgent": "Googlebot/2.1",
+          "lang": "de"
+        },
+        {
+          "path": "/en/impressum",
+          "cookie": "de",
+          "lang": "en"
+        }
       ],
-      "expectImages": ["/og/de/tft", "/og/en/tft", "/og/ko/lol", "/og/zh/marktwert", "/og/es/lol", "/og/fr/marktwert"],
-      "expectLangLinks": { "/en/tft/comps": "en", "/ko/champions": "ko", "/fr/lol": "fr" },
-      "expectCompRedirect": { "source": "/api/tft/comps/families", "prefixes": ["", "/en"] },
-      "pageRoots": ["champions", "compare", "datenschutz", "impressum", "leaderboard", "ligen", "lol", "marktwert", "player", "search", "teams", "terms", "tft"],
+      "expectImages": [
+        "/og/de/tft",
+        "/og/en/tft",
+        "/og/ko/lol",
+        "/og/zh/marktwert",
+        "/og/es/lol",
+        "/og/fr/marktwert"
+      ],
+      "expectLangLinks": {
+        "/en/tft/comps": "en",
+        "/ko/champions": "ko",
+        "/fr/lol": "fr"
+      },
+      "expectCompRedirect": {
+        "source": "/api/tft/comps/families",
+        "prefixes": [
+          "",
+          "/en"
+        ]
+      },
+      "pageRoots": [
+        "champions",
+        "compare",
+        "datenschutz",
+        "impressum",
+        "leaderboard",
+        "ligen",
+        "lol",
+        "marktwert",
+        "player",
+        "search",
+        "teams",
+        "terms",
+        "tft"
+      ],
       "note": "Die 404-Pruefung der Middleware (app/lib/seo/not-found-gate.ts) lebt von einer Liste, die scripts/build-known-ids.mjs bei jedem Build aus den Bundles erzeugt (nicht committet). Der teure Fehler ist eine ECHTE Seite, die ploetzlich 404 antwortet — Besucher merken es nicht (sie klicken aus der Liste, die Liste laeuft weiter), Google wirft sie aus dem Index. Deshalb kommen die 200er-Proben aus der Live-Sitemap statt aus festen Kennungen, die mit dem Set-Wechsel veralten. Die 404er-Proben fangen die Gegenrichtung: Liste leer oder Notschalter SEO_404_GATE=0 vergessen. LoL-Champions (app/lib/seo/champion-gate.ts) gleichen Unbekannte zur Laufzeit mit Data Dragon ab; die 404-Probe ist deshalb eine Kennung, die schon an der Schreibweise scheitert (Bindestrich: No-Such-Champ), nicht eine, die am Abgleich haengt — sonst gaebe ein kurzer Data-Dragon-Ausfall Fehlalarm. /champions/ahri prueft die Umleitung auf die richtige Schreibweise (308, bei Data-Dragon-Ausfall 307) samt Ziel. /tft/player/ViggoZe-EUW prueft die 308 alter Ein-Strich-Spieleradressen (Rising, Lesezeichen) auf Name--Tag (middleware.ts, legacyTftPlayerSlug in app/lib/og/slugs.ts). Sprach-Adressen (SEO Weg C, app/lib/lang-path.ts, seit 15.10.2026): /en/… usw. muessen dieselben Antworten geben wie die deutsche Adresse (200 aus der Sitemap, 404, Umleitung MIT Vorsatz); /en/api/…, /en/internal/… und Dateien sind gesperrt (404, nie umgeschrieben — sonst ginge ein Vorsatz an der Anmeldung vorbei); /de/… gibt es nicht. expectLangLinks prueft <html lang> und dass kein Seiten-Link im HTML den Vorsatz verliert; pageRoots = PAGE_ROOTS (lang-path.test.mjs vergleicht). Lesbare Comp-Adressen (SEO Weg C L2, app/lib/tft-comp-path.ts, seit 15.10.2026): expectCompRedirect holt die erste Kennung mit @ aus /api/tft/comps/families (dieselbe Auswahl wie Liste und Sitemap, deshalb kein festes Set) und erwartet je Vorsatz 307/308 auf /tft/comps/<name-mit-bindestrichen> mit demselben Vorsatz, und dass das Ziel 200 antwortet. Bricht die Probe, ist entweder die Namenstabelle leer (build-known-ids lief nicht) oder der Notschalter NEXT_PUBLIC_COMP_READABLE=0 gesetzt. /tft/comps/fake-nosuchunit ist ein lesbarer Name, den die Tabelle nicht kennt (404)."
     },
-
     {
       "id": "seo/start-data",
       "owner": "app/lib/seo/initial-data.ts",
       "type": "http-status",
       "baseUrlEnv": "SITE_STATUS_BASE_URL",
       "baseUrl": "https://www.metastats.gg",
-      "setStartQuietPaths": { "/tft/marktwert": 14, "/tft/rising": 14, "/tft/patch/winners": 21 },
-      "expectStartLinks": { "/tft/comps/atlas": 15, "/tft/comps": 20 },
+      "setStartQuietPaths": {
+        "/tft/marktwert": 14,
+        "/tft/rising": 14,
+        "/tft/patch/winners": 21
+      },
+      "expectStartLinks": {
+        "/tft/comps/atlas": 15,
+        "/tft/comps": 20
+      },
       "expectStartText": {
-        "/teams": ["\\shref=\"(?:/[a-z]{2})?/teams/[^\"/?#]+", 200],
-        "/ligen": ["static\\.lolesports\\.com/[^\"\\s?]+", 10],
-        "/tft/augments": ["\\shref=\"(?:/[a-z]{2})?/tft/augments/[^\"?#]+", 100],
-        "/tft/builder": ["\\salt=\"[^\"]+\"", 30],
-        "/tft/patch": ["\\shref=\"(?:/[a-z]{2})?/tft/patch/[^\"?#]+", 5],
-        "/tft/patch/winners": ["\\shref=\"(?:/[a-z]{2})?/tft/units/[^\"?#]+", 5],
-        "/tft/rising": ["\\shref=\"(?:/[a-z]{2})?/tft/player/[^\"?#]+", 5],
-        "/tft/leaderboard": ["\\shref=\"(?:/[a-z]{2})?/tft/player/[^\"?#]+", 20],
-        "/tft/marktwert": ["\\shref=\"(?:/[a-z]{2})?/tft/player/[^\"?#]+", 50],
-        "/marktwert": ["\\shref=\"(?:/[a-z]{2})?/player/[^\"?#]+", 10],
-        "/leaderboard": ["\\shref=\"(?:/[a-z]{2})?/player/[^\"?#]+", 50],
-        "/tft/tournaments": ["\\shref=\"(?:/[a-z]{2})?/tft/tournaments/[^\"?#]+", 50],
-        "/lol": ["\\shref=\"(?:/[a-z]{2})?/champions/[^\"?#]+", 3],
-        "/ko/tft/items": ["\\salt=\"[^\"]*[가-힣][^\"]*\"", 100]
+        "/teams": [
+          "\\shref=\"(?:/[a-z]{2})?/teams/[^\"/?#]+",
+          200
+        ],
+        "/ligen": [
+          "static\\.lolesports\\.com/[^\"\\s?]+",
+          10
+        ],
+        "/tft/augments": [
+          "\\shref=\"(?:/[a-z]{2})?/tft/augments/[^\"?#]+",
+          100
+        ],
+        "/tft/builder": [
+          "\\salt=\"[^\"]+\"",
+          30
+        ],
+        "/tft/patch": [
+          "\\shref=\"(?:/[a-z]{2})?/tft/patch/[^\"?#]+",
+          5
+        ],
+        "/tft/patch/winners": [
+          "\\shref=\"(?:/[a-z]{2})?/tft/units/[^\"?#]+",
+          5
+        ],
+        "/tft/rising": [
+          "\\shref=\"(?:/[a-z]{2})?/tft/player/[^\"?#]+",
+          5
+        ],
+        "/tft/leaderboard": [
+          "\\shref=\"(?:/[a-z]{2})?/tft/player/[^\"?#]+",
+          20
+        ],
+        "/tft/marktwert": [
+          "\\shref=\"(?:/[a-z]{2})?/tft/player/[^\"?#]+",
+          50
+        ],
+        "/marktwert": [
+          "\\shref=\"(?:/[a-z]{2})?/player/[^\"?#]+",
+          10
+        ],
+        "/leaderboard": [
+          "\\shref=\"(?:/[a-z]{2})?/player/[^\"?#]+",
+          50
+        ],
+        "/tft/tournaments": [
+          "\\shref=\"(?:/[a-z]{2})?/tft/tournaments/[^\"?#]+",
+          50
+        ],
+        "/lol": [
+          "\\shref=\"(?:/[a-z]{2})?/champions/[^\"?#]+",
+          3
+        ],
+        "/ko/tft/items": [
+          "\\salt=\"[^\"]*[가-힣][^\"]*\"",
+          100
+        ]
       },
       "expectLocalNames": {
-        "/ko/tft/items": ["ko", 3],
-        "/ko/tft/units": ["ko", 3],
-        "/ko/tft/traits": ["ko", 3],
-        "/ko/tft/comps": ["ko", 3],
-        "/ko/tft/builder": ["ko", 3],
-        "/tft/items": ["de", 3]
+        "/ko/tft/items": [
+          "ko",
+          3
+        ],
+        "/ko/tft/units": [
+          "ko",
+          3
+        ],
+        "/ko/tft/traits": [
+          "ko",
+          3
+        ],
+        "/ko/tft/comps": [
+          "ko",
+          3
+        ],
+        "/ko/tft/builder": [
+          "ko",
+          3
+        ],
+        "/tft/items": [
+          "de",
+          3
+        ]
       },
       "note": "Uebersetzte Namen (Plan 01.11.2026, reference_tft_localized_names): expectLocalNames zaehlt englische Item-, Unit- und Synergie-Namen im ersten HTML, die laut Bundle in der Sprache anders heissen; /ko/tft/items in expectStartText zaehlt Bilder mit koreanischem Namen. Rot: Bundle ohne `names` (Fetcher, Sprachdatei) oder eine Seite zeigt wieder `.name`. Bis zu 3 erlaubt, weil ein neuer Patch kurz neue Namen ohne Uebersetzung bringen kann. Startdaten der Comp-Seiten (Uebersicht = TFT-Startseite, Liste): ohne Cookie stehen Comp-Namen und Links im ersten HTML. Faellt der Lader still aus (kein vorgerechneter Stand, 1,5-s-Zeitlimit, Teilmengen-Pruefung in shownFamilyRows schlaegt an, weitergetragener Stand mit Endtag E-1 bei vollen Tagen), laedt die Seite im Browser nach und sieht fuer Besucher normal aus — nur Google sieht eine leere Seite. Schwellen: Uebersicht zeigt ~24 entdoppelte Familien, Liste 40 Familien; seit 09.11.2026 verlinken auch die Unterzeilen die Adresse ihrer Familie (familyLinkKey, eine Adresse je Comp), deshalb zaehlt die Liste nur noch ~40 verschiedene Links statt mehr durch Varianten — 15/20 lassen Platz fuer kleine Tage. Bis zu 3 Abrufe, der beste zaehlt. expectStartText (Soft-404-Plan 26.10.2026, app/lib/seo/page-start-*.ts): 13 Uebersichtsseiten, gezaehlt werden verschiedene Treffer im HTML ohne <script>/<style>. Gemessen 26.10.2026 live / mit SEO_PAGE_START=0: Teams 515/0, Ligen-Logos 51/0, Augments 259/0, Builder-Bilder 74/0, Patch-Links 18/1, Gewinner 24/0, Rising 20/0, TFT-Rangliste 50/0, TFT-Marktwert 100/0, LoL-Marktwert 40/0, LoL-Rangliste 100/0, TFT-Turniere 200/0, LoL-Start 3/0. Schwellen grob ein Drittel, LoL-Start genau 3 (immer die 3 meistgespielten). Rot: zuerst die Spiegel-Vertraege mirror/*/index-frische (Box-Datei alt) — sind die gruen, haengt der Seiten-Lader (Zeitlimit 1,5 s, page-start-mirror.ts) oder ein Notschalter SEO_PAGE_START=0 / SEO_START_DATA=0 / ROUTE_MIRRORS=0 ist gesetzt. LoL-Rangliste wird zusaetzlich rot, wenn der LoL-Dev-Key ueber 26 h tot ist."
     },
-
     {
       "id": "seo/canonical-consistency",
       "owner": "app/lib/tft-comp-path.ts",
       "type": "http-status",
       "baseUrlEnv": "SITE_STATUS_BASE_URL",
       "baseUrl": "https://www.metastats.gg",
-      "setStartQuietPaths": { "/tft/marktwert": 14, "/tft/rising": 14 },
+      "setStartQuietPaths": {
+        "/tft/marktwert": 14,
+        "/tft/rising": 14
+      },
       "expectCanonical": {
         "userAgent": "Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
-        "compLinkSources": ["/tft/comps", "/tft/comps/atlas"],
-        "compLinkSitemap": { "/tft/traits/": 3 },
-        "sitemapFirst": ["/tft/traits/", "/tft/units/", "/tft/items/"],
-        "pages": ["/champions/Ahri"],
-        "playerLinkSources": { "/tft/leaderboard": 3, "/tft/marktwert": 3, "/tft/rising": 3, "/leaderboard": 3, "/marktwert": 3 },
+        "compLinkSources": [
+          "/tft/comps",
+          "/tft/comps/atlas"
+        ],
+        "compLinkSitemap": {
+          "/tft/traits/": 3
+        },
+        "sitemapFirst": [
+          "/tft/traits/",
+          "/tft/units/",
+          "/tft/items/"
+        ],
+        "pages": [
+          "/champions/Ahri"
+        ],
+        "playerLinkSources": {
+          "/tft/leaderboard": 3,
+          "/tft/marktwert": 3,
+          "/tft/rising": 3,
+          "/leaderboard": 3,
+          "/marktwert": 3
+        },
         "maxComps": 150,
         "maxMismatch": 2,
         "maxPlayerMismatch": 1
       },
       "note": "Search Console meldete am 09.11.2026 „Duplikat – Google hat eine andere Seite als der Nutzer als kanonische Seite bestimmt“. Ursachen damals: 4 von 40 Sitemap-Comps und 89 Listen-Links fuehrten auf Comp-Seiten, die eine ANDERE Comp als eigentliche Adresse (canonical) nannten; Comp-Seiten verlinkten Traits per Kennung (DA_18_Elderwood), die Trait-Seite nennt den Namen; Googlebot bekam auf /champions/… und Spielerseiten Titel + canonical erst im <body> (Next streamt sie nach, Googlebot fehlt in Nexts Bot-Liste; das Pruefwerkzeug der Search Console steht drin und sah den Fehler nicht). Der Vertrag ruft mit Googlebot-Kennung alle Comp-Seiten aus Sitemap und den Links im ersten HTML von /tft/comps, der Uebersicht und der ersten 3 Trait-Seiten der Sitemap ab (Trait-Seiten verlinkten nach dem ersten Fix noch 64 Comps ueber ihre eigenen Startdaten ohne Katalog, app/lib/seo/detail-data.ts), dazu je die erste Trait-, Unit- und Item-Seite der Sitemap und /champions/Ahri. Rot: kein 200, canonical oder <title> fehlt oder steht im <body> (htmlLimitedBots in next.config.ts verloren?), Trait-Link mit Kennung (traitPath umgangen — ESLint TRAIT_PATH sollte das schon fangen), eine feste Seite mit fremdem canonical, oder mehr als 2 Comp-Seiten mit fremdem canonical (Liste/Sitemap verlinken nicht mehr familyLinkKey, oder compCanonicalKey und die Katalog-Zuordnung laufen auseinander). 2 erlaubt, weil der Katalog am Tag wechseln kann. Spielerseiten (seit 09.11.2026, app/tft/player/[slug]/layout.tsx + app/player/[slug]/layout.tsx): je 3 Spieler-Links aus /tft/leaderboard, /tft/marktwert, /tft/rising, /leaderboard, /marktwert werden MIT ?region= (Rising auch &puuid=) abgerufen; das canonical muss den Link-Pfad ohne Query nennen. Vor dem Fix hatte keine Spielerseite ein canonical (alle 307 Listen-Links trugen eine Query). Abweichende Schreibweise ist weich bis maxPlayerMismatch = 1 (gemessen 0 von 282 Links; eine Umbenennung zwischen Liste und Namensverzeichnis soll nicht sofort rot machen). Rot heisst: riotIdSlug (app/lib/og/slugs.ts) und die Listen-Links laufen auseinander, oder playerCanonicalName (app/lib/player-lookup.ts) nimmt eine fremde Schreibweise."
     },
-
     {
       "id": "lol-marketvalue/history",
       "owner": "metastats-lol-marketvalue.service",
@@ -875,18 +1092,87 @@
       "owner": "supabase/migrations/0104_revoke_anon_writes.sql",
       "type": "anon-lockout",
       "rpc": "security_anon_leaks",
-      "allowedOpen": ["table:matches:authenticated"],
-      "liveness": { "table": "matches", "column": "match_id" },
+      "allowedOpen": [
+        "table:matches:authenticated"
+      ],
+      "liveness": {
+        "table": "matches",
+        "column": "match_id"
+      },
       "probes": [
-        { "table": "tft_player_match_cache", "column": "match_id" },
-        { "table": "tft_position_unit_cell", "column": "unit" },
-        { "table": "lol_champion_build_stats", "column": "champion" }
+        {
+          "table": "tft_player_match_cache",
+          "column": "match_id"
+        },
+        {
+          "table": "tft_position_unit_cell",
+          "column": "unit"
+        },
+        {
+          "table": "lol_champion_build_stats",
+          "column": "champion"
+        }
       ],
       "rpcProbes": [
-        { "fn": "tft_position_unit_cell_data", "args": {} },
-        { "fn": "get_tft_set_bucket_coverage", "args": { "p_set": 0, "p_days": 1 } }
+        {
+          "fn": "tft_position_unit_cell_data",
+          "args": {}
+        },
+        {
+          "fn": "get_tft_set_bucket_coverage",
+          "args": {
+            "p_set": 0,
+            "p_days": 1
+          }
+        }
       ],
       "note": "Rot heisst hier nicht 'Pipeline hakt', sondern 'Sicherheitszustand verletzt': die oeffentliche Rolle hat wieder ein Recht in public — lesen, schreiben oder eine Funktion aufrufen. Seit 0104 (24.10.2026) ist jedes Recht ausser matches ein Bruch, auch eines, das RLS heute noch abfaengt. Sofort sperren: node scripts/anon-lockout.mjs (Probelauf, zeigt was sich aendert), dann node scripts/anon-lockout.mjs --apply. Danach pruefen, welche Migration oder welcher Studio-Klick das Recht zurueckgeholt hat. Einzige Ausnahme: authenticated auf matches (Owner-Policy player_id = auth.uid()). Die Lebenszeichen-Probe auf matches erwartet seit 0104 die Ablehnung 42501 — ein toter Schluessel bekommt 401 ohne Code. Zuruecknehmen liesse sich die Sperre mit supabase/rollback/0104_revoke_anon_writes_rollback.sql."
+    },
+    {
+      "id": "sicherheit/supabase-schluessel",
+      "owner": "scripts/lib/contracts/supabase-keys.mjs",
+      "type": "supabase-auth-keys",
+      "previousMaxDays": 14,
+      "note": "Rot heisst: ein JWT-Signierschluessel nimmt wieder Tokens an, die nicht mehr angenommen werden duerfen. Am 13.12.2026 nahm Supabase mit dem alten HS256-Geheimnis (nur noch previously_used, Geheimnis im Sitzungsprotokoll) gefaelschte service_role-Tokens an. Rot: HS256 nicht revoked (auch standby), nicht genau ein Schluessel in_use oder dieser nicht asymmetrisch, alte anon/service_role-Schluessel wieder eingeschaltet. Gelb: previously_used aelter als previousMaxDays — im Dashboard (Settings → JWT Keys) sperren oder per PATCH status revoked. NIE POST auf signing-keys/legacy: das macht das alte Geheimnis wieder zum aktiven Schluessel."
+    },
+    {
+      "id": "sicherheit/vercel-env",
+      "owner": "scripts/lib/contracts/vercel-env.mjs",
+      "type": "vercel-env",
+      "armed": false,
+      "armedNote": "Scharf schalten, sobald /etc/credstore/metastats-vercel-api.token auf der Box liegt (Vercel liess den Zugang am 13.12.2026 nicht per Kommandozeile anlegen: Cannot create tokens for this app).",
+      "project": "metastats",
+      "allowedNames": [
+        "BLOB_READ_WRITE_TOKEN",
+        "BLOB_STORE_ID",
+        "BLOB_WEBHOOK_PUBLIC_KEY",
+        "CRON_SECRET",
+        "HETZNER_REFRESH_URL",
+        "INTERNAL_DASHBOARD_ENABLED",
+        "INTERNAL_DASHBOARD_SECRET",
+        "LOL_SEASON_STATS_ENABLED",
+        "LOLESPORTS_API_KEY",
+        "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+        "NEXT_PUBLIC_SUPABASE_URL",
+        "OVERWOLF_APP_SECRET",
+        "REFRESH_API_TOKEN",
+        "REVALIDATE_SECRET",
+        "RIOT_API_KEY",
+        "RIOT_API_KEY_TFT",
+        "RIOT_RSO_LINK_SECRET",
+        "SENTRY_DSN",
+        "SNAPSHOT_MANIFEST_URL",
+        "SNAPSHOT_PUBLISHER_TOKEN",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "TFT_IMG_BLOB_BASE"
+      ],
+      "requiredNames": [
+        "NEXT_PUBLIC_SUPABASE_URL",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "RIOT_API_KEY_TFT"
+      ],
+      "tokenExpires": null,
+      "note": "Rot heisst: im Vercel-Projekt steht ein Eintrag, den niemand bewusst angelegt hat. Am 11.12.2026 legte die Supabase-Verknuepfung aus dem Marktplatz still 14 Eintraege an (u. a. altes JWT-Geheimnis, DB-Passwort). Rot: configurationId gesetzt (Verknuepfung), Name nicht in allowedNames, Pflichtname fehlt. Neuer gewollter Name: in allowedNames eintragen — scripts/lib/security-contracts.test.mjs verlangt, dass der Code ihn liest. Verknuepfung entfernen: vercel.com → Integrations → Manage → Remove. Schluessel: projekt-gebunden, /etc/credstore/metastats-vercel-api.token (nur diese Unit, ImportCredential), Ablauf in tokenExpires."
     },
     {
       "id": "lol-builds/rang-summen",
@@ -908,17 +1194,18 @@
       "minRows": 2000,
       "note": "Zulauf der Rang-Stichprobe (EUW, 10 Zeilen je Match) in die Box-Datenbank. Ein Sammler-Lauf holt bis zu 900 Matches; unter 2000 Zeilen in zwei Tagen heisst, dass der Sammler steht (Riot-Key, Sperre, Dienst aus) - die Rang-Summen bleiben dann auf dem alten Stand stehen."
     },
-
     {
       "id": "daily-crawl/patch-axis",
       "owner": "metastats-daily-crawl.service",
       "type": "patch-axis",
       "backend": "supabase",
-      "tables": ["tft_daily_crawl_meta", "tft_daily_comp_outcome"],
+      "tables": [
+        "tft_daily_crawl_meta",
+        "tft_daily_comp_outcome"
+      ],
       "days": 14,
       "note": "Tragen die Tageszeilen der letzten 14 abgeschlossenen Fenstertage den Patch-Namen, den der Terminplan in public/tft-set.json (patchStarts/patchCuts) fuer den Tag vorgibt? Am 23./24.09.2026 stand 18.2b statt 18.3/18.3b, weil der Name am LoL-Versionsstand hing - Frische und Zeilenzahl waren dabei gruen. Uebersprungen: Tage ohne verlaesslichen Terminplan (Rueckfall auf latestPatch, Plan unstimmig oder zu Ende), Zeilen aus einem anderen Set und der ganze Lauf, solange scripts/relabel-tft-bpatch.mjs umbenennt (DB-Sperre oder Statusdatei 'running'). Scharf seit 2026-10-06, nach der Datenkorrektur vom selben Tag (Kennung im Treiber crawl-allranks-all-regions.mjs, nach der Schluss-Umbenennung). Rot heisst: Statistiken eines Tages stehen unter dem falschen Patch - erst Terminplan pruefen (node scripts/detect-tft-patch-schedule.mjs), dann umbenennen."
     },
-
     {
       "id": "tft-patch/lol-verschiebung",
       "owner": ".github/workflows/tft-bpatch-detect.yml",
@@ -931,7 +1218,6 @@
       "minShare": 0.5,
       "note": "Nur Warnung (gelb). TFT und LoL patchen gemeinsam: der LoL-Patch zum TFT-Patch (lolPatchFor) muss in den EUW-Ranglistenspielen der Box am selben Fenstertag die Mehrheit stellen, den der Terminplan als TFT-Go-live nennt. Schon am Vortag oder erst spaeter in der Mehrheit heisst: der Terminplan ist vermutlich verschoben, und damit alle Patch-Namen ab dort. Ein Tag unter 300 Spielen gilt als unvollstaendig, dann ist das Ergebnis 'keine Daten' statt gruen. Geprueft werden Patchstarts der letzten 10 abgeschlossenen Fenstertage."
     },
-
     {
       "id": "box/stand-main",
       "owner": ".github/workflows/deploy-hetzner.yml",
@@ -1000,7 +1286,11 @@
       "owner": "infra/hetzner/apply-units.sh",
       "type": "failed-units",
       "pattern": "metastats-*",
-      "ignore": ["metastats-contracts.service", "metastats-lol-matchfill.service", "metastats-mirror-lol-leaderboard.service"],
+      "ignore": [
+        "metastats-contracts.service",
+        "metastats-lol-matchfill.service",
+        "metastats-mirror-lol-leaderboard.service"
+      ],
       "minFailedMinutes": 120,
       "note": "Anlass 07.–09.12.2026: der Publisher hing 45,7 h still, und die neuen Notbremsen (TimeoutStartSec in den Units) beenden einen Lauf als 'failed' — beides sah niemand. Rot, wenn ein metastats-Dienst seit mindestens 2 h im Zustand failed steht. Seit 10.12.2026 zweite Regel (Serie): rot auch, wenn die letzten 2 Laeufe eines oneshot-Dienstes gescheitert sind und der letzte Erfolg mindestens 6 h zurueckliegt, gelesen aus dem Journal (Anlass: Marktwert-Rekorde scheiterten ab 08.12. jeden Lauf, der naechste Start setzte failed zurueck). Bewusste Stopps/Neustarts zaehlen nicht, Dienste ohne Lauf in 8 Tagen auch nicht. Dienste mit Timer im 10–30-min-Takt (Spiegel) scheitern oft kurz, sie haben eigene Frische-Vertraege. Ausgenommen fuer beide Regeln: metastats-contracts selbst (scheitert absichtlich bei jedem Rot) und, User-Entscheid 10.12.2026, lol-matchfill (scheitert taeglich am 24-h-LoL-Dev-Key) und mirror-lol-leaderboard (Riot 503). Rot: journalctl -u <Dienst> -n 100, systemctl status <Dienst>; nach der Ursache 'systemctl reset-failed <Dienst>' oder den naechsten Lauf abwarten. Pruefen: node scripts/check-contracts.mjs --id box/fehlgeschlagene-dienste."
     },
@@ -1012,10 +1302,20 @@
       "backend": "hetzner",
       "stateFile": "/var/lib/metastats/unit-drift-seen.json",
       "files": [
-        { "repo": "sshd-keys-only.conf", "dst": "/etc/ssh/sshd_config.d/10-metastats-keys-only.conf" },
-        { "repo": "journald-retention.conf", "dst": "/etc/systemd/journald.conf.d/retention.conf" }
+        {
+          "repo": "sshd-keys-only.conf",
+          "dst": "/etc/ssh/sshd_config.d/10-metastats-keys-only.conf"
+        },
+        {
+          "repo": "journald-retention.conf",
+          "dst": "/etc/systemd/journald.conf.d/retention.conf"
+        }
       ],
-      "notChecked": ["apply-units.sh", "remote-deploy.sh", "hardening-floor.conf"],
+      "notChecked": [
+        "apply-units.sh",
+        "remote-deploy.sh",
+        "hardening-floor.conf"
+      ],
       "note": "Seit 10.12.2026 (an dem Tag wichen 9 Dateien ab, gemeldet hatte es nichts). Vergleicht jede Datei aus infra/hetzner im Box-Checkout mit dem, was auf der Box liegt: Units (/etc/systemd/system), alle metastats-*.sh (/usr/local/bin, auch die Cron-Skripte), die apply_sysfile-Dateien aus apply-units.sh und die zwei Dateien unter files (sshd, journald). Rot erst, wenn dieselbe Abweichung schon im letzten Dienstlauf da war (eine Nacht Karenz, Merk-Datei stateFile, nur mit --out geschrieben). Nur Kommentare anders (Units, .conf) = gruen mit Hinweis; Skripte zaehlen streng. Maskierte Units zaehlen als gleich. Abhilfe: infra/hetzner/apply-units.sh --all (Units + Skripte + Systemdateien, nur daemon-reload); sshd/journald per scp laut Dateikopf. Der Vollstaendigkeits-Test (unit-drift.test.mjs) verlangt, dass jede Datei in infra/hetzner hier abgedeckt ist oder unter notChecked steht. Pruefen: node scripts/check-contracts.mjs --id box/dienst-dateien."
     },
     {
@@ -1024,7 +1324,11 @@
       "type": "unit-drift",
       "check": "zustand",
       "backend": "hetzner",
-      "disabledOk": ["metastats-tft-pro-fullsync.timer", "metastats-tft-pro-tpc-roster.timer", "metastats-tft-pro-validator.timer"],
+      "disabledOk": [
+        "metastats-tft-pro-fullsync.timer",
+        "metastats-tft-pro-tpc-roster.timer",
+        "metastats-tft-pro-validator.timer"
+      ],
       "note": "Seit 10.12.2026, nur Warnung (gelb), eigener Vertrag, damit Hinweise nie die Stufe von box/dienst-dateien aendern. Meldet metastats-Units, die nur auf der Box liegen, Timer aus dem Repo, die nicht aktiv sind (apply-units.sh aktiviert nie — ein neuer Timer laeuft erst nach systemctl enable --now), Zusatzdateien (Drop-ins, auch per set-property) und Units ohne daemon-reload. Gelesen per systemctl show. Ausgenommen: maskierte Units und disabledOk (TFT-Pro, stillgelegt 01.09.2026). Pruefen: node scripts/check-contracts.mjs --id box/dienst-zustand."
     },
     {
@@ -1033,7 +1337,10 @@
       "type": "set-abschluss",
       "check": "sperre",
       "backend": "hetzner",
-      "rejectsSeen": { "box": 0, "supa": 3 },
+      "rejectsSeen": {
+        "box": 0,
+        "supa": 3
+      },
       "note": "User 02.12.2026: beendete Sets duerfen nicht mehr geaendert werden. Prueft in beiden Datenbanken, dass die Ausloeser da und an sind, dass alle Funktionen gleich sind und dass niemand versucht hat, ein abgeschlossenes Set zu aendern. Meldet der Vertrag Abweisungen: Schreiber finden, abstellen, dann rejectsSeen auf den neuen Zaehlerstand setzen. supa 3 seit 06.12.2026: 3 Abweisungen zwischen 03.12. 23:51 und 04.12. 23:04 UTC, alle Box-Schreiber per Journal ausgeschlossen; einziger Schreiber nur auf Supabase ist der Profilabruf (tft_player_rank_history). Ursache nicht belegt — wahrscheinlich Aufruf-Region auf alter Zeile oder Ladefehler; beides abgestellt (Commit 3669dc12, guardLockedRows). Neue Faelle stehen im Vercel-Log als [rank-history] set_lock_predicted."
     },
     {

@@ -2205,12 +2205,6 @@
       "declared": true
     },
     {
-      "id": "fn:get_tft_comp_stats",
-      "kind": "rpc",
-      "label": "get_tft_comp_stats",
-      "declared": true
-    },
-    {
       "id": "fn:get_tft_comp_stats_for_diff",
       "kind": "rpc",
       "label": "get_tft_comp_stats_for_diff",
@@ -2220,6 +2214,12 @@
       "id": "fn:get_tft_comp_stats_list_v2",
       "kind": "rpc",
       "label": "get_tft_comp_stats_list_v2",
+      "declared": true
+    },
+    {
+      "id": "fn:get_tft_comp_stats_v2",
+      "kind": "rpc",
+      "label": "get_tft_comp_stats_v2",
       "declared": true
     },
     {
@@ -3249,17 +3249,17 @@
     },
     {
       "from": "api:/api/tft/comps",
-      "to": "fn:get_tft_comp_stats",
-      "kind": "calls"
-    },
-    {
-      "from": "api:/api/tft/comps",
       "to": "fn:get_tft_comp_stats_for_diff",
       "kind": "calls"
     },
     {
       "from": "api:/api/tft/comps",
       "to": "fn:get_tft_comp_stats_list_v2",
+      "kind": "calls"
+    },
+    {
+      "from": "api:/api/tft/comps",
+      "to": "fn:get_tft_comp_stats_v2",
       "kind": "calls"
     },
     {
@@ -4698,11 +4698,6 @@
       "kind": "reads"
     },
     {
-      "from": "fn:get_tft_comp_stats",
-      "to": "db:tft_daily_comp_stats",
-      "kind": "reads"
-    },
-    {
       "from": "fn:get_tft_comp_stats_for_diff",
       "to": "db:tft_comp_catalog",
       "kind": "reads"
@@ -4719,6 +4714,11 @@
     },
     {
       "from": "fn:get_tft_comp_stats_list_v2",
+      "to": "db:tft_daily_comp_stats",
+      "kind": "reads"
+    },
+    {
+      "from": "fn:get_tft_comp_stats_v2",
       "to": "db:tft_daily_comp_stats",
       "kind": "reads"
     },

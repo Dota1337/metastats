@@ -1,6 +1,6 @@
 // „Perfekt getroffen“ (Comp-Katalog Phase 3): Spiele, deren Brett die Comp
 // genau trifft (isPerfect im Sammler, tft-comp-catalog.mjs). Die Zaehler
-// kommen nur an Katalog-Tagen (Migration 0102, get_tft_comp_stats); an
+// kommen nur an Katalog-Tagen (Migration 0102, get_tft_comp_stats, seit 0135 _v2); an
 // klassischen Tagen und fuer nicht bewertbare Comps sind sie null. Die
 // Detail-API summiert sie je Comp und je Varianten-Knopf (sumPerfect), die
 // Seite schaltet Kopfzahlen und Knoepfe um.

@@ -589,7 +589,10 @@ function read(path) {
   // Die letzte Supabase-Migration, die die Funktion DEFINIERT — nicht die mit
   // dem passenden Dateinamen (bis 11.12.2026 pruefte das 0083, gilt seit 0103 nicht
   // mehr). Box-Dateien (HETZNER-LOCAL-PG ONLY, z. B. der Zwilling in 0133) zaehlen nicht.
-  const V2_DEF = /create\s+(?:or\s+replace\s+)?function\s+public\.get_tft_comp_stats_list_v2\s*\(/i;
+  // Seit 0135 fasst auch die Detail-Funktion get_tft_comp_stats_v2 die Units
+  // in SQL zusammen — gleiche Allowlist, gleiche Pruefung.
+  for (const fn of ['get_tft_comp_stats_list_v2', 'get_tft_comp_stats_v2']) {
+  const V2_DEF = new RegExp(`create\\s+(?:or\\s+replace\\s+)?function\\s+public\\.${fn}\\s*\\(`, 'i');
   const files = existsSync('supabase/migrations')
     ? readdirSync('supabase/migrations').filter((f) => f.endsWith('.sql')).sort().filter((f) => {
       const src = read(`supabase/migrations/${f}`);
@@ -598,7 +601,7 @@ function read(path) {
     : [];
   const newest = files[files.length - 1];
   if (!newest) {
-    console.error('✗ DRIFT: keine list_v2-Migration in supabase/migrations gefunden');
+    console.error(`✗ DRIFT: keine Migration fuer ${fn} in supabase/migrations gefunden`);
     failures++;
   } else {
     const whole = read(`supabase/migrations/${newest}`);
@@ -613,13 +616,14 @@ function read(path) {
       const build = sql.slice(buildStart);
       const missing = UNIT_FIELDS.filter((f) => !decl.includes(`"${f}"`) || !build.includes(f));
       if (missing.length) {
-        console.error(`✗ DRIFT: ${newest} — Unit-Felder fehlen im SQL-Merge: ${missing.join(', ')}`);
-        console.error('    → das Feld kommt in der Comps-Liste still als 0 an, obwohl die Detail-Seite es zeigt.');
+        console.error(`✗ DRIFT: ${newest} (${fn}) — Unit-Felder fehlen im SQL-Merge: ${missing.join(', ')}`);
+        console.error('    → das Feld kommt in der Comps-Liste bzw. Detailseite still als 0 an.');
         failures++;
       } else {
-        console.log(`✓ Unit-Feldliste in ${newest} vollstaendig (${UNIT_FIELDS.length})`);
+        console.log(`✓ Unit-Feldliste ${fn} in ${newest} vollstaendig (${UNIT_FIELDS.length})`);
       }
     }
+  }
   }
 }
 

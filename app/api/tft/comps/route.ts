@@ -599,8 +599,12 @@ async function handle(request: NextRequest, diag: DetailUsageDiag) {
       // (fest zugeordnete Familien). Traits als billiger Vorfilter, die
       // Familien als genaue Auswahl (Migration 0100) — Adaptor·Aphelios mit
       // 25 Familien gemessen 18,1 MB / 6,9 s statt 107 MB nur ueber Traits.
+      // _v2 (0135) fasst jede Zeile schon in der Datenbank zusammen: die alte
+      // Fassung lieferte die rohen Tageszeilen (Ø 17,7 MB je Aufruf, 13.12.)
+      // und liess Supabase im Morgenlauf erstarren. Rueckweg: Name zurueck auf
+      // 'get_tft_comp_stats' (bleibt bis mind. 21.12.2026 bestehen).
       const compFams = compCtx ? membersOfComps(compCtx.view, [compCtx.key]) : null;
-      const rows = await callRpc<CompRow[]>('get_tft_comp_stats', {
+      const rows = await callRpc<CompRow[]>('get_tft_comp_stats_v2', {
         p_regions: filters.regions,
         p_buckets: filters.buckets,
         ...rpcWindowArgs(filters),

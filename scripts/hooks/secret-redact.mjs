@@ -18,7 +18,7 @@
 //   4. Grosse Ausgaben legt Claude Code vorher als Datei ab (persistedOutputPath,
 //      live gemessen: Datei mit Pruefwert) — die wird hier mitgeschwaerzt.
 //   5. Notschalter SECRET_REDACT=0 (nur aus der Claude-Umgebung wirksam).
-import { readFileSync, writeFileSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, statSync, appendFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
@@ -100,7 +100,7 @@ try {
   const nurWerte = /^(Read|Grep|Glob|Edit|Write|MultiEdit|NotebookEdit)$/i.test(tool) && (!pfad || lp.imProjekt(pfad, PROJECT_DIR));
   const opt = { werte, hashes, muster: !nurWerte };
 
-  const zaehler = { treffer: 0 };
+  const zaehler = { treffer: 0, stellen: [] };
   const neu = lp.redactDeep(resp, opt, zaehler);
   if (Date.now() - t0 > BUDGET_MS) zurueckhalten('Zeitbudget ueberschritten');
 
@@ -119,6 +119,10 @@ try {
   }
 
   if (!zaehler.treffer) process.exit(0);
+  // Leck-Protokoll ohne Werte (Werkzeug, Feldpfad, Regel) — zum Aufspueren von Fehlalarmen.
+  try {
+    appendFileSync(resolve(homedir(), '.claude', 'metastats-leak-log.jsonl'), `${JSON.stringify({ t: new Date().toISOString(), tool, ev: evName, treffer: zaehler.treffer, stellen: zaehler.stellen.slice(0, 20) })}\n`);
+  } catch { /* Protokoll ist Beiwerk */ }
   antwort({
     hookSpecificOutput: {
       hookEventName: evName,

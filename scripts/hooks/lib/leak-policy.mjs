@@ -173,19 +173,24 @@ export function redactText(text, { werte = cache || [], hashes = new Map(), must
  * bleiben gleich (Claude Code verwirft eine Ersetzung mit anderer Form und
  * laesst dann das Original durch — logic-flow-critic 13.12.).
  */
-export function redactDeep(v, o = {}, zaehler = { treffer: 0 }) {
+export function redactDeep(v, o = {}, zaehler = { treffer: 0 }, pfad = '') {
   if (typeof v === 'string') {
     const r = redactText(v, o);
     zaehler.treffer += r.treffer;
+    // Fundstellen ohne Werte: Feldpfad + Regelnamen (fuer das Leck-Protokoll).
+    if (r.treffer && zaehler.stellen) {
+      const regeln = [...new Set([...r.text.matchAll(/\[geheim:([^,\]]{1,60}),\d+\]/g)].map((m) => m[1]))];
+      zaehler.stellen.push({ pfad: pfad || '(text)', regeln });
+    }
     return r.text;
   }
-  if (Array.isArray(v)) return v.map((x) => redactDeep(x, o, zaehler));
+  if (Array.isArray(v)) return v.map((x, i) => redactDeep(x, o, zaehler, `${pfad}[${i}]`));
   if (v && typeof v === 'object') {
     // Bild-/Dokument-Bloecke (MCP-Screenshots, Read auf PNG/PDF) unveraendert:
     // Base64 kostet nur Zeit und darf nicht zerschnitten werden.
     if (/^(image|document|pdf)$/i.test(String(v.type || '')) || v.isImage === true) return v;
     const out = {};
-    for (const [k, x] of Object.entries(v)) out[k] = redactDeep(x, o, zaehler);
+    for (const [k, x] of Object.entries(v)) out[k] = redactDeep(x, o, zaehler, pfad ? `${pfad}.${k}` : k);
     return out;
   }
   return v;

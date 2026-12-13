@@ -1139,8 +1139,6 @@
       "id": "sicherheit/vercel-env",
       "owner": "scripts/lib/contracts/vercel-env.mjs",
       "type": "vercel-env",
-      "armed": false,
-      "armedNote": "Scharf schalten, sobald /etc/credstore/metastats-vercel-api.token auf der Box liegt (Vercel liess den Zugang am 13.12.2026 nicht per Kommandozeile anlegen: Cannot create tokens for this app).",
       "project": "metastats",
       "allowedNames": [
         "BLOB_READ_WRITE_TOKEN",
@@ -1171,7 +1169,7 @@
         "SUPABASE_SERVICE_ROLE_KEY",
         "RIOT_API_KEY_TFT"
       ],
-      "tokenExpires": null,
+      "tokenExpires": "2027-12-13",
       "note": "Rot heisst: im Vercel-Projekt steht ein Eintrag, den niemand bewusst angelegt hat. Am 11.12.2026 legte die Supabase-Verknuepfung aus dem Marktplatz still 14 Eintraege an (u. a. altes JWT-Geheimnis, DB-Passwort). Rot: configurationId gesetzt (Verknuepfung), Name nicht in allowedNames, Pflichtname fehlt. Neuer gewollter Name: in allowedNames eintragen — scripts/lib/security-contracts.test.mjs verlangt, dass der Code ihn liest. Verknuepfung entfernen: vercel.com → Integrations → Manage → Remove. Schluessel: projekt-gebunden, /etc/credstore/metastats-vercel-api.token (nur diese Unit, ImportCredential), Ablauf in tokenExpires."
     },
     {

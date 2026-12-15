@@ -1,7 +1,7 @@
 {
   "set": 19,
   "source": "tactics.tools/info/augments",
-  "fetchedAt": "2026-12-02T06:48:23.426Z",
+  "fetchedAt": "2026-12-15T23:40:42.305Z",
   "counts": {
     "cards": 357,
     "pinned": 357,
@@ -477,6 +477,12 @@
       "3-2",
       "4-2"
     ],
+    "DA_SpreadingRoots": [
+      "2-1"
+    ],
+    "DA_SpreadingRootsPlus": [
+      "3-2"
+    ],
     "DA_StarOfTheShow": [
       "2-1"
     ],
@@ -523,6 +529,12 @@
       "3-2",
       "4-2"
     ],
+    "DA_TheTraitTree": [
+      "2-1"
+    ],
+    "DA_TheTraitTreePlus": [
+      "3-2"
+    ],
     "DA_ThreeStepsAhead": [
       "4-2"
     ],
@@ -542,6 +554,9 @@
     ],
     "DA_TradeSectorPlus": [
       "3-2"
+    ],
+    "DA_TraitLadder": [
+      "2-1"
     ],
     "DA_TwinGuardians": [
       "3-2",
@@ -842,12 +857,6 @@
       "2-1",
       "3-2"
     ],
-    "DA_SpreadingRoots": [
-      "2-1"
-    ],
-    "DA_SpreadingRootsPlus": [
-      "3-2"
-    ],
     "DA_SweetTreats": [
       "3-2",
       "4-2"
@@ -870,15 +879,6 @@
       "2-1",
       "3-2",
       "4-2"
-    ],
-    "DA_TheTraitTree": [
-      "2-1"
-    ],
-    "DA_TheTraitTreePlus": [
-      "3-2"
-    ],
-    "DA_TraitLadder": [
-      "2-1"
     ],
     "DA_URF": [
       "2-1",

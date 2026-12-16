@@ -1,14 +1,15 @@
 {
   "set": 19,
   "source": "tactics.tools/info/augments",
-  "fetchedAt": "2026-12-15T23:40:42.305Z",
+  "fetchedAt": "2026-12-16T23:27:15.878Z",
   "counts": {
     "cards": 357,
-    "pinned": 357,
-    "unmatched": 2,
+    "pinned": 358,
+    "unmatched": 1,
+    "metatft": 1,
     "patterns": {
       "2-1": 142,
-      "3-2": 55,
+      "3-2": 56,
       "4-2": 38,
       "3-2|4-2": 81,
       "2-1|3-2|4-2": 17,
@@ -1205,6 +1206,9 @@
     "DA_19_PyramidScheme_Level5": [],
     "DA_19_PyramidScheme_Level6": [],
     "DA_19_PyramidScheme_Level7": [],
-    "DA_19_PyramidScheme_Level8": []
+    "DA_19_PyramidScheme_Level8": [],
+    "DA_19_HundredPercentChanceOfSlay": [
+      "3-2"
+    ]
   }
 }

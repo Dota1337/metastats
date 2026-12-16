@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
-  TEXT_CORRECTIONS, applyValueTable, binHash, changesFingerprint, correctFromNotes, correctItemText,
-  correctLangTexts, correctStat, livePatchOf, loadSetChanges, numberPattern, patchesUpTo,
+  SENTENCE_CORRECTIONS, TEXT_CORRECTIONS, applyValueTable, binHash, changesFingerprint, correctFromNotes,
+  correctItemText, correctLangSentences, correctLangTexts, correctStat, livePatchOf, loadSetChanges, numberPattern, patchesUpTo,
   pbeFromCorrections, replaySeries,
 } from './tft-value-corrections.mjs';
 
@@ -300,4 +301,43 @@ test('Fingerabdruck haengt nur am Inhalt', () => {
 test('Hash wie bei Riot', () => {
   assert.equal(binHash('CapstoneAD'), '{1b76cfed}');
   assert.equal(binHash('CapstoneAP'), '{0776b071}');
+});
+
+const S = { id: 'X', from: { en: 'Gain a Swain.', de: 'Erhalte einen Swain.' }, to: { en: 'Gain a Swain and a Karthus.', de: 'Erhalte einen Swain und einen Karthus.' }, patches: ['19.2'] };
+
+test('Saetze: je Sprache unabhaengig, nur der exakte alte Satz', () => {
+  const r = correctLangSentences({ en: 'Gain a Swain.', de: 'Erhalte einen Swain.' }, S, '19.2');
+  assert.equal(r.status, 'applied');
+  assert.deepEqual(r.byLang, S.to);
+  const half = correctLangSentences({ en: 'Gain a Swain and a Karthus.', de: 'Erhalte einen Swain.' }, S, '19.2');
+  assert.equal(half.status, 'applied');
+  assert.deepEqual(half.langs, { en: 'already', de: 'applied' });
+  const other = correctLangSentences({ en: 'Gain a Swain and a Ziggs.', de: 'Erhalte einen Swain.' }, S, '19.2');
+  assert.equal(other.byLang.en, 'Gain a Swain and a Ziggs.', 'eigener neuerer Satz der Quelle bleibt');
+  assert.equal(other.langs.en, 'mismatch');
+  assert.equal(correctLangSentences(S.to, S, '19.2').status, 'already');
+  assert.equal(correctLangSentences(S.from, S, '19.4').status, 'expired');
+});
+
+test('Satz-Liste: 6 Sprachen, Klartext, Riots Zeile steht in den Notes, neue Namen im Satz', () => {
+  const notes = readFileSync(new URL('../fixtures/tft-riot-notes-19-2.html', import.meta.url), 'utf8');
+  const LANGS = ['en', 'de', 'ko', 'zh', 'es', 'fr'];
+  const numberIds = new Set(TEXT_CORRECTIONS.map(e => e.id));
+  const ids = new Set();
+  for (const e of SENTENCE_CORRECTIONS) {
+    assert.ok(!ids.has(e.id), `${e.id} doppelt`);
+    ids.add(e.id);
+    assert.ok(!numberIds.has(e.id), `${e.id} auch in TEXT_CORRECTIONS`);
+    assert.deepEqual(Object.keys(e.from).sort(), [...LANGS].sort(), e.id);
+    assert.deepEqual(Object.keys(e.to).sort(), [...LANGS].sort(), e.id);
+    for (const l of LANGS) {
+      assert.ok(!/[<>@{}]|%i:/.test(e.to[l]), `${e.id} ${l} hat Platzhalter`);
+      assert.notEqual(e.from[l], e.to[l], `${e.id} ${l} alt = neu`);
+    }
+    if (e.from.zh.includes('【')) assert.ok(e.to.zh.includes('【'), `${e.id} zh ohne 【】`);
+    assert.ok(notes.includes(`<li>${e.name}<ul><li>${e.line}</li>`), `${e.id}: Riots Zeile nicht in den Notes 19.2`);
+    const after = e.line.split('→')[1].trim();
+    for (const name of after.split(/ and /)) assert.ok(e.to.en.includes(name.trim()), `${e.id}: „${name}“ fehlt im neuen Satz`);
+  }
+  assert.equal(SENTENCE_CORRECTIONS.length, 18);
 });

@@ -25,7 +25,7 @@ import { loadCurrentSet } from './lib/current-set.mjs';
 import { applyAugmentIconOverrides, fetchMissingAugmentIcons, needsOwnIcon } from './lib/tft-augment-icons.mjs';
 import { fixItemName } from './lib/tft-item-name-fixes.mjs';
 import { applyLocalizedNames } from './lib/tft-localized-names.mjs';
-import { TEXT_CORRECTIONS, applyValueTable, binHash, changesFingerprint, correctFromNotes, correctLangTexts, livePatchOf, loadSetChanges, patchesUpTo, pbeFromCorrections, textCorrectionNote } from './lib/tft-value-corrections.mjs';
+import { SENTENCE_CORRECTIONS, TEXT_CORRECTIONS, applyValueTable, binHash, changesFingerprint, correctFromNotes, correctLangSentences, correctLangTexts, livePatchOf, loadSetChanges, patchesUpTo, pbeFromCorrections, textCorrectionNote } from './lib/tft-value-corrections.mjs';
 import { fetchNotes } from './detect-tft-bpatches.mjs';
 import { writeJsonIfChanged } from './lib/write-if-changed.mjs';
 import { isSourceDown } from './lib/source-down.mjs';
@@ -817,6 +817,24 @@ async function main() {
   for (const [lang, n] of Object.entries(nameStats)) {
     console.log(`       namen ${lang}: items ${n.items}, units ${n.champions}, synergien ${n.traits}, texte ${n.descs}${n.fromPrevious ? ' (Sprachdatei fehlt, vorheriges Bundle)' : ''}`);
   }
+
+  // Ganze Saetze nach Riots Notes (SENTENCE_CORRECTIONS, z. B. Crest & Crown 19.2), vor den
+  // Zahlen: je Sprache nur, wenn unser Satz genau der alte ist.
+  let sentenceFixed = 0;
+  for (const entry of SENTENCE_CORRECTIONS) {
+    const target = augments[entry.id];
+    if (!target) { console.warn(`       WARN Saetze: ${entry.id} fehlt im Bundle`); continue; }
+    const byLang = Object.fromEntries(Object.entries(target.i18n ?? {}).map(([lang, loc]) => [lang, loc?.desc]));
+    const r = correctLangSentences(byLang, entry, livePatch);
+    const off = Object.entries(r.langs).filter(([, st]) => st !== 'applied').map(([lang, st]) => `${lang} ${st}`);
+    if (r.status === 'expired') console.warn(`       WARN Saetze: ${entry.id} abgelaufen — Eintrag loeschen`);
+    else if (off.length) console.warn(`       WARN Saetze: ${entry.id} ${off.join(', ')}${r.status === 'already' ? ' — Quelle hat nachgezogen, Eintrag loeschen' : ''}`);
+    if (r.status !== 'applied') continue;
+    sentenceFixed++;
+    for (const [lang, text] of Object.entries(r.byLang)) if (target.i18n[lang]) target.i18n[lang] = { ...target.i18n[lang], desc: text };
+    target.desc = target.i18n.en?.desc ?? target.desc;
+  }
+  console.log(`       Patch ${livePatch}: ${sentenceFixed} Augment-Saetze nach Riots Notes`);
 
   // Zahlen nach Riots Notes, die die Textquelle noch nicht fuehrt (tft-value-corrections.mjs,
   // TEXT_CORRECTIONS). Augments: desc + i18n, Synergien: desc + descs — immer alle Sprachen.

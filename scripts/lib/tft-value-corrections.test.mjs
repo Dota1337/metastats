@@ -341,3 +341,12 @@ test('Satz-Liste: 6 Sprachen, Klartext, Riots Zeile steht in den Notes, neue Nam
   }
   assert.equal(SENTENCE_CORRECTIONS.length, 18);
 });
+
+test('Fingerabdruck mit Status-Zeilen: ohne gleich, mit „Disabled“ anders', async () => {
+  const { notesFingerprint } = await import('./tft-value-corrections.mjs');
+  const c = [{ patch: '19.2', mid: false, entity: 'Ekko', label: 'Mana', old: '30', new: '35' }];
+  assert.equal(notesFingerprint({ changes: c }), changesFingerprint(c), 'alte Bundles behalten ihren Stand');
+  const off = { patch: '19.2', mid: true, rank: 1218, entity: 'Star Power', kind: 'disabled', text: 'Disabled' };
+  assert.notEqual(notesFingerprint({ changes: c, status: [off] }), changesFingerprint(c), 'Mid-Patch-„Disabled“ ohne Zahl loest aus');
+  assert.equal(notesFingerprint({ changes: c, status: [off] }), notesFingerprint({ changes: [{ ...c[0] }], status: [{ ...off }] }));
+});

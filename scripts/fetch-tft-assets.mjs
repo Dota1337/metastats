@@ -25,7 +25,9 @@ import { loadCurrentSet } from './lib/current-set.mjs';
 import { applyAugmentIconOverrides, fetchMissingAugmentIcons, needsOwnIcon } from './lib/tft-augment-icons.mjs';
 import { fixItemName } from './lib/tft-item-name-fixes.mjs';
 import { applyLocalizedNames } from './lib/tft-localized-names.mjs';
-import { SENTENCE_CORRECTIONS, TEXT_CORRECTIONS, applyValueTable, binHash, changesFingerprint, correctFromNotes, correctLangSentences, correctLangTexts, livePatchOf, loadSetChanges, patchesUpTo, pbeFromCorrections, textCorrectionNote } from './lib/tft-value-corrections.mjs';
+import { SENTENCE_CORRECTIONS, TEXT_CORRECTIONS, applyValueTable, binHash, correctFromNotes, correctLangSentences, correctLangTexts, livePatchOf, loadSetNotes, notesFingerprint, patchesUpTo, pbeFromCorrections, textCorrectionNote } from './lib/tft-value-corrections.mjs';
+import { AUGMENTS_RIOT, applyRiotAugments, augmentStatusFromNotes, carryRiotTexts, loadRiotAugments, riotAugmentPool, riotSetGate, setTagged } from './lib/tft-riot-augments.mjs';
+import { nameKey } from './lib/tft-riot-notes.mjs';
 import { fetchNotes } from './detect-tft-bpatches.mjs';
 import { writeJsonIfChanged } from './lib/write-if-changed.mjs';
 import { isSourceDown } from './lib/source-down.mjs';
@@ -325,7 +327,7 @@ async function main() {
   console.log('[3.1/4] Zahlen gegen Riots Notes und den Testserver pruefen');
   const setMeta = JSON.parse(readFileSync('public/tft-set.json', 'utf8'));
   const livePatch = livePatchOf(setMeta, new Date().toISOString().slice(0, 10));
-  const changes = await loadSetChanges(patchesUpTo(setMeta, livePatch), fetchNotes);
+  const { changes, status: noteStatus } = await loadSetNotes(patchesUpTo(setMeta, livePatch), fetchNotes);
   let pbeSet;
   let pbeItems;
   // Ersatzquelle: Zahlen stehen schon aufgeloest in den tactics.tools-Texten, die
@@ -384,7 +386,7 @@ async function main() {
     ...fromNotes.applied.map(c => ({ kind: c.kind, id: c.id, key: c.key, tier: c.tier ?? null, from: round(c.from), to: round(c.to), via: 'notes', patch: c.patch, line: c.line })),
     ...fromTable.applied.map(c => ({ kind: c.kind, id: c.id, key: c.key, tier: null, from: c.from, to: c.to, via: 'table', source: c.source })),
   ];
-  const notesHash = changesFingerprint(changes);
+  const notesHash = notesFingerprint({ changes, status: noteStatus });
   console.log(`       Patch ${livePatch}, ${changes.length} Notes-Zeilen, CDragon ${cdragonVersion}: ${fromNotes.applied.length} aus Notes, ${fromTable.applied.length} aus Tabelle, ${fromNotes.unmatched.length} Unterschiede ohne Notes-Zeile`);
   for (const n of fromTable.notes) console.warn(`       WARN Tabelle: ${n}`);
 
@@ -818,46 +820,6 @@ async function main() {
     console.log(`       namen ${lang}: items ${n.items}, units ${n.champions}, synergien ${n.traits}, texte ${n.descs}${n.fromPrevious ? ' (Sprachdatei fehlt, vorheriges Bundle)' : ''}`);
   }
 
-  // Ganze Saetze nach Riots Notes (SENTENCE_CORRECTIONS, z. B. Crest & Crown 19.2), vor den
-  // Zahlen: je Sprache nur, wenn unser Satz genau der alte ist.
-  let sentenceFixed = 0;
-  for (const entry of SENTENCE_CORRECTIONS) {
-    const target = augments[entry.id];
-    if (!target) { console.warn(`       WARN Saetze: ${entry.id} fehlt im Bundle`); continue; }
-    const byLang = Object.fromEntries(Object.entries(target.i18n ?? {}).map(([lang, loc]) => [lang, loc?.desc]));
-    const r = correctLangSentences(byLang, entry, livePatch);
-    const off = Object.entries(r.langs).filter(([, st]) => st !== 'applied').map(([lang, st]) => `${lang} ${st}`);
-    if (r.status === 'expired') console.warn(`       WARN Saetze: ${entry.id} abgelaufen — Eintrag loeschen`);
-    else if (off.length) console.warn(`       WARN Saetze: ${entry.id} ${off.join(', ')}${r.status === 'already' ? ' — Quelle hat nachgezogen, Eintrag loeschen' : ''}`);
-    if (r.status !== 'applied') continue;
-    sentenceFixed++;
-    for (const [lang, text] of Object.entries(r.byLang)) if (target.i18n[lang]) target.i18n[lang] = { ...target.i18n[lang], desc: text };
-    target.desc = target.i18n.en?.desc ?? target.desc;
-  }
-  console.log(`       Patch ${livePatch}: ${sentenceFixed} Augment-Saetze nach Riots Notes`);
-
-  // Zahlen nach Riots Notes, die die Textquelle noch nicht fuehrt (tft-value-corrections.mjs,
-  // TEXT_CORRECTIONS). Augments: desc + i18n, Synergien: desc + descs — immer alle Sprachen.
-  let textFixed = 0;
-  for (const entry of TEXT_CORRECTIONS.filter(e => e.kind === 'augment' || e.kind === 'trait')) {
-    const target = entry.kind === 'augment' ? augments[entry.id] : traits[entry.id];
-    if (!target) { console.warn(`       WARN Tabelle: ${textCorrectionNote(entry, 'no-entry')}`); continue; }
-    const byLang = entry.kind === 'augment'
-      ? Object.fromEntries(Object.entries(target.i18n ?? {}).map(([lang, loc]) => [lang, loc?.desc]))
-      : { en: target.desc, ...(target.descs ?? {}) };
-    const r = correctLangTexts(byLang, entry, livePatch);
-    if (r.status !== 'applied') { console.warn(`       WARN Tabelle: ${textCorrectionNote(entry, r.status, r.lang)}`); continue; }
-    textFixed++;
-    if (entry.kind === 'augment') {
-      for (const [lang, text] of Object.entries(r.byLang)) if (target.i18n[lang]) target.i18n[lang] = { ...target.i18n[lang], desc: text };
-      target.desc = target.i18n.en?.desc ?? target.desc;
-    } else {
-      const { en, ...rest } = r.byLang;
-      target.desc = en;
-      if (target.descs) for (const [lang, text] of Object.entries(rest)) target.descs[lang] = text;
-    }
-  }
-  console.log(`       Patch ${livePatch}: ${textFixed} Augment- und Synergie-Zahlen nach Riots Notes`);
 
   // Augments-Whitelist: `setData[N].augments` is Riot's authoritative pool of
   // augments that can drop in this set — incl. carry-overs from older sets
@@ -927,6 +889,94 @@ async function main() {
   }
   if (aliasCount === null) aliasCount = markAugmentAliases(augments, derivedSetPrefix(traits));
   console.log(`       augment-aliases: ${aliasCount} alte Kennungen als Kopie markiert (aliasOf)`);
+  // Riot zuerst (User 17.12.2026): Augment-Namen und -Texte aus Riot Data Dragon, Neu und
+  // Abgeschaltet aus Riots Notes (scripts/lib/tft-riot-augments.mjs). Texte nur im
+  // Ersatzquellen-Modus: im CDragon-Modus stammen sie schon aus Riots Spieldateien samt
+  // Notes-Korrektur, und Data Dragon hinkt dort bis zu 2 Tage nach. Nach der
+  // Alias-Markierung, weil Kopien ihren Riot-Text an den Haupteintrag geben.
+  // Notschalter TFT_AUGMENTS_RIOT=0.
+  let riotAug = null;
+  let ddragonAugments = previousBundle?.ddragonAugments ?? null;
+  if (AUGMENTS_RIOT && useFallback) {
+    riotAug = await loadRiotAugments({ fetchJSON: fetchJSONRaw, previousVersion: ddragonAugments });
+    const gate = riotAug.byLang.en ? riotSetGate(riotAug.byLang.en, active.number, activeAugments.filter(id => !augments[id]?.aliasOf)) : null;
+    if (riotAug.missing.length || !gate?.ok) {
+      // Ausfall oder anderes Set: nur die Riot-Ebene faellt aus, die Riot-Texte des letzten
+      // Bundles bleiben. Version nur weiterschalten, wenn alles geladen war (sonst neuer Versuch).
+      if (!riotAug.missing.length) ddragonAugments = riotAug.version;
+      const carried = carryRiotTexts(augments, previousBundle);
+      console.warn(`       WARN riot-augments: Data Dragon ${riotAug.version ?? '?'} ${riotAug.missing.length ? `unvollstaendig (${riotAug.error})` : `passt nicht zu Set ${active.number} (${gate.reason})`} — ${carried} Riot-Texte aus dem letzten Bundle`);
+      riotAug = null;
+    } else {
+      ddragonAugments = riotAug.version;
+    }
+  }
+  const otherNames = new Set([...Object.values(items), ...Object.values(champions), ...Object.values(traits)].map(x => nameKey(x?.name)).filter(Boolean));
+  const notesAug = augmentStatusFromNotes({
+    status: noteStatus, changes, augments, riotEn: riotAug?.byLang.en ?? {},
+    // Gleichnamige Items/Units: nur Zeilen unter einer Augment-Ueberschrift zaehlen.
+    isAugmentLine: l => /augment/i.test(l.section || '') || !otherNames.has(nameKey(l.entity)),
+  });
+  if (riotAug) {
+    const r = applyRiotAugments(augments, riotAug.byLang, { renames: notesAug.renames });
+    console.log(`       riot-augments: Data Dragon ${riotAug.version}, ${r.applied.length} Augments mit Riots Namen und Texten (${Object.keys(riotAug.byLang).join('/')})`);
+    for (const c of r.collisions) console.log(`       Befund riot-augments: ${c.id} heisst bei uns „${c.ours}“, bei Riot „${c.riot}“${c.via ? ` (ueber ${c.via})` : ''} — unser Eintrag bleibt`);
+  }
+  if (AUGMENTS_RIOT) {
+    // Neu: Riots Notes „New Augments“; im Ersatzmodus auch Riots Kennungen mit Set-Kennzeichen
+    // (bei Ausfall die aus dem letzten Bundle). Nur aus unserem Pool, nie Kopien.
+    const tagged = riotAug
+      ? Object.keys(riotAug.byLang.en).filter(id => setTagged(id, active.number))
+      : (previousBundle?.active?.augments || []).filter(id => previousBundle.augments?.[id]?.riotText && setTagged(id, active.number));
+    const pool = riotAugmentPool(activeAugments, augments, { add: [...notesAug.newIds, ...(useFallback ? tagged : [])], disabled: notesAug.disabled });
+    activeAugments = pool.active;
+    for (const [id, d] of notesAug.disabled) if (augments[id]) augments[id].disabled = d;
+    console.log(`       augment-pool Riot: +${pool.added.length} neu (${pool.added.join(', ') || '—'}), -${pool.removed.length} abgeschaltet (${pool.removed.join(', ') || '—'})`);
+    if (pool.skipped.length) console.warn(`       WARN augment-pool Riot: ${pool.skipped.length} neue Augments auf einmal — nicht aufgenommen: ${pool.skipped.slice(0, 12).join(', ')}`);
+  }
+
+  // Ganze Saetze nach Riots Notes (SENTENCE_CORRECTIONS, z. B. Crest & Crown 19.2), vor den
+  // Zahlen: je Sprache nur, wenn unser Satz genau der alte ist. Nach der Riot-Ebene: fuehrt
+  // Data Dragon den Satz schon, meldet die Tabelle „already“ (Eintrag dann loeschen).
+  let sentenceFixed = 0;
+  for (const entry of SENTENCE_CORRECTIONS) {
+    const target = augments[entry.id];
+    if (!target) { console.warn(`       WARN Saetze: ${entry.id} fehlt im Bundle`); continue; }
+    const byLang = Object.fromEntries(Object.entries(target.i18n ?? {}).map(([lang, loc]) => [lang, loc?.desc]));
+    const r = correctLangSentences(byLang, entry, livePatch);
+    const off = Object.entries(r.langs).filter(([, st]) => st !== 'applied').map(([lang, st]) => `${lang} ${st}`);
+    if (r.status === 'expired') console.warn(`       WARN Saetze: ${entry.id} abgelaufen — Eintrag loeschen`);
+    else if (off.length) console.warn(`       WARN Saetze: ${entry.id} ${off.join(', ')}${r.status === 'already' ? ' — Quelle hat nachgezogen, Eintrag loeschen' : ''}`);
+    if (r.status !== 'applied') continue;
+    sentenceFixed++;
+    for (const [lang, text] of Object.entries(r.byLang)) if (target.i18n[lang]) target.i18n[lang] = { ...target.i18n[lang], desc: text };
+    target.desc = target.i18n.en?.desc ?? target.desc;
+  }
+  console.log(`       Patch ${livePatch}: ${sentenceFixed} Augment-Saetze nach Riots Notes`);
+
+  // Zahlen nach Riots Notes, die die Textquelle noch nicht fuehrt (tft-value-corrections.mjs,
+  // TEXT_CORRECTIONS). Augments: desc + i18n, Synergien: desc + descs — immer alle Sprachen.
+  let textFixed = 0;
+  for (const entry of TEXT_CORRECTIONS.filter(e => e.kind === 'augment' || e.kind === 'trait')) {
+    const target = entry.kind === 'augment' ? augments[entry.id] : traits[entry.id];
+    if (!target) { console.warn(`       WARN Tabelle: ${textCorrectionNote(entry, 'no-entry')}`); continue; }
+    const byLang = entry.kind === 'augment'
+      ? Object.fromEntries(Object.entries(target.i18n ?? {}).map(([lang, loc]) => [lang, loc?.desc]))
+      : { en: target.desc, ...(target.descs ?? {}) };
+    const r = correctLangTexts(byLang, entry, livePatch);
+    if (r.status !== 'applied') { console.warn(`       WARN Tabelle: ${textCorrectionNote(entry, r.status, r.lang)}`); continue; }
+    textFixed++;
+    if (entry.kind === 'augment') {
+      for (const [lang, text] of Object.entries(r.byLang)) if (target.i18n[lang]) target.i18n[lang] = { ...target.i18n[lang], desc: text };
+      target.desc = target.i18n.en?.desc ?? target.desc;
+    } else {
+      const { en, ...rest } = r.byLang;
+      target.desc = en;
+      if (target.descs) for (const [lang, text] of Object.entries(rest)) target.descs[lang] = text;
+    }
+  }
+  console.log(`       Patch ${livePatch}: ${textFixed} Augment- und Synergie-Zahlen nach Riots Notes`);
+
   // Eigene Bilder fuer Augments, die bei CDragon nur den Platzhalter haben
   // (scripts/lib/tft-augment-icons.mjs). Geladen wird nur mit --augment-icons
   // (Wochenlauf, der den Ordner mit eincheckt) und nur, was noch fehlt;
@@ -948,8 +998,9 @@ async function main() {
   // letzten Bundles desselben Sets (sonst kippen sie still auf Prismatisch).
   let questSource = null;
   if (TRAIT_TIERS_RIOT) {
-    let ddAugments = null;
-    try {
+    // Derselbe Data-Dragon-Stand wie die Augment-Texte, sonst ein eigener Abruf (CDragon-Modus).
+    let ddAugments = riotAug?.byLang.en ?? null;
+    if (!ddAugments) try {
       const v = (await fetchJSONRaw('https://ddragon.leagueoflegends.com/api/versions.json'))?.[0];
       if (typeof v !== 'string' || !/^\d+(\.\d+)*$/.test(v)) throw new Error(`unerwartete Version ${JSON.stringify(v)}`);
       ddAugments = (await fetchJSONRaw(`https://ddragon.leagueoflegends.com/cdn/${v}/data/en_US/tft-augments.json`))?.data ?? null;
@@ -1000,6 +1051,8 @@ async function main() {
     cdragonVersion,
     sourceStamp,
     notesHash,
+    // Data-Dragon-Stand der Augment-Texte (Ausloeser „Riot Data Dragon neu“, tft-data-freshness.mjs).
+    ...(useFallback && ddragonAugments ? { ddragonAugments } : {}),
     // Was gegenueber CDragon korrigiert wurde. Faellt der Testserver aus, liest der
     // naechste Lauf die Notes-Eintraege als Ersatz (pbeFromCorrections) — Format halten.
     corrections,

@@ -33,7 +33,7 @@ import { readFileSync } from 'node:fs';
 import { writeJsonIfChanged } from './lib/write-if-changed.mjs';
 import { loadCurrentSet } from './lib/current-set.mjs';
 import { bundleSetMismatch, sourceSetMismatch } from './lib/augment-source-guard.mjs';
-import { readAssigned, tacticsToolsUrl } from './lib/tft-metatft-source.mjs';
+import { fillStagesFromMetatft, metatftLookupUrl, readAssigned, tacticsToolsUrl } from './lib/tft-metatft-source.mjs';
 import { ttEvidence } from './lib/tft-tt-whitelist.mjs';
 
 function lookupIPv4(host) {
@@ -189,6 +189,17 @@ async function main() {
   const otherSet = sourceSetMismatch(unmatched.length, cards.length);
   if (otherSet) { console.log(`       UEBERGANGEN: ${otherSet}`); return; }
 
+  // Neue Augments, die tactics.tools noch nicht fuehrt (Riot nimmt sie per Notes/Data Dragon
+  // in die Liste, fetch-tft-assets.mjs): Runden aus MetaTFT, nur als Lueckenfueller.
+  let fromMetatft = [];
+  try {
+    const mt = JSON.parse(await get(metatftLookupUrl(live.set, 'en')));
+    fromMetatft = fillStagesFromMetatft(override, mt?.augments, live);
+    console.log(`       MetaTFT-Runden fuer ${fromMetatft.length} aktive ohne tactics.tools${fromMetatft.length ? ` (${fromMetatft.join(', ')})` : ''}`);
+  } catch (e) {
+    console.warn(`       WARN MetaTFT-Runden nicht lesbar (${e.message}) — Augments ohne tactics.tools bleiben ohne Runden`);
+  }
+
   // Stage-Distribution für Sanity-Check
   const patterns = {};
   for (const s of Object.values(override)) {
@@ -209,6 +220,7 @@ async function main() {
       cards: cards.length,
       pinned: Object.keys(override).length,
       unmatched: unmatched.length,
+      ...(fromMetatft.length ? { metatft: fromMetatft.length } : {}),
       patterns,
     },
     stages: override,

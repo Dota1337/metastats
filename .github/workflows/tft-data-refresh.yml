@@ -113,12 +113,6 @@ jobs:
         continue-on-error: true
         run: node scripts/refresh-augment-tiers.mjs
 
-      - name: Augment-Runden
-        id: stages
-        if: steps.check.outputs.run == 'true'
-        continue-on-error: true
-        run: node scripts/refresh-augment-stages.mjs
-
       - name: Patch-Notes
         id: notes
         if: steps.check.outputs.run == 'true'
@@ -132,6 +126,14 @@ jobs:
         if: steps.check.outputs.run == 'true'
         continue-on-error: true
         run: node scripts/fetch-tft-assets.mjs --augment-icons --extra-icons --strict-locales
+
+      # Nach dem Bundle (liest dessen active.augments): ein Augment, das Riot neu in die
+      # Liste bringt, bekommt seine Runden im selben Lauf (Rueckfall MetaTFT, 17.12.2026).
+      - name: Augment-Runden
+        id: stages
+        if: steps.check.outputs.run == 'true'
+        continue-on-error: true
+        run: node scripts/refresh-augment-stages.mjs
 
       - name: Item-Texte
         id: itemtexts

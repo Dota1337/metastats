@@ -10,7 +10,8 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { fetchNotes } from './detect-tft-bpatches.mjs';
 import { LISTING_URL, decideRefresh, listingStamp, patchDayAlarm } from './lib/tft-data-freshness.mjs';
 import { metatftLookupUrl } from './lib/tft-metatft-source.mjs';
-import { changesFingerprint, livePatchOf, loadSetChanges, patchesUpTo } from './lib/tft-value-corrections.mjs';
+import { livePatchOf, loadSetNotes, notesFingerprint, patchesUpTo } from './lib/tft-value-corrections.mjs';
+import { DDRAGON } from './lib/tft-riot-augments.mjs';
 
 async function attempt(label, fn) {
   try {
@@ -31,7 +32,8 @@ const listing = await attempt('Listing', async () => {
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return listingStamp(await res.text());
 });
-const notesHash = await attempt('Notes', async () => changesFingerprint(await loadSetChanges(patchesUpTo(meta, livePatch), fetchNotes)));
+// Zahlen- und Status-Zeilen (Neu/Abgeschaltet/Umbenannt) — gleiche Rechnung wie fetch-tft-assets.
+const notesHash = await attempt('Notes', async () => notesFingerprint(await loadSetNotes(patchesUpTo(meta, livePatch), fetchNotes)));
 // Bundle aus der Ersatzquelle (Set ohne CommunityDragon): deren Stand zaehlt, sonst
 // meldete jeder Patchtag CDragons eingefrorenes Datum des alten Sets.
 const fromMetatft = bundle.sourceKind === 'metatft';
@@ -39,6 +41,14 @@ const metatft = fromMetatft && Number.isInteger(bundle.set) ? await attempt('Met
   const res = await fetch(metatftLookupUrl(bundle.set, 'en'), { signal: AbortSignal.timeout(60_000) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return (await res.json())?._metadata?.generated ?? null;
+}) : null;
+
+// Riots Augment-Texte (nur Ersatzquellen-Bundles fuehren sie, tft-riot-augments.mjs).
+const ddragon = fromMetatft ? await attempt('Data Dragon', async () => {
+  const res = await fetch(`${DDRAGON}/api/versions.json`, { signal: AbortSignal.timeout(30_000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const v = (await res.json())?.[0];
+  return typeof v === 'string' ? v : null;
 }) : null;
 
 const { run, reasons } = decideRefresh({
@@ -52,6 +62,8 @@ const { run, reasons } = decideRefresh({
   cdragonDown: Number(process.env.CDRAGON_DOWN) > 0,
   metatft,
   bundleMetatft: fromMetatft ? bundle.fallbackGenerated ?? null : null,
+  ddragon,
+  bundleDdragon: bundle.ddragonAugments ?? null,
 });
 const alarm = patchDayAlarm({
   meta, livePatch, now,

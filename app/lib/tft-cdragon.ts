@@ -205,6 +205,10 @@ export interface TftAugment {
   // Alte Kennung, die eine DA_-Kennung kopiert (scripts/fetch-tft-assets.mjs,
   // markAugmentAliases). Bleibt fuer alte Links im Bundle, zaehlt nicht doppelt.
   aliasOf?: string;
+  // Name und Texte aus Riot Data Dragon (scripts/lib/tft-riot-augments.mjs, ab 17.12.2026).
+  riotText?: boolean;
+  // Von Riot abgeschaltet (Notes „Disabled“), nicht in active.augments; bleibt fuer alte Links.
+  disabled?: { patch: string; mid?: boolean; line: string };
 }
 
 /**

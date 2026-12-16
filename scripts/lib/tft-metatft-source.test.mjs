@@ -257,3 +257,22 @@ test('Nur bei tactics.tools: neue Augments und Items mit Namen, Stufe und Sprach
   assert.equal(r.localeItems.de.get('DA_Item2').name, 'Gegenstand 2');
   assert.equal(r.localeItems.de.get('DA_Item3').name, 'Item 3');
 });
+
+test('Runden-Lueckenfueller aus MetaTFT: nur aktive ohne Runden, keine Kopien', async () => {
+  const { fillStagesFromMetatft } = await import('./tft-metatft-source.mjs');
+  const stages = { DA_A: ['2-1'] };
+  const mt = [
+    { apiName: 'DA_19_HundredPercentChanceOfSlay', rounds: ['3-2'] },
+    { apiName: 'DA_A', rounds: ['4-2'] },
+    { apiName: 'DA_Copy', rounds: ['2-1'] },
+    { apiName: 'DA_Bad', rounds: ['Mid', ''] },
+    { apiName: 'DA_Inactive', rounds: ['2-1'] },
+  ];
+  const bundle = {
+    active: { augments: ['DA_19_HundredPercentChanceOfSlay', 'DA_A', 'DA_Copy', 'DA_Bad'] },
+    augments: { DA_Copy: { aliasOf: 'DA_A' } },
+  };
+  assert.deepEqual(fillStagesFromMetatft(stages, mt, bundle), ['DA_19_HundredPercentChanceOfSlay']);
+  assert.deepEqual(stages, { DA_A: ['2-1'], DA_19_HundredPercentChanceOfSlay: ['3-2'] }, 'tactics.tools-Runden bleiben');
+  assert.deepEqual(fillStagesFromMetatft({}, null, bundle), []);
+});

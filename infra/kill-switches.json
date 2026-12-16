@@ -1338,6 +1338,18 @@
       ]
     },
     {
+      "name": "TFT_AUGMENTS_RIOT",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): der Asset-Bau nimmt Augment-Namen und -Texte wieder nur aus der Ersatzquelle (MetaTFT/tactics.tools + Tabellen) und liest Neu/Abgeschaltet nicht aus Riots Notes, wie vor dem 17.12.2026.",
+      "eingefuehrt": "2026-12-17",
+      "pruefen_ab": "set:20+14",
+      "memory": [
+        "reference_tft_asset_source_fallback",
+        "reference_tft_data_refresh"
+      ]
+    },
+    {
       "name": "TFT_TT_WHITELIST",
       "art": "notschalter",
       "dauer": "laeuft-ab",

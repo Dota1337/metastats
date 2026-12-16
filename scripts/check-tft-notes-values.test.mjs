@@ -153,3 +153,46 @@ test('Gesamtlauf Set 19: Synergie-Text, Augment UND Item gleichen Namens, Riot-T
   assert.ok(findings.some(f => /Augment Death by a Thousand Cuts/.test(f)));
   assert.ok(!findings.some(f => /Synergie Prodigy/.test(f)), 'Emblem-Zeile ist keine Synergie');
 });
+
+// ---------------------------------------------------------------- Zeilen ohne Zahl (17.12.2026)
+
+test('Status-Zeilen: abgeschaltet, neu, umbenannt, Pfeil ohne Zahl, „No longer grants“', () => {
+  const st = (entity, kind, text, extra = {}) => ({ patch: '19.2', mid: false, rank: 0, section: 'AUGMENTS', entity, kind, text, ...extra });
+  const status = [
+    st('Star Power', 'disabled', 'Temporarily Disabled'),
+    st('Hundred Percent Chance Of Slay', 'new', 'New Augments'),
+    st("Pandora's Box", 'renamed', 'Renamed Supercombobulator', { to: 'Supercombobulator' }),
+    st('Beach Pop Crown', 'swap', 'Item Granted: Blue Buff → Tear Of The Goddess', { label: 'Item Granted', old: 'Blue Buff', new: 'Tear Of The Goddess' }),
+    st('Renegade Crown', 'swap', 'Champions Granted: Qiyana → 2 Qiyanas', { label: 'Champions Granted', old: 'Qiyana', new: '2 Qiyanas' }),
+    st('K/DA Prismatic Tour+', 'note', 'No longer grants a Tiny Champion Duplicator'),
+    st('Deathblade', 'note', 'No longer grants Damage Amp.', { section: 'ITEMS' }),
+  ];
+  const old = {
+    active: { augments: ['DA_KDA19_StarPower', 'DA_PandorasBox', 'DA_19_BeachPopCrown', 'DA_19_RenegadeCrown', 'DA_19_KDAPrismaticTourPlus'], items: ['DA_Deathblade'] },
+    augments: {
+      DA_KDA19_StarPower: { name: 'Star Power', desc: 'x' },
+      DA_19_HundredPercentChanceOfSlay: { name: '100% Chance of Slay', desc: 'x' },
+      DA_PandorasBox: { name: "Pandora's Box", desc: 'x' },
+      DA_19_BeachPopCrown: { name: 'Beach Pop Crown', desc: 'Gain a Beach Pop Emblem, a Blue Buff, and a 2-star Syndra.' },
+      DA_19_RenegadeCrown: { name: 'Renegade Crown', desc: 'Gain a Renegade Emblem, a Hand of Justice, and 2 Qiyanas.' },
+      DA_19_KDAPrismaticTourPlus: { name: 'K/DA Prismatic Tour+', desc: 'Gain 1 Tiny Duplicators, 1 Lesser Champion Duplicators.' },
+    },
+    items: { DA_Deathblade: { name: 'Deathblade' } },
+  };
+  const itemTexts = { items: { DA_Deathblade: { i18n: { en: { desc: 'Gain 15% additional Attack Damage from all sources.' } } } } };
+  const f = findStale({ bundle: old, itemTexts, unitInfo: {}, changes: [], status });
+  assert.deepEqual(f, [
+    '19.2 · Augment Star Power · von Riot abgeschaltet, steht aber in der Liste',
+    '19.2 · Augment Hundred Percent Chance Of Slay · neu bei Riot, fehlt in der Liste',
+    "19.2 · Pandora's Box · Riot: umbenannt in Supercombobulator, bei uns noch der alte Name",
+    '19.2 · Augment Beach Pop Crown · Item Granted: Blue Buff → Tear Of The Goddess',
+    '19.2 · Augment K/DA Prismatic Tour+ · No longer grants a Tiny Champion Duplicator — steht noch im Text',
+  ], '„2 Qiyanas“ = Mehrzahl, „Damage Amp“ steht nicht im Deathblade-Text');
+
+  const fixed = structuredClone(old);
+  fixed.active.augments = ['DA_19_HundredPercentChanceOfSlay', 'DA_PandorasBox', 'DA_19_BeachPopCrown', 'DA_19_RenegadeCrown', 'DA_19_KDAPrismaticTourPlus'];
+  fixed.augments.DA_PandorasBox.name = 'Supercombobulator';
+  fixed.augments.DA_19_BeachPopCrown.desc = 'Gain a Beach Pop Emblem, a Tear Of The Goddess, and a 2-star Renekton.';
+  fixed.augments.DA_19_KDAPrismaticTourPlus.desc = 'Gain a Lesser Champion Duplicator, and 8 free rerolls.';
+  assert.deepEqual(findStale({ bundle: fixed, itemTexts, unitInfo: {}, changes: [], status }), []);
+});

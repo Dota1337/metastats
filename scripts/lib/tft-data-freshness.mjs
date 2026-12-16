@@ -8,6 +8,8 @@
 //   ist. Sonst zoegen wir die alte Datei und hielten sie fuer die neue.
 // - Das Listing zeigt UTC (en_us.json: 00:47, Last-Modified 00:47 GMT).
 
+import { compareVersions } from './tft-riot-augments.mjs';
+
 export const LISTING_URL = 'https://raw.communitydragon.org/latest/cdragon/tft/';
 
 const SETTLE_MS = 65 * 60 * 1000;
@@ -48,7 +50,7 @@ function inDailySlot(now) {
 }
 
 /** Soll diese Runde laufen? Rueckgabe: { run, reasons }. */
-export function decideRefresh({ now, manual, listing, bundleStamp, notesHash, bundleNotesHash, previousConclusion, cdragonDown = false, metatft = null, bundleMetatft = null }) {
+export function decideRefresh({ now, manual, listing, bundleStamp, notesHash, bundleNotesHash, previousConclusion, cdragonDown = false, metatft = null, bundleMetatft = null, ddragon = null, bundleDdragon = null }) {
   if (manual) return { run: true, reasons: ['von Hand gestartet'] };
   if (inWeeklyWindow(now)) return { run: false, reasons: ['Wochen-Crawl laeuft'] };
   const reasons = [];
@@ -61,6 +63,10 @@ export function decideRefresh({ now, manual, listing, bundleStamp, notesHash, bu
   // Bundle aus der Ersatzquelle (Set ohne CDragon): MetaTFTs Stempel `_metadata.generated`
   // kippt nur mit einem neuen Spielstand (gemessen 01.12.2026: Set 18 seit 14.11. gleich).
   if (metatft && metatft !== bundleMetatft) reasons.push(`MetaTFT neu (${metatft})`);
+  // Riots Augment-Texte (Data Dragon, tft-riot-augments.mjs): nur eine NEUERE Version zaehlt.
+  // Eine kurz aeltere aus dem CDN-Zwischenspeicher loeste sonst alle 3 h einen Lauf ohne
+  // Ergebnis aus (das Bundle-Feld bleibt dann ja stehen).
+  if (ddragon && compareVersions(ddragon, bundleDdragon) > 0) reasons.push(`Riot Data Dragon neu (${ddragon})`);
   if (inDailySlot(now)) reasons.push('Tageslauf');
   return { run: reasons.length > 0, reasons };
 }

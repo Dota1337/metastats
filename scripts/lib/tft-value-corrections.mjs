@@ -21,7 +21,7 @@
 //    mehr, wird gemeldet und nichts geaendert, nie abgebrochen: der Abruf laeuft
 //    mit vielen anderen Daten, ein Abbruch liesse sie still veralten.
 
-import { nameKey, seriesOf, isPercent, parseRiotChanges } from './tft-riot-notes.mjs';
+import { nameKey, seriesOf, isPercent, parseRiotChanges, parseRiotStatus } from './tft-riot-notes.mjs';
 import { createHash } from 'node:crypto';
 
 const NEAR = 0.0015;
@@ -870,17 +870,37 @@ export function patchesUpTo(meta, livePatch) {
  * Korrektur still wegfallen und alte Zahlen kaemen zurueck.
  */
 export async function loadSetChanges(patches, fetchNotes) {
+  return (await loadSetNotes(patches, fetchNotes)).changes;
+}
+
+/** Wie loadSetChanges, dazu die Zeilen ohne Zahlenpaar (parseRiotStatus): Neu, Abgeschaltet, Umbenannt … */
+export async function loadSetNotes(patches, fetchNotes) {
   const changes = [];
+  const status = [];
   for (const patch of patches) {
     changes.push(...NOTE_GAPS.filter(g => g.before === patch));
     const notes = await fetchNotes(patch);
-    if (notes) changes.push(...parseRiotChanges(notes.body, patch));
+    if (!notes) continue;
+    changes.push(...parseRiotChanges(notes.body, patch));
+    status.push(...parseRiotStatus(notes.body, patch));
   }
-  return changes;
+  return { changes, status };
 }
 
 /** Fingerabdruck der Zeilen: aendert sich nur, wenn Riot wirklich etwas aendert. */
 export function changesFingerprint(changes) {
   const lines = changes.map(c => `${c.patch}|${c.mid ? 1 : 0}|${c.entity}|${c.label}|${c.old}|${c.new}`);
+  return createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 16);
+}
+
+/**
+ * Fingerabdruck ueber Zahlen- UND Status-Zeilen (Neu, Abgeschaltet, Umbenannt, Text): ein
+ * Mid-Patch-„Disabled“ ohne Zahl loest damit einen Lauf aus. Ohne Status-Zeilen gleich
+ * changesFingerprint. Beide Rechenstellen (fetch-tft-assets, tft-data-refresh-check) nutzen diese.
+ */
+export function notesFingerprint({ changes = [], status = [] }) {
+  if (!status.length) return changesFingerprint(changes);
+  const lines = changes.map(c => `${c.patch}|${c.mid ? 1 : 0}|${c.entity}|${c.label}|${c.old}|${c.new}`);
+  for (const s of status) lines.push(`s|${s.patch}|${s.mid ? 1 : 0}|${s.rank ?? 0}|${s.entity}|${s.kind}|${s.text}`);
   return createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 16);
 }

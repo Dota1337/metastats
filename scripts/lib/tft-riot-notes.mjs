@@ -110,7 +110,7 @@ export function parseRiotChanges(body, patch = null) {
     }
   }
   mids.sort((a, b) => a.rank - b.rank);
-  return [...main, ...mids.flatMap(b => changesOfSection(b.html, { patch, mid: true }))];
+  return [...main, ...mids.flatMap(b => changesOfSection(b.html, { patch, mid: true, rank: b.rank }))];
 }
 
 // ---------------------------------------------------------------- Seitenbloecke
@@ -271,6 +271,81 @@ export function noteSections(body, { dayOf = () => null } = {}) {
         const category = [title, mid ? dateLabel : null, sub, ...e.group].filter(Boolean).join(' · ');
         push(category, mid ? day : null, [{ displayName: e.displayName, change: e.change }]);
       }
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- Zeilen ohne Zahl
+
+// Riot nennt Neues, Abgeschaltetes und Umbenanntes ohne Zahl (19.2: „New Augments ›
+// Hundred Percent Chance Of Slay“, „Star Power › Temporarily Disabled, will be reworked
+// for 19.3“, „Pandora’s Box › Renamed Supercombobulator“). parseRiotChanges verwirft
+// solche Zeilen (sie brauchen „alt ⇒ neu“ mit Zahl), deshalb hier getrennt.
+const NEW_GROUP = /^new augments?$/i;
+const RENAMED = /^renamed(?:\s+to)?\s+(.+?)\.?$/i;
+const STATUS_KINDS = [
+  ['disabled', /^(?:temporarily\s+)?disabled\b/i],
+  // Nur das ganze Augment: „Removed 4-loss pattern“ entfernt eine Regel, nicht das Augment.
+  ['removed', /^removed(?:\s+from\s+(?:the\s+)?(?:game|pool|set))?\.?$/i],
+  ['enabled', /^(?:re-?enabled|enabled again|now (?:enabled|available) again|returns?)\b/i],
+];
+
+function statusOfNodes(nodes, section, meta, out) {
+  for (const n of nodes) {
+    const name = plain(n.text);
+    if (!n.children.length) continue;
+    if (NEW_GROUP.test(name)) {
+      for (const c of n.children) {
+        const entity = plain(c.text);
+        // Nur Namen, keine Saetze unter derselben Ueberschrift (19.2: „Crests and Crowns now grant …“).
+        if (entity && entity.length <= 60 && !/[.!?]$/.test(entity)) out.push({ ...meta, section, entity, kind: 'new', text: name });
+      }
+      continue;
+    }
+    if (isGroup(n)) { statusOfNodes(n.children, [section, name].filter(Boolean).join(' · '), meta, out); continue; }
+    for (const c of n.children) {
+      const text = plain(c.text);
+      if (!text) continue;
+      if (ARROW.test(text)) {
+        // Pfeil ohne Zahl: „Champions Granted: Swain → Swain and Karthus“.
+        const sc = splitChange(text);
+        if (sc && !(hasNumber(sc.old) && hasNumber(sc.new))) out.push({ ...meta, section, entity: name, kind: 'swap', text, label: sc.label, old: sc.old, new: sc.new });
+        continue;
+      }
+      const ren = RENAMED.exec(text);
+      if (ren) { out.push({ ...meta, section, entity: name, kind: 'renamed', to: ren[1].trim(), text }); continue; }
+      const st = STATUS_KINDS.find(([, re]) => re.test(text));
+      out.push({ ...meta, section, entity: name, kind: st ? st[0] : 'note', text });
+    }
+  }
+}
+
+/**
+ * Zeilen ohne Zahlenpaar einer Notes-Seite: { patch, mid, rank, section, entity, kind,
+ * text, to?, label?, old?, new? }. kind: new | disabled | removed | enabled | renamed |
+ * swap (Pfeil ohne Zahl) | note (sonst). `rank` ordnet Mid-Patch-Bloecke nach Datum
+ * (0 im Hauptteil), siehe compareNoteOrder in tft-riot-augments.mjs.
+ */
+export function parseRiotStatus(body, patch = null) {
+  const out = [];
+  for (const part of String(body).split(/(?=<h2[\s>])/)) {
+    const h2 = /^<h2[^>]*>([\s\S]*?)<\/h2>/.exec(part);
+    if (!h2) continue;
+    const title = plain(h2[1]);
+    if (!title || SKIP_SECTION.test(title)) continue;
+    const mid = part.includes('patch-midpatch-updates');
+    let rank = 0;
+    let sub = null;
+    for (const block of part.slice(h2[0].length).split(/(?=<h[34][\s>])/)) {
+      const h = /^<h([34])[^>]*>([\s\S]*?)<\/h\1>/.exec(block);
+      if (h) {
+        const label = plain(h[2]);
+        const r = mid ? dayRank(label) : null;
+        if (r != null) { rank = r; sub = null; } else sub = label || null;
+      }
+      const section = [mid ? null : title, sub].filter(Boolean).join(' · ');
+      statusOfNodes(listTree(h ? block.slice(h[0].length) : block), section, { patch, mid, rank: mid ? rank : 0 }, out);
     }
   }
   return out;

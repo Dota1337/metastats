@@ -80,3 +80,13 @@ test('Patchtag-Alarm erst ab Mittag und nur bei altem Stand', () => {
   // Ersatzquelle nennt sich im Text.
   assert.match(patchDayAlarm({ meta: META, livePatch: '18.6', bundleStamp: STAMP, now: new Date('2026-11-04T12:00:00Z'), source: 'MetaTFT' }), /MetaTFT-Daten/);
 });
+
+test('Riot Data Dragon: nur eine neuere Version ist ein Grund', () => {
+  assert.deepEqual(decideRefresh({ ...base, ddragon: '16.24.1', bundleDdragon: '16.24.1', now: SUNDAY }), { run: false, reasons: [] });
+  assert.equal(decideRefresh({ ...base, ddragon: '16.23.1', bundleDdragon: '16.24.1', now: SUNDAY }).run, false, 'CDN zeigt kurz die alte Liste');
+  assert.deepEqual(decideRefresh({ ...base, ddragon: '16.25.1', bundleDdragon: '16.24.1', now: SUNDAY }),
+    { run: true, reasons: ['Riot Data Dragon neu (16.25.1)'] });
+  assert.equal(decideRefresh({ ...base, ddragon: '16.10.1', bundleDdragon: '16.9.1', now: SUNDAY }).run, true, 'als Zahl, nicht als Zeichenkette');
+  assert.equal(decideRefresh({ ...base, ddragon: '16.24.1', bundleDdragon: null, now: SUNDAY }).run, true, 'Bundle ohne Stand holt nach');
+  assert.equal(decideRefresh({ ...base, ddragon: null, bundleDdragon: '16.24.1', now: SUNDAY }).run, false, 'nicht erreichbar ist kein Grund');
+});

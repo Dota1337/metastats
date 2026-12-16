@@ -14,7 +14,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import { changeMatchesName, livePatchOf, loadSetChanges, patchesUpTo } from './lib/tft-value-corrections.mjs';
+import { changeMatchesName, livePatchOf, loadSetNotes, patchesUpTo } from './lib/tft-value-corrections.mjs';
+import { augmentStatusFromNotes } from './lib/tft-riot-augments.mjs';
 import { isPercent, nameKey, seriesOf } from './lib/tft-riot-notes.mjs';
 import { fetchNotes } from './detect-tft-bpatches.mjs';
 
@@ -139,7 +140,7 @@ export function latestPerThing(changes) {
 }
 
 /** Prueft alle Zeilen. Rueckgabe: Liste der Befunde. */
-export function findStale({ bundle, itemTexts, unitInfo, changes }) {
+export function findStale({ bundle, itemTexts, unitInfo, changes, status = [] }) {
   const findings = [];
   const say = (kind, name, c) => findings.push(`${c.patch}${c.mid ? ' Mid-Patch' : ''} · ${kind} ${name} · ${c.label}: ${c.old} ⇒ ${c.new}`);
 
@@ -196,7 +197,66 @@ export function findStale({ bundle, itemTexts, unitInfo, changes }) {
     const item = radiant ?? lookup(items, c);
     if (item && staleInText(item.text, c)) say('Item', item.name, c);
   }
+  findings.push(...findStatusIssues({ bundle, status, changes, maps: { units, traits, augments, items }, lookup }));
   return findings;
+}
+
+// Ganze Woerter ab 3 Buchstaben, Mehrzahl-s weg, Fuellwoerter raus: „Tear Of The Goddess“ →
+// tear, goddess; „2 Qiyanas“ → qiyana. Teilwoerter zaehlen nicht („amp“ ≠ „champion“).
+const FILLER = new Set(['and', 'the', 'for', 'with', 'your', 'from', 'all', 'now', 'are', 'its', 'per', 'has', 'but', 'not', 'one', 'two', 'into', 'that', 'this', 'their', 'they', 'them', 'when']);
+const stem = w => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
+const words = s => new Set((String(s ?? '').toLowerCase().match(/\p{L}{3,}/gu) ?? []).filter(w => !FILLER.has(w)).map(stem));
+const hasAll = (text, ws) => ws.size > 0 && [...ws].every(w => text.has(w));
+
+/**
+ * Zeilen ohne Zahl (parseRiotStatus): Neu, Abgeschaltet, Umbenannt, Pfeil ohne Zahl,
+ * „No longer grants …“. Gemeldet wird nur, was sich am Bundle pruefen laesst — freie
+ * Saetze („Fansign hex now requires …“) nicht, sonst stuende dauerhaft ein Befund an.
+ */
+export function findStatusIssues({ bundle, status = [], changes = [], maps, lookup }) {
+  const out = [];
+  const tag = l => `${l.patch}${l.mid ? ' Mid-Patch' : ''}`;
+  const active = new Set(bundle.active?.augments ?? []);
+  const augs = bundle.augments ?? {};
+  // Neu / Abgeschaltet: dieselbe Regel wie der Asset-Bau (tft-riot-augments.mjs).
+  const st = augmentStatusFromNotes({ status, changes, augments: augs, isAugmentLine: l => /augment/i.test(l.section || '') || !maps.items.has(nameKey(l.entity)) });
+  for (const id of st.disabled.keys()) if (active.has(id)) out.push(`${st.disabled.get(id).patch} · Augment ${augs[id]?.name ?? id} · von Riot abgeschaltet, steht aber in der Liste`);
+  for (const l of status.filter(x => x.kind === 'new')) {
+    const ids = Object.keys(augs).filter(id => !augs[id]?.aliasOf && (nameKey(augs[id]?.name) === nameKey(l.entity) || id.split('_').pop().toLowerCase() === nameKey(l.entity)));
+    if (!ids.some(id => active.has(id) || st.disabled.has(id))) out.push(`${tag(l)} · Augment ${l.entity} · neu bei Riot, fehlt in der Liste`);
+  }
+  const textOf = l => {
+    const c = { entity: l.entity, label: '' };
+    const u = lookup(maps.units, c); if (u) return { kind: 'Unit', name: u.name, text: u.texts.join(' ') };
+    const t = lookup(maps.traits, c); if (t) return { kind: 'Synergie', name: t.name, text: t.desc ?? '' };
+    const a = lookup(maps.augments, c); if (a) return { kind: 'Augment', name: a.name, text: a.texts.join(' ') };
+    const i = lookup(maps.items, c); if (i) return { kind: 'Item', name: i.name, text: i.text };
+    return null;
+  };
+  const names = new Set([...maps.units.keys(), ...maps.traits.keys(), ...maps.augments.keys(), ...maps.items.keys()]);
+  for (const l of status) {
+    if (l.kind === 'renamed') {
+      if (names.has(nameKey(l.entity)) && !names.has(nameKey(l.to))) out.push(`${tag(l)} · ${l.entity} · Riot: umbenannt in ${l.to}, bei uns noch der alte Name`);
+      continue;
+    }
+    const lostGrant = l.kind === 'note' ? /^no longer grants?\s+(?:an?\s+)?(.+?)\.?$/i.exec(l.text)?.[1] : null;
+    if (l.kind !== 'swap' && !lostGrant) continue;
+    const hit = textOf(l);
+    if (!hit) continue;
+    const text = words(hit.text);
+    if (lostGrant) {
+      if (hasAll(text, words(lostGrant))) out.push(`${tag(l)} · ${hit.kind} ${hit.name} · ${l.text} — steht noch im Text`);
+      continue;
+    }
+    // Pfeil ohne Zahl („Item Granted: Blue Buff → Tear Of The Goddess“): das Neue muss im Text
+    // stehen, das nur Alte darf es nicht mehr.
+    const oldW = words(l.old);
+    const newW = words(l.new);
+    const added = new Set([...newW].filter(w => !oldW.has(w)));
+    const gone = new Set([...oldW].filter(w => !newW.has(w)));
+    if ((added.size && !hasAll(text, added)) || (gone.size && hasAll(text, gone))) out.push(`${tag(l)} · ${hit.kind} ${hit.name} · ${l.label}: ${l.old} → ${l.new}`);
+  }
+  return out;
 }
 
 async function main() {
@@ -206,8 +266,9 @@ async function main() {
   const set = meta.setNumber ?? meta.currentSet?.number;
   const read = f => JSON.parse(readFileSync(`public/${f}-${set}.json`, 'utf8'));
   const live = livePatchOf(meta, today);
-  const changes = latestPerThing(await loadSetChanges(patchesUpTo(meta, live), fetchNotes));
-  const findings = findStale({ bundle: read('tft-assets'), itemTexts: read('tft-item-texts'), unitInfo: read('tft-unit-info'), changes });
+  const notes = await loadSetNotes(patchesUpTo(meta, live), fetchNotes);
+  const changes = latestPerThing(notes.changes);
+  const findings = findStale({ bundle: read('tft-assets'), itemTexts: read('tft-item-texts'), unitInfo: read('tft-unit-info'), changes, status: notes.status });
   console.log(`Patch ${live}: ${changes.length} Notes-Zeilen, ${findings.length} Befunde`);
   for (const f of findings) console.log(`BEFUND ${f}`);
   process.exitCode = findings.length ? 2 : 0;

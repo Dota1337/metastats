@@ -113,3 +113,35 @@ test('noteSections: altes Format (18.x) bleibt lesbar', () => {
   const body = `<h2 id="patch-large-changes">LARGE CHANGES</h2><h4 class="change-detail-title">TRAITS</h4><ul>${line('Coven', 'Essence per loss: 22/28/35/60 ⇒ 22/28/35/70')}</ul>`;
   assert.deepEqual(noteSections(body), [{ category: 'LARGE CHANGES · TRAITS', entries: [{ displayName: 'Coven', change: 'Essence per loss: 22/28/35/60 ⇒ 22/28/35/70' }] }]);
 });
+
+// ---------------------------------------------------------------- Zeilen ohne Zahl (17.12.2026)
+
+test('Status-Zeilen 19.2: neu, abgeschaltet, umbenannt, Pfeil ohne Zahl', async () => {
+  const { parseRiotStatus } = await import('./tft-riot-notes.mjs');
+  const s = parseRiotStatus(notesOf('19-2').body, '19.2');
+  const of = kind => s.filter(x => x.kind === kind);
+  assert.deepEqual(of('new').map(x => x.entity), ['Hundred Percent Chance Of Slay'], 'nur Namen, kein Satz unter „New Augments“');
+  assert.deepEqual(of('disabled').map(x => [x.entity, x.section, x.text]), [['Star Power', 'AUGMENTS', 'Temporarily Disabled, will be reworked for 19.3']]);
+  assert.deepEqual(of('renamed').map(x => [x.entity, x.to]), [["Pandora's Box", 'Supercombobulator']]);
+  assert.equal(of('removed').length, 0, '„Removed 4-loss pattern“ entfernt eine Regel, nicht das Augment');
+  assert.equal(of('swap').length, 18, 'Crest & Crown „Granted“');
+  assert.ok(of('swap').some(x => x.entity === 'Beach Pop Crown' && x.old === 'Blue Buff' && x.new === 'Tear Of The Goddess'));
+  assert.ok(s.some(x => x.kind === 'note' && x.entity === 'K/DA Prismatic Tour+' && x.text === 'No longer grants a Tiny Champion Duplicator'));
+  assert.ok(s.every(x => x.patch === '19.2' && x.mid === false && x.rank === 0));
+  assert.equal(parseRiotStatus(notesOf('19-1').body, '19.1').filter(x => x.kind !== 'note').length, 0);
+});
+
+test('Status-Zeilen im Mid-Patch tragen das Datum als Reihenfolge', async () => {
+  const { parseRiotStatus } = await import('./tft-riot-notes.mjs');
+  const body = '<h2 id="patch-midpatch-updates">MID-PATCH UPDATES</h2><h4>DECEMBER 18TH</h4><ul>'
+    + line('Star Power', 'Re-enabled') + '</ul><h4>DECEMBER 20TH</h4><ul>' + line('Cognitive Overload', 'Disabled') + '</ul>';
+  const s = parseRiotStatus(body, '19.2');
+  assert.deepEqual(s.map(x => [x.entity, x.kind, x.mid, x.rank]), [['Star Power', 'enabled', true, 1118], ['Cognitive Overload', 'disabled', true, 1120]]);
+});
+
+test('Mid-Patch-Zahlen tragen die Reihenfolge ebenfalls', () => {
+  const body = '<h2 id="patch-midpatch-updates">MID-PATCH UPDATES</h2><h4>DECEMBER 18TH</h4><ul>' + line('Star Power', 'Gold: 2 → 3') + '</ul>';
+  const [c] = parseRiotChanges(body, '19.2');
+  assert.equal(c.rank, 1118);
+  assert.equal(c.mid, true);
+});

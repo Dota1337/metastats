@@ -671,3 +671,23 @@ export async function fetchMissingExtraIcons(iconFiles, { fetchImpl = fetch, roo
   log(`       eigene Bilder: ${result.written.length} geladen, ${result.failed.length} nicht gefunden${result.failed.length ? ` (${result.failed.slice(0, 12).join(', ')}${result.failed.length > 12 ? ' …' : ''})` : ''}`);
   return result;
 }
+
+const ROUND = /^\d-\d$/;
+
+/**
+ * Runden fuer aktive Augments, die tactics.tools (noch) nicht fuehrt — neu im Patch, z. B.
+ * „100% Chance of Slay“ in 19.2 (MetaTFT `rounds: ["3-2"]`). Nur Lueckenfueller: schon
+ * belegte Kennungen und Kopien (aliasOf) bleiben unberuehrt. Rueckgabe: gefuellte Kennungen.
+ */
+export function fillStagesFromMetatft(stages, mtAugments, bundle) {
+  const byId = new Map((mtAugments || []).filter(a => a?.apiName).map(a => [a.apiName, a]));
+  const filled = [];
+  for (const id of bundle?.active?.augments || []) {
+    if (stages[id] || bundle.augments?.[id]?.aliasOf) continue;
+    const rounds = [...new Set((byId.get(id)?.rounds || []).filter(r => ROUND.test(r)))].sort();
+    if (!rounds.length) continue;
+    stages[id] = rounds;
+    filled.push(id);
+  }
+  return filled;
+}

@@ -1,6 +1,7 @@
-// Patch-Notes-Override Reader. Quelle: tactics.tools/info/patch-notes,
-// gescraped via scripts/refresh-patch-notes.mjs nach
-// public/tft-patch-notes-{set}.json.
+// Patch-Notes-Reader. Quelle seit 16.12.2026: Riots offizielle Notes, tactics.tools
+// nur als Ersatz (Quelle je Patch im Feld `source`), gebaut von
+// scripts/refresh-patch-notes.mjs nach public/tft-patch-notes-{set}.json.
+// Sets 17/18 stammen ganz von tactics.tools (Datei-Feld `source`).
 //
 // Pattern analog zu tft-augment-stages.ts / tft-augment-tiers-Override —
 // scraped third-party constants per Set + Patch, gerendert auf der
@@ -10,15 +11,22 @@
 // Datenquellen-Doku: reference_tft_patch_notes_source.md
 
 import { CURRENT_SET } from './current-set';
+import { traitPath } from './tft-trait-path';
+import type { TftAssetsBundle } from './tft-cdragon';
+
+export type PatchNoteKind = 'unit' | 'trait' | 'item' | 'augment';
 
 export interface PatchNoteEntry {
   apiName: string | null;   // null bei nicht-aufgelöstem Entity
+  kind?: PatchNoteKind;     // ab Riot-Quelle: Art der Detailseite
   displayName: string;
   change: string;
 }
 
 export interface PatchNoteSection {
-  category: string;          // h2-Title z.B. „LARGE CHANGES" / „BUG FIXES"
+  category: string;          // z.B. „LARGE CHANGES · TRAITS" / „BUG FIXES"
+  day?: string;              // Mid-Patch-Update: Tag (YYYY-MM-DD)
+  patch?: string;            // Mid-Patch-Update: B-Patch, zu dem der Tag gehört (19.1b)
   entries: PatchNoteEntry[];
 }
 
@@ -27,6 +35,8 @@ export interface PatchNoteOverride {
   source: string;
   fetchedAt: string;
   patches: Record<string, {
+    source?: string;         // 'riot' | 'tactics.tools'; fehlt bei Set 17/18 (Datei-source)
+    url?: string;
     scrapedAt: string;
     sections: PatchNoteSection[];
     counts: { totalEntries: number; withApiName: number };
@@ -51,34 +61,58 @@ export function riotPatchNotesUrl(patch: string, lang: string): string {
   return `https://teamfighttactics.leagueoflegends.com/${locale}/news/game-updates/teamfight-tactics-patch-${slug}/`;
 }
 
-let cached: Promise<PatchNoteOverride | null> | null = null;
+const cached = new Map<number, Promise<PatchNoteOverride | null>>();
 
-export function loadPatchNotes(): Promise<PatchNoteOverride | null> {
-  if (!cached) {
-    cached = fetch(`/tft-patch-notes-${CURRENT_SET}.json`)
-      .then(r => r.ok ? r.json() : null)
-      .catch(() => null);
-  }
-  return cached;
+/** Set eines Patches („18.7“ → 18); ohne lesbare Zahl das laufende Set. */
+export function setOfPatch(patch: string): number {
+  const n = Number.parseInt(patch, 10);
+  return Number.isFinite(n) && n > 0 ? n : CURRENT_SET;
 }
 
-// Returnt die Patch-Notes für eine spezifische Patch-Version, oder null
-// wenn der Patch noch nicht gescraped wurde.
+// Datei des Sets, zu dem der Patch gehört — alte Sets behalten ihre Notes
+// (bis 16.12.2026 lud die Seite nur das laufende Set, 18.x zeigte nichts).
+export function loadPatchNotes(set: number = CURRENT_SET): Promise<PatchNoteOverride | null> {
+  let p = cached.get(set);
+  if (!p) {
+    p = fetch(`/tft-patch-notes-${set}.json`)
+      .then(r => r.ok ? r.json() : null)
+      .catch(() => null);
+    cached.set(set, p);
+  }
+  return p;
+}
+
+// Notes eines Patches oder null. Ein B-Patch (19.1b) hat keine eigene Seite bei
+// Riot: er zeigt die Mid-Patch-Updates seiner Basis, die ihm zugeordnet sind.
 export function patchNotesFor(
   override: PatchNoteOverride | null,
   patch: string,
-): { sections: PatchNoteSection[]; scrapedAt: string } | null {
+): { sections: PatchNoteSection[]; scrapedAt: string; source: string } | null {
   if (!override?.patches) return null;
-  const entry = override.patches[patch];
+  const base = patch.replace(/[a-z]+$/i, '');
+  const entry = override.patches[base];
   if (!entry) return null;
-  return { sections: entry.sections, scrapedAt: entry.scrapedAt };
+  const source = entry.source ?? override.source;
+  if (base === patch) return { sections: entry.sections, scrapedAt: entry.scrapedAt, source };
+  const sections = entry.sections.filter(s => s.patch === patch);
+  return sections.length ? { sections, scrapedAt: entry.scrapedAt, source } : null;
 }
 
-// Bestimme Entity-Detail-URL für apiName (Champion / Augment / Trait /
-// Item). Wir nutzen Bundle-Tags (Prefix-Pattern) um die richtige Detail-
-// Page zu wählen.
-export function patchEntityHref(apiName: string | null): string | null {
+/** Quelle eines Patches ist Riot (sonst tactics.tools). */
+export const isRiotSource = (source: string | undefined) => source === 'riot';
+
+// Detailseite eines Eintrags. Mit `kind` (Riot-Quelle) eindeutig; ohne (Set 17/18,
+// tactics.tools) über das Kennungs-Muster wie bisher.
+export function patchEntityHref(
+  entry: Pick<PatchNoteEntry, 'apiName' | 'kind'>,
+  traits?: TftAssetsBundle['traits'] | null,
+): string | null {
+  const { apiName, kind } = entry;
   if (!apiName) return null;
+  if (kind === 'unit') return `/tft/units/${encodeURIComponent(apiName)}`;
+  if (kind === 'trait') return traitPath(traits, apiName);
+  if (kind === 'item') return `/tft/items/${encodeURIComponent(apiName)}`;
+  if (kind === 'augment') return `/tft/augments/${encodeURIComponent(apiName)}`;
   if (/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?Augment_/i.test(apiName)) return `/tft/augments/${encodeURIComponent(apiName)}`;
   if (/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?Item_/i.test(apiName)) return `/tft/items/${encodeURIComponent(apiName)}`;
   // Champion + Trait teilen sich das gleiche TFT<N>_<Name>-Pattern.

@@ -3039,6 +3039,14 @@ export const translations = {
     'Fuente: tactics.tools (scraped por parche)',
     'Source : tactics.tools (extrait par patch)'
   ),
+  'tft.patchNotes.changes.sourceRiot': t6(
+    'Quelle: Riot Games (offizielle Patch Notes)',
+    'Source: Riot Games (official patch notes)',
+    '출처: Riot Games (공식 패치 노트)',
+    '来源: Riot Games (官方补丁说明)',
+    'Fuente: Riot Games (notas del parche oficiales)',
+    'Source : Riot Games (notes de patch officielles)'
+  ),
   'tft.augment.stage.label': t6(
     'Stage', 'Stage',
     '스테이지', '阶段',

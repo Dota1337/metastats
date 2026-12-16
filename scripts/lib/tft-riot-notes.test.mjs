@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nameKey, parseRiotChanges, seriesOf } from './tft-riot-notes.mjs';
+import { readFileSync } from 'node:fs';
+import { ARROW, bodyFromBlades, nameKey, noteSections, parseRiotChanges, seriesOf } from './tft-riot-notes.mjs';
+import { notesFromHtml } from '../detect-tft-bpatches.mjs';
 
 const line = (name, ...rows) => `<li><strong>${name}</strong><ul>${rows.map(r => `<li>${r}</li>`).join('')}</ul></li>`;
 
@@ -37,4 +39,77 @@ test('nameKey und seriesOf', () => {
   assert.deepEqual(seriesOf('190/285/470 AD'), [190, 285, 470]);
   assert.deepEqual(seriesOf('2,5%'), [2.5]);
   assert.deepEqual(seriesOf('keine'), []);
+});
+
+// ---------------------------------------------------------------- Set-19-Format (ab 01.12.2026)
+
+const fixture = v => readFileSync(new URL(`../fixtures/tft-riot-notes-${v}.html`, import.meta.url), 'utf8');
+const notesOf = v => notesFromHtml(fixture(v), v);
+
+test('Pfeil: alt „⇒“ und neu „→“ (Set 19)', () => {
+  assert.ok(ARROW.test('30% ⇒ 35%') && ARROW.test('30% → 35%') && ARROW.test('30% &rarr; 35%'));
+  const body = `<h2>TRAITS</h2><ul>${line('Arcanist', '6-Piece Teamwide AP: 30% → 35%')}</ul>`;
+  const [c] = parseRiotChanges(body, '19.2');
+  assert.deepEqual([c.entity, c.label, c.old, c.new], ['Arcanist', '6-Piece Teamwide AP', '30%', '35%']);
+});
+
+test('bodyFromBlades: Abschnitt als h2 mit Riots Anker, innere Ueberschriften werden h4', () => {
+  const body = bodyFromBlades([
+    { type: 'patchNotesRichText', richText: { body: '<p>Intro</p>' } },
+    { type: 'characterChanges', title: 'MID-PATCH UPDATES', characters: [{ changes: [{ title: 'DECEMBER 8TH', description: { body: '<h2>TRAITS</h2><ul><li>K/DA</li></ul>' } }] }] },
+  ]);
+  assert.match(body, /^<p>Intro<\/p>/);
+  assert.match(body, /<h2 id="patch-midpatch-updates">MID-PATCH UPDATES<\/h2>/);
+  assert.match(body, /<h4 class="change-detail-title">DECEMBER 8TH<\/h4>/);
+  assert.match(body, /<h4>TRAITS<\/h4>/);
+  assert.doesNotMatch(body, /<h2>TRAITS/);
+});
+
+test('Riot 19.2 (neues Format): 92 Zahlen-Zeilen, vorher 0', () => {
+  const changes = parseRiotChanges(notesOf('19-2').body, '19.2');
+  assert.equal(changes.length, 92);
+  assert.equal(changes.filter(c => c.mid).length, 0);
+  const lillia = changes.find(c => c.entity === 'Lillia');
+  assert.deepEqual([lillia.label, lillia.old, lillia.new], ['Heal', '305/375/575/775 AP', '330/400/600/800 AP']);
+});
+
+test('Riot 19.1 (neues Format): Mid-Patch-Teil wird erkannt, 68 Zeilen davon 45 Mid-Patch', () => {
+  const changes = parseRiotChanges(notesOf('19-1').body, '19.1');
+  assert.equal(changes.length, 68);
+  assert.equal(changes.filter(c => c.mid).length, 45);
+});
+
+test('noteSections 19.2: ein Eintrag je Name, Riots Text unveraendert', () => {
+  const n = notesOf('19-2');
+  const secs = noteSections(n.body);
+  const all = secs.flatMap(s => s.entries.map(e => ({ ...e, category: s.category })));
+  assert.equal(all.length, 154);
+  const lillia = all.find(e => e.displayName === 'Lillia');
+  assert.equal(lillia.category, 'LARGE CHANGES · CHAMPIONS: TIER 1');
+  assert.equal(lillia.change, 'Heal: 305/375/575/775 AP → 330/400/600/800 AP');
+  // Sammelueberschrift unter SMALL CHANGES wird aufgeloest …
+  assert.equal(all.find(e => e.displayName === 'Garen').category, 'SMALL CHANGES · Champions · Three-star 4-costs');
+  // … ein Trait mit verschachtelten Zeilen bleibt ein Eintrag.
+  const illbeats = all.find(e => e.displayName === 'Illbeats');
+  assert.equal(illbeats.category, 'LARGE CHANGES · TRAITS');
+  assert.match(illbeats.change, /^Gold Outputs › Gold Chance: 0-18% → 0-24%/);
+  // Satz ohne Namen (Fehlerbehebung) bleibt erhalten.
+  assert.ok(all.some(e => e.category === 'BUG FIXES' && !e.displayName && e.change.length > 10));
+});
+
+test('noteSections 19.1: Name als Absatz vor der Liste, Mid-Patch-Tage, Kosmetik faellt weg', () => {
+  const n = notesOf('19-1');
+  const secs = noteSections(n.body, { dayOf: l => (/DECEMBER (\d+)/.exec(l) ? `2026-12-${String(/DECEMBER (\d+)/.exec(l)[1]).padStart(2, '0')}` : null) });
+  const all = secs.flatMap(s => s.entries.map(e => ({ ...e, category: s.category, day: s.day })));
+  assert.equal(all.find(e => e.displayName === 'Advanced Loan').change, 'Gold 22 → 24');
+  assert.deepEqual([...new Set(all.filter(e => e.day).map(e => e.day))], ['2026-12-08', '2026-12-07', '2026-12-02']);
+  assert.equal(all.find(e => e.displayName === 'Illaoi').category, 'MID-PATCH UPDATES · DECEMBER 8TH · 2-COST UNITS');
+  assert.ok(!secs.some(s => /^COSMETICS/.test(s.category)));
+  // Designer-Satz vor einer Liste ist kein Name.
+  assert.ok(!all.some(e => /removed them!$/.test(e.displayName)));
+});
+
+test('noteSections: altes Format (18.x) bleibt lesbar', () => {
+  const body = `<h2 id="patch-large-changes">LARGE CHANGES</h2><h4 class="change-detail-title">TRAITS</h4><ul>${line('Coven', 'Essence per loss: 22/28/35/60 ⇒ 22/28/35/70')}</ul>`;
+  assert.deepEqual(noteSections(body), [{ category: 'LARGE CHANGES · TRAITS', entries: [{ displayName: 'Coven', change: 'Essence per loss: 22/28/35/60 ⇒ 22/28/35/70' }] }]);
 });

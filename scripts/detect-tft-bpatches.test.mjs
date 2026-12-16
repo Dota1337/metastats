@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   parseMidpatch, categoryKind, notesFromHtml, notesUrl, fetchNotes,
-  basesToCheck, mergeBaseCuts, metatftCut, run, LOOKBACK_DAYS,
+  basesToCheck, mergeBaseCuts, metatftCut, run, LOOKBACK_DAYS, NOTES_STRUCTURE,
 } from './detect-tft-bpatches.mjs';
 import { AUTO_SCAN_DAYS } from './lib/tft-patch-relabel.mjs';
 
@@ -122,10 +122,19 @@ test('Update am Go-Live-Tag ist kein Schnitt und kein Befund, ein Tag davor blei
   assert.match(early.findings.join('\n'), /verworfen/);
 });
 
-test('Seite ohne __NEXT_DATA__ oder ohne Text wirft', () => {
-  assert.throws(() => notesFromHtml('<html></html>', 'u'), /__NEXT_DATA__ fehlt/);
+test('Seite ohne __NEXT_DATA__ oder ohne Text wirft — mit eigenem Fehlercode (kein Netzfehler)', () => {
+  assert.throws(() => notesFromHtml('<html></html>', 'u'), e => /__NEXT_DATA__ fehlt/.test(e.message) && e.code === NOTES_STRUCTURE);
   const empty = '<script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"page":{"blades":[]}}}}</script>';
-  assert.throws(() => notesFromHtml(empty, 'u'), /kein Notes-Text/);
+  assert.throws(() => notesFromHtml(empty, 'u'), e => /kein Notes-Text/.test(e.message) && e.code === NOTES_STRUCTURE);
+});
+
+test('Set-19-Seite (Bloecke characterChanges): Mid-Patch-Updates mit Datum, KNOWN ISSUES ist kein Balance', () => {
+  const html = readFileSync(new URL('./fixtures/tft-riot-notes-19-1.html', import.meta.url), 'utf8');
+  const notes = notesFromHtml(html, 'u');
+  const updates = parseMidpatch(notes.body, notes.publishIso);
+  assert.deepEqual(updates.map(u => [u.day, u.balance]), [['2026-12-08', true], ['2026-12-07', false], ['2026-12-02', true]]);
+  assert.ok(updates[2].categories.includes('KNOWN ISSUES'));
+  assert.equal(categoryKind('KNOWN ISSUES'), 'other');
 });
 
 test('Kategorien nach Wortregel', () => {

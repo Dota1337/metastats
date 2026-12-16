@@ -54,6 +54,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addDays, baseOf, isDay, patchForDay, scheduleProblems, startsFor } from './lib/tft-patch-day.mjs';
 import { currentWindowDay } from './lib/tft-crawl-window.mjs';
+import { ARROW, bodyFromBlades } from './lib/tft-riot-notes.mjs';
 
 const OUT = 'public/tft-set.json';
 export const notesUrl = base => `https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-${base.replace('.', '-')}/`;
@@ -78,7 +79,7 @@ export const BALANCE = new Set([
 export const NON_BALANCE = new Set([
   'BUG FIXES', 'BUG FIX', 'BUGS', 'NEW FEATURE', 'NEW FEATURES',
   'GAME FEEL AND PERFORMANCE', 'GAME FEEL', 'PERFORMANCE', 'DOUBLE UP',
-  'COSMETICS', 'COSMETICS AVAILABILITY',
+  'COSMETICS', 'COSMETICS AVAILABILITY', 'KNOWN ISSUES',
 ]);
 
 const MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY',
@@ -108,8 +109,8 @@ export function categoryKind(label) {
   return 'unknown';
 }
 
-// Pfeil zwischen altem und neuem Wert ("25% ⇒ 10%").
-const VALUE_ARROW_RE = /⇒|&rArr;|&#8658;/;
+// Pfeil zwischen altem und neuem Wert ("25% ⇒ 10%", ab Set 19 "25% → 10%").
+const VALUE_ARROW_RE = ARROW;
 
 const text = html => html.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase();
 
@@ -203,13 +204,21 @@ export function metatftCut({ mt, base, set, existing, updates, goLive, nowIso })
   return { cut: { set, patch: base + letterAt(own.length), base, from_day: day, pinned: true, source: METATFT_URL, detected_at: nowIso } };
 }
 
+/** Fehlercode, wenn die Seite da ist, aber nicht gelesen werden kann (≠ Netzfehler). */
+export const NOTES_STRUCTURE = 'NOTES_STRUCTURE';
+const structureError = msg => Object.assign(new Error(msg), { code: NOTES_STRUCTURE });
+
 // Notes-Text aus dem __NEXT_DATA__ einer Riot-Seite. Wirft, wenn der Aufbau nicht passt.
+// Bis Set 18 ein Block richText, ab Set 19 je Abschnitt ein Block characterChanges
+// (bodyFromBlades setzt beide zum selben HTML zusammen). Bis 16.12.2026 las diese
+// Funktion nur richText und sah fuer Set 19 nur die Einleitung — 0 Aenderungszeilen.
 export function notesFromHtml(html, url) {
   const m = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
-  if (!m) throw new Error(`${url}: __NEXT_DATA__ fehlt — Seitenaufbau geaendert?`);
-  const page = JSON.parse(m[1])?.props?.pageProps?.page;
-  const body = (page?.blades || []).map(b => b?.richText?.body).filter(Boolean).join('\n');
-  if (!body || !page?.displayedPublishDate) throw new Error(`${url}: kein Notes-Text gefunden — Seitenaufbau geaendert?`);
+  if (!m) throw structureError(`${url}: __NEXT_DATA__ fehlt — Seitenaufbau geaendert?`);
+  let page;
+  try { page = JSON.parse(m[1])?.props?.pageProps?.page; } catch { throw structureError(`${url}: __NEXT_DATA__ nicht lesbar — Seitenaufbau geaendert?`); }
+  const body = bodyFromBlades(page?.blades);
+  if (!body || !page?.displayedPublishDate) throw structureError(`${url}: kein Notes-Text gefunden — Seitenaufbau geaendert?`);
   return { url, body, publishIso: page.displayedPublishDate };
 }
 

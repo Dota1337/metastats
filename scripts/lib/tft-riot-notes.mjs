@@ -9,8 +9,13 @@
 //
 // Reihenfolge der Rueckgabe ist die zeitliche: erst der Patch, dann die
 // Mid-Patch-Updates, aeltestes zuerst. Auf der Seite steht es umgekehrt.
+//
+// Seit Set 19 (19.1, 01.12.2026) schreibt Riot „→“ statt „⇒“ und legt jeden
+// Abschnitt als eigenen Seitenblock ab (bodyFromBlades). Gemessen 16.12.2026:
+// 19.2 hat 113× „→“ und 0× „⇒“, 18.7 hat 39× „⇒“ und 0× „→“.
 
-const ARROW = /⇒|&rArr;|&#8658;/;
+/** Pfeil zwischen altem und neuem Wert. Die eine Stelle fuer alle Leser. */
+export const ARROW = /⇒|&rArr;|&#8658;|→|&rarr;|&#8594;/;
 
 const DECODE = [[/&nbsp;/g, ' '], [/&amp;/g, '&'], [/&#x27;|&#39;|&rsquo;|’/g, "'"], [/&gt;/g, '>'], [/&lt;/g, '<'], [/&quot;/g, '"']];
 
@@ -106,6 +111,169 @@ export function parseRiotChanges(body, patch = null) {
   }
   mids.sort((a, b) => a.rank - b.rank);
   return [...main, ...mids.flatMap(b => changesOfSection(b.html, { patch, mid: true }))];
+}
+
+// ---------------------------------------------------------------- Seitenbloecke
+
+// Riots Abschnitts-Anker: „MID-PATCH UPDATES“ → patch-midpatch-updates,
+// „COSMETICS CONVERTED IN PATCH 18.7“ → patch-cosmetics-converted-in-patch-18.7
+// (Bindestriche im Titel fallen weg, so wie in den alten Seiten).
+function anchorOf(title) {
+  const a = `patch-${String(title).toLowerCase().replace(/[^a-z0-9 .]/g, '').trim().replace(/\s+/g, '-')}`;
+  // 18.5 hiess der Abschnitt „MID-PATCH UPDATE“, der Anker trotzdem …-updates.
+  return a === 'patch-midpatch-update' ? `${a}s` : a;
+}
+const escapeText = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// Ueberschriften im Text eines Blocks (Mid-Patch: „<h2>TRAITS</h2>“) duerfen den
+// Abschnitt nicht beenden — sie werden zu Unterueberschriften.
+const demote = html => String(html).replace(/<(\/?)h[1-3]\b/gi, '<$1h4');
+
+/**
+ * Notes-Text aller Seitenbloecke in einem HTML im alten Aufbau: Abschnitt = h2
+ * mit Anker, Unterueberschrift (auch Mid-Patch-Datum) = h4, darunter die Listen.
+ * Alter Aufbau (bis Set 18): ein Block `richText.body`, der wird uebernommen.
+ * Neuer Aufbau (ab Set 19): Bloecke `characterChanges` mit
+ * `characters[].changes[] = { title, description.body }`.
+ */
+export function bodyFromBlades(blades) {
+  const parts = [];
+  for (const b of blades || []) {
+    if (b?.richText?.body) { parts.push(b.richText.body); continue; }
+    if (b?.type !== 'characterChanges') continue;
+    const title = String(b.title ?? '').trim();
+    parts.push(`<h2 id="${anchorOf(title)}">${escapeText(title)}</h2>`);
+    for (const c of b.characters || []) {
+      for (const ch of c?.changes || []) {
+        if (ch?.title) parts.push(`<h4 class="change-detail-title">${escapeText(String(ch.title).trim())}</h4>`);
+        if (ch?.description?.body) parts.push(demote(ch.description.body));
+      }
+    }
+  }
+  return parts.join('\n');
+}
+
+// ---------------------------------------------------------------- Anzeige
+
+// Name als Absatz direkt vor einer Liste (19.1: „<p>Advanced Loan:</p><ul><li>Gold
+// 22 → 24</li></ul>“). Laengere Absaetze sind Designer-Text, kein Name.
+const LEAD_NAME_MAX = 80;
+// Ab so vielen Zeilen ist der Absatz eine Zwischenueberschrift („Gameplay“ ueber
+// 30 Fehlerbehebungen), kein Name mit seinen Aenderungen.
+const LEAD_GROUP_FROM = 7;
+
+// Listen-Baum eines HTML-Stuecks: [{ text, children }]. Eine Unterliste gehoert zum
+// letzten <li> davor — egal, ob sie in ihm oder als Geschwister dahinter steht.
+function listTree(html) {
+  const root = { text: '', children: [] };
+  const stack = [root];
+  const leads = [];
+  let cur = null;
+  let last = 0;
+  const re = /<(\/?)(ul|ol|li)\b[^>]*>/g;
+  let m;
+  while ((m = re.exec(html))) {
+    const seg = html.slice(last, m.index);
+    if (cur) cur.text += seg;
+    last = re.lastIndex;
+    const top = stack[stack.length - 1];
+    if (m[2] === 'li') {
+      if (m[1]) { cur = null; continue; }
+      cur = { text: '', children: [] };
+      top.children.push(cur);
+      continue;
+    }
+    cur = null;
+    if (m[1]) {
+      if (stack.length > 1) stack.pop();
+      const lead = leads[leads.length - 1];
+      if (lead && lead.end == null && stack.length === 1) lead.end = root.children.length;
+      continue;
+    }
+    if (stack.length === 1) {
+      const p = /<p[^>]*>((?:(?!<\/?p\b)[\s\S])*)<\/p>\s*$/.exec(seg);
+      const name = p ? plain(p[1]).replace(/:\s*$/, '') : '';
+      // Ein Satz („… so we've removed them!“) ist Designer-Text, kein Name.
+      if (name && name.length <= LEAD_NAME_MAX && !/[.!?]$/.test(name)) leads.push({ name, start: root.children.length, end: null });
+      stack.push(root);
+      continue;
+    }
+    stack.push(top.children[top.children.length - 1] ?? top);
+  }
+  // Nur Listen aus lauter einfachen Zeilen bekommen den Absatz als Namen — hat eine
+  // Zeile eine eigene Unterliste, steht der Name schon in der Liste.
+  for (const lead of leads.reverse()) {
+    const end = lead.end ?? root.children.length;
+    const items = root.children.slice(lead.start, end);
+    if (!items.length || items.some(n => n.children.length)) continue;
+    root.children.splice(lead.start, items.length, { text: lead.name, children: items, group: items.length >= LEAD_GROUP_FROM });
+  }
+  return root.children;
+}
+
+const lineOf = n => [plain(n.text), ...n.children.map(lineOf)].filter(Boolean).join(' › ');
+
+// Sammelueberschrift („Champions“ › „4 Cost“ › „Aurora“, „Crest & Crown Augments“):
+// ein Wort fuer eine Art von Spielinhalt, und alle Kinder haben eine eigene Liste.
+// „Illbeats“ › „Gold Outputs“ › „Gold Chance: …“ ist dagegen ein Name.
+const GROUP_WORD = /\b(champions?|units?|augments?|items?|traits?|artifacts?|emblems?|costs?|quests?|encounters?)\b/i;
+const isGroup = n => n.group === true || (n.children.length > 0
+  && GROUP_WORD.test(plain(n.text))
+  && n.children.every(c => c.children.length > 0 && !ARROW.test(c.text) && !/:\s*$/.test(plain(c.text))));
+
+function entriesOf(nodes, group, out) {
+  for (const n of nodes) {
+    const name = plain(n.text);
+    if (isGroup(n)) { entriesOf(n.children, [...group, name], out); continue; }
+    if (n.children.length === 0) {
+      // Satz ohne Namen (Fehlerbehebung, Hinweis).
+      if (name) out.push({ group, displayName: '', change: name });
+      continue;
+    }
+    out.push({ group, displayName: name, change: n.children.map(lineOf).filter(Boolean).join(' · ') });
+  }
+  return out;
+}
+
+// Abschnitte ohne Spielinhalt.
+const SKIP_SECTION = /^COSMETICS\b/i;
+
+/**
+ * Eintraege einer Notes-Seite fuer die Anzeige, in Seitenreihenfolge.
+ * Ein Eintrag = ein Name mit seinen Unterzeilen (Riots Text unveraendert).
+ * Rueckgabe: [{ category, day?, entries: [{ displayName, change }] }].
+ * `dayOf(ueberschrift)` → 'YYYY-MM-DD' oder null erkennt die Mid-Patch-Daten.
+ */
+export function noteSections(body, { dayOf = () => null } = {}) {
+  const out = [];
+  const push = (category, day, entries) => {
+    const prev = out[out.length - 1];
+    if (prev && prev.category === category && (prev.day ?? null) === day) { prev.entries.push(...entries); return; }
+    out.push({ category, ...(day ? { day } : {}), entries: [...entries] });
+  };
+  for (const part of String(body).split(/(?=<h2[\s>])/)) {
+    const h2 = /^<h2[^>]*>([\s\S]*?)<\/h2>/.exec(part);
+    if (!h2) continue;
+    const title = plain(h2[1]);
+    if (!title || SKIP_SECTION.test(title)) continue;
+    const mid = /\bid="patch-midpatch-updates?"/.test(h2[0]);
+    let day = null;
+    let dateLabel = null;
+    let sub = null;
+    for (const block of part.slice(h2[0].length).split(/(?=<h[34][\s>])/)) {
+      const h = /^<h([34])[^>]*>([\s\S]*?)<\/h\1>/.exec(block);
+      if (h) {
+        const label = plain(h[2]);
+        const d = mid ? dayOf(label) : null;
+        if (d) { day = d; dateLabel = label; sub = null; } else sub = label || null;
+      }
+      const found = entriesOf(listTree(h ? block.slice(h[0].length) : block), [], []);
+      for (const e of found) {
+        const category = [title, mid ? dateLabel : null, sub, ...e.group].filter(Boolean).join(' · ');
+        push(category, mid ? day : null, [{ displayName: e.displayName, change: e.change }]);
+      }
+    }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- Vergleich

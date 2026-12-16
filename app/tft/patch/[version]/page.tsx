@@ -8,7 +8,7 @@ import { traitPath } from '../../../lib/tft-trait-path';
 import { loadTftAssets, tftIconUrl, tftChampionTileUrl, tftLabel, type TftAssetsBundle } from '../../../lib/tft-cdragon';
 import { legacyTftBucket } from '../../../lib/rank-groups';
 import { TFT_DEFAULT_BUCKET } from '../../../lib/tft-tier-bucket';
-import { loadPatchNotes, patchNotesFor, patchEntityHref, riotPatchNotesUrl, type PatchNoteOverride } from '../../../lib/tft-patch-notes';
+import { loadPatchNotes, patchNotesFor, patchEntityHref, riotPatchNotesUrl, setOfPatch, isRiotSource, type PatchNoteOverride } from '../../../lib/tft-patch-notes';
 import {
   ResponsiveContainer, BarChart, Bar, Cell, XAxis, YAxis,
   ReferenceLine, Tooltip as RechartsTooltip,
@@ -65,7 +65,7 @@ export default function TftPatchDetailPage() {
   const [patchNotesOverride, setPatchNotesOverride] = useState<PatchNoteOverride | null>(null);
 
   useEffect(() => { loadTftAssets().then(setAssets); }, []);
-  useEffect(() => { loadPatchNotes().then(setPatchNotesOverride); }, []);
+  useEffect(() => { loadPatchNotes(setOfPatch(version)).then(setPatchNotesOverride); }, [version]);
 
   useEffect(() => {
     setLoading(true);
@@ -105,9 +105,9 @@ export default function TftPatchDetailPage() {
           </p>
         )}
 
-        {/* Patch-Notes-Inhalt aus tactics.tools-Override
-            (refresh-patch-notes.mjs). Render NUR wenn der Override-File
-            diesen Patch enthält — sonst zeigt nur der existing Winners/
+        {/* Patch-Notes-Inhalt (refresh-patch-notes.mjs: Riot, Ersatz
+            tactics.tools; B-Patches zeigen ihre Mid-Patch-Updates). Render
+            NUR wenn die Datei diesen Patch enthält — sonst zeigt nur der existing Winners/
             Losers-Diff (Phase 1). Pattern matched feedback_no_info_texts:
             keine „kommt gleich"-Placeholder bei fehlenden Daten. */}
         {(() => {
@@ -126,7 +126,8 @@ export default function TftPatchDetailPage() {
                     </div>
                     <div className="space-y-1.5">
                       {sec.entries.map((e, ei) => {
-                        const href = patchEntityHref(e.apiName);
+                        const path = patchEntityHref(e, assets?.traits);
+                        const href = path ? withLang(path) : null;
                         const Tag = href ? 'a' : 'div';
                         return (
                           <Tag
@@ -159,7 +160,7 @@ export default function TftPatchDetailPage() {
                 ))}
               </div>
               <div className="text-fg-faint text-[10px] italic mt-3">
-                {t('tft.patchNotes.changes.source')}
+                {t(isRiotSource(notes.source) ? 'tft.patchNotes.changes.sourceRiot' : 'tft.patchNotes.changes.source')}
               </div>
             </section>
           );

@@ -1,6 +1,2315 @@
 {
   "set": 19,
-  "source": "tactics.tools/info/patch-notes",
-  "fetchedAt": "2026-12-02T02:41:12.457Z",
-  "patches": {}
+  "source": "riot+tactics.tools",
+  "fetchedAt": "2026-12-16T21:45:41.825Z",
+  "patches": {
+    "19.1": {
+      "source": "riot",
+      "url": "https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-19-1/",
+      "scrapedAt": "2026-12-16T21:45:42.229Z",
+      "sections": [
+        {
+          "category": "MID-PATCH UPDATES · DECEMBER 8TH · TRAITS",
+          "day": "2026-12-08",
+          "entries": [
+            {
+              "apiName": "DA_Illbeats19",
+              "kind": "trait",
+              "displayName": "Illbeats",
+              "change": "Number of Decibels: 10/15/18 → 10/16/18 · 4-Piece Enhanced Bonuses: 65% → 50%"
+            },
+            {
+              "apiName": "DA_IonicSpark19",
+              "kind": "trait",
+              "displayName": "Ionic Spark",
+              "change": "5-Piece AD/AP: 22% → 25%"
+            },
+            {
+              "apiName": "DA_KDA19",
+              "kind": "trait",
+              "displayName": "K/DA",
+              "change": "3-Star Level Mana Reduction: 10% → 8%"
+            },
+            {
+              "apiName": "DA_Pentakill19",
+              "kind": "trait",
+              "displayName": "Pentakill",
+              "change": "AD/AP: 15/30/35% → 15/35/40%"
+            }
+          ],
+          "patch": "19.1c"
+        },
+        {
+          "category": "MID-PATCH UPDATES · DECEMBER 8TH · 2-COST UNITS",
+          "day": "2026-12-08",
+          "entries": [
+            {
+              "apiName": "DA_Illaoi19",
+              "kind": "unit",
+              "displayName": "Illaoi",
+              "change": "Base Fame Per Cast: 2 → 3 · Fame Needed: 185 → 175"
+            }
+          ],
+          "patch": "19.1c"
+        },
+        {
+          "category": "MID-PATCH UPDATES · DECEMBER 8TH · 3-COST UNITS",
+          "day": "2026-12-08",
+          "entries": [
+            {
+              "apiName": "DA_Kaisa19",
+              "kind": "unit",
+              "displayName": "Kai'Sa",
+              "change": "Ability Damage: 33/50/80 AD → 35/53/85"
+            }
+          ],
+          "patch": "19.1c"
+        },
+        {
+          "category": "MID-PATCH UPDATES · DECEMBER 8TH · 4-COST UNITS",
+          "day": "2026-12-08",
+          "entries": [
+            {
+              "apiName": "DA_Garen19",
+              "kind": "unit",
+              "displayName": "Garen",
+              "change": "Synthwave Shield Amount: 50% of shielding/healing → 40% · Synthwave Shield Duration: 6s → 4s"
+            },
+            {
+              "apiName": "DA_Vayne19",
+              "kind": "unit",
+              "displayName": "Vayne",
+              "change": "Damage Reduction: 50% → 40%"
+            },
+            {
+              "apiName": "DA_Wukong19",
+              "kind": "unit",
+              "displayName": "Wukong",
+              "change": "Heal: 375/450 AP → 400/500 AP"
+            },
+            {
+              "apiName": "DA_Yone19",
+              "kind": "unit",
+              "displayName": "Yone",
+              "change": "Final Strike Damage (AD or AP): 200/300 → 235/350 · Heartsteel Bias Armor Penetration: 25% → 30%"
+            }
+          ],
+          "patch": "19.1c"
+        },
+        {
+          "category": "MID-PATCH UPDATES · DECEMBER 8TH · 5-COST + UNITS",
+          "day": "2026-12-08",
+          "entries": [
+            {
+              "apiName": "DA_Akali_TrueDamage19",
+              "kind": "unit",
+              "displayName": "Akali (True Damage)",
+              "change": "Single Target Damage: 520/780 AP → 550/835 AP · In-Ability Durability: 25% → 30%"
+            },
+            {
+              "apiName": "DA_Aphelios19",
+              "kind": "unit",
+              "displayName": "Aphelios",
+              "change": "Mana: 40/180 → 50/180 · Chakram Damage: 8/12 AD → 9/14 AD"
+            },
+            {
+              "apiName": "DA_Gwen19",
+              "kind": "unit",
+              "displayName": "Gwen",
+              "change": "Split Ability Damage: 830/1300 AP → 870/1375 AP"
+            },
+            {
+              "apiName": "DA_LeeSin19",
+              "kind": "unit",
+              "displayName": "Lee Sin",
+              "change": "Health: 1200 → 1300 · Ability Base Damage: 175/280 AD → 200/320 AD · 3rd Strike Damage: 250% of Base → 225% of Base"
+            },
+            {
+              "apiName": "DA_Mordekaiser19",
+              "kind": "unit",
+              "displayName": "Mordekaiser",
+              "change": "Health: 1200 → 1250 · Slam Damage: 300/480 AP → 315/500 AP"
+            },
+            {
+              "apiName": "DA_Smeech19",
+              "kind": "unit",
+              "displayName": "Smeech",
+              "change": "AoE Damage: 315/475 AD → 225/350 AD · Single Target Damage: 215/325 AD → 200/300 AD"
+            },
+            {
+              "apiName": "DA_TwistedFate19",
+              "kind": "unit",
+              "displayName": "Twisted Fate",
+              "change": "4-of-a-kind Cashouts: 2x 4-costs → 1x 4-cost + 1x 3-cost · 4-of-a-kind Cashouts: 8 gold → 6 gold"
+            },
+            {
+              "apiName": "DA_Zeri19",
+              "kind": "unit",
+              "displayName": "Zeri",
+              "change": "Ability Armor Penetration: 40% → 35%"
+            }
+          ],
+          "patch": "19.1c"
+        },
+        {
+          "category": "MID-PATCH UPDATES · DECEMBER 8TH · AUGMENTS",
+          "day": "2026-12-08",
+          "entries": [
+            {
+              "apiName": "DA_Renekton19_HeroAugment",
+              "kind": "augment",
+              "displayName": "Lifeguard on Duty",
+              "change": "Passive AD Per Second: 12% → 9%"
+            },
+            {
+              "apiName": null,
+              "displayName": "Heartsteel Prismatic Tour",
+              "change": "Damage Mitigated Requirement: 150,000 → 130,000 · Physical Damage Required: 175,000 → 125,000 · Magic Damage Required: 100,000 → 75,000 · Double Up Requirements › Damage Mitigated: 300,000 → 185,000 › Magic Damage Required: 50,000 → 100,000"
+            }
+          ],
+          "patch": "19.1c"
+        },
+        {
+          "category": "MID-PATCH UPDATES · DECEMBER 8TH · ITEMS",
+          "day": "2026-12-08",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "The Collector (Artifact) Gold Chance: 33% → 25%"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Prodigy Emblem: Mana Per 1% HP: 10 → 15"
+            }
+          ],
+          "patch": "19.1c"
+        },
+        {
+          "category": "MID-PATCH UPDATES · DECEMBER 8TH · BUG FIXES",
+          "day": "2026-12-08",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Ghost army Sona now casts properly"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Hullcrusher is no longer deactivated by Beach Pop instruments"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Olaf dying now properly triggers the enemy team's Pentakill ghoul spawn"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Bard meeps are no longer sellable midflight"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Aphelios can no longer be unlocked by your double up partner for you"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Radiant Titan's Resolve now properly gives the 30% Max Health upon fully stacking"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Radiant Sterak's Gage now properly decays over 6 seconds instead of 4 seconds"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Champions equipped with Fishbones will no longer get confused by champions that are untargetable by attacks"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "K'Sante will no longer cause champions to end up in a different hex than they are physically in rare situations where he gets taunted mid cast, causing other champions to bug out and fail to attack anyone"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Fixed an issue where Mad Scientists could sometimes give you both Tiny and Huge buffs on the same champion."
+            }
+          ],
+          "patch": "19.1c"
+        },
+        {
+          "category": "MID-PATCH UPDATES · DECEMBER 7TH · BUG FIXES",
+          "day": "2026-12-07",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Ionic Spark Rewards Tracker: Retroactive rewards for the Ionic Spark Rewards tracker bug began rolling out late on December 3rd, completing over the next 24 hours. Players who were unable to claim these rewards due to the bug now can."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Stuttering Fix: Fixed an issue with stuttering/lag due to log spam"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Nunu can no longer damage things he isn't supposed to, such as Baron's instruments."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Smeech circle damage amount now displays correctly in his tooltip and uses an intended value."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Gwen's Graceful Gateway Portal is no longer missing from Loadouts"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Scoreboard ‘swords' icon indicating potential opponents no longer disappears in rare scenarios"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Certain trait buffs no longer fall off dead champions in situations involving re-itemizing your board"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Lee Sin Unlock condition now properly functions into ghost armies"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Players will no longer sometimes receive the incorrect placement when they get Eliminated by the “Scroll of the Beast” quest of Gu Feng"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Double Up: Enemy units no longer occasionally become unkillable when a player reinforces a partner's board with a specific Augment/Champion combo"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Battlepass level purchasing should now be available"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Fixed bug where certain user preferences and settings were not persisting across sessions."
+            }
+          ],
+          "patch": "19.1b"
+        },
+        {
+          "category": "MID-PATCH UPDATES · DECEMBER 2ND · BALANCE CHANGES",
+          "day": "2026-12-02",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Collab: Reward value lowered on Stage 3/4/5"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Collab: Lowered the chance of 3-cost rewards on Stage 3/4"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Seraphine 3-star Ability Damage: 1240 AP → 1160 AP"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Ahri Foxfire Damage: 28/42 AP → 27/40"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Kayle: Bonus Ability Damage Per Sword: 42/63 AP → 45/68 AP"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Yone % Strikes on Primary Target: 50% → 60%"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Yone Ability Damage Small Strikes: 40/60 AD/AP → 42/63 AD/AP"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Yone Primary Target Damage: 185/280 AD/AP → 200/300 AD/AP"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Sona KDA Mana Regen Per 3: 30 → 22"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Sona Total Mana: 220 → 240"
+            }
+          ],
+          "patch": "19.1b"
+        },
+        {
+          "category": "MID-PATCH UPDATES · DECEMBER 2ND · BUG FIXES",
+          "day": "2026-12-02",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Thresh now correctly captivates enemies with his passive ability"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Vayne's empowered attacks no longer visually linger after hitting the target"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Ghouls no longer visually stutter if stunned while getting to their new hex after being summoned"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Activating Rock before choosing the Deathbringer augment no longer fails to grant The Infernal Idol the buff until you toggle him."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Locke and Briar will no longer target units that are untargetable to attacks with their abilities"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Locke now deals the correct spell damage in instances where he does not have to dash"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "VFX leaks have been fixed for several arenas"
+            }
+          ],
+          "patch": "19.1b"
+        },
+        {
+          "category": "MID-PATCH UPDATES · DECEMBER 2ND · KNOWN ISSUES",
+          "day": "2026-12-02",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Ionic Spark Rewards Tracker: With the Ionic Spark Rewards tracker coming online slightly after the store and distribution of compensation (Chibi Ionic Spark Briar) content, we ran into an issue with the tracker not updating with the already distributed content. Progress is now being tracked correctly, and we're working on ensuring players get Sparks they should have earned retroactively."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Crashes: We're tracking a GPU related crash on PC affecting a small number of players."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Graphics/Resolution: We're tracking a few issues with Tactician Previews, exploded vertices, and shaders."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Mobile stuttering: We've noticed a few stuttering issues on mobile introduced after our 19.1B patch, these are currently under investigation."
+            }
+          ],
+          "patch": "19.1b"
+        },
+        {
+          "category": "APPRECIATION MISSIONS",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "All Players:",
+              "change": "Play 1 game in Set 19 to earn 500 Treasure Tokens · Play 20 games in Set 19 to earn one random Mythic Chibi › To get specific: you'll earn a token that can be used on a new banner that contains only Mythic Chibis - no Unbound Tacticians or Mythic Little Legends."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Players who own a Mythic Tactician or Arena before Patch 18.7 will receive 2 Mythic Medallions"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Players who own a Prestige Tactician before Patch 18.7 will receive Chibi Ionic Spark Briar"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "All players who own a Mythic+ Tactician or Arena before patch 18.7 will receive an additional mission to earn 500 Treasure Tokens."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "We'll also be releasing a special “Best Hits” Treasure Realm bounty at the same time with some of TFT's most popular cosmetics. More info to come in a future patch!"
+            }
+          ]
+        },
+        {
+          "category": "SYSTEM CHANGES · Set Mechanic: Unlockable Champions Core Rules",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "In Prismatic Tour, certain units need to be unlocked to appear in your shop."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Unlock requirements change per unit: some require you to equip a certain unit with a couple of items, increase the number of stars of units fielded on your team within a certain trait, while others require more complex, specific conditions to be fulfilled to unlock them."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Once a unit is unlocked, that unit will appear in the furthest right slot of your shop on your next roll."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Unlocked units have the same amount of copies as other units of their tier. Note that units above 5 gold still count as Legendary (gold shop border) units and have the same unit pool sizes (9 for Legendary units)."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "If multiple players unlock the same unit, they'll purchase units from the same shared pool."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "If you unlock a unit and do not have a copy of it on your board/bench, you will see it less often. If you continue to not purchase this unit and not have it on your board or bench, it will appear even less frequently, down to a minimum of 20% of the normal appearance rate for that unit. This is to keep your shop focused on the units you want to field. If you purchase this previously ignored unit from the shop later in the game, its appearance rate returns to normal odds."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "If you sell an unlockable unit, it returns to that unit's shared pool."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "For 4- and 5-cost unlockable units, if a small number of players have them unlocked, the odds of them appearing after you have 3 copies are reduced. This is to ensure three-starring them is roughly equivalent to three-starring a regular unit that can be contested. Note, once four players have that unit unlocked, their weight (frequency) returns to normal as they can be adequately contested."
+            }
+          ]
+        },
+        {
+          "category": "SYSTEM CHANGES · XP Per Level:",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "XP cost from level 7 to 8: 56 → 60"
+            }
+          ]
+        },
+        {
+          "category": "SYSTEM CHANGES · PVE:",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Removed 1-component openers from stage 1 minions"
+            }
+          ]
+        },
+        {
+          "category": "SYSTEM CHANGES · Carousel:",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Stage 2 - All 2-cost Carousel removed"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Stage 3 - All 3-cost Carousel removed"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Stage 4+ - Less likely to see “More 5-costs” carousel"
+            }
+          ]
+        },
+        {
+          "category": "SYSTEM CHANGES · Training Dummy:",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "HP: 550 → 650"
+            }
+          ]
+        },
+        {
+          "category": "LARGE CHANGES · New Opening Encounters",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "Beat Drop",
+              "change": "Get an orb of powerful loot at 40 player health."
+            },
+            {
+              "apiName": null,
+              "displayName": "Prismatic Tour",
+              "change": "All Augments offered this game will be prismatic tier. Gain 3 1-cost Prismatic Tour members."
+            },
+            {
+              "apiName": null,
+              "displayName": "Lucky Treasure",
+              "change": "On 3-5, all players gain a Radiant Lucky Item Chest."
+            },
+            {
+              "apiName": null,
+              "displayName": "Star Attraction",
+              "change": "Gain a 5-cost champion holding a recommended item that cannot be fielded until Stage 4-6."
+            },
+            {
+              "apiName": null,
+              "displayName": "Superstar",
+              "change": "Gain another copy of your starting champion every 2 combats."
+            }
+          ]
+        },
+        {
+          "category": "LARGE CHANGES · Returning Encounters",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "Augment Crescendo",
+              "change": "Augments this game are Silver, Gold and Prismatic."
+            },
+            {
+              "apiName": null,
+              "displayName": "Gwen's Gift",
+              "change": "After the first 2 carousels, Gwen gifts players a component and a special pair of scissors."
+            },
+            {
+              "apiName": null,
+              "displayName": "Scuttle Party",
+              "change": "Non-player combat rounds are replaced with Scuttlecrabs that drop bonus loot."
+            }
+          ]
+        },
+        {
+          "category": "LARGE CHANGES · Removed encounters",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "No encounter"
+            }
+          ]
+        },
+        {
+          "category": "LARGE CHANGES · Adjusted encounters",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "Item Forge",
+              "change": "Now gives two random completed items and 2 reforgers on stage 3-3."
+            }
+          ]
+        },
+        {
+          "category": "LARGE CHANGES · AUGMENTS",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "Advanced Loan",
+              "change": "Gold 22 → 24"
+            },
+            {
+              "apiName": null,
+              "displayName": "Bonus Gifts",
+              "change": "Proc chance 25% → 35% · Non-PVE orbs are now less likely to drop bonus orbs. · This will be tooltipped in 19.2"
+            },
+            {
+              "apiName": "DA_DoubleTrouble",
+              "kind": "augment",
+              "displayName": "Double Trouble",
+              "change": "All stats 25 → 30"
+            },
+            {
+              "apiName": "DA_Flexible",
+              "kind": "augment",
+              "displayName": "Flexible",
+              "change": "Health per emblem 30 → 18"
+            },
+            {
+              "apiName": "DA_GoodForSomethingI",
+              "kind": "augment",
+              "displayName": "Good For Something",
+              "change": "Drop chance 40% → 45%"
+            },
+            {
+              "apiName": "DA_Recombobulator",
+              "kind": "augment",
+              "displayName": "Recombobulator",
+              "change": "Units now recombobulate earlier"
+            },
+            {
+              "apiName": "DA_StaffSmith1",
+              "kind": "augment",
+              "displayName": "Staffsmith",
+              "change": "Now grants the second item after a 1 turn delay."
+            },
+            {
+              "apiName": "DA_SwordSmith1",
+              "kind": "augment",
+              "displayName": "Swordsmith",
+              "change": "Now grants the second item after a 1 turn delay."
+            },
+            {
+              "apiName": "DA_SoulAwakening",
+              "kind": "augment",
+              "displayName": "Soul Awakening",
+              "change": "Max Stack True Damage: 12% → 10%"
+            },
+            {
+              "apiName": "DA_SpiritOfRedemption",
+              "kind": "augment",
+              "displayName": "Spirit of Redemption",
+              "change": "Healing: 9% → 8% · Now correctly plays VFX on heal"
+            },
+            {
+              "apiName": "DA_TraitLadder",
+              "kind": "augment",
+              "displayName": "Trait Ladder",
+              "change": "Removed breakpoints 10, 11, and 12 · 9 piece reward · 2x 5 cost, 2g → 3x 5 cost, 20g, Lucky Item Chest · 13 piece reward · 8 gold, remover, 4 components → Radiant TG, champion duplicator, 30g, remover"
+            },
+            {
+              "apiName": "DA_URF",
+              "kind": "augment",
+              "displayName": "URF",
+              "change": "Tooltip updated to clarify that it isn't limited to once per champion"
+            },
+            {
+              "apiName": "DA_VerticalityI",
+              "kind": "augment",
+              "displayName": "Verticality",
+              "change": "AD/AP 1.5/2.5/4 → 1/2/3.5 · Resists 1.5/2/3.5 → 1.5/2/3"
+            },
+            {
+              "apiName": null,
+              "displayName": "The following augments now list the name of the champion granted by its effect",
+              "change": "Caretaker's Ally, FOURcing"
+            }
+          ]
+        },
+        {
+          "category": "LARGE CHANGES · ITEMS",
+          "entries": [
+            {
+              "apiName": "DA_ArchangelsStaff",
+              "kind": "item",
+              "displayName": "Archangel's Staff",
+              "change": "Removed “Combat Start:” from tooltip to make it clearer that it will stack AP even if equipped after combat starts."
+            },
+            {
+              "apiName": "DA_Bloodthirster",
+              "kind": "item",
+              "displayName": "Bloodthirster",
+              "change": "Now grants the holder an additional 15% Omnivamp after the shield triggers. · AD/AP: 18% → 15% · Shield HP Ratio: 30% → 25%"
+            },
+            {
+              "apiName": "DA_BlueBuff",
+              "kind": "item",
+              "displayName": "Blue Buff",
+              "change": "Effect no longer grants bonus AD and AP from all sources. · Now grants 10 mana at combat start. · Mana Regen: 5 → 6"
+            },
+            {
+              "apiName": "DA_Crownguard",
+              "kind": "item",
+              "displayName": "Crownguard",
+              "change": "No longer grants bonus AP upon shield expiration. · Health: 100 → 150 · Now grants 20% additional healing and shielding from all sources. · AP: 20 → 10"
+            },
+            {
+              "apiName": "DA_Deathblade",
+              "kind": "item",
+              "displayName": "Deathblade",
+              "change": "AD: 55% → 60% · No longer grants Damage Amp. · Now grants an additional 15% AD from all sources."
+            },
+            {
+              "apiName": "DA_Evenshroud",
+              "kind": "item",
+              "displayName": "Evenshroud",
+              "change": "Bonus resist duration now counts from the time combat starts whether or not the item is equipped."
+            },
+            {
+              "apiName": "DA_IonicSpark",
+              "kind": "item",
+              "displayName": "Ionic Spark",
+              "change": "HP: 250 → 350"
+            },
+            {
+              "apiName": "DA_ProtectorsVow",
+              "kind": "item",
+              "displayName": "Protector's Vow",
+              "change": "Now only grants combat start mana actually on combat start, not when equipped during combat. · Quicksilver · Unstoppable duration now counts from the time combat starts whether or not the item is equipped."
+            },
+            {
+              "apiName": "DA_RabadonsDeathcap",
+              "kind": "item",
+              "displayName": "Rabadon's Deathcap",
+              "change": "AP: 55% → 60% · No longer grants Damage Amp. · Now grants an additional 15% AP from all sources."
+            },
+            {
+              "apiName": "DA_SpearOfShojin",
+              "kind": "item",
+              "displayName": "Spear of Shojin",
+              "change": "AD/AP: 15% → 18%"
+            },
+            {
+              "apiName": "DA_TitansResolve",
+              "kind": "item",
+              "displayName": "Titan's Resolve",
+              "change": "No longer grants 10% Damage Amp at full stacks. · Now grants 15% bonus HP"
+            }
+          ]
+        },
+        {
+          "category": "LARGE CHANGES · RADIANT ITEMS",
+          "entries": [
+            {
+              "apiName": "DA_ArchangelsStaffRadiant",
+              "kind": "item",
+              "displayName": "Radiant Archangel's Staff",
+              "change": "Removed “Combat Start:” from tooltip to make it clearer that it will stack AP even if equipped after combat starts."
+            },
+            {
+              "apiName": "DA_BloodthirsterRadiant",
+              "kind": "item",
+              "displayName": "Radiant Bloodthirster",
+              "change": "Now grants the holder an additional 30% Omnivamp after the shield triggers. · AD/AP: 40% → 30% · Shield HP Ratio: 60% → 50%"
+            },
+            {
+              "apiName": "DA_BlueBuffRadiant",
+              "kind": "item",
+              "displayName": "Radiant Blue Buff",
+              "change": "Effect no longer grants bonus AD and AP from all sources. · Now grants 20 mana at combat start. · AD/AP: 25% → 40% · Mana Regen: 10 → 12"
+            },
+            {
+              "apiName": "DA_CrownguardRadiant",
+              "kind": "item",
+              "displayName": "Radiant Crownguard",
+              "change": "No longer grants bonus AP upon shield expiration. · Now grants 50% additional healing and shielding from all sources. · AP: 40 → 10 · Armor: 40 → 20 · Shield HP Ratio: 50% → 30%"
+            },
+            {
+              "apiName": "DA_DeathbladeRadiant",
+              "kind": "item",
+              "displayName": "Radiant Deathblade",
+              "change": "No longer grants Damage Amp. · Now grants an additional 30% AD from all sources."
+            },
+            {
+              "apiName": "DA_EvenshroudRadiant",
+              "kind": "item",
+              "displayName": "Radiant Evenshroud",
+              "change": "Bonus resist duration now counts from the time combat starts whether or not the item is equipped."
+            },
+            {
+              "apiName": "DA_IonicSparkRadiant",
+              "kind": "item",
+              "displayName": "Radiant Ionic Spark",
+              "change": "HP: 500 → 700"
+            },
+            {
+              "apiName": "DA_ProtectorsVowRadiant",
+              "kind": "item",
+              "displayName": "Radiant Protector's Vow",
+              "change": "Now only grants combat start mana actually on combat start, not when equipped during combat."
+            },
+            {
+              "apiName": "DA_QuicksilverRadiant",
+              "kind": "item",
+              "displayName": "Radiant Quicksilver",
+              "change": "Unstoppable duration now counts from the time combat starts whether or not the item is equipped."
+            },
+            {
+              "apiName": "DA_RabadonsDeathcap_Radiant",
+              "kind": "item",
+              "displayName": "Radiant Rabadon's Deathcap",
+              "change": "No longer grants Damage Amp. · Now grants an additional 30% AP from all sources. · AP: 100 → 115"
+            },
+            {
+              "apiName": "DA_SpearOfShojinRadiant",
+              "kind": "item",
+              "displayName": "Radiant Spear of Shojin",
+              "change": "AD/AP: 18% → 35%"
+            },
+            {
+              "apiName": "DA_TitansResolve_Radiant",
+              "kind": "item",
+              "displayName": "Radiant Titan's Resolve",
+              "change": "No longer grants 20% Damage Amp at full stacks. · Now grants 30% bonus HP"
+            }
+          ]
+        },
+        {
+          "category": "LARGE CHANGES · ARTIFACTS",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "Returning",
+              "change": "Cappa Juice · Death's Defiance"
+            },
+            {
+              "apiName": "DA_Artifact_BlightingJewel",
+              "kind": "item",
+              "displayName": "Blighting Jewel",
+              "change": "Now only has an internal cooldown for Damage over time effects · “Dealing magic damage reduces the target's Magic Resist by 3. If their Magic Resist is 0, grant the holder Mana instead. Damage over time effects can only trigger on each enemy once every .5 seconds”"
+            },
+            {
+              "apiName": "DA_Artifact_EternalPact",
+              "kind": "item",
+              "displayName": "Eternal Pact",
+              "change": "Reworded tooltip to make it clearer that it will still form a pact if it is equipped mid-combat."
+            },
+            {
+              "apiName": "DA_Item_Artifact_TalismanOfAscension",
+              "kind": "item",
+              "displayName": "Talisman Of Ascension",
+              "change": "Timer now only ticks while the item is equipped, will not tick towards ascension on the bench."
+            },
+            {
+              "apiName": "DA_Artifact_VoidGauntlet",
+              "kind": "item",
+              "displayName": "Void Gauntlet",
+              "change": "Reworded tooltip to make it clearer that it will still store the initial health amount if it is equipped mid-combat."
+            },
+            {
+              "apiName": "DA_Artifact_ZhonyasParadox",
+              "kind": "item",
+              "displayName": "Zhonya's Paradox",
+              "change": "Now also makes the holder unstoppable in addition to invulnerable."
+            }
+          ]
+        },
+        {
+          "category": "LARGE CHANGES · PERFORMANCE IMPROVEMENTS",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Various performance improvements for Android devices to address hitching during combat rounds."
+            }
+          ]
+        },
+        {
+          "category": "LARGE CHANGES · KNOWN ISSUES",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Third-party Overlays: We're currently investigating a very small percentage of crashes that may be related to conflicts with certain third-party overlays that are open during gameplay."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Cosmetics Previews: Previews for Arena Intros are not available in Patch 19.1, they'll be restored in patch 19.2."
+            }
+          ]
+        },
+        {
+          "category": "LARGE CHANGES · 3RD PARTY FRIENDS",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "TFTAcademy"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "TFTips.app"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "LoL Chess"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Mobalytics"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Blitz.gg"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "MetaTFT"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "OPGG"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Tactics.tools"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "TFTactics"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "TRACKER.GG"
+            }
+          ]
+        },
+        {
+          "category": "BUG FIXES AND FOLLOW THE FIX CHECK-IN",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Fixed champions appearing frozen after stuns, blocked paths, or returning from collecting Thief's Gloves items."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Champions no longer turn toward the bench when the only surviving enemy is untargetable."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Radiant Gunblade now gives intended mana regen"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Item-equip VFX only play on units belonging to an army."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Multiple Striker's Flails grant the correct damage amplification"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Forbidden Idol now works as intended with multiple copies"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "The Indomitable's pull has “fizzle protection” and no longer fails in some situations"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Quicksilver and Radiant quicksilver no longer paply on bench"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Seeker's Armguard no longer stacks on non-gameplay champions."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Radiant Bramble Vest's percentage-health bonus stacks additively."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Hextech Gunblade missile/heal visuals improved."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Golden Egg: PvE wins now grant 2 progress regardless of previous player combat"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Investment Strategy I/II: Bonus health correctly interacts with percentage max-health modifiers."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Money Hungry: Fixed scouting-related coin collection and Tactician size persistence."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Gilded Steel: Durability applies multiplicatively as intended"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Comeback Story: Attack speed stacks additively and the tooltip shows current values."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Worth the Wait: Shows the champion awarded."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Deadlier Blades/Caps: Functionality and item counters fixed."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Augment armory has been extended to the full length of the round, preventing misclicks"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Lightshield Crest no longer works on bench"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Lightshield crest now has the correct icon"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Encounter text and Tocker's text now correctly fades out"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Tocker's Trials no longer says Legendary, despite less than Legendary performance"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "XP bar no longer can “overflow” to show incorrect pixels"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Streak tooltip typo fixes"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Missiles for returning to the board no longer play on dead units"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Tocker's planning departure duration dramatically lowered"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Encounter text now fades out"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Fixed Z fighting with the champ inspect, carousel inspect, and trait inspect VFX (less flickering on carousel)"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Typo fix on Latent Forge"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Fixed an issue with Nesting Anvils where if you walked over the orb with a full bench, when you eventually made bench space, you wouldn't receive your component anvil."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "When an odd number of players are in a double up lobby, we no longer see the Unknown Error Has Occurred message. Instead, we see the a player count queue restriction message"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Tocker's text now fades out"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Ghost-army fixes for Comeback Story, Early Learnings, Gilded Steel, Lineup, Soul Awakening, Baron's Lair, Deadlier Blades, Deadlier Caps, Heart of Steel, Magic Roll (health), and Solo Leveling"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Removed missing spaces for Bronze For Life I, Bronze For Life II, Component Buffet, Expedition, Feeling Lucky, Gold Destiny, Good For Something I, One, Two, Five!, Pandora's Items I, Pandora's Items II, Pandora's Items II+, Pandora's Items II++, Pandora's Items III, Pilfer, Promised Protection, Silver Destiny+, Silver Destiny++, Stand United, Sweet Treats, Tons of Stats!, TONS of Stats!"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Bonus Gifts orbs dropped in stage 2 but picked up in stage 3 (or chain dropped from a stage 2 orb) now drop stage 2 loot instead of stage 3 loot."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Item remover now throws a specific error toast when you try to use it on a champion with no removable items."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "If a champion is ever fully destroyed while you have a Masterwork Upgrade open (such as Pandora's Bench), you now get your masterwork upgrade back."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Pandora's Bench Board VFX is now visible on home boards"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "The Indomitable now only pulls champions if they are the holder's auto attack target for at least .25 seconds."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "The Indomitable now tries to pull champions again after a short duration if the pull was interrupted or they moved out of the holder's attack range."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Fixed an issue preventing removers and reforgers from being used on benched units during carousel round"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Death's Defiance now applies the correct amount of damage to its holder."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "A breadcrumb no longer plays at the end of the game telling you items can't be equipped."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Items are not hit testable (can't be clicked on) for the 1st 2/3rd of their flight through the air when they're moving from somewhere to the bench so that you don't accidentally re-click on them when you're moving units around"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Percentages in champion tooltip footers with 4+ digits no longer have commas"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Rerolling an augment no longer causes incorrect text wrapping."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Team Planner champion slots no longer flash white for a frame after opening it"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Active trait number UI no longer shows when traits are inactive"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Elusive and Craftable emblems can be reforged into one another"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "PC team planner scrolling is faster and smoother"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "The mana generation from adaptive helm and the promised protection augment are now correctly multiplicative, not additive"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Armories will now correctly collapse, rather than being instantly closed."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Shred and Sunder VFX no longer fade away after 6 seconds"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Radiant Striker's Flail no longer makes your hands very blue"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Find your center augment buffs no longer fall off in rare circumstances"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Slightly Magic Roll & Magic Roll Hugeify rewards now properly apply to the player's army each round without needing to re-field units"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Slightly Magic Roll & Magic Roll Hugeify rewards now properly affect ghost boards"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Verticality no longer breaks temporarily if you slam an item mid-combat."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Click and Drag settings adjusted to be closer to Hextech and a bit easier to use."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Soul Awakening no longer sometimes starts combat fully stacked"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Construct a Companion no longer gives a 2 star copy of a champion in rare situations"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Caretaker's Ally now lists the name of the given champion"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Fixed tooltip formatting for Champ Delivery"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Duo Queue now correctly gives 2 copies of the same component"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Carousel rings for champions no longer disappear and flicker"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Ghost army champion counts no longer inconsistent during combat round"
+            }
+          ]
+        }
+      ],
+      "counts": {
+        "totalEntries": 217,
+        "withApiName": 58
+      }
+    },
+    "19.2": {
+      "source": "riot",
+      "url": "https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-19-2/",
+      "scrapedAt": "2026-12-16T21:45:42.425Z",
+      "sections": [
+        {
+          "category": "SYSTEM CHANGES · Opening Encounters",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "Gold Subscription",
+              "change": "Bugfixed to grant gold every Stage instead of every odd Stage."
+            },
+            {
+              "apiName": null,
+              "displayName": "Superstar",
+              "change": "Rounds to grant champions: 2 → 3 · Counts every combat, not just player combats"
+            }
+          ]
+        },
+        {
+          "category": "LARGE CHANGES · TRAITS",
+          "entries": [
+            {
+              "apiName": "DA_Arcanist19",
+              "kind": "trait",
+              "displayName": "Arcanist",
+              "change": "6-Piece Teamwide AP: 30% → 35% · 6-Piece Arcanist AP: 75% → 80%"
+            },
+            {
+              "apiName": "DA_Virtuosos19",
+              "kind": "trait",
+              "displayName": "Classical",
+              "change": "4-Piece Classical Heal: 10% → 8% · 6-Piece Damage Amp: 35% → 38%"
+            },
+            {
+              "apiName": "DA_Heartsteel19",
+              "kind": "trait",
+              "displayName": "Heartsteel",
+              "change": "7-Piece Enhanced Effect: +120% → +140%"
+            },
+            {
+              "apiName": "DA_Hitmaker19",
+              "kind": "trait",
+              "displayName": "Hitmaker",
+              "change": "4 Hitmaker Big Shot AD: 40% → 45%"
+            },
+            {
+              "apiName": "DA_Illbeats19",
+              "kind": "trait",
+              "displayName": "Illbeats",
+              "change": "Gold Outputs › Gold Chance: 0-18% → 0-24% › Gold Per Kill: › Stage 4: 2 → 1 › Stage 6+: 3/4/6 → 2"
+            },
+            {
+              "apiName": "DA_IonicSpark19",
+              "kind": "trait",
+              "displayName": "Ionic Spark",
+              "change": "Prismatic trait waves of fans now ramp up over combat."
+            },
+            {
+              "apiName": "DA_Jazz19",
+              "kind": "trait",
+              "displayName": "Jazz",
+              "change": "4 piece reworked, now grants more to Jazz champions gain 50% more. · Added Trait Celebration"
+            },
+            {
+              "apiName": "DA_TrueDamage19",
+              "kind": "trait",
+              "displayName": "True Damage",
+              "change": "B-Side: › Penalty on Loss: 20% → 10% › Bling Per Loss: 20 → 22 › Winning on the B Side after completing the prismatic quest no longer drains bling."
+            }
+          ]
+        },
+        {
+          "category": "LARGE CHANGES · CHAMPIONS: TIER 1",
+          "entries": [
+            {
+              "apiName": "DA_Lillia19",
+              "kind": "unit",
+              "displayName": "Lillia",
+              "change": "Heal: 305/375/575/775 AP → 330/400/600/800 AP"
+            },
+            {
+              "apiName": "DA_Neeko19",
+              "kind": "unit",
+              "displayName": "Neeko",
+              "change": "Ability Damage: 70/105/155/275 AP → 74/110/165/285 AP"
+            },
+            {
+              "apiName": "DA_Varus19",
+              "kind": "unit",
+              "displayName": "Varus",
+              "change": "Base mana: 30/70 → 30/65"
+            },
+            {
+              "apiName": "DA_Ziggs19",
+              "kind": "unit",
+              "displayName": "Ziggs",
+              "change": "On-Hit Damage: 37/56/84 AP → 33/50/75 AP"
+            }
+          ]
+        },
+        {
+          "category": "LARGE CHANGES · CHAMPIONS: TIER 2",
+          "entries": [
+            {
+              "apiName": "DA_Ashe19",
+              "kind": "unit",
+              "displayName": "Ashe",
+              "change": "On-Hit effectiveness: 60% → 45%"
+            },
+            {
+              "apiName": "DA_Camille19",
+              "kind": "unit",
+              "displayName": "Camille",
+              "change": "Ability Damage: 180/270/450/800 AD → 195/290/475/825 AD"
+            },
+            {
+              "apiName": "DA_Gragas19",
+              "kind": "unit",
+              "displayName": "Gragas",
+              "change": "Heal: 60/66/74/85 AP → 55/60/65/75 AP"
+            },
+            {
+              "apiName": "DA_Jax19",
+              "kind": "unit",
+              "displayName": "Jax",
+              "change": "EDM Laser Damage: 50/75/115 AP → 42/63/100 AP"
+            },
+            {
+              "apiName": "DA_Lulu19",
+              "kind": "unit",
+              "displayName": "Lulu",
+              "change": "On-hit damage from Whimsy now properly respects on-hit effectiveness multipliers from other champions."
+            },
+            {
+              "apiName": "DA_RenataGlasc19",
+              "kind": "unit",
+              "displayName": "Renata Glasc",
+              "change": "Ability Damage: 160/240/580/985 AP → 175/260/600/1000 AP"
+            },
+            {
+              "apiName": "DA_Seraphine19_Indie",
+              "kind": "unit",
+              "displayName": "Seraphine",
+              "change": "Ability Damage: 550/825/1160 AP → 520/780/1150 AP"
+            },
+            {
+              "apiName": "DA_Tristana19",
+              "kind": "unit",
+              "displayName": "Tristana",
+              "change": "Ability Damage: 135/205/310/530 AD → 140/210/315/535 AD"
+            }
+          ]
+        },
+        {
+          "category": "LARGE CHANGES · CHAMPIONS: TIER 3",
+          "entries": [
+            {
+              "apiName": "DA_Briar19",
+              "kind": "unit",
+              "displayName": "Briar",
+              "change": "Enhanced Auto Attack Damage: 80/120/190 AD → 83/125/210 AD"
+            },
+            {
+              "apiName": "DA_Ekko19",
+              "kind": "unit",
+              "displayName": "Ekko",
+              "change": "Rewind Passive: 30% → 35%"
+            },
+            {
+              "apiName": "DA_Evelynn19",
+              "kind": "unit",
+              "displayName": "Evelynn",
+              "change": "Resist Ignore: 40% → 35%"
+            },
+            {
+              "apiName": "DA_KSante19",
+              "kind": "unit",
+              "displayName": "K'Sante",
+              "change": "Shield: 550/650/800/950 AP → 600/700/850/1000 AP"
+            }
+          ]
+        },
+        {
+          "category": "LARGE CHANGES · CHAMPIONS: TIER 4",
+          "entries": [
+            {
+              "apiName": "DA_Aurora19",
+              "kind": "unit",
+              "displayName": "Aurora",
+              "change": "Maximum Ability Leap Range: 10 hexes → 4 hexes"
+            },
+            {
+              "apiName": "DA_Graves19",
+              "kind": "unit",
+              "displayName": "Graves",
+              "change": "On-Hit Effectiveness: 60% → 40%"
+            },
+            {
+              "apiName": "DA_Jinx19",
+              "kind": "unit",
+              "displayName": "Jinx",
+              "change": "Damage Per Missile: 43/65 AD → 45/68 AD"
+            },
+            {
+              "apiName": "DA_Kayle19",
+              "kind": "unit",
+              "displayName": "Kayle",
+              "change": "Ability Duration: 4s → 4.5s · Fixed a bug where Kayle's Ability duration could range between 4-4.4s depending on her Attack Speed."
+            },
+            {
+              "apiName": "DA_Thresh19",
+              "kind": "unit",
+              "displayName": "Thresh",
+              "change": "Initial Heal: 320/440 AP → 340/475 AP"
+            },
+            {
+              "apiName": "DA_Yuumi19",
+              "kind": "unit",
+              "displayName": "Yuumi",
+              "change": "Disc Damage: 195/295 AP → 200/300 AP · Topple Percent To Main Target: 40% of damage → 45% of damage · Topple Percent To AoE: 45% of damage → 45% of damage"
+            }
+          ]
+        },
+        {
+          "category": "LARGE CHANGES · CHAMPIONS: TIER 5+",
+          "entries": [
+            {
+              "apiName": "DA_AkaliKDA19",
+              "kind": "unit",
+              "displayName": "Akali (K/DA)",
+              "change": "Ability Vulnerable Debuff Ratio: 10% → 8%"
+            },
+            {
+              "apiName": "DA_Aphelios19",
+              "kind": "unit",
+              "displayName": "Aphelios",
+              "change": "Base AD: 60 → 65"
+            },
+            {
+              "apiName": "DA_DrMundo19",
+              "kind": "unit",
+              "displayName": "Dr. Mundo",
+              "change": "Resists: 60 → 65 · Upfront heal 30% → 40% · Healing Ratio (HP): 10% → 12% · Healing Ratio (AP): 425/475 → 450/550"
+            },
+            {
+              "apiName": null,
+              "displayName": "Nunu",
+              "change": "Casts Required to Proc Disco: 6 → 5"
+            },
+            {
+              "apiName": "DA_Smeech19",
+              "kind": "unit",
+              "displayName": "Smeech",
+              "change": "Base Swipe Damage: 200/300 AD → 215/330 AD · Shield: 200/300 AP → 250/325 AP"
+            },
+            {
+              "apiName": "DA_TwistedFate19",
+              "kind": "unit",
+              "displayName": "Twisted Fate",
+              "change": "Primary Target Damage (AP): 110/165 → 125/190 · 5 of a Kind Cashouts › 2 Twisted Fates + 1 Component Anvil + 5 Gold → 1 Twisted Fate + 1 Component Anvil + 12 gold"
+            }
+          ]
+        },
+        {
+          "category": "AUGMENTS",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "New Augments",
+              "change": "Hundred Percent Chance Of Slay › Gain a Kai'Sa and an Evelynn. When your strongest Kai'Sa attacks, she and your strongest Evelynn gain 3% Critical Strike Chance. When Evelynn reaches 100% Critical Strike Chance, she executes enemies below 12% Health. · Crests and Crowns now grant their champions directly to the bench instead of via an orb. If the bench is full, they will overflow onto the board."
+            }
+          ]
+        },
+        {
+          "category": "AUGMENTS · Prismatic Quests",
+          "entries": [
+            {
+              "apiName": "DA_19_TrueDamagePrismaticTour",
+              "kind": "augment",
+              "displayName": "True Damage Prismatic Tour",
+              "change": "Removed 4-loss pattern · Minimum HP to see the Augment: 50 → 40"
+            },
+            {
+              "apiName": null,
+              "displayName": "Ionic Spark Prismatic Tour",
+              "change": "Fansign hex now requires a 2-star champion to sign · Wave Damage: 595 → 700"
+            },
+            {
+              "apiName": null,
+              "displayName": "K/DA Prismatic Tour+",
+              "change": "No longer grants a Tiny Champion Duplicator · Free rerolls: 6 → 8"
+            },
+            {
+              "apiName": null,
+              "displayName": "Pentakill Prismatic Tour",
+              "change": "Ghoul Damage: 10% Max HP → 12% Max HP"
+            }
+          ]
+        },
+        {
+          "category": "AUGMENTS · Champion Augments",
+          "entries": [
+            {
+              "apiName": "DA_Elise19_HeroAugment",
+              "kind": "augment",
+              "displayName": "Bite Marks",
+              "change": "Tank damage multiplier: 30% → 40%"
+            },
+            {
+              "apiName": "DA_Olaf19_HeroAugment",
+              "kind": "augment",
+              "displayName": "Axe Crescendo",
+              "change": "Ability Damage: 155/235/375/640 → 165/250/400/680"
+            }
+          ]
+        },
+        {
+          "category": "AUGMENTS",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "1000 Cuts",
+              "change": "Gold: 12 → 7"
+            },
+            {
+              "apiName": "DA_19_AimHigh",
+              "kind": "augment",
+              "displayName": "Aim High",
+              "change": "Now additionally grants 7 gold upon purchasing the unlocked champion"
+            },
+            {
+              "apiName": "DA_CheatCode",
+              "kind": "augment",
+              "displayName": "Cheat Code",
+              "change": "Shortened codes on stage 5+ · Silver › Reduced Stage 6+ gold values · Gold › Increased Stage 3 & 4 gold values, reduced stage 6+ gold values · Prismatic › Increased Stages 2-5 gold values, reduced stage 6 gold values"
+            },
+            {
+              "apiName": "DA_Cloning",
+              "kind": "augment",
+              "displayName": "Cloning",
+              "change": "Cloning · Is now slightly more likely to give higher cost units"
+            },
+            {
+              "apiName": "DA_CognitiveOverload",
+              "kind": "augment",
+              "displayName": "Cognitive Overload",
+              "change": "Gold Granted: 7 → 11"
+            },
+            {
+              "apiName": "DA_Jazz19_DigOnThis",
+              "kind": "augment",
+              "displayName": "Dig on This",
+              "change": "Stat Bonus: 150% → 220%"
+            },
+            {
+              "apiName": "DA_Dummify",
+              "kind": "augment",
+              "displayName": "Dummify",
+              "change": "Health Gained from Allies: 60% → 75%"
+            },
+            {
+              "apiName": null,
+              "displayName": "Epoch",
+              "change": "Rerolls Granted: 2 → 3"
+            },
+            {
+              "apiName": null,
+              "displayName": "Epoch+",
+              "change": "Rerolls Granted: 2 → 3"
+            },
+            {
+              "apiName": "DA_18_FOURcing",
+              "kind": "augment",
+              "displayName": "FOURcing",
+              "change": "HP Granted: 100 → 120"
+            },
+            {
+              "apiName": "DA_LevelUp",
+              "kind": "augment",
+              "displayName": "LevelUp!",
+              "change": "Initial XP Granted: 10 → 8"
+            },
+            {
+              "apiName": "DA_MadScience",
+              "kind": "augment",
+              "displayName": "Mad Science",
+              "change": "Huge Ally AD/AP: 20% → 16% · Tiny Ally AS: 20% → 16%"
+            },
+            {
+              "apiName": null,
+              "displayName": "Makeshift Armor I",
+              "change": "Now applies to non champion allies"
+            },
+            {
+              "apiName": "DA_MakeshiftArmorII",
+              "kind": "augment",
+              "displayName": "Makeshift Armor II",
+              "change": "Resists Granted: 50 → 55 · Now applies to non champion allies"
+            },
+            {
+              "apiName": null,
+              "displayName": "Management Track+",
+              "change": "Gold Required for Cashout: 25 → 20"
+            },
+            {
+              "apiName": "DA_TrueDamage19_PainIntoPassion",
+              "kind": "augment",
+              "displayName": "Pain into Passion",
+              "change": "No longer grants gold at the end of combat. Now grants it in the following planning phase."
+            },
+            {
+              "apiName": "DA_PromisedProtection",
+              "kind": "augment",
+              "displayName": "Promised Protection",
+              "change": "Bonus Mana Gained: 20% → 15%"
+            },
+            {
+              "apiName": "DA_19_PyramidScheme",
+              "kind": "augment",
+              "displayName": "Pyramid Scheme",
+              "change": "Gold Steal on Combat: 3 → 1"
+            },
+            {
+              "apiName": "DA_RanduinsOmenAugment",
+              "kind": "augment",
+              "displayName": "Randuins Omen",
+              "change": "Resists Granted: 33 → 40"
+            },
+            {
+              "apiName": "DA_Augment19_Heartsteel_SmallSquad",
+              "kind": "augment",
+              "displayName": "Small Squad",
+              "change": "Stat Increase: 125% → 140%"
+            },
+            {
+              "apiName": "DA_SubmitToThePit",
+              "kind": "augment",
+              "displayName": "Submit to the Pit",
+              "change": "AD/AP per Second: 3% → 2.5%"
+            },
+            {
+              "apiName": "DA_KDA19_StarPower",
+              "kind": "augment",
+              "displayName": "Star Power",
+              "change": "Temporarily Disabled, will be reworked for 19.3"
+            },
+            {
+              "apiName": "DA_18_WeightTheWorth",
+              "kind": "augment",
+              "displayName": "Weight the Worth",
+              "change": "Is now mutually exclusive with Double Trouble"
+            }
+          ]
+        },
+        {
+          "category": "ITEMS",
+          "entries": [
+            {
+              "apiName": "DA_AdaptiveHelm",
+              "kind": "item",
+              "displayName": "Adaptive Helm",
+              "change": "Resist Bonus: 30 → 35 · Radiant Resist Bonus: 80 → 85"
+            },
+            {
+              "apiName": "DA_DragonsClaw",
+              "kind": "item",
+              "displayName": "Dragon's Claw",
+              "change": "Max HP Ratio: 6% → 9%"
+            },
+            {
+              "apiName": "DA_NashorsTooth",
+              "kind": "item",
+              "displayName": "Nashor's Tooth",
+              "change": "AS: 10% → 15%"
+            },
+            {
+              "apiName": "DA_SteadfastHeart",
+              "kind": "item",
+              "displayName": "Steadfast Heart",
+              "change": "Health: 250 → 300"
+            }
+          ]
+        },
+        {
+          "category": "ARTIFACTS",
+          "entries": [
+            {
+              "apiName": "DA_Artifact_BlightingJewel",
+              "kind": "item",
+              "displayName": "Blighting Jewel",
+              "change": "Magic Resist reduction: 3 → 2"
+            },
+            {
+              "apiName": null,
+              "displayName": "Indomitable",
+              "change": "Now says “Unique - only 1 per champion” in the tooltip"
+            },
+            {
+              "apiName": "DA_Artifact_ForbiddenIdol",
+              "kind": "item",
+              "displayName": "Forbidden Idol",
+              "change": "Shield converted value: 40% → 50%"
+            },
+            {
+              "apiName": "DA_Artifact_LichBane",
+              "kind": "item",
+              "displayName": "Lich Bane",
+              "change": "200/200/300/400/500/600/600/600 → 175/175/275/375/475/575/575/575"
+            },
+            {
+              "apiName": "DA_Artifact_RapidFireCannon",
+              "kind": "item",
+              "displayName": "Rapid Firecannon",
+              "change": "Damage amp: 5% →8%"
+            },
+            {
+              "apiName": "DA_Artifact_SeekersArmguard",
+              "kind": "item",
+              "displayName": "Seeker's Armguard",
+              "change": "AR & MR: 10 → 15 · Omnivamp: 20 → 25"
+            }
+          ]
+        },
+        {
+          "category": "SMALL CHANGES · Augments",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "Bonus Gifts",
+              "change": "Now specifies in the tooltip that non-PVE drops are less likely to spawn orbs. No functional change."
+            },
+            {
+              "apiName": "DA_LevelUp",
+              "kind": "augment",
+              "displayName": "Level Up!",
+              "change": "Now changes the divisions of the XP bar to be in increments of 6."
+            },
+            {
+              "apiName": null,
+              "displayName": "Lucky Gloves+",
+              "change": "Now has a round counter."
+            },
+            {
+              "apiName": "DA_ItsMeBaby",
+              "kind": "augment",
+              "displayName": "It's Me Baby",
+              "change": "Now has a tracker for gold generated."
+            },
+            {
+              "apiName": "DA_PandorasBench",
+              "kind": "augment",
+              "displayName": "Pandora's Bench",
+              "change": "The odds of rolling higher star level units now more accurately reflects the odds of finding that many copies given the current pool. › This also means that units without enough copies in the pool can no longer be rolled."
+            },
+            {
+              "apiName": "DA_PandorasBox",
+              "kind": "augment",
+              "displayName": "Pandora's Box",
+              "change": "Renamed Supercombobulator"
+            },
+            {
+              "apiName": "DA_KDA19_StarPower",
+              "kind": "augment",
+              "displayName": "Star Power",
+              "change": "Now exclusive with Weight the Worth."
+            },
+            {
+              "apiName": null,
+              "displayName": "Strange Duet",
+              "change": "Now plays a reminder toast if you go a round with 1 or fewer pairs."
+            }
+          ]
+        },
+        {
+          "category": "SMALL CHANGES · Crest & Crown Augments",
+          "entries": [
+            {
+              "apiName": "DA_19_ArcanistCirclet",
+              "kind": "augment",
+              "displayName": "Arcanist Circlet",
+              "change": "Champions Granted: Swain → Swain and Karthus"
+            },
+            {
+              "apiName": "DA_19_ArcanistCrown",
+              "kind": "augment",
+              "displayName": "Arcanist Crown",
+              "change": "Champions Granted: Swain → Swain and Ziggs"
+            },
+            {
+              "apiName": "DA_19_OceanSongCirclet",
+              "kind": "augment",
+              "displayName": "Beach Pop Circlet",
+              "change": "Champions Granted: Syndra → Renekton"
+            },
+            {
+              "apiName": "DA_19_OceanSongCrown",
+              "kind": "augment",
+              "displayName": "Beach Pop Crown",
+              "change": "Item Granted: Blue Buff → Tear Of The Goddess"
+            },
+            {
+              "apiName": "DA_19_HeartsteelCirclet",
+              "kind": "augment",
+              "displayName": "Heartsteel Circlet",
+              "change": "Champions Granted: K'Sante → K'Sante and Ezreal"
+            },
+            {
+              "apiName": "DA_19_HeartsteelCrown",
+              "kind": "augment",
+              "displayName": "Heartsteel Crown",
+              "change": "Champions Granted: K'Sante → K'Sante and Kayn"
+            },
+            {
+              "apiName": "DA_19_HitmakerCirclet",
+              "kind": "augment",
+              "displayName": "Hitmaker Circlet",
+              "change": "Champions Granted: Senna → Senna and Lucian"
+            },
+            {
+              "apiName": "DA_19_HitmakerCrown",
+              "kind": "augment",
+              "displayName": "Hitmaker Crown",
+              "change": "Champions Granted: Senna → Senna and Lucian"
+            },
+            {
+              "apiName": "DA_19_IllBeatsCrown",
+              "kind": "augment",
+              "displayName": "Illbeats Crown",
+              "change": "Item Granted: Spear of Shojin → B.F. Sword"
+            },
+            {
+              "apiName": "DA_19_IonicSparkCrown",
+              "kind": "augment",
+              "displayName": "Ionic Spark Crown",
+              "change": "Champions Granted: Elise → Elise and Annie"
+            },
+            {
+              "apiName": "DA_19_JazzCirclet",
+              "kind": "augment",
+              "displayName": "Jazz Circlet",
+              "change": "Champions Granted: Bard → Bard and 2-star Lucian"
+            },
+            {
+              "apiName": "DA_19_JazzCrown",
+              "kind": "augment",
+              "displayName": "Jazz Crown",
+              "change": "Champions Granted: Galio → Galio and Lucian"
+            },
+            {
+              "apiName": "DA_19_KDACrown",
+              "kind": "augment",
+              "displayName": "K/DA Crown",
+              "change": "Champions Granted: Neeko → Neeko and Gragas"
+            },
+            {
+              "apiName": "DA_19_PentakillCirclet",
+              "kind": "augment",
+              "displayName": "Pentakill Circlet",
+              "change": "Champions Granted: Viego → Karthus"
+            },
+            {
+              "apiName": "DA_19_RenegadeCrown",
+              "kind": "augment",
+              "displayName": "Renegade Crown",
+              "change": "Champions Granted: Qiyana → 2 Qiyanas"
+            },
+            {
+              "apiName": "DA_19_SwiftstrikerCirclet",
+              "kind": "augment",
+              "displayName": "Swiftstriker Circlet",
+              "change": "Champions Granted: Bard → Bard and 2-star Yunara"
+            },
+            {
+              "apiName": "DA_19_SwiftstrikerCrown",
+              "kind": "augment",
+              "displayName": "Swiftstriker Crown",
+              "change": "Champions Granted: Bard → Bard and Jax"
+            },
+            {
+              "apiName": "DA_19_TrueDamageCirclet",
+              "kind": "augment",
+              "displayName": "True Damage Circlet",
+              "change": "Champions Granted: Ekko → Ekko and Qiyana"
+            }
+          ]
+        },
+        {
+          "category": "SMALL CHANGES · Champions · 4 Cost",
+          "entries": [
+            {
+              "apiName": "DA_Aurora19",
+              "kind": "unit",
+              "displayName": "Aurora",
+              "change": "Auto attack projectile speed increased."
+            }
+          ]
+        },
+        {
+          "category": "SMALL CHANGES · Champions · Three-star 4-costs",
+          "entries": [
+            {
+              "apiName": "DA_Garen19",
+              "kind": "unit",
+              "displayName": "Garen",
+              "change": "Heal: 2400 AP → 1500 AP · Damage: 2800 AP → 1500 AP"
+            },
+            {
+              "apiName": "DA_Leona19",
+              "kind": "unit",
+              "displayName": "Leona",
+              "change": "Shield: 2000 AP → 1500 AP"
+            },
+            {
+              "apiName": "DA_Shyvana19",
+              "kind": "unit",
+              "displayName": "Shyvana",
+              "change": "Dragon Health: 3000 → 2000"
+            },
+            {
+              "apiName": "DA_Thresh19",
+              "kind": "unit",
+              "displayName": "Thresh",
+              "change": "Heal AP: 2000 AP → 1500 AP"
+            },
+            {
+              "apiName": "DA_Yorick19",
+              "kind": "unit",
+              "displayName": "Yorick",
+              "change": "Heal: 2000 AP → 1500 AP"
+            },
+            {
+              "apiName": "DA_Zac19",
+              "kind": "unit",
+              "displayName": "Zac",
+              "change": "Heal: 2500 AP → 1500 AP"
+            }
+          ]
+        },
+        {
+          "category": "SMALL CHANGES · Champions · Three-star 5-Costs",
+          "entries": [
+            {
+              "apiName": "DA_Aphelios19",
+              "kind": "unit",
+              "displayName": "Aphelios",
+              "change": "Ability Damage: 3000 AD → 8000 AD"
+            },
+            {
+              "apiName": "DA_Nidalee19",
+              "kind": "unit",
+              "displayName": "Nidalee",
+              "change": "Spear Damage: 3000 AP → 8000 AP · Pounce Damage: 2000 AP → 4000 AP"
+            },
+            {
+              "apiName": "DA_Pyke19",
+              "kind": "unit",
+              "displayName": "Pyke",
+              "change": "X Damage: 4000 AD → 8000 AD · Dash Damage: 800 AD → 1000 AD · Splash Damage: 1600 AD → 2000 AD"
+            },
+            {
+              "apiName": "DA_Vi19",
+              "kind": "unit",
+              "displayName": "Vi",
+              "change": "Ability Damage: 1500 AD → 8000 AD"
+            },
+            {
+              "apiName": null,
+              "displayName": "Vladmir",
+              "change": "Small cast Damage: 999 AP → 1500 AP"
+            }
+          ]
+        },
+        {
+          "category": "DOUBLE UP",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Reduced the overall amount of loot offered in Double Up."
+            },
+            {
+              "apiName": null,
+              "displayName": "Gift Armory Adjustments:",
+              "change": "Greater Duplicator + 10g >> 3 Lesser Duplicators + 10g · 2 Lesser Duplicators >> 1 Lesser Duplicator + 2 Tiny Duplicators"
+            },
+            {
+              "apiName": null,
+              "displayName": "1-cost Cannon Timer:",
+              "change": "3 rounds >> 2 rounds"
+            },
+            {
+              "apiName": null,
+              "displayName": "Visual Updates:",
+              "change": "Added back cannons actually firing orbs when sending champions and items. · Updated various hover states for the Teamwork cannon."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Adjusted odds reduction for uncontested unlockable champions for Double Up."
+            }
+          ]
+        },
+        {
+          "category": "BUG FIXES",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Hold the Line no longer has an extra space in the tooltip."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Hold the Line no longer fails to grant AD to backline champions when non champion allies are placed in the front row."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Partial Ascension, Ascension, and Mad Science augment tooltips no longer refer to allies as “units”"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Slightly Magic Roll and Magic Roll “Hugeify” rolls now explain that they grant allies bonus HP and increased size."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Big Ionic Spark fan from Ionic Spark prismatic quest now dances correctly when the fansign is complete."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Waves of Ionic Spark fans during the Ionic Spark prismatic trait now run staggered instead of hopping in unison, have smarter targeting, and ignore 50% magic resist."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Pentakill prismatic quest no longer double-counts kills when finding a Lightbringer."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Radiant Crownguard now has the correct name."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Kayn's shadow assassin visual lasts during celebration after combat now."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Mogul's Mail stacks now last through celebration."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Seeker's Armguard stacks now last through celebration."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Taliyah's Wave VFX now dissipates when the wave ends."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Hyperpop can no longer miss a cashout if the trait is deactivated near the start of planning."
+            },
+            {
+              "apiName": null,
+              "displayName": "Double Up:",
+              "change": "Fixed an issue that caused you not to be able to scout your partner's or other enemy's cannon cooldowns. · Fixed Akali's Freestyle trait tooltip to reference rerolls instead of player healing. · Fixed an issue that prevented Zeri from joining her teammates when reinforcing. · Fixed an issue that prevented Smeech from activating his ability when reinforcing. · Fixed an issue that prevented Rakan and his clones from joining their teammates when reinforcing."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Braum's tooltip now reflects that he only stuns for 1 second."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Fixed a typo in Spreading Roots tooltip."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Fixed a typo in K/DA Trait tooltip."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Fixed typos in Cry Me A River, Flowing Tears, Cybernetic Uplink augment tooltips."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Dashing champions are now unlikely to pick the bottom right corner hex if they have 2 allies in the adjacent hex, trapping them."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Three-star Vladimir chandelier is correctly visible."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Three-star Teemo no longer fails to cast while reinforcing in double up."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "True Damage trait activation VFX now correctly plays on the A-Side."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Dr. Mundo's Record Contract no longer states that it cannot be equipped during combat in the item tooltip."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Locke's nail projectiles no longer do strange visual movements when fizzle protecting."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Three-star Vi's Jax summons and Three-star Sona's clones no longer contribute player damage and can no longer have items put on them."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Dancing and Prancing VFX now always plays in the right place."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Radiant Dragon's Claw now properly plays VFX just like the base item."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Gragas tooltip now updated immediately upon slamming an emblem on a 3-star."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Evelynn's Enshrouded VFX now properly visually matches whether she is actually untargetable by attacks."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Locking your shop and then taking Good FOURtune no longer skips the guaranteed copy of the unlocked champion in your shop."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Seraphine's Superstar and Rising Star forms now properly snapshot in Team Planner."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Upward Mobility now correctly grants health if you're at 100 health."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Upward Mobility no longer alters the divisions on the XP bar."
+            }
+          ]
+        }
+      ],
+      "counts": {
+        "totalEntries": 154,
+        "withApiName": 99
+      }
+    }
+  }
 }

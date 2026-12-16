@@ -30,6 +30,11 @@ test('Riot-Text saeubern: Bild, <rules>, Zeilen, geschuetzte Leerzeichen', () =>
   assert.equal(cleanRiotText('and 7 gold.\r\n\r\n<rules>Reach </>21 <rules>star levels of K/DA champions!</>'),
     'and 7 gold. Reach 21 star levels of K/DA champions!');
   assert.equal(cleanRiotText('<Keyword>Jeweled Lotus</> grants'), 'Jeweled Lotus grants');
+  // Auszeichnung klebt am Wort: kein Leerzeichen einfuegen (ko/zh Slay, en Hustler)
+  assert.equal(cleanRiotText('치명타 확률<img id="Icon.Critchance"/>을 3% 얻습니다.'), '치명타 확률을 3% 얻습니다.');
+  assert.equal(cleanRiotText('都会获得3%<img id="Icon.Critchance"/>暴击几率。达到100%<img id="Icon.Critchance"/>时'), '都会获得3%暴击几率。达到100%时');
+  assert.equal(cleanRiotText('gain 10<Rules>g</>'), 'gain 10g');
+  assert.equal(cleanRiotText('金币。\r\n\r\n<rules>达成</>'), '金币。达成');
   assert.equal(cleanRiotText('un Lucian 2\u00a0étoiles'), 'un Lucian 2\u00a0étoiles', 'fr: geschuetztes Leerzeichen bleibt');
   assert.equal(cleanRiotText('Bonus\u00a0: 3\u00a0%'), 'Bonus\u00a0: 3\u00a0%');
 });

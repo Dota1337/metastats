@@ -339,7 +339,9 @@ test('Satz-Liste: 6 Sprachen, Klartext, Riots Zeile steht in den Notes, neue Nam
     const after = e.line.split('→')[1].trim();
     for (const name of after.split(/ and /)) assert.ok(e.to.en.includes(name.trim()), `${e.id}: „${name}“ fehlt im neuen Satz`);
   }
-  assert.equal(SENTENCE_CORRECTIONS.length, 18);
+  // Seit 17.12.2026 leer: Riot Data Dragon fuehrt alle 18 Saetze (Lauf 49931483227 „already“).
+  assert.equal(SENTENCE_CORRECTIONS.length, 0);
+  assert.equal(TEXT_CORRECTIONS.filter(e => e.kind === 'augment').length, 0, 'Augment-Zahlen kommen von Riot Data Dragon');
 });
 
 test('Fingerabdruck mit Status-Zeilen: ohne gleich, mit „Disabled“ anders', async () => {

@@ -77,7 +77,9 @@ export async function loadRiotAugments({ fetchJSON, previousVersion = null, lang
  */
 export function cleanRiotText(s) {
   return String(s ?? '')
-    .replace(/<[^>]*>/g, ' ')
+    // Ersatzlos: Riot klebt Auszeichnungen an die Woerter („10<Rules>g“, ko „확률<img …/>을“,
+    // zh „3%<img …/>暴击“, gemessen 38× in 16.24.1); ein Leerzeichen stuende dort falsch.
+    .replace(/<[^>]*>/g, '')
     // Nur normale Leerzeichen und Zeilen: Riots geschuetzte Leerzeichen (fr 711, de 120 in
     // 16.24.1, „3 %“, „Bonus :“) bleiben, sonst bricht die Zeile zwischen Zahl und Zeichen um.
     .replace(/[ \t\r\n]+/g, ' ')
@@ -85,6 +87,8 @@ export function cleanRiotText(s) {
     // : ; ! ? — im Franzoesischen steht dort eines.
     .replace(/ ([,.)）、。，])/g, '$1')
     .replace(/([(（]) /g, '$1')
+    // Absatz nach chinesischem/koreanischem Satzzeichen: dort steht kein Leerzeichen.
+    .replace(/([。！？；：，、]) /g, '$1')
     // Zaehler im Spiel („(max: 0/3)“, „(0/3 máx.)“, „(最大：0/3)“): ausserhalb steht immer 0.
     .replace(/([(（][^()（）]*?)(?<![\d/.,])0\/(\d+)(?![\d/.,])([^()（）]*[)）])/g, '$1$2$3')
     .trim();

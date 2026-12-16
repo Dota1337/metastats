@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findStale, staleInText, staleInTrait, withoutReverted } from './check-tft-notes-values.mjs';
+import { findStale, latestPerThing, staleInStats, staleInText, staleInTrait, withoutReverted } from './check-tft-notes-values.mjs';
 
 const change = (entity, label, old, next, extra = {}) => ({ entity, label, old, new: next, patch: '18.5', ...extra });
 
@@ -93,4 +93,63 @@ test('Gesamtlauf: Unit, Augment, Radiant-Abschnitt; Kopie und Fremdes still', ()
   assert.match(findings[0], /Unit Caitlyn/);
   assert.match(findings[1], /Augment Nesting Anvils/);
   assert.match(findings[2], /Item Radiant Blue Buff/);
+});
+
+test('Satzende: „125%.“ ist 125 %, „4.5“ ist keine 4', () => {
+  assert.equal(staleInText('gain 125%.', change('Small Squad', 'AD', '125%', '140%')), true);
+  assert.equal(staleInText('For 4.5 seconds', change('Kayle', 'Duration', '4s', '4.5s')), false);
+  assert.equal(staleInText('For 4 seconds.', change('Kayle', 'Duration', '4s', '4.5s')), true);
+});
+
+test('3-Sterne-Wert: nur das Ende einer Reihe, nur grosse Zahlen', () => {
+  const heal = change('Garen', 'Heal', '2400 AP', '1500 AP');
+  assert.equal(staleInText('heal 375/435/2400 %i:scaleAP%', heal), true);
+  assert.equal(staleInText('heal 375/435/1500 %i:scaleAP%', heal), false);
+  assert.equal(staleInText('restore 2/2/30 mana', change('Sona', 'Regen', '30', '22')), false, 'kleine Zahl am Reihenende');
+});
+
+test('Grundwerte: Leben, Ruestung+MR, Mana', () => {
+  const st = { hp: 1200, armor: 60, magicResist: 60, initialMana: 40, mana: 70, damage: 60 };
+  assert.equal(staleInStats(st, change('Lee Sin', 'Health', '1200', '1300')), true);
+  assert.equal(staleInStats({ ...st, hp: 1300 }, change('Lee Sin', 'Health', '1200', '1300')), false);
+  assert.equal(staleInStats(st, change('Mundo', 'Resists', '60', '65')), true);
+  assert.equal(staleInStats(st, change('Varus', 'Mana', '70', '65')), true, 'eine Zahl = Gesamt-Mana');
+  assert.equal(staleInStats(st, change('Aphelios', 'Mana', '40/70', '50/70')), true);
+  assert.equal(staleInStats({ ...st, initialMana: 50 }, change('Aphelios', 'Mana', '40/70', '50/70')), false);
+  assert.equal(staleInStats(st, change('X', 'Ability Damage', '60', '65')), false, 'kein Grundwert');
+});
+
+test('Je Sache nur die letzte Zeile des Sets', () => {
+  const a = change('Vayne', 'Durability', '30%', '50%', { patch: '19.1' });
+  const b = change('Vayne', 'Durability', '50%', '40%', { patch: '19.1', mid: true });
+  const c = change('Vayne', 'Mana', '30/60', '30/50', { patch: '19.2' });
+  assert.deepEqual(latestPerThing([a, c, b]), [c, b]);
+});
+
+test('Gesamtlauf Set 19: Synergie-Text, Augment UND Item gleichen Namens, Riot-Tippfehler, Emblem', () => {
+  const bundle = {
+    champions: { V: { name: 'Vladimir' } },
+    traits: { A: { name: 'Arcanist', desc: 'gain 30% AP', tiers: [] }, P: { name: 'Prodigy', desc: 'heals for 10%', tiers: [] } },
+    augments: { R: { name: "Randuin's Omen", desc: 'reduce 33 AS' }, C: { name: 'Death by a Thousand Cuts', desc: 'deal 12 stacks' } },
+    active: { items: ['RI'] },
+    items: { RI: { name: "Randuin's Omen" } },
+  };
+  const itemTexts = { items: { RI: { i18n: { en: { desc: 'reduce 33 AS', stats: '' } } } } };
+  const unitInfo = { units: { V: { ability: { desc: { en: 'deal 110/165/999 %i:scaleAP%' } }, stats: { hp: 800 } } } };
+  const findings = findStale({
+    bundle, itemTexts, unitInfo,
+    changes: [
+      change('Arcanist', 'AP', '30%', '35%', { patch: '19.2' }),
+      change("Randuin's Omen", 'AS Reduction', '33', '40', { patch: '19.2' }),
+      change('Vladmir', 'Small cast Damage', '999 AP', '1500 AP', { patch: '19.2' }),
+      change('1000 Cuts', 'Stacks', '12', '7', { patch: '19.2' }),
+      change(null, 'Prodigy Emblem: Mana Per 1% HP', '10', '15', { patch: '19.1', mid: true }),
+    ],
+  });
+  assert.equal(findings.length, 5, findings.join('\n'));
+  assert.ok(findings.some(f => /Synergie Arcanist/.test(f)));
+  assert.ok(findings.some(f => /Augment Randuin/.test(f)) && findings.some(f => /Item Randuin/.test(f)));
+  assert.ok(findings.some(f => /Unit Vladimir/.test(f)));
+  assert.ok(findings.some(f => /Augment Death by a Thousand Cuts/.test(f)));
+  assert.ok(!findings.some(f => /Synergie Prodigy/.test(f)), 'Emblem-Zeile ist keine Synergie');
 });

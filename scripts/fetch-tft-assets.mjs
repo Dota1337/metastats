@@ -25,7 +25,7 @@ import { loadCurrentSet } from './lib/current-set.mjs';
 import { applyAugmentIconOverrides, fetchMissingAugmentIcons, needsOwnIcon } from './lib/tft-augment-icons.mjs';
 import { fixItemName } from './lib/tft-item-name-fixes.mjs';
 import { applyLocalizedNames } from './lib/tft-localized-names.mjs';
-import { applyValueTable, binHash, changesFingerprint, correctFromNotes, livePatchOf, loadSetChanges, patchesUpTo, pbeFromCorrections } from './lib/tft-value-corrections.mjs';
+import { TEXT_CORRECTIONS, applyValueTable, binHash, changesFingerprint, correctFromNotes, correctLangTexts, livePatchOf, loadSetChanges, patchesUpTo, pbeFromCorrections, textCorrectionNote } from './lib/tft-value-corrections.mjs';
 import { fetchNotes } from './detect-tft-bpatches.mjs';
 import { writeJsonIfChanged } from './lib/write-if-changed.mjs';
 import { isSourceDown } from './lib/source-down.mjs';
@@ -817,6 +817,29 @@ async function main() {
   for (const [lang, n] of Object.entries(nameStats)) {
     console.log(`       namen ${lang}: items ${n.items}, units ${n.champions}, synergien ${n.traits}, texte ${n.descs}${n.fromPrevious ? ' (Sprachdatei fehlt, vorheriges Bundle)' : ''}`);
   }
+
+  // Zahlen nach Riots Notes, die die Textquelle noch nicht fuehrt (tft-value-corrections.mjs,
+  // TEXT_CORRECTIONS). Augments: desc + i18n, Synergien: desc + descs — immer alle Sprachen.
+  let textFixed = 0;
+  for (const entry of TEXT_CORRECTIONS.filter(e => e.kind === 'augment' || e.kind === 'trait')) {
+    const target = entry.kind === 'augment' ? augments[entry.id] : traits[entry.id];
+    if (!target) { console.warn(`       WARN Tabelle: ${textCorrectionNote(entry, 'no-entry')}`); continue; }
+    const byLang = entry.kind === 'augment'
+      ? Object.fromEntries(Object.entries(target.i18n ?? {}).map(([lang, loc]) => [lang, loc?.desc]))
+      : { en: target.desc, ...(target.descs ?? {}) };
+    const r = correctLangTexts(byLang, entry, livePatch);
+    if (r.status !== 'applied') { console.warn(`       WARN Tabelle: ${textCorrectionNote(entry, r.status, r.lang)}`); continue; }
+    textFixed++;
+    if (entry.kind === 'augment') {
+      for (const [lang, text] of Object.entries(r.byLang)) if (target.i18n[lang]) target.i18n[lang] = { ...target.i18n[lang], desc: text };
+      target.desc = target.i18n.en?.desc ?? target.desc;
+    } else {
+      const { en, ...rest } = r.byLang;
+      target.desc = en;
+      if (target.descs) for (const [lang, text] of Object.entries(rest)) target.descs[lang] = text;
+    }
+  }
+  console.log(`       Patch ${livePatch}: ${textFixed} Augment- und Synergie-Zahlen nach Riots Notes`);
 
   // Augments-Whitelist: `setData[N].augments` is Riot's authoritative pool of
   // augments that can drop in this set — incl. carry-overs from older sets

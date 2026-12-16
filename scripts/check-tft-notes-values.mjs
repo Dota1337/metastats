@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * Melder: Stehen auf der Seite noch Zahlen, die Riots Notes des laufenden Patches
- * schon geaendert haben? Gemeldet wird nur „alter Wert steht noch da, neuer fehlt“.
+ * Melder: Stehen auf der Seite noch Zahlen, die Riots Notes des Sets (alle Patches bis
+ * zum laufenden, je Sache die letzte Zeile) schon geaendert haben? Gemeldet wird nur
+ * „alter Wert steht noch da, neuer fehlt“ — in Texten, Synergie-Texten und Grundwerten.
  *
  * Bewusst ein Melder, kein Beweis der Richtigkeit: Zahlen, die Riot anders schreibt
  * als der Text, sieht er nicht. Laeuft im Daten-Lauf (tft-data-refresh.yml) und landet
@@ -13,7 +14,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import { changeMatchesName, livePatchOf, loadSetChanges } from './lib/tft-value-corrections.mjs';
+import { changeMatchesName, livePatchOf, loadSetChanges, patchesUpTo } from './lib/tft-value-corrections.mjs';
 import { isPercent, nameKey, seriesOf } from './lib/tft-riot-notes.mjs';
 import { fetchNotes } from './detect-tft-bpatches.mjs';
 
@@ -22,7 +23,8 @@ import { fetchNotes } from './detect-tft-bpatches.mjs';
 function singleNumbers(text, pct) {
   const clean = String(text ?? '').replace(/<[^>]+>/g, ' ').replace(/%i:\w+%/g, ' ');
   const out = new Set();
-  for (const m of clean.matchAll(/(?<![\d./])(\d+(?:\.\d+)?)(\s*%)?(?![\d./]|\s*\/)/g)) {
+  // Punkt nur mit Ziffer dahinter: „125%.“ am Satzende ist 125 %, „4.5“ ist keine 4.
+  for (const m of clean.matchAll(/(?<![\d./])(\d+(?:\.\d+)?)(\s*%)?(?![\d/]|\.\d|\s*\/)/g)) {
     if (!pct || m[2]) out.add(Number(m[1]));
   }
   return out;
@@ -46,7 +48,40 @@ export function staleInText(text, change) {
   // Alt nur mit Prozentzeichen, wenn Riot es so schreibt. Neu in jeder Form: „3 % ⇒
   // 2,5 %“ bei Bronze For Life II steht als „2.5 Armor“ da, und die 3 % im selben Text
   // sind etwas anderes.
-  return singleNumbers(text, isPercent(change.old)).has(olds[0]) && !singleNumbers(text, false).has(news[0]);
+  if (singleNumbers(text, isPercent(change.old)).has(olds[0])) return !singleNumbers(text, false).has(news[0]);
+  // 3-Sterne-Zeile: Riot nennt eine Zahl („Heal: 2400 ⇒ 1500“), der Text eine Reihe
+  // („375/435/2400“). Gilt nur fuer den letzten Wert einer Reihe.
+  // Nur grosse Zahlen (ab 500): sonst traefe „30 ⇒ 22“ das Ende von „2/2/30“ (Sona).
+  if (olds[0] < 500) return false;
+  const last = v => [...seriesIn(text)].some(sv => Number(sv.split('/').at(-1)) === v);
+  return last(olds[0]) && !last(news[0]);
+}
+
+// Grundwerte einer Unit: Riots Etikett → Felder in unit-info.stats.
+// `each`: dieselbe Zahl fuer jedes Feld („Resists: 60 ⇒ 65“ = Ruestung und MR).
+// `split`: Mana „30/70“ = Start- und Gesamt-Mana, eine einzelne Zahl = Gesamt-Mana.
+const STAT_LABELS = [
+  [/^(base )?(health|hp)$/i, ['hp'], 'each'],
+  [/^(base )?(ad|attack damage)$/i, ['damage'], 'each'],
+  [/^(base )?resists$/i, ['armor', 'magicResist'], 'each'],
+  [/^(base )?armor$/i, ['armor'], 'each'],
+  [/^(base )?(mr|magic resist)$/i, ['magicResist'], 'each'],
+  [/^(base |total )?mana$/i, ['initialMana', 'mana'], 'split'],
+];
+
+/** Steht ein Grundwert noch auf Riots altem Wert? */
+export function staleInStats(stats, change) {
+  const hit = STAT_LABELS.find(([re]) => re.test(String(change.label ?? '').trim()));
+  if (!hit || !stats) return false;
+  const [, keys, mode] = hit;
+  const olds = seriesOf(change.old);
+  const news = seriesOf(change.new);
+  if (!olds.length || olds.length !== news.length) return false;
+  const pairs = mode === 'each'
+    ? (olds.length === 1 ? keys.map(k => [k, olds[0], news[0]]) : [])
+    : olds.length === 2 ? keys.map((k, i) => [k, olds[i], news[i]])
+      : olds.length === 1 ? [[keys.at(-1), olds[0], news[0]]] : [];
+  return pairs.some(([k, o, n]) => o !== n && stats[k] === o);
 }
 
 /** Dasselbe fuer die Stufenwerte einer Synergie. */
@@ -88,6 +123,21 @@ export function withoutReverted(changes) {
   return changes.filter((_, i) => !drop.has(i));
 }
 
+// Riots Schreibfehler in den Notes (19.2: „Vladmir“, „1000 Cuts“).
+const RIOT_TYPOS = Object.freeze({ vladmir: 'vladimir', '1000cuts': 'deathbyathousandcuts' });
+
+/**
+ * Je Sache nur die letzte Zeile des Sets: aendert ein spaeterer Patch denselben Wert
+ * erneut, gilt nur der spaetere (sonst meldete 19.1 „10 ⇒ 20“ eine 10, die 19.2
+ * absichtlich zurueckgesetzt hat).
+ */
+export function latestPerThing(changes) {
+  const key = c => `${nameKey(c.entity)}|${String(c.label ?? '').toLowerCase().trim()}`;
+  const last = new Map();
+  changes.forEach((c, i) => last.set(key(c), i));
+  return changes.filter((c, i) => last.get(key(c)) === i);
+}
+
 /** Prueft alle Zeilen. Rueckgabe: Liste der Befunde. */
 export function findStale({ bundle, itemTexts, unitInfo, changes }) {
   const findings = [];
@@ -97,8 +147,9 @@ export function findStale({ bundle, itemTexts, unitInfo, changes }) {
   for (const [id, u] of Object.entries(unitInfo?.units ?? {})) {
     const name = bundle.champions?.[id]?.name ?? id;
     const key = nameKey(name);
-    if (!units.has(key)) units.set(key, { name, texts: [] });
+    if (!units.has(key)) units.set(key, { name, texts: [], stats: [] });
     units.get(key).texts.push(u.ability?.desc?.en ?? '');
+    if (u.stats) units.get(key).stats.push(u.stats);
   }
   const traits = new Map(Object.values(bundle.traits ?? {}).map(t => [nameKey(t.name), t]));
   // Gleicher Name kommt mehrfach vor (DA_* und alte Kennung): jeder Text zaehlt.
@@ -117,7 +168,7 @@ export function findStale({ bundle, itemTexts, unitInfo, changes }) {
   }
 
   const lookup = (map, c) => {
-    const entity = nameKey(c.entity);
+    const entity = RIOT_TYPOS[nameKey(c.entity)] ?? nameKey(c.entity);
     if (entity && map.has(entity)) return map.get(entity);
     for (const [key, value] of map) if (key.length > 2 && changeMatchesName(c, value.name)) return value;
     return null;
@@ -125,11 +176,19 @@ export function findStale({ bundle, itemTexts, unitInfo, changes }) {
 
   for (const c of withoutReverted(changes)) {
     const unit = lookup(units, c);
-    if (unit) { if (unit.texts.some(t => staleInText(t, c))) say('Unit', unit.name, c); continue; }
-    const trait = lookup(traits, c);
-    if (trait) { if (staleInTrait(trait, c)) say('Synergie', trait.name, c); continue; }
+    if (unit) {
+      if (unit.texts.some(t => staleInText(t, c)) || unit.stats.some(st => staleInStats(st, c))) say('Unit', unit.name, c);
+      continue;
+    }
+    // „Prodigy Emblem: …“ ohne Elternzeile ist das Emblem-Item, nicht die Synergie Prodigy.
+    const emblemLine = !nameKey(c.entity) && /\bemblem\b/i.test(c.label ?? '');
+    const trait = emblemLine ? null : lookup(traits, c);
+    // Set 19 hat keine Stufen-Variablen (Ersatzquelle), dort zaehlt der Text.
+    if (trait) { if (staleInTrait(trait, c) || staleInText(trait.desc, c)) say('Synergie', trait.name, c); continue; }
     const augment = lookup(augments, c);
-    if (augment) { if (augment.texts.some(t => staleInText(t, c))) say('Augment', augment.name, c); continue; }
+    if (augment?.texts.some(t => staleInText(t, c))) say('Augment', augment.name, c);
+    // Gleicher Name als Augment und Item (Randuin's Omen): beide pruefen.
+    if (augment && !items.has(nameKey(augment.name))) continue;
     // Radiant-Zeile unter dem Grundnamen: eigener Abschnitt („RADIANT ITEMS · Blue Buff“)
     // oder im Etikett („Hand of Justice · Radiant Omnivamp“).
     const isRadiant = /^radiant\b/i.test(c.label) || /radiant/i.test(c.section ?? '');
@@ -147,7 +206,7 @@ async function main() {
   const set = meta.setNumber ?? meta.currentSet?.number;
   const read = f => JSON.parse(readFileSync(`public/${f}-${set}.json`, 'utf8'));
   const live = livePatchOf(meta, today);
-  const changes = await loadSetChanges([live], fetchNotes);
+  const changes = latestPerThing(await loadSetChanges(patchesUpTo(meta, live), fetchNotes));
   const findings = findStale({ bundle: read('tft-assets'), itemTexts: read('tft-item-texts'), unitInfo: read('tft-unit-info'), changes });
   console.log(`Patch ${live}: ${changes.length} Notes-Zeilen, ${findings.length} Befunde`);
   for (const f of findings) console.log(`BEFUND ${f}`);

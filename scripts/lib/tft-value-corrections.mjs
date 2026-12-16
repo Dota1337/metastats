@@ -206,18 +206,122 @@ export function replaySeries(textByLang, name, changes) {
 // ----------------------------------------------------------- Tabellen von Hand
 
 const SOURCE_185 = 'https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-18-5/';
+const SOURCE_191 = 'https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-19-1/';
+const SOURCE_192 = 'https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-19-2/';
 
 /**
- * Item-Texte (public/tft-item-texts-*.json) kommen von tactics.tools und tragen
- * die Mid-Patch-Werte nicht. Zahlen im Fliesstext ohne Reihe sind fuer eine
- * Automatik nicht eindeutig, deshalb von Hand. `patches`: solange gilt der Eintrag.
+ * Texte und Grundwerte von Hand nach Riots Notes. Alle angezeigten Texte kommen von
+ * tactics.tools und liegen oft Patches zurueck (Set 19: seit Set-Start nicht
+ * aktualisiert, gemessen 16.12.2026). Einzelne Zahlen sind fuer eine Automatik nicht
+ * eindeutig, deshalb diese Tabelle. Massstab ist Riot, nicht MetaTFT.
+ *
+ * `kind` und wo der Eintrag wirkt:
+ *   item    tft-item-texts-*.json  i18n[lang][field ?? 'desc']   refresh-item-texts.mjs
+ *   augment Bundle augments[id]    desc + i18n[lang].desc         fetch-tft-assets.mjs
+ *   trait   Bundle traits[id]      desc + descs[lang]             fetch-tft-assets.mjs
+ *   unit    tft-unit-info-*.json   ability.desc[lang]             refresh-unit-info.mjs
+ *   stat    tft-unit-info-*.json   stats[key] (Zahl)              refresh-unit-info.mjs
+ * `from`/`to`: angezeigte Zahl („35%“, „4.5“) oder ganze Reihe („375/435/2400“).
+ * `hits`: so oft steht `from` in JEDER Sprache (sonst 1), sonst wird nichts geaendert.
+ * `after`: Regex direkt hinter der Zahl, wenn sie sonst mehrdeutig waere — nur
+ * sprachunabhaengige Zeichen (Symbole, „+“). Reihenfolge zaehlt: Ketten (Pentakill
+ * 30→35, 35→40) von oben nach unten. `patches`: solange gilt der Eintrag; zieht die
+ * Quelle nach, meldet der Lauf „already“ und der Eintrag kann weg.
  */
-export const ITEM_TEXT_CORRECTIONS = Object.freeze([
-  { id: 'DA_HandOfJustice', from: '15%', to: '12%', patches: ['18.5', '18.6'], source: SOURCE_185 },
-  { id: 'DA_HandOfJusticeRadiant', from: '30%', to: '25%', patches: ['18.5', '18.6'], source: SOURCE_185 },
-  { id: 'DA_BlueBuffRadiant', field: 'stats', from: '30%', to: '25%', hits: 2, patches: ['18.5', '18.6'], source: SOURCE_185 },
-  { id: 'DA_AdaptiveHelm_Radiant', field: 'stats', from: '7', to: '6', patches: ['18.5', '18.6'], source: SOURCE_185 },
-  { id: 'DA_AdaptiveHelm_Radiant', from: '40%', to: '35%', patches: ['18.5', '18.6'], source: SOURCE_185 },
+const P19 = ['19.2', '19.3'];
+export const TEXT_CORRECTIONS = Object.freeze([
+  // Units 19.2
+  { kind: 'unit', id: 'DA_Ekko19', from: '30%', to: '35%', patches: P19, source: SOURCE_192 },
+  { kind: 'unit', id: 'DA_Evelynn19', from: '40%', to: '35%', patches: P19, source: SOURCE_192 },
+  // Riot 4s → 4.5s; MetaTFTs Rohdaten 19.2 sagen weiter 4 — Riot gilt.
+  { kind: 'unit', id: 'DA_Kayle19', from: '4', to: '4.5', patches: P19, source: SOURCE_192 },
+  // Hauptziel 40 → 45 %, Flaeche laut Riot „45% → 45%“: beide Stellen sind 45 %.
+  { kind: 'unit', id: 'DA_Yuumi19', from: '40%', to: '45%', hits: 2, patches: P19, source: SOURCE_192 },
+  { kind: 'unit', id: 'DA_AkaliKDA19', from: '10%', to: '8%', patches: P19, source: SOURCE_192 },
+  // 12 % statt 10 % des Lebens, gerundet wie die Quelle (Garen 1300 → 156/281).
+  { kind: 'unit', id: 'DA_DrMundo19', from: '130/234/4212', to: '156/281/4212', patches: P19, source: SOURCE_192 },
+  // 3-Sterne-Werte (Riot „SMALL CHANGES · Three-star“)
+  { kind: 'unit', id: 'DA_Garen19', from: '375/435/2400', to: '375/435/1500', patches: P19, source: SOURCE_192 },
+  { kind: 'unit', id: 'DA_Garen19', from: '70/105/2800', to: '70/105/1500', patches: P19, source: SOURCE_192 },
+  { kind: 'unit', id: 'DA_Shyvana19', from: '250/450/3000', to: '250/450/2000', patches: P19, source: SOURCE_192 },
+  { kind: 'unit', id: 'DA_Zac19', from: '475/525/2500', to: '475/525/1500', patches: P19, source: SOURCE_192 },
+  { kind: 'unit', id: 'DA_Aphelios19', from: '315/475/3000', to: '315/475/8000', patches: P19, source: SOURCE_192 },
+  { kind: 'unit', id: 'DA_Nidalee19', from: '360/540/3000', to: '360/540/8000', patches: P19, source: SOURCE_192 },
+  { kind: 'unit', id: 'DA_Nidalee19', from: '150/225/2000', to: '150/225/4000', patches: P19, source: SOURCE_192 },
+  { kind: 'unit', id: 'DA_Pyke19', from: '300/470/4000', to: '300/470/8000', patches: P19, source: SOURCE_192 },
+  { kind: 'unit', id: 'DA_Vi19', from: '130/200/1500', to: '130/200/8000', patches: P19, source: SOURCE_192 },
+  { kind: 'unit', id: 'DA_Vladimir19', from: '110/165/999', to: '110/165/1500', patches: P19, source: SOURCE_192 },
+  // Units 19.1 Mid-Patch (02./07./08.12.)
+  { kind: 'unit', id: 'DA_Akali_TrueDamage19', from: '25%', to: '30%', patches: P19, source: SOURCE_191 },
+  { kind: 'unit', id: 'DA_Zeri19', from: '40%', to: '35%', patches: P19, source: SOURCE_191 },
+  { kind: 'unit', id: 'DA_Yone19', from: '25%', to: '30%', patches: P19, source: SOURCE_191 },
+  { kind: 'unit', id: 'DA_Vayne19', from: '50%', to: '40%', patches: P19, source: SOURCE_191 },
+  // „2 Fame + 1 …“, nicht „2 hex line“
+  { kind: 'unit', id: 'DA_Illaoi19', from: '2', to: '3', after: '[^\\d+]{0,40}\\+', patches: P19, source: SOURCE_191 },
+  { kind: 'unit', id: 'DA_Illaoi19', from: '185', to: '175', patches: P19, source: SOURCE_191 },
+  // Grundwerte
+  { kind: 'stat', id: 'DA_Varus19', key: 'mana', from: 70, to: 65, patches: P19, source: SOURCE_192 },
+  { kind: 'stat', id: 'DA_Aphelios19', key: 'damage', from: 60, to: 65, patches: P19, source: SOURCE_192 },
+  { kind: 'stat', id: 'DA_DrMundo19', key: 'armor', from: 60, to: 65, patches: P19, source: SOURCE_192 },
+  { kind: 'stat', id: 'DA_DrMundo19', key: 'magicResist', from: 60, to: 65, patches: P19, source: SOURCE_192 },
+  { kind: 'stat', id: 'DA_Aphelios19', key: 'initialMana', from: 40, to: 50, patches: P19, source: SOURCE_191 },
+  { kind: 'stat', id: 'DA_LeeSin19', key: 'hp', from: 1200, to: 1300, patches: P19, source: SOURCE_191 },
+  { kind: 'stat', id: 'DA_Mordekaiser19', key: 'hp', from: 1200, to: 1250, patches: P19, source: SOURCE_191 },
+  // Synergien 19.2
+  { kind: 'trait', id: 'DA_Arcanist19', from: '30%', to: '35%', patches: P19, source: SOURCE_192 },
+  { kind: 'trait', id: 'DA_Arcanist19', from: '75%', to: '80%', patches: P19, source: SOURCE_192 },
+  // die Heilung, nicht „deal 10% reduced damage“
+  { kind: 'trait', id: 'DA_Virtuosos19', from: '10%', to: '8%', after: '\\s*%i:scaleHealth%', patches: P19, source: SOURCE_192 },
+  { kind: 'trait', id: 'DA_Virtuosos19', from: '35%', to: '38%', patches: P19, source: SOURCE_192 },
+  { kind: 'trait', id: 'DA_Heartsteel19', from: '120%', to: '140%', hits: 2, patches: P19, source: SOURCE_192 },
+  { kind: 'trait', id: 'DA_Hitmaker19', from: '40%', to: '45%', patches: P19, source: SOURCE_192 },
+  { kind: 'trait', id: 'DA_TrueDamage19', from: '20%', to: '10%', patches: P19, source: SOURCE_192 },
+  // B-Side „20 Bling + 4 …“, nicht A-Side „+ 20 if you win“
+  { kind: 'trait', id: 'DA_TrueDamage19', from: '20', to: '22', after: '[^\\d+]{0,40}\\+', patches: P19, source: SOURCE_192 },
+  // Synergien 19.1 Mid-Patch
+  { kind: 'trait', id: 'DA_Illbeats19', from: '15', to: '16', patches: P19, source: SOURCE_191 },
+  { kind: 'trait', id: 'DA_Illbeats19', from: '65%', to: '50%', patches: P19, source: SOURCE_191 },
+  { kind: 'trait', id: 'DA_KDA19', from: '10%', to: '8%', patches: P19, source: SOURCE_191 },
+  // Kette: erst 35 → 40 (beide 7er-Zeilen), dann 30 → 35
+  { kind: 'trait', id: 'DA_Pentakill19', from: '35%', to: '40%', hits: 2, patches: P19, source: SOURCE_191 },
+  { kind: 'trait', id: 'DA_Pentakill19', from: '30%', to: '35%', patches: P19, source: SOURCE_191 },
+  { kind: 'trait', id: 'DA_IonicSpark19', from: '22%', to: '25%', hits: 2, patches: P19, source: SOURCE_191 },
+  // Augments 19.2
+  { kind: 'augment', id: 'DA_19_KDAPrismaticTourPlus', from: '6', to: '8', patches: P19, source: SOURCE_192 },
+  { kind: 'augment', id: 'DA_CognitiveOverload', from: '7', to: '11', patches: P19, source: SOURCE_192 },
+  { kind: 'augment', id: 'DA_Jazz19_DigOnThis', from: '150%', to: '220%', patches: P19, source: SOURCE_192 },
+  { kind: 'augment', id: 'DA_Dummify', from: '60%', to: '75%', patches: P19, source: SOURCE_192 },
+  { kind: 'augment', id: 'DA_Epoch', from: '2', to: '3', patches: P19, source: SOURCE_192 },
+  { kind: 'augment', id: 'DA_EpochPlus', from: '2', to: '3', patches: P19, source: SOURCE_192 },
+  { kind: 'augment', id: 'DA_18_FOURcing', from: '100', to: '120', patches: P19, source: SOURCE_192 },
+  { kind: 'augment', id: 'DA_LevelUp', from: '10', to: '8', patches: P19, source: SOURCE_192 },
+  { kind: 'augment', id: 'DA_MadScience', from: '20%', to: '16%', hits: 2, patches: P19, source: SOURCE_192 },
+  { kind: 'augment', id: 'DA_MakeshiftArmorII', from: '50', to: '55', patches: P19, source: SOURCE_192 },
+  { kind: 'augment', id: 'DA_Augment19_Manager_ManagementTrackPlus', from: '25', to: '20', patches: P19, source: SOURCE_192 },
+  { kind: 'augment', id: 'DA_PromisedProtection', from: '20%', to: '15%', patches: P19, source: SOURCE_192 },
+  { kind: 'augment', id: 'DA_RanduinsOmenAugment', from: '33', to: '40', patches: P19, source: SOURCE_192 },
+  { kind: 'augment', id: 'DA_SubmitToThePit', from: '3%', to: '2.5%', patches: P19, source: SOURCE_192 },
+  { kind: 'augment', id: 'DA_Augment19_Heartsteel_SmallSquad', from: '125%', to: '140%', patches: P19, source: SOURCE_192 },
+  { kind: 'augment', id: 'DA_19_PyramidScheme', from: '3', to: '1', patches: P19, source: SOURCE_192 },
+  // Riot nennt es „1000 Cuts“
+  { kind: 'augment', id: 'DA_Swiftstriker19_DeathByAThousandCuts', from: '12', to: '7', patches: P19, source: SOURCE_192 },
+  // Items 19.2
+  { kind: 'item', id: 'DA_AdaptiveHelm', from: '30', to: '35', patches: P19, source: SOURCE_192 },
+  { kind: 'item', id: 'DA_AdaptiveHelm_Radiant', from: '80', to: '85', patches: P19, source: SOURCE_192 },
+  { kind: 'item', id: 'DA_DragonsClaw', from: '6%', to: '9%', patches: P19, source: SOURCE_192 },
+  { kind: 'item', id: 'DA_SteadfastHeart', field: 'stats', from: '250', to: '300', patches: P19, source: SOURCE_192 },
+  { kind: 'item', id: 'DA_NashorsTooth', field: 'stats', from: '10%', to: '15%', patches: P19, source: SOURCE_192 },
+  { kind: 'item', id: 'DA_RanduinsOmen', from: '33', to: '40', patches: P19, source: SOURCE_192 },
+  { kind: 'item', id: 'DA_Artifact_ForbiddenIdol', from: '40%', to: '50%', patches: P19, source: SOURCE_192 },
+  { kind: 'item', id: 'DA_Artifact_RapidFireCannon', field: 'stats', from: '5%', to: '8%', patches: P19, source: SOURCE_192 },
+  { kind: 'item', id: 'DA_Artifact_SeekersArmguard', field: 'stats', from: '10', to: '15', hits: 2, patches: P19, source: SOURCE_192 },
+  { kind: 'item', id: 'DA_Artifact_SeekersArmguard', field: 'stats', from: '20%', to: '25%', patches: P19, source: SOURCE_192 },
+  { kind: 'item', id: 'DA_Artifact_BlightingJewel', from: '3', to: '2', patches: P19, source: SOURCE_192 },
+  // Riot nennt 8 Stufen, der Text zeigt 6 (Riot-Stufe 2 bis 7)
+  { kind: 'item', id: 'DA_Artifact_LichBane', from: '200/300/400/500/600/600', to: '175/275/375/475/575/575', patches: P19, source: SOURCE_192 },
+  // Items 19.1 Mid-Patch („The Collector“, „Prodigy Emblem: Mana Per 1% HP“)
+  { kind: 'item', id: 'DA_Artifact_GoldCollector', from: '33%', to: '25%', patches: P19, source: SOURCE_191 },
+  { kind: 'item', id: 'TFT_Emblem_CHANGEME', from: '10', to: '15', patches: P19, source: SOURCE_191 },
 ]);
 
 /**
@@ -240,33 +344,85 @@ export const NOTE_GAPS = Object.freeze([
   { entity: "Kha'Zix", label: 'Base Damage', old: '265/370/535', new: '255/360/515', before: '18.5', patch: '18.4', mid: true },
 ]);
 
-const numberPattern = token => {
-  const m = /^(-?\d+(?:\.\d+)?)(%?)$/.exec(token);
-  if (!m) return null;
-  // `i:` schliesst Riots Symbol-Platzhalter aus: „40 %i:scaleMR%“ sind nicht 40 %.
-  return new RegExp(`(?<![\\d./])${m[1].replace('.', '\\.')}(\\s*${m[2]})(?![\\d/]|i:)`, 'g');
-};
+const NUMBER = /^-?\d+(?:\.\d+)?(?:\/-?\d+(?:\.\d+)?)*/;
 
 /**
- * Tabellen-Ersatz in einem Textfeld je Sprache (`field`, sonst desc). Trifft die Zahl
- * im englischen Text nicht so oft wie erwartet (`hits`, sonst einmal), passiert nichts
- * und die Meldung sagt warum.
+ * Muster fuer eine angezeigte Zahl oder Reihe. `i:` schliesst Riots Symbole aus
+ * („40 %i:scaleMR%“ sind nicht 40 %), `\.\d` die 4 aus „4.5“ (sonst „4.5.5“), und eine
+ * Zahl ohne % trifft kein „20%“ (wohl aber „250 %i:scaleHealth%“). `after`: Anker
+ * direkt dahinter.
  */
+export function numberPattern(token, after) {
+  const m = /^(-?\d+(?:\.\d+)?(?:\/-?\d+(?:\.\d+)?)*)(%?)$/.exec(String(token));
+  if (!m) return null;
+  const num = m[1].replace(/\./g, '\\.');
+  return new RegExp(`(?<![\\d./])${num}(\\s*${m[2]})(?![\\d/]|\\.\\d|i:)${m[2] ? '' : '(?!\\s*%(?!i:))'}${after ? `(?=${after})` : ''}`, 'g');
+}
+
+const count = (text, re) => (String(text ?? '').match(re) || []).length;
+
+/**
+ * Tabellen-Ersatz in einem Text je Sprache (`{ en: '…', de: '…' }`). Steht die Zahl
+ * in irgendeiner Sprache nicht genau `hits`-mal (sonst einmal), aendert sich nichts:
+ * halb korrigierte Sprachen waeren schlimmer als ein alter Wert.
+ * Status: applied · already (Quelle hat den neuen Wert) · missing · ambiguous · expired.
+ */
+export function correctLangTexts(byLang, entry, livePatch) {
+  if (!entry.patches.includes(livePatch)) return { byLang, status: 'expired' };
+  const from = numberPattern(entry.from, entry.after);
+  const to = numberPattern(entry.to, entry.after);
+  if (!from || !to) return { byLang, status: 'invalid' };
+  const en = byLang?.en ?? '';
+  if (count(en, from) === 0) return { byLang, status: count(en, to) ? 'already' : 'missing' };
+  const want = entry.hits ?? 1;
+  for (const [lang, text] of Object.entries(byLang ?? {})) {
+    if (typeof text !== 'string' || !text) continue;
+    if (count(text, from) !== want) return { byLang, status: 'ambiguous', lang };
+  }
+  const value = NUMBER.exec(entry.to)[0];
+  const out = {};
+  for (const [lang, text] of Object.entries(byLang)) {
+    out[lang] = typeof text === 'string' ? text.replace(from, `${value}$1`) : text;
+  }
+  return { byLang: out, status: 'applied' };
+}
+
+/** Item-Texte: `i18n[lang][field]`, field aus dem Eintrag (sonst desc). */
 export function correctItemText(i18n, entry, livePatch) {
-  if (!entry.patches.includes(livePatch)) return { i18n, status: 'expired' };
   const field = entry.field ?? 'desc';
-  const from = numberPattern(entry.from);
-  const to = numberPattern(entry.to);
-  const en = i18n?.en?.[field] ?? '';
-  const hits = (en.match(from) || []).length;
-  if (hits === 0) return { i18n, status: (en.match(to) || []).length ? 'already' : 'missing' };
-  if (hits !== (entry.hits ?? 1)) return { i18n, status: 'ambiguous' };
-  const value = /^-?\d+(?:\.\d+)?/.exec(entry.to)[0];
+  const byLang = Object.fromEntries(Object.entries(i18n ?? {}).map(([lang, loc]) => [lang, loc?.[field]]));
+  const r = correctLangTexts(byLang, entry, livePatch);
+  if (r.status !== 'applied') return { i18n, status: r.status, lang: r.lang };
   const out = {};
   for (const [lang, loc] of Object.entries(i18n)) {
-    out[lang] = { ...loc, [field]: String(loc[field]).replace(numberPattern(entry.from), `${value}$1`) };
+    out[lang] = typeof loc?.[field] === 'string' ? { ...loc, [field]: r.byLang[lang] } : loc;
   }
   return { i18n: out, status: 'applied' };
+}
+
+/** Grundwert einer Unit (`stats[key]`). Anderer Wert als `from`: nichts tun, melden. */
+export function correctStat(stats, entry, livePatch) {
+  if (!entry.patches.includes(livePatch)) return { stats, status: 'expired' };
+  const v = stats?.[entry.key];
+  if (typeof v !== 'number') return { stats, status: 'missing' };
+  if (v === entry.to) return { stats, status: 'already' };
+  if (v !== entry.from) return { stats, status: 'mismatch' };
+  return { stats: { ...stats, [entry.key]: entry.to }, status: 'applied' };
+}
+
+/** Eine Zeile je nicht angewandtem Eintrag, fuer die Lauf-Ausgabe. */
+export function textCorrectionNote(entry, status, lang) {
+  const where = `${entry.kind} ${entry.id}${entry.field ? ` ${entry.field}` : ''}${entry.key ? ` ${entry.key}` : ''}`;
+  const why = {
+    already: 'Quelle hat den neuen Wert schon — Eintrag loeschen',
+    expired: 'abgelaufen — Eintrag loeschen',
+    missing: 'Wert nicht gefunden — Eintrag pruefen',
+    mismatch: 'anderer Wert als erwartet — Eintrag pruefen',
+    ambiguous: `Trefferzahl stimmt nicht${lang ? ` (${lang})` : ''} — nichts geaendert`,
+    invalid: 'Eintrag unlesbar',
+    'no-entry': 'Kennung fehlt',
+  }[status] ?? status;
+  return `${where} ${entry.from} ⇒ ${entry.to}: ${why}`;
 }
 
 /** Rohwerte per Tabelle. Andere Version oder anderer Wert: nichts tun, melden. */

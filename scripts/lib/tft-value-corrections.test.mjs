@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  applyValueTable, binHash, changesFingerprint, correctFromNotes, correctItemText,
-  livePatchOf, loadSetChanges, patchesUpTo, pbeFromCorrections, replaySeries,
+  TEXT_CORRECTIONS, applyValueTable, binHash, changesFingerprint, correctFromNotes, correctItemText,
+  correctLangTexts, correctStat, livePatchOf, loadSetChanges, numberPattern, patchesUpTo,
+  pbeFromCorrections, replaySeries,
 } from './tft-value-corrections.mjs';
 
 const riftbeast = value => ({ apiName: 'T', name: 'Riftbeast', effects: [{ minUnits: 7, variables: { AD: value } }] });
@@ -151,7 +152,7 @@ test('Reihe nicht mitten aus einer laengeren, einzelne Zahlen nie', () => {
 });
 
 const ENTRY = { id: 'X', from: '15%', to: '12%', patches: ['18.5'] };
-const i18n = desc => ({ en: { desc, stats: '30% %i:scaleAD% 30% %i:scaleAP% 7 %i:mana%' }, de: { desc: desc.replace('Gain', 'Erhalte'), stats: '30% %i:scaleAD%' } });
+const i18n = desc => ({ en: { desc, stats: '30% %i:scaleAD% 30% %i:scaleAP% 7 %i:mana%' }, de: { desc: desc.replace('Gain', 'Erhalte'), stats: '30% %i:scaleAD% 30% %i:scaleAP% 7 %i:mana%' } });
 
 test('Text-Tabelle: Treffer, schon drin, fehlt, mehrdeutig, abgelaufen', () => {
   const ok = correctItemText(i18n('Gain 15% Omnivamp'), ENTRY, '18.5');
@@ -174,6 +175,71 @@ test('Riots Symbol ist kein Prozentzeichen', () => {
   const loc = { en: { desc: '', stats: '40 %i:scaleMR% 7 %i:mana%' } };
   const r = correctItemText(loc, { id: 'X', field: 'stats', from: '40%', to: '35%', patches: ['18.5'] }, '18.5');
   assert.equal(r.status, 'missing');
+});
+
+const E = (from, to, extra = {}) => ({ kind: 'unit', id: 'X', from, to, patches: ['19.2'], ...extra });
+
+test('Dezimal-Falle: die 4 aus „4.5“ wird nie getroffen, zweiter Lauf aendert nichts', () => {
+  const once = correctLangTexts({ en: 'For 4 seconds', de: '4 Sekunden lang' }, E('4', '4.5'), '19.2');
+  assert.equal(once.status, 'applied');
+  assert.deepEqual(once.byLang, { en: 'For 4.5 seconds', de: '4.5 Sekunden lang' });
+  const twice = correctLangTexts(once.byLang, E('4', '4.5'), '19.2');
+  assert.equal(twice.status, 'already');
+  assert.deepEqual(twice.byLang, once.byLang);
+  assert.equal('4.5 and 14 and 1.4'.match(numberPattern('4')), null);
+});
+
+test('Zahl ohne % trifft kein „20%“, aber Riots Symbol „250 %i:scaleHealth%“', () => {
+  assert.equal(correctLangTexts({ en: 'lose 20% Bling' }, E('20', '22'), '19.2').status, 'missing');
+  const r = correctLangTexts({ en: 'gain 250 %i:scaleHealth%' }, E('250', '300'), '19.2');
+  assert.equal(r.byLang.en, 'gain 300 %i:scaleHealth%');
+});
+
+test('Reihe als Ganzes (3-Sterne-Wert), nie mitten aus einer laengeren', () => {
+  const r = correctLangTexts({ en: 'heal 375/435/2400 %i:scaleAP%' }, E('375/435/2400', '375/435/1500'), '19.2');
+  assert.equal(r.byLang.en, 'heal 375/435/1500 %i:scaleAP%');
+  assert.equal(correctLangTexts({ en: 'heal 1/375/435/2400' }, E('375/435/2400', '375/435/1500'), '19.2').status, 'missing');
+});
+
+test('Trefferzahl gilt in JEDER Sprache, sonst bleibt alles wie es war', () => {
+  const src = { en: 'deal 10% more', de: 'verursacht 10% mehr, heilt 10%' };
+  const r = correctLangTexts(src, E('10%', '8%'), '19.2');
+  assert.equal(r.status, 'ambiguous');
+  assert.equal(r.lang, 'de');
+  assert.equal(r.byLang, src);
+});
+
+test('Anker hinter der Zahl: nur die gemeinte Stelle (True Damage „20 Bling +“)', () => {
+  const src = { en: 'gain 20 Bling + 4 per loss; win: +20', zh: '获得20+4×连败数；胜利+20' };
+  const r = correctLangTexts(src, E('20', '22', { hits: 1, after: '[^\\d+]{0,40}\\+' }), '19.2');
+  assert.equal(r.status, 'applied');
+  assert.equal(r.byLang.en, 'gain 22 Bling + 4 per loss; win: +20');
+  assert.equal(r.byLang.zh, '获得22+4×连败数；胜利+20');
+});
+
+test('Kette in Tabellen-Reihenfolge (Pentakill 35→40, dann 30→35)', () => {
+  let t = { en: '(5) 30% (7) 35% and 35%' };
+  for (const e of [E('35%', '40%', { hits: 2 }), E('30%', '35%')]) t = correctLangTexts(t, e, '19.2').byLang;
+  assert.equal(t.en, '(5) 35% (7) 40% and 40%');
+});
+
+test('Grundwerte: nur vom erwarteten Wert, sonst melden', () => {
+  const e = { kind: 'stat', id: 'X', key: 'mana', from: 70, to: 65, patches: ['19.2'] };
+  assert.deepEqual(correctStat({ mana: 70, hp: 900 }, e, '19.2'), { stats: { mana: 65, hp: 900 }, status: 'applied' });
+  assert.equal(correctStat({ mana: 65 }, e, '19.2').status, 'already');
+  assert.equal(correctStat({ mana: 80 }, e, '19.2').status, 'mismatch');
+  assert.equal(correctStat({}, e, '19.2').status, 'missing');
+  assert.equal(correctStat({ mana: 70 }, e, '19.4').status, 'expired');
+});
+
+test('Tabelle: jede Zeile lesbar, Art bekannt, Quelle Riot', () => {
+  for (const e of TEXT_CORRECTIONS) {
+    assert.ok(['item', 'augment', 'trait', 'unit', 'stat'].includes(e.kind), e.id);
+    assert.match(e.source, /^https:\/\/teamfighttactics\.leagueoflegends\.com\//, e.id);
+    assert.ok(e.patches.length > 0, e.id);
+    if (e.kind === 'stat') assert.ok(typeof e.from === 'number' && typeof e.to === 'number' && e.key, e.id);
+    else assert.ok(numberPattern(e.from, e.after) && numberPattern(e.to, e.after), e.id);
+  }
 });
 
 const table = [{ kind: 'item', id: 'O', key: 'HP', cdragon: '16.21', from: 0.15, to: 0.08 }];

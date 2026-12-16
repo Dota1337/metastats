@@ -37,7 +37,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { loadCurrentSet } from './lib/current-set.mjs';
 import { extractAssigned } from './refresh-item-texts.mjs';
 import { fetchNotes } from './detect-tft-bpatches.mjs';
-import { livePatchOf, loadSetChanges, patchesUpTo, replaySeries } from './lib/tft-value-corrections.mjs';
+import { TEXT_CORRECTIONS, correctLangTexts, correctStat, livePatchOf, loadSetChanges, patchesUpTo, replaySeries, textCorrectionNote } from './lib/tft-value-corrections.mjs';
 import { overlayNumbers, releasePatch, unitSeries } from './lib/tft-unit-numbers.mjs';
 import { writeJsonIfChanged } from './lib/write-if-changed.mjs';
 import { readAssigned } from './lib/tft-metatft-source.mjs';
@@ -245,6 +245,18 @@ async function main() {
   }
   for (const u of Object.values(units)) u.forms?.sort((a, b) => units[a].form.en.localeCompare(units[b].form.en));
 
+  // Grundwerte nach Riots Notes (tft-value-corrections.mjs, TEXT_CORRECTIONS kind stat),
+  // vor dem Angriffsschaden je Stern, der auf stats.damage aufsetzt.
+  const statPatch = livePatchOf(JSON.parse(readFileSync('public/tft-set.json', 'utf8')), new Date().toISOString().slice(0, 10));
+  let statFixed = 0;
+  for (const entry of TEXT_CORRECTIONS.filter(e => e.kind === 'stat')) {
+    const u = units[entry.id];
+    if (!u) { console.warn(`       WARN Tabelle: ${textCorrectionNote(entry, 'no-entry')}`); continue; }
+    const r = correctStat(u.stats, entry, statPatch);
+    if (r.status === 'applied') { u.stats = r.stats; statFixed++; } else console.warn(`       WARN Tabelle: ${textCorrectionNote(entry, r.status)}`);
+  }
+  console.log(`       Patch ${statPatch}: ${statFixed} Grundwerte nach Riots Notes`);
+
   console.log('[3.2/4] Rollen, Ressource und Angriffsschaden je Stern (MetaTFT)');
   const mt = await loadMetatftUnits(set);
   const roles = {};
@@ -295,6 +307,16 @@ async function main() {
     replayed += r.applied.length;
   }
   console.log(`       Patch ${livePatch}: MetaTFT-Stand ${numbers?.patch ?? '-'}, ${overlaid} Reihen aus MetaTFT, ${replayed} aus Riots Notes`);
+  // Einzelne Zahlen und 3-Sterne-Werte von Hand (TEXT_CORRECTIONS kind unit), nach den
+  // Reihen oben: deren Ergebnis ist der Ausgangstext der Tabelle.
+  let textFixed = 0;
+  for (const entry of TEXT_CORRECTIONS.filter(x => x.kind === 'unit')) {
+    const u = units[entry.id];
+    if (!u) { console.warn(`       WARN Tabelle: ${textCorrectionNote(entry, 'no-entry')}`); continue; }
+    const r = correctLangTexts(u.ability.desc, entry, livePatch);
+    if (r.status === 'applied') { u.ability.desc = r.byLang; textFixed++; } else console.warn(`       WARN Tabelle: ${textCorrectionNote(entry, r.status, r.lang)}`);
+  }
+  console.log(`       ${textFixed} Faehigkeits-Zahlen nach Riots Notes (Tabelle)`);
 
   const total = Object.keys(units).length;
   console.log(`       Units mit Text: ${total} (${LANGS.map(l => `${l} ${counts[l]}`).join(', ')})`);

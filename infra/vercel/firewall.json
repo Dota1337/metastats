@@ -1,13 +1,13 @@
 {
-  "_comment": "Soll-Stand der Vercel-Firewall-Regeln (Projekt metastats). Abgleich: node scripts/vercel-firewall.mjs --check, Einspielen: --apply. Regeln, die nur in Vercel stehen, meldet --check, loescht aber nichts. Notfall: Regel hier auf active:false oder rateLimit.action auf log, dann --apply. Seit 08.11.2026 versioniert; die zwei Beobachtungs-Regeln stehen seit 02.09.2026 nur in Vercel. ${BOX_IP} = Adresse der Box, setzt das Skript aus HETZNER_HOST bzw. HETZNER_REFRESH_URL (.env.local) ein, damit sie nicht im oeffentlichen Repo steht. managedRules = verwaltete Regelsets von Vercel; die Datei legt nur active/action fest, pruefen_ab (auch an Regeln) meldet beim Push faellige Auswertungen (--remind). Regel-Reihenfolge zaehlt: der Durchlass steht zuletzt und gilt so nur gegen die verwalteten Regelsets. NOTSCHALTER Bot Protection: managedRules.bot_protection.action auf log oder active auf false, dann --apply. Notweg ohne Skript: vercel api mit -X PATCH auf /v1/security/firewall/config?projectId=…&teamId=… und Rumpf {\"action\":\"managedRules.update\",\"id\":\"bot_protection\",\"value\":{\"active\":false}}, oder Dashboard → Firewall → Bot Protection. Danach SOFORT diese Datei nachziehen, sonst schaltet das naechste --apply wieder ein.",
+  "_comment": "Soll-Stand der Vercel-Firewall-Regeln (Projekt metastats). Abgleich: node scripts/vercel-firewall.mjs --check, Einspielen: --apply. Regeln, die nur in Vercel stehen, meldet --check, loescht aber nichts. Notfall: Regel hier auf active:false oder rateLimit.action auf log, dann --apply. Seit 08.11.2026 versioniert; die zwei Beobachtungs-Regeln stehen seit 02.09.2026 nur in Vercel. ${BOX_IP} = Adresse der Box, setzt das Skript aus HETZNER_HOST bzw. HETZNER_REFRESH_URL (.env.local) ein, damit sie nicht im oeffentlichen Repo steht. managedRules = verwaltete Regelsets von Vercel; die Datei legt nur active/action fest, pruefen_ab (auch an Regeln) meldet beim Push faellige Auswertungen (--remind). Regel-Reihenfolge zaehlt: der Durchlass steht nach den Beobachtungs- und 429-Regeln und vor den Pruefseiten-Regeln (challenge/deny); verwaltete Regelsets laufen ohnehin nach allen eigenen. NOTSCHALTER fuer alle Pruefseiten ohne Box-Adresse: node scripts/vercel-firewall.mjs --notaus (setzt live jede challenge/deny-Regel und jedes Regelset auf log), danach diese Datei nachziehen. NOTSCHALTER Bot Protection: managedRules.bot_protection.action auf log oder active auf false, dann --apply. Notweg ohne Skript: vercel api mit -X PATCH auf /v1/security/firewall/config?projectId=…&teamId=… und Rumpf {\"action\":\"managedRules.update\",\"id\":\"bot_protection\",\"value\":{\"active\":false}}, oder Dashboard → Firewall → Bot Protection. Danach SOFORT diese Datei nachziehen, sonst schaltet das naechste --apply wieder ein.",
   "projectId": "prj_TMjSl1CaEXUmXJKNaUxwz8rX4D0L",
   "teamId": "team_dgGvGxN1TvL4htRkogR90ism",
   "managedRules": {
     "bot_protection": {
       "active": true,
       "action": "log",
-      "pruefen_ab": "2026-12-19",
-      "grund": "Seit 12.12.2026 nur mitzaehlen: ~76 % der gezaehlten Besucher sind Programme. Am 19.12. Erkennung je Netz auswerten, scharf (challenge) nur nach User-Ja und erst mit Durchlass fuer eigene Abrufe ohne feste IP (Plan-Archiv 12.12. Bot-Schutz)."
+      "pruefen_ab": "2026-12-23",
+      "grund": "Seit 12.12.2026 nur mitzaehlen. Auswertung 16.12. (vorgezogen): erkennt Rechenzentren zu 97-100 %, markiert aber je Einzelabruf auch echte KR-Nutzer hinter Pruefgeraeten (halbe Seiten) — deshalb bleibt es log; scharf sind seit 16.12. nur die Regeln Rechenzentren Pruefseite + GTT-Abrufer (User: Weg 2). Am 23.12. nach einer Woche Weg 2 neu entscheiden (Plan-Archiv 16.12.)."
     }
   },
   "rules": [
@@ -60,9 +60,8 @@
     },
     {
       "name": "Rechenzentren Beobachtung",
-      "description": "Nur Log. Rechenzentrums-Netze mit Programm-Verkehr (Tencent 132203/45090, Huawei Cloud 136907/55990, Alibaba US 45102, OneCable 401560; gemessen 12.12.2026). Datenbasis fuer einen Ersatzweg, falls Bot Protection die Programme nicht erkennt.",
-      "pruefen_ab": "2026-12-19",
-      "active": true,
+      "description": "Abgeschaltet 16.12.2026, ersetzt durch Rechenzentren Pruefseite (ohne OneCable 401560). War nur Log: Rechenzentrums-Netze mit Programm-Verkehr (Tencent 132203/45090, Huawei Cloud 136907/55990, Alibaba US 45102, OneCable 401560; gemessen 12.12.2026).",
+      "active": false,
       "conditionGroup": [
         { "conditions": [{ "type": "geo_as_number", "op": "inc", "value": ["132203", "45090", "136907", "55990", "45102", "401560"] }] }
       ],
@@ -70,7 +69,7 @@
     },
     {
       "name": "Durchlass eigene Abrufe",
-      "description": "Eigene Abrufe nie an die Bot-Pruefung: Box, Companion-App (Pfade + Programmkennung, ruft auch Bilder und positions/submit), Vercel-Crons. Steht zuletzt, damit alle Beobachtungs- und 429-Regeln davor weiter greifen.",
+      "description": "Eigene Abrufe nie an die Bot-Pruefung: Box, Companion-App (Pfade + Programmkennung, ruft auch Bilder und positions/submit), Vercel-Crons. Steht nach den Beobachtungs-/429-Regeln und vor den Pruefseiten-Regeln.",
       "active": true,
       "conditionGroup": [
         { "conditions": [{ "type": "ip_address", "op": "eq", "value": "${BOX_IP}" }] },
@@ -80,6 +79,28 @@
         { "conditions": [{ "type": "user_agent", "op": "sub", "value": "metastats-companion" }] }
       ],
       "action": { "mitigate": { "action": "bypass", "rateLimit": null, "actionDuration": null, "redirect": null } }
+    },
+    {
+      "name": "Rechenzentren Pruefseite",
+      "description": "Pruefseite fuer Rechenzentrums-Netze mit Programm-Verkehr: Tencent 132203/45090, Huawei Cloud 136907/55990, Alibaba US 45102. Eigene Abrufe kommen aus keinem dieser Netze.",
+      "grund": "Gemessen 12.-16.12.2026: 117.903 Anfragen, 98 % von Bot Protection als Programm erkannt, 1.274 von 2.305 /api/summoner. Je Netz gleiche Entscheidung, also keine halben Seiten fuer Menschen (anders als Bot Protection, die je Einzelabruf markiert). Kontrolle: node scripts/vercel-firewall-report.mjs --since <Start>.",
+      "pruefen_ab": "2026-12-23",
+      "active": true,
+      "conditionGroup": [
+        { "conditions": [{ "type": "geo_as_number", "op": "inc", "value": ["132203", "45090", "136907", "55990", "45102"] }] }
+      ],
+      "action": { "mitigate": { "action": "challenge", "rateLimit": null, "actionDuration": null, "redirect": null } }
+    },
+    {
+      "name": "GTT-Abrufer",
+      "description": "Pruefseite fuer ein Programm mit exakt dieser alten Windows-Chrome-Kennung aus GTT (3257) und NTT America (2914), von Bot Protection nicht erkannt. Sperre (deny) nur nach Kontrolle mit jemandem am Rechner.",
+      "grund": "Gemessen 12.-16.12.2026: 18.571 Anfragen, Ausloeser des Vercel-Alarms vom 16.12. Exakter Vergleich, damit Mac-Chrome/145 (12 Anfragen) frei bleibt.",
+      "pruefen_ab": "2026-12-23",
+      "active": true,
+      "conditionGroup": [
+        { "conditions": [{ "type": "geo_as_number", "op": "inc", "value": ["3257", "2914"] }, { "type": "user_agent", "op": "eq", "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" }] }
+      ],
+      "action": { "mitigate": { "action": "challenge", "rateLimit": null, "actionDuration": null, "redirect": null } }
     }
   ]
 }

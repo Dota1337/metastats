@@ -7,6 +7,13 @@
  *   node scripts/vercel-firewall.mjs --check    # Abweichung → Exit 1
  *   node scripts/vercel-firewall.mjs --apply    # fehlende anlegen, abweichende ersetzen, Reihenfolge herstellen
  *   node scripts/vercel-firewall.mjs --remind   # nur Hinweis auf erreichte pruefen_ab, ohne Netz, immer Exit 0 (pre-push)
+ *   node scripts/vercel-firewall.mjs --notaus   # NOTSCHALTER: live jede Pruefseite/Sperre auf log (ohne Box-Adresse, ohne .env.local)
+ *   node scripts/vercel-firewall.mjs --notaus --dry-run   # nur zeigen, was --notaus taete
+ *
+ * --notaus liest nur den Live-Stand und schreibt ihn mit Aktion log zurueck. Es
+ * braucht deshalb weder die Box-Adresse noch sonst einen Wert aus .env.local und
+ * kann sich nicht an einem Platzhalter verschlucken. Danach die Datei nachziehen,
+ * sonst schaltet das naechste --apply wieder scharf.
  *
  * Warum: Die zwei Beobachtungs-Regeln (seit 02.09.2026) standen nur in Vercel und
  * in keiner Datei — eine Regel, die niemand sieht, driftet. Die Datei ist der
@@ -23,23 +30,26 @@
  * --apply faengt jede Aenderung einzeln ab und macht weiter; ein verwaltetes
  * Regelset wird nur dann VERSCHAERFT (z. B. log → challenge), wenn alle Regeln
  * fehlerfrei eingespielt sind — sonst ginge die Pruefung live, bevor der
- * Durchlass fuer eigene Abrufe steht. Lockern laeuft immer.
+ * Durchlass fuer eigene Abrufe steht. Lockern laeuft immer. Dasselbe gilt seit
+ * 16.12.2026 fuer eigene Regeln mit challenge/deny (isRuleEscalation).
  */
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  resolveRules, managedRulesWanted, managedRulesDrift, isEscalation, orderMatches, firewallReminders, MANAGED_LABEL,
+  resolveRules, managedRulesWanted, managedRulesDrift, isEscalation, isRuleEscalation, panicPatches, orderMatches,
+  firewallReminders, MANAGED_LABEL,
 } from './lib/vercel-firewall-rules.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CONF = JSON.parse(readFileSync(join(ROOT, 'infra', 'vercel', 'firewall.json'), 'utf8'));
 const mode = process.argv.includes('--remind') ? 'remind'
-  : process.argv.includes('--apply') ? 'apply'
-    : process.argv.includes('--check') ? 'check' : null;
+  : process.argv.includes('--notaus') ? 'notaus'
+    : process.argv.includes('--apply') ? 'apply'
+      : process.argv.includes('--check') ? 'check' : null;
 if (!mode) {
-  console.error('Aufruf: node scripts/vercel-firewall.mjs --check | --apply | --remind');
+  console.error('Aufruf: node scripts/vercel-firewall.mjs --check | --apply | --remind | --notaus [--dry-run]');
   process.exit(2);
 }
 
@@ -58,27 +68,9 @@ if (mode === 'remind') {
 }
 
 const { createVercelDeploy } = await import('./lib/vercel-deploy.mjs');
-const { boxHost } = await import('./lib/box-host.mjs');
 
-function localEnv() {
-  const out = { ...process.env };
-  const file = join(ROOT, '.env.local');
-  if (!existsSync(file)) return out;
-  for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
-    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)$/);
-    if (m && !out[m[1]]) out[m[1]] = m[2].trim().replace(/^(["'])(.*)\1$/, '$2');
-  }
-  return out;
-}
-const BOX_IP = boxHost(localEnv());
-let RULES;
-try {
-  RULES = resolveRules(CONF, BOX_IP);
-} catch (err) {
-  console.error(`✗ ${err.message}`);
-  process.exit(2);
-}
-const WANT_MANAGED = managedRulesWanted(CONF);
+// Wird erst nach --notaus gesetzt; bis dahin schwaerzt mask() nichts.
+let BOX_IP = null;
 const mask = (s) => (BOX_IP ? String(s).split(BOX_IP).join('***') : String(s));
 const QS = `projectId=${CONF.projectId}&teamId=${CONF.teamId}`;
 // Ohne Shell ueber vc.js (sonst trennt cmd.exe die Adresse am &), Muster refresh-riot-key.
@@ -103,6 +95,63 @@ function vercelApi(path, { method = 'GET', body } = {}) {
   }
 }
 const patch = (body) => vercelApi(`/v1/security/firewall/config?${QS}`, { method: 'PATCH', body });
+const getLive = () => vercelApi(`/v1/security/firewall/config/active?${QS}`);
+
+// --notaus: vor dem Einlesen von .env.local und der Box-Adresse, damit der
+// Rueckweg nie an einem fehlenden Wert haengt (logic-flow-critic 16.12.2026).
+if (mode === 'notaus') {
+  const dry = process.argv.includes('--dry-run');
+  const todo = panicPatches(getLive());
+  if (!todo.length) {
+    console.log('✓ Notaus: live keine Pruefseite und keine Sperre — nichts zu tun');
+    process.exit(0);
+  }
+  let bad = 0;
+  for (const t of todo) {
+    if (dry) {
+      console.log(`(trocken) ${t.label} → log`);
+      continue;
+    }
+    try {
+      patch(t.body);
+      console.log(`→ ${t.label} auf log`);
+    } catch (err) {
+      bad++;
+      console.error(`✗ ${t.label}: ${err.message}`);
+    }
+  }
+  if (dry) process.exit(0);
+  const left = panicPatches(getLive());
+  if (left.length) {
+    console.error(`✗ noch scharf: ${left.map((l) => l.label).join(', ')} — Dashboard → Firewall`);
+    process.exit(1);
+  }
+  console.log('✓ Notaus: live keine Pruefseite und keine Sperre mehr.');
+  console.log('  JETZT infra/vercel/firewall.json nachziehen (action log), sonst schaltet das naechste --apply wieder scharf.');
+  process.exit(bad ? 1 : 0);
+}
+
+const { boxHost } = await import('./lib/box-host.mjs');
+
+function localEnv() {
+  const out = { ...process.env };
+  const file = join(ROOT, '.env.local');
+  if (!existsSync(file)) return out;
+  for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)$/);
+    if (m && !out[m[1]]) out[m[1]] = m[2].trim().replace(/^(["'])(.*)\1$/, '$2');
+  }
+  return out;
+}
+BOX_IP = boxHost(localEnv());
+let RULES;
+try {
+  RULES = resolveRules(CONF, BOX_IP);
+} catch (err) {
+  console.error(`✗ ${err.message}`);
+  process.exit(2);
+}
+const WANT_MANAGED = managedRulesWanted(CONF);
 
 // Vergleich nur ueber die Felder, die die Datei festlegt; Vercel ergaenzt Felder
 // (id, valid, validationErrors) und laesst leere weg.
@@ -124,7 +173,7 @@ const pick = (r) => ({ name: r.name, description: r.description, active: r.activ
 const label = (id) => MANAGED_LABEL[id] ?? id;
 const WANT_NAMES = RULES.map((r) => r.name);
 
-const live = vercelApi(`/v1/security/firewall/config/active?${QS}`);
+const live = getLive();
 if (!live?.firewallEnabled) console.warn('! Firewall ist in Vercel ausgeschaltet');
 const byName = new Map((live?.rules || []).map((r) => [r.name, r]));
 let drift = 0;
@@ -141,6 +190,13 @@ for (const want of RULES) {
   drift++;
   console.log(`${have ? '~ abweichend' : '+ fehlt'}: ${want.name}`);
   if (mode === 'apply') {
+    // Eine Pruefseiten-/Sperr-Regel geht nur live, wenn alles davor (vor allem
+    // der Durchlass) fehlerfrei eingespielt ist.
+    if (isRuleEscalation(want, have) && failed.length) {
+      failed.push(want.name);
+      console.error(`  ✗ nicht verschaerft, weil davor etwas scheiterte: ${failed.slice(0, -1).join(', ')}`);
+      continue;
+    }
     const value = { ...pick(want), description: want.description ?? '' };
     try {
       patch(have ? { action: 'rules.update', id: have.id, value } : { action: 'rules.insert', id: null, value });
@@ -154,7 +210,7 @@ for (const want of RULES) {
 const liveOnlyRules = [...byName.keys()];
 for (const name of liveOnlyRules) console.log(`? nur in Vercel, nicht in der Datei: ${name}`);
 
-// 2. Reihenfolge (der Durchlass muss zuletzt stehen; rules.insert haengt hinten an)
+// 2. Reihenfolge (Durchlass nach Beobachtung/429, vor den Pruefseiten; rules.insert haengt hinten an)
 let rulesNow = live?.rules || [];
 if (mode === 'apply' && drift) rulesNow = vercelApi(`/v1/security/firewall/config/active?${QS}`)?.rules || [];
 if (!orderMatches(WANT_NAMES, rulesNow.map((r) => r.name))) {

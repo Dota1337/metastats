@@ -66,6 +66,61 @@ export function isEscalation(want, have) {
   return w > 0 && w > h;
 }
 
+// --- Eigene Regeln: Schaerfe und Notschalter --------------------------------
+
+const BLOCKING = new Set(['challenge', 'deny']);
+
+/** Aktion einer eigenen Regel (log, challenge, deny, bypass, rate_limit …); fehlt oder aus = 'aus'. */
+export function ruleAction(rule) {
+  if (!rule || rule.active === false) return 'aus';
+  return rule.action?.mitigate?.action ?? 'aus';
+}
+
+/**
+ * Verschaerft das Einspielen dieser Regel den Live-Stand (fehlt/aus/log/bypass →
+ * challenge/deny, challenge → deny)? Gleiche Pruefung wie isEscalation fuer
+ * verwaltete Regelsets: Verschaerft wird nur, wenn davor nichts scheiterte.
+ */
+export function isRuleEscalation(want, have) {
+  const w = STRENGTH[ruleAction(want)];
+  if (!w) return false;
+  return w > (STRENGTH[ruleAction(have)] ?? -1);
+}
+
+/**
+ * Notschalter (--notaus): Aenderungen, die live jede Pruefseite und jede Sperre
+ * auf log setzen — eigene Regeln mit ihrem LIVE-Inhalt (also ohne Platzhalter
+ * und ohne Box-Adresse) und verwaltete Regelsets. 429-Ratenlimits bleiben, sie
+ * sperren niemanden dauerhaft aus.
+ * @returns {{ label: string, body: object }[]}
+ */
+export function panicPatches(live) {
+  const out = [];
+  for (const r of live?.rules ?? []) {
+    if (!BLOCKING.has(ruleAction(r))) continue;
+    out.push({
+      label: r.name,
+      body: {
+        action: 'rules.update',
+        id: r.id,
+        value: {
+          name: r.name,
+          description: r.description ?? '',
+          active: r.active,
+          conditionGroup: r.conditionGroup,
+          action: { ...r.action, mitigate: { ...r.action.mitigate, action: 'log' } },
+        },
+      },
+    });
+  }
+  for (const [id, m] of Object.entries(live?.managedRules ?? {})) {
+    if (m?.active === true && BLOCKING.has(m.action)) {
+      out.push({ label: MANAGED_LABEL[id] ?? id, body: { action: 'managedRules.update', id, value: { active: true, action: 'log' } } });
+    }
+  }
+  return out;
+}
+
 /**
  * Stehen die Regeln der Datei live in derselben Reihenfolge? Verglichen wird
  * nur die Abfolge der Namen, die auf beiden Seiten vorkommen.

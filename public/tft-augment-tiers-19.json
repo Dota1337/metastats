@@ -1,12 +1,12 @@
 {
   "set": 19,
   "source": "tactics.tools/info/augments",
-  "fetchedAt": "2026-12-02T06:48:35.730Z",
+  "fetchedAt": "2026-12-16T23:32:34.231Z",
   "counts": {
     "silver": 96,
     "gold": 142,
     "prismatic": 119,
-    "pinned": 366
+    "pinned": 367
   },
   "tiers": {
     "DA_ThreeFourTime": 1,
@@ -249,6 +249,7 @@
     "DA_TonsOfStatsII": 3,
     "DA_TradeSector": 2,
     "DA_TradeSectorPlus": 2,
+    "DA_URF": 2,
     "DA_VerticalityII": 2,
     "DA_Warpath": 2,
     "DA_18_WeightTheWorth": 2,
@@ -256,6 +257,7 @@
     "DA_WovenMagic": 2,
     "DA_ZekesHeraldAugment": 2,
     "DA_ZZRotAugment": 2,
+    "DA_Glitterbomb19_RerollExe": 2,
     "DA_19_ArcanistCirclet": 3,
     "DA_19_ArcanistCrown": 3,
     "DA_BandOfThievesII": 3,
@@ -329,7 +331,6 @@
     "DA_NestingAnvilsPlus": 3,
     "DA_OneBuffTwoBuff": 3,
     "DA_TrueDamage19_PainIntoPassion": 3,
-    "DA_PandorasBox": 3,
     "DA_PandorasItemsIII": 3,
     "DA_19_PentakillCirclet": 3,
     "DA_19_PentakillCrown": 3,

@@ -1,12 +1,12 @@
 {
   "set": 19,
   "source": "riot+tactics.tools",
-  "fetchedAt": "2026-12-16T21:45:41.825Z",
+  "fetchedAt": "2026-12-16T23:32:34.328Z",
   "patches": {
     "19.1": {
       "source": "riot",
       "url": "https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-19-1/",
-      "scrapedAt": "2026-12-16T21:45:42.229Z",
+      "scrapedAt": "2026-12-16T23:32:34.540Z",
       "sections": [
         {
           "category": "MID-PATCH UPDATES · DECEMBER 8TH · TRAITS",
@@ -1334,7 +1334,7 @@
     "19.2": {
       "source": "riot",
       "url": "https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-19-2/",
-      "scrapedAt": "2026-12-16T21:45:42.425Z",
+      "scrapedAt": "2026-12-16T23:32:34.648Z",
       "sections": [
         {
           "category": "SYSTEM CHANGES · Opening Encounters",
@@ -1774,8 +1774,7 @@
               "change": "AD/AP per Second: 3% → 2.5%"
             },
             {
-              "apiName": "DA_KDA19_StarPower",
-              "kind": "augment",
+              "apiName": null,
               "displayName": "Star Power",
               "change": "Temporarily Disabled, will be reworked for 19.3"
             },
@@ -1888,14 +1887,12 @@
               "change": "The odds of rolling higher star level units now more accurately reflects the odds of finding that many copies given the current pool. › This also means that units without enough copies in the pool can no longer be rolled."
             },
             {
-              "apiName": "DA_PandorasBox",
-              "kind": "augment",
+              "apiName": null,
               "displayName": "Pandora's Box",
               "change": "Renamed Supercombobulator"
             },
             {
-              "apiName": "DA_KDA19_StarPower",
-              "kind": "augment",
+              "apiName": null,
               "displayName": "Star Power",
               "change": "Now exclusive with Weight the Worth."
             },
@@ -2308,7 +2305,7 @@
       ],
       "counts": {
         "totalEntries": 154,
-        "withApiName": 99
+        "withApiName": 96
       }
     }
   }

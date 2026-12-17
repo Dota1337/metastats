@@ -1398,6 +1398,18 @@
       ]
     },
     {
+      "name": "PATCH_WATCH",
+      "art": "notschalter",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Notaus fuer den Patch-Waechter der Box, gleichwertig zur Datei patch-watch.off.",
+      "zweck": "AUS (=0 in /etc/metastats-crawler/env): der Patch-Waechter stoesst bei neuen Riot-Patches nichts mehr an; der 3-Stunden-Takt der Datenlaeufe bleibt.",
+      "eingefuehrt": "2026-12-17",
+      "pruefen_ab": "2027-12-17",
+      "memory": [
+        "reference_tft_data_refresh"
+      ]
+    },
+    {
       "name": "patch-watch.off",
       "art": "datei",
       "dauer": "dauerhaft",

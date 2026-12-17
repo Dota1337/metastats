@@ -1406,7 +1406,8 @@
         "scripts/detect-tft-patch-schedule.mjs",
         "scripts/detect-tft-set.mjs",
         "scripts/detect-tft-bpatches.mjs",
-        "scripts/lib/deploy-filter.test.mjs"
+        "scripts/lib/deploy-filter.test.mjs",
+        "scripts/lib/gh-workflow-dispatch.mjs"
       ],
       "manualDispatch": true,
       "onPush": false

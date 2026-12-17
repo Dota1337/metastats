@@ -311,11 +311,14 @@ export function mergeBaseCuts({ existing, days, base, set, today, source, nowIso
   const near = new Set();
   for (const c of old) {
     if (!c.pinned || wanted.includes(c.from_day)) continue;
-    const close = wanted.filter(d => !used.has(d) && (d === addDays(c.from_day, -1) || d === addDays(c.from_day, 1)));
-    if (close.length !== 1) continue;
-    used.add(close[0]);
+    // Riot nennt den US-Tag, also meist den Vortag des Schnitts: −1 zuerst, +1 nur ohne −1.
+    // Sonst machte ein Riot-Update zwei Tage nach dem ersten beide zu Kandidaten (Abbruch).
+    const free = d => wanted.includes(d) && !used.has(d);
+    const close = [addDays(c.from_day, -1), addDays(c.from_day, 1)].find(free);
+    if (!close) continue;
+    used.add(close);
     near.add(c);
-    result.notes.push(`${c.patch} ab ${c.from_day} (pinned) = Riots Update ${close[0]} — bleibt`);
+    result.notes.push(`${c.patch} ab ${c.from_day} (pinned) = Riots Update ${close} — bleibt`);
   }
   // 2) Schnitte ohne gleichen Tag: steht ein neuer Tag zwischen den Nachbarn?
   const limit = addDays(today, -DATE_CHANGE_DAYS);

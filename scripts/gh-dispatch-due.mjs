@@ -26,7 +26,7 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadToken } from './lib/gh-workflow-dispatch.mjs';
+import { isWatchRun, loadToken } from './lib/gh-workflow-dispatch.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = 'Dota1337/metastats';
@@ -208,7 +208,8 @@ async function main() {
       const since = new Date(slot.getTime() - 2 * 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
       const list = await gh(`/repos/${REPO}/actions/workflows/${file}/runs?created=%3E%3D${since}&per_page=5`);
       if (!list.ok) { console.error(`${file}: Laufliste HTTP ${list.status}`); failures++; continue; }
-      const runs = (await list.json()).workflow_runs || [];
+      // Laeufe des Patch-Waechters ersetzen keinen Termin (anderer Modus, z. B. ohne Anhalten).
+      const runs = ((await list.json()).workflow_runs || []).filter(r => !isWatchRun(r));
       const exp = list.headers.get('github-authentication-token-expiration');
       if (exp && Date.parse(exp) - Date.now() < 14 * 86_400_000) console.warn(`! GH_TOKEN laeuft ab: ${exp}`);
       if (runs.length > 0) {

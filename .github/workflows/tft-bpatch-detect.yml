@@ -127,7 +127,8 @@ jobs:
             # Hat der Server diesen Termin schon angestossen (bis 30 min danach)? Dann kein Doppel-Lauf.
             from=$(date -u -d "@$((slot - 120))" +%Y-%m-%dT%H:%M:%SZ)
             to=$(date -u -d "@$((slot + 1800))" +%Y-%m-%dT%H:%M:%SZ)
-            n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow tft-bpatch-detect.yml --event workflow_dispatch --created "$from..$to" --json databaseId -q length || echo 0)
+            # Laeufe des Patch-Waechters (Titel „Patch-Waechter: …“) ersetzen keinen Termin.
+            n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow tft-bpatch-detect.yml --event workflow_dispatch --created "$from..$to" --json displayTitle -q '[.[] | select(.displayTitle | startswith("Patch-Waechter") | not)] | length' || echo 0)
             if [ "${n:-0}" -gt 0 ]; then run=false; echo "Termin $from schon vom Server angestossen"; fi
           fi
           # Zusatz-Lauf nur bei ueberfaelligem Set-Wechsel (Kopfkommentar).
@@ -202,6 +203,8 @@ jobs:
           node scripts/detect-tft-bpatches.mjs 2>&1 | tee "$RUNNER_TEMP/bpatch.log"
           code=${PIPESTATUS[0]}
           echo "code=$code" >> "$GITHUB_OUTPUT"
+          # Fuer die Waechter-Quittung: Riots Notes-Seiten waren lesbar (kein Netz-/Sperrfehler).
+          if grep -q "Abruf fehlgeschlagen" "$RUNNER_TEMP/bpatch.log"; then echo "fetch_ok=false" >> "$GITHUB_OUTPUT"; else echo "fetch_ok=true" >> "$GITHUB_OUTPUT"; fi
           exit $code
 
       - name: Aenderungen committen
@@ -358,3 +361,10 @@ jobs:
             echo "Push oder Deploy-Anstoss fehlgeschlagen (commit=$COMMIT, dispatch=$DISPATCH)"
             exit 1
           fi
+
+      # Nur in Laeufen vom Patch-Waechter: gruen = alles durch UND Riots Notes lesbar. Der
+      # Waechter quittiert erst dann (WATCH_ACK_STEP in scripts/lib/gh-workflow-dispatch.mjs);
+      # uebersprungen = er stoesst spaeter neu an. Bewusst kein roter Lauf (keine Fehler-Mail).
+      - name: Waechter-Quittung
+        if: ${{ success() && inputs.then_refresh && steps.bpatch.outputs.fetch_ok == 'true' }}
+        run: echo "Riots Notes gelesen, Kette durch"

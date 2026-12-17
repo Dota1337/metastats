@@ -364,3 +364,13 @@ test('feste MetaTFT-Schnitte einen Tag neben Riots Datum: derselbe Update, kein 
   const loose = mergeBaseCuts({ existing: [{ ...mt('19.1b', '2026-12-03'), pinned: undefined }], days: ['2026-12-02'], base: '19.1', set: 19, today: '2026-12-04', source: 'riot', nowIso: NOW });
   assert.deepEqual(show(loose.cuts), ['19.1b 2026-12-02']);
 });
+
+test('fester Schnitt: Riots Vortag zuerst — Update zwei Tage spaeter wird neuer Schnitt statt Abbruch', () => {
+  const mt = (patch, from_day) => ({ set: 19, patch, base: '19.1', from_day, pinned: true, source: 'metatft', detected_at: '2026-12-10T02:20:21.120Z' });
+  const r = mergeBaseCuts({ existing: [mt('19.1b', '2026-12-03')], days: ['2026-12-02', '2026-12-04'], base: '19.1', set: 19, today: '2026-12-06', source: 'riot', nowIso: NOW });
+  assert.equal(r.conflict, null);
+  assert.deepEqual(show(r.cuts), ['19.1b 2026-12-03', '19.1c 2026-12-04']);
+  // Nur der Folgetag frei (kein Vortag): +1 gilt weiter als derselbe Update
+  const plus = mergeBaseCuts({ existing: [mt('19.1b', '2026-12-03')], days: ['2026-12-04'], base: '19.1', set: 19, today: '2026-12-06', source: 'riot', nowIso: NOW });
+  assert.deepEqual(show(plus.cuts), ['19.1b 2026-12-03']);
+});

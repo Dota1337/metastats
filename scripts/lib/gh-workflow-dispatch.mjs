@@ -4,6 +4,14 @@
 import { existsSync, readFileSync } from 'node:fs';
 
 export const REPO = 'Dota1337/metastats';
+// Laeufe von tft-bpatch-detect.yml, die der Patch-Waechter (scripts/tft-patch-watch.mjs)
+// anstoesst, heissen „Patch-Waechter: …“ (run-name). Sie ersetzen keinen Termin-Lauf:
+// gh-dispatch-due und das Gate des Workflows zaehlen sie nicht als „schon gelaufen“.
+export const WATCH_RUN_TITLE = 'Patch-Waechter';
+// Letzter Schritt eines solchen Laufs; gruen nur, wenn Riots Notes lesbar waren. Ohne ihn
+// (uebersprungen) gilt der Anstoss als nicht erledigt — ohne roten Lauf und ohne Fehler-Mail.
+export const WATCH_ACK_STEP = 'Waechter-Quittung';
+export const isWatchRun = run => String(run?.display_title ?? run?.displayTitle ?? '').startsWith(WATCH_RUN_TITLE);
 
 // Schluessel: GH_DISPATCH_TOKEN (eigener, Actions: write) vor GH_TOKEN; ohne
 // Umgebung aus der Env-Datei der Box gelesen, damit die cron-Zeile nichts

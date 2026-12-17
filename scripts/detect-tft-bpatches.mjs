@@ -43,6 +43,13 @@
 // Bugfix-Kategorien, MetaTFT nicht lesbar oder schon auf einer hoeheren Nummer.
 // Ein falscher Schnitt trennt nur Tage, er aendert keine Werte.
 //
+// Seit 17.12.2026 zwei weitere Befunde (Patch-Waechter, User: „so schnell wie moeglich“):
+//   • Riots Notes-Seite eines laufenden Patches (ab x.2) ist da, liefert aber keine
+//     einzige lesbare Zeile — Seitenaufbau geaendert (vom 01.12. bis 16.12. still blind).
+//   • Riots Versionsliste (scripts/lib/tft-riot-builds.mjs) zeigt fuer den laufenden
+//     Patch eine neue Spielversion, seit 24 h live, ohne Notes-Abschnitt und ohne
+//     MetaTFT-Buchstaben — vielleicht nur auf X angekuendigt, vielleicht reine Fehlerbehebung.
+//
 // Exit-Codes: 0 alles sauber · 1 Abbruch, nichts geschrieben · 2 geschrieben
 // (soweit moeglich), aber mit Befund (uebersprungene Basis, zurueckgezogener
 // Schnitt, Terminplan-Problem).
@@ -54,7 +61,8 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addDays, baseOf, isDay, patchForDay, scheduleProblems, startsFor } from './lib/tft-patch-day.mjs';
 import { currentWindowDay } from './lib/tft-crawl-window.mjs';
-import { ARROW, bodyFromBlades } from './lib/tft-riot-notes.mjs';
+import { ARROW, bodyFromBlades, parseRiotChanges, parseRiotStatus } from './lib/tft-riot-notes.mjs';
+import { fetchRiotBuilds, unannouncedBuilds } from './lib/tft-riot-builds.mjs';
 
 const OUT = 'public/tft-set.json';
 export const notesUrl = base => `https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-${base.replace('.', '-')}/`;
@@ -294,11 +302,26 @@ export function mergeBaseCuts({ existing, days, base, set, today, source, nowIso
   const cuts = old.map(c => c);
   // 1) Gleicher Tag → Schnitt bleibt unveraendert (auch detected_at und pinned).
   for (const c of old) if (wanted.includes(c.from_day)) used.add(c.from_day);
+  // 1b) Fester Schnitt (pinned, meist von MetaTFT: Tag nach dessen Start) und Riots
+  // Datum desselben Updates liegen einen Tag auseinander (Riot nennt den US-Tag,
+  // 19.1b: Riot 02.12., MetaTFT 03.12.). Genau ein freier Riot-Tag im Abstand von
+  // einem Tag → derselbe Update, Schnitt bleibt. Vorher galten bei zwei festen
+  // Schnitten beide Riot-Tage als Kandidaten des ersten → „mehrdeutig“, Abbruch
+  // (gemessen 17.12.2026, 19.1b/19.1c, seit Riots Set-19-Seiten lesbar sind).
+  const near = new Set();
+  for (const c of old) {
+    if (!c.pinned || wanted.includes(c.from_day)) continue;
+    const close = wanted.filter(d => !used.has(d) && (d === addDays(c.from_day, -1) || d === addDays(c.from_day, 1)));
+    if (close.length !== 1) continue;
+    used.add(close[0]);
+    near.add(c);
+    result.notes.push(`${c.patch} ab ${c.from_day} (pinned) = Riots Update ${close[0]} — bleibt`);
+  }
   // 2) Schnitte ohne gleichen Tag: steht ein neuer Tag zwischen den Nachbarn?
   const limit = addDays(today, -DATE_CHANGE_DAYS);
   for (let i = 0; i < old.length; i++) {
     const c = old[i];
-    if (wanted.includes(c.from_day)) continue;
+    if (wanted.includes(c.from_day) || near.has(c)) continue;
     const lo = i > 0 ? old[i - 1].from_day : '';
     const hi = i + 1 < old.length ? old[i + 1].from_day : '9999-12-31';
     const cand = wanted.filter(d => !used.has(d) && d > lo && d < hi);
@@ -349,7 +372,7 @@ const sortCuts = cs => [...cs].sort((a, b) => Number(a.set) - Number(b.set) || b
 
 // Ein kompletter Lauf ohne Datei- und Netzzugriff (fetchNotes wird uebergeben).
 // Rueckgabe: { cuts, changed, exitCode, findings, conflicts, perBase }.
-export async function run({ meta, today, nowIso, fetchNotes: fetcher, fetchMetatft, log = () => {} }) {
+export async function run({ meta, today, nowIso, fetchNotes: fetcher, fetchMetatft, fetchBuilds, log = () => {} }) {
   const set = Number(meta?.setNumber);
   const stored = Array.isArray(meta?.patchCuts) ? meta.patchCuts : [];
   const findings = [];
@@ -377,6 +400,7 @@ export async function run({ meta, today, nowIso, fetchNotes: fetcher, fetchMetat
   }
 
   const merged = [];
+  const updatesOf = {};
   for (const base of bases) {
     const skip = msg => { perBase[base] = `uebersprungen: ${msg}`; findings.push(`${base}: ${msg}`); };
     let notes;
@@ -408,6 +432,14 @@ export async function run({ meta, today, nowIso, fetchNotes: fetcher, fetchMetat
       skip(`Update ${odd.map(u => `"${u.heading}" (${u.day})`).join(', ')} liegt mehr als ${MAX_GAP_DAYS} Tage neben der Veroeffentlichung ${pubDay}`);
       continue;
     }
+    updatesOf[base] = updates;
+    // Seite da, aber keine einzige Zeile lesbar: Bruch, nicht „nichts geaendert“.
+    // x.1 (Set-Start) hat oft keine Werte-Zeilen und zaehlt nicht.
+    if (minorOfBase(base) >= 2) {
+      let lines = -1;
+      try { lines = parseRiotChanges(notes.body, base).length + parseRiotStatus(notes.body, base).length; } catch { /* unten */ }
+      if (lines <= 0) findings.push(`${base}: Riots Notes-Seite ohne eine lesbare Aenderungszeile — Seitenaufbau geaendert?`);
+    }
     for (const u of updates) log(`  ${base} ${u.day} ${u.balance ? 'BALANCE' : 'kein Balance'}: ${u.categories.join(', ') || '—'}`);
     if (!updates.length) log(`  ${base}: keine Mid-Patch-Updates`);
     const existing = stored.filter(c => isOwnCut(c, set, base));
@@ -436,6 +468,18 @@ export async function run({ meta, today, nowIso, fetchNotes: fetcher, fetchMetat
     }
     for (const n of r.notes) log(`  ${base}: ${n}`);
     merged.push({ base, r });
+  }
+  // Neue Spielversion ohne Ankuendigung (Riots Versionsliste). Fehlt die Liste: nur Hinweis.
+  if (fetchBuilds && todayBase && updatesOf[todayBase]) {
+    try {
+      const builds = await fetchBuilds();
+      const goLive = own.find(s => s.patch === todayBase)?.from_day;
+      for (const b of unannouncedBuilds({ builds, base: todayBase, goLive, updates: updatesOf[todayBase], mt, now: nowIso })) {
+        findings.push(`${todayBase}: neue Spielversion ${b.version} seit ${b.createdAt} (Riot-Versionsliste) ohne Notes-Abschnitt und ohne MetaTFT-Buchstaben — vielleicht nur auf X angekuendigt oder reine Fehlerbehebung`);
+      }
+    } catch (e) {
+      log(`  Riot-Versionsliste nicht lesbar — ${e.message}`);
+    }
   }
   if (conflicts.length) return { cuts: stored, changed: false, exitCode: 1, findings, conflicts, perBase };
 
@@ -481,7 +525,7 @@ async function main() {
   const meta = JSON.parse(readFileSync(file, 'utf8'));
   if (!meta?.setNumber) throw new Error(`${file} ohne setNumber`);
 
-  const res = await run({ meta, today, nowIso: new Date().toISOString(), fetchNotes, fetchMetatft, log: console.log });
+  const res = await run({ meta, today, nowIso: new Date().toISOString(), fetchNotes, fetchMetatft, fetchBuilds: () => fetchRiotBuilds(), log: console.log });
 
   for (const [base, state] of Object.entries(res.perBase)) console.log(`  ${base}: ${state}`);
   for (const f of res.findings) console.warn(`  BEFUND ${f}`);

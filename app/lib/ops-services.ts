@@ -125,6 +125,8 @@ export const OPS_SERVICES: Record<string, OpsService> = {
     'Alle 15 Minuten. Prueft, ob Riot den LoL-Schluessel noch annimmt (Gegenprobe mit dem TFT-Schluessel). Lehnt Riot ihn zweimal in Folge ab, kommt eine Aufgabe mit Mail; sie schliesst sich, sobald ein neuer Schluessel wieder angenommen wird.' },
   'metastats-gh-dispatch.service': { kind: 'oneshot', maxAgeMs: 15 * MIN, text:
     'Alle 5 Minuten. Stoesst die GitHub-Ablaeufe puenktlich an, deren Termin gerade faellig ist, weil GitHubs eigener Zeitplan oft Stunden zu spaet startet. Scheitert ein Anstoss, bleibt der Dienst rot, bis ein spaeterer wieder klappt.' },
+  'metastats-patch-watch.service': { kind: 'oneshot', maxAgeMs: 15 * MIN, text:
+    'Alle 5 Minuten. Schaut bei Riot nach neuen TFT-Patches (Patch-Notes, neue Spielversion, Data Dragon) und bei MetaTFT nach dem Patchwechsel. Sieht er etwas Neues, stoesst er Patch-Erkennung und Datenlauf an. Wird der angestossene Lauf viermal nicht gruen, bleibt der Dienst rot.' },
   'metastats-pg-backup.service': { kind: 'oneshot', maxAgeMs: 26 * H, text:
     'Taeglich 04:30 UTC. Sichert die Datenbank der Box auf die Datenplatte; die drei neuesten Sicherungen bleiben liegen.' },
   'metastats-pg-prune.service': { kind: 'oneshot', maxAgeMs: 8 * 24 * H, text:

@@ -29,6 +29,8 @@
 //
 //   node scripts/detect-tft-patch-schedule.mjs                  # live
 //   node scripts/detect-tft-patch-schedule.mjs --dry-run        # nur anzeigen
+//   node scripts/detect-tft-patch-schedule.mjs --watch          # Lauf vom Patch-Waechter:
+//     kein neues/verlaengertes Anhalten, Freigabe nur mit MetaTFT-Start (confirmStarts watch)
 //   node scripts/detect-tft-patch-schedule.mjs --file seite.html --today 2026-10-05 --set-file x.json \
 //     --now 2026-10-05T02:17:00Z --votes-file stimmen.json      # ohne Netz
 //
@@ -104,6 +106,7 @@ async function main() {
   const nowIso = now.toISOString();
   const today = arg('--today') || nowIso.slice(0, 10);
   const dry = process.argv.includes('--dry-run');
+  const watch = process.argv.includes('--watch');
 
   const html = file ? readFileSync(file, 'utf8') : await fetchPage();
   const { rows, skipped, alerts } = parseScheduleHtml(html);
@@ -132,10 +135,10 @@ async function main() {
     else {
       const observations = votesFile ? JSON.parse(readFileSync(votesFile, 'utf8')) : await observe(candidates);
       try {
-        const c = confirmStarts(starts, { set, now, nowIso, observations });
+        const c = confirmStarts(starts, { set, now, nowIso, observations, watch });
         const fresh = scheduleProblems({ ...stored, patchStarts: c.starts });
         if (fresh.length) throw new Error(`passt nicht zu den B-Patches: ${fresh.join(' | ')}`);
-        console.log(`Bestaetigung (laufender Sammeltag ${currentWindowDay(now)}, geprueft: ${candidates.map((x) => x.patch).join(', ')}):`);
+        console.log(`Bestaetigung${watch ? ' (Waechter-Lauf)' : ''} (laufender Sammeltag ${currentWindowDay(now)}, geprueft: ${candidates.map((x) => x.patch).join(', ')}):`);
         for (const x of c.changes) console.log(`  ${x}`);
         for (const x of c.notes) console.log(`  Hinweis: ${x}`);
         findings.push(...c.alerts);

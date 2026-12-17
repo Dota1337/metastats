@@ -375,11 +375,17 @@ function upperLimit(list, s) {
 // NAECHSTE Sammeltag: Notes und CDragon erscheinen meist einen Tag vor dem
 // Go-Live, eine Freigabe nur auf sie laege sonst einen Tag zu frueh. An der
 // Obergrenze bleibt der angehaltene Tag.
+/** Meldet MetaTFT genau diesen Patch ohne B-Buchstaben mit lesbarem Start? */
+export function metatftStarted(s, observations) {
+  const mt = observations?.metatft;
+  return mt?.patch === s?.patch && !String(mt.b_patch_version ?? '').trim() && Number.isFinite(Date.parse(mt.start));
+}
+
 function releaseDay(s, observations, W, limit) {
   const mt = observations?.metatft;
   let day;
   let how;
-  if (mt?.patch === s.patch && !String(mt.b_patch_version ?? '').trim() && Number.isFinite(Date.parse(mt.start))) {
+  if (metatftStarted(s, observations)) {
     day = currentWindowDay(new Date(Date.parse(mt.start)));
     how = `MetaTFT-Start ${mt.start}`;
     if (day > W) day = W;
@@ -400,12 +406,17 @@ function releaseDay(s, observations, W, limit) {
  * @param now           Zeitpunkt des Laufs (Date oder ISO); laufender Sammeltag
  *                      W = currentWindowDay(now)
  * @param observations  Quellen-Antworten, siehe patchVotes
+ * @param watch         Lauf vom Patch-Waechter (tft-patch-watch.mjs) statt Tageslauf: kein
+ *                      neues oder verlaengertes Anhalten (das entscheidet nur der Tageslauf
+ *                      um 02:17 UTC), Freigabe eines angehaltenen Termins nur mit
+ *                      MetaTFT-Start — sonst gaelte er ab dem naechsten Sammeltag und der
+ *                      Abend des Patchtags bliebe dauerhaft beim Vorgaenger.
  * @returns {{ starts, changes, notes, alerts, decisions }}
  *   alerts     Meldungen fuer den Menschen (Exit 2): neu angehalten, nach
  *              Halt freigegeben, Obergrenze erreicht
  *   decisions  je Kandidat { patch, votes, outcome }
  */
-export function confirmStarts(stored, { set, now, nowIso, observations = {} } = {}) {
+export function confirmStarts(stored, { set, now, nowIso, observations = {}, watch = false } = {}) {
   if (!Array.isArray(stored)) throw new Error('patchStarts ist keine Liste');
   const at = toDate(now);
   const W = currentWindowDay(at);
@@ -423,6 +434,17 @@ export function confirmStarts(stored, { set, now, nowIso, observations = {} } = 
     const no = Object.values(votes).filter((v) => v === NO).length;
     const why = tally(votes, observations);
     const decide = (outcome) => decisions.push({ patch: s.patch, votes, outcome });
+
+    if (watch && yes < 2) {
+      notes.push(`${s.patch}: nicht entschieden (${why}) — Anhalten nur im Tageslauf${s.hold ? ', bleibt angehalten' : ''}`);
+      decide('watch-skip');
+      continue;
+    }
+    if (watch && s.hold && !metatftStarted(s, observations)) {
+      notes.push(`${s.patch}: bestaetigt (${why}), aber ohne MetaTFT-Start — Freigabe im Tageslauf oder mit MetaTFT-Start`);
+      decide('watch-wait');
+      continue;
+    }
 
     if (yes >= 2) {
       if (s.hold) {

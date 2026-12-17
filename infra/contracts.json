@@ -753,6 +753,15 @@
       "note": "Speist /teams, /teams/[id], /ligen, homepage-stats, knowledge-graph und transfer-predictions. Der Crawler existierte, hatte aber keinen Scheduler — die Datei stand vom 21.05. bis 03.08.2026 still. 10 Tage lassen einen ausgefallenen Wochenlauf durchgehen, zwei nicht."
     },
     {
+      "id": "patch-watch/takt",
+      "owner": "metastats-patch-watch.service",
+      "type": "file",
+      "path": "/var/lib/metastats/patch-watch.json",
+      "dateField": "checkedAt",
+      "maxAgeDays": 0,
+      "note": "Der Patch-Waechter (scripts/tft-patch-watch.mjs, alle 5 min) schreibt checkedAt in jedem Takt. Aelter als ein Kalendertag = der Timer laeuft nicht oder der Notaus patch-watch.off/gh-dispatch.off liegt — dann sieht die Seite neue Riot-Patches erst im 3-Stunden-Takt. Ein angestossener Lauf, der 4x nicht gruen wird, faellt ueber den Exit-Code als failed-Unit auf (box/fehlgeschlagene-dienste), nicht hier."
+    },
+    {
       "id": "revalidate/edge-frische-stats",
       "owner": "metastats-daily-crawl.service",
       "type": "file",

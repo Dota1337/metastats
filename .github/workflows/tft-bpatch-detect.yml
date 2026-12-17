@@ -44,6 +44,16 @@ name: TFT Patch-Erkennung daily
 # der Sammeltag noch der Starttag; die Zusatz-Laeufe (from_day < Sammeltag) griffen
 # erst um 05:17 UTC. Scheitert der Wechsel um 02:17 UTC (Quelle noch nicht fertig),
 # steht das neue Set so trotzdem vor der Tagessammlung um 05:45 UTC.
+#
+# Patch-Waechter (seit 17.12.2026, User: Haupt- und b/c/d-Patches „so schnell wie
+# moeglich“): scripts/tft-patch-watch.mjs prueft auf der Box alle 5 min Riots
+# Notes-Seiten, Riots Versionsliste, Data Dragon und MetaTFTs Patchstand. Aendert
+# sich etwas, stoesst er diesen Workflow mit then_refresh=true an: voller Lauf,
+# Terminplan mit --watch (kein neues Anhalten, Freigabe nur mit MetaTFT-Start), danach
+# tft-data-refresh.yml — nacheinander, damit der Datenlauf das neue tft-set.json liest.
+# Der Waechter quittiert erst, wenn dieser Lauf (Titel „Patch-Waechter: …“) gruen war.
+
+run-name: "${{ inputs.then_refresh && format('Patch-Waechter: {0}', inputs.reason) || github.workflow }}"
 
 on:
   schedule:
@@ -60,6 +70,14 @@ on:
         description: 'Nur laufen, wenn ein Set-Wechsel heute oder frueher faellig ist (zweiter Versuch am Starttag)'
         type: boolean
         default: false
+      then_refresh:
+        description: 'Anstoss vom Patch-Waechter: danach tft-data-refresh starten (Terminplan mit --watch)'
+        type: boolean
+        default: false
+      reason:
+        description: 'Was der Patch-Waechter gesehen hat (nur fuer den Lauf-Titel)'
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -148,9 +166,13 @@ jobs:
       - name: Terminplan lesen
         id: schedule
         continue-on-error: true
+        env:
+          WATCH: ${{ inputs.then_refresh }}
         run: |
           set +e
-          node scripts/detect-tft-patch-schedule.mjs 2>&1 | tee "$RUNNER_TEMP/schedule.log"
+          args=()
+          [ "$WATCH" = true ] && args+=(--watch)
+          node scripts/detect-tft-patch-schedule.mjs "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/schedule.log"
           code=${PIPESTATUS[0]}
           echo "code=$code" >> "$GITHUB_OUTPUT"
           exit $code
@@ -239,12 +261,22 @@ jobs:
       # Nach einem Set-Wechsel sofort das Bundle des neuen Sets bauen lassen, statt
       # auf den naechsten :40-Lauf zu warten. Der Daten-Lauf stoesst danach selbst den
       # Box-Deploy an (Schritt „Box-Deploy bei neuem Set“ in tft-data-refresh.yml).
+      # Ebenso nach einem Anstoss vom Patch-Waechter (then_refresh).
+      # Wartet ein Tages- oder Wochen-Crawl in der Gruppe tft-data-writers, kein Anstoss:
+      # ein neuer wartender Lauf verdraengt dort den alten (GitHub haelt je Gruppe nur
+      # einen wartenden), der Wochen-Crawl fiele aus. Der Crawl baut das Bundle selbst.
       - name: Daten-Lauf anstossen
         id: refresh
-        if: ${{ !cancelled() && steps.tftset.outputs.set_changed == 'true' && steps.commit.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.commit.outcome == 'success' && (steps.tftset.outputs.set_changed == 'true' || inputs.then_refresh) }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          for wf in tft-weekly-crawl.yml tft-daily-crawl.yml; do
+            for st in queued waiting pending; do
+              n=$(gh run list --workflow "$wf" --status "$st" --json databaseId -q length 2>/dev/null || echo 0)
+              if [ "${n:-0}" -gt 0 ]; then echo "$wf wartet ($st) — kein Anstoss, der Crawl baut das Bundle"; exit 0; fi
+            done
+          done
           for attempt in 1 2 3; do
             if gh workflow run tft-data-refresh.yml --ref main; then echo "tft-data-refresh angestossen"; exit 0; fi
             echo "Anstoss-Versuch $attempt fehlgeschlagen, neuer Versuch ..."

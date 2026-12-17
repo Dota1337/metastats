@@ -1398,6 +1398,19 @@
       ]
     },
     {
+      "name": "patch-watch.off",
+      "art": "datei",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Notaus fuer den Patch-Waechter der Box.",
+      "zweck": "Liegt die Datei im Zustandsordner der Box (/var/lib/metastats), stoesst der Patch-Waechter bei neuen Riot-Patches nichts mehr an; der 3-Stunden-Takt der Datenlaeufe bleibt. Auch PATCH_WATCH=0 in der Umgebung oder gh-dispatch.off schalten ihn ab.",
+      "eingefuehrt": "2026-12-17",
+      "pruefen_ab": "2027-12-17",
+      "memory": [
+        "reference_tft_data_refresh",
+        "reference_gh_schedule_dispatch"
+      ]
+    },
+    {
       "name": "supa-oldset-prune.off",
       "art": "datei",
       "dauer": "dauerhaft",

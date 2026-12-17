@@ -1,0 +1,13 @@
+[Unit]
+Description=metastats TFT-Patch-Waechter alle 5 Minuten
+
+[Timer]
+# Versetzt auf :02/:07/…, damit er nicht mit gh-dispatch (:00/:05) zusammenfaellt.
+# Kein Nachholen nach einem Neustart, der naechste Takt kommt ohnehin. Bewusst
+# kein Requires= auf den Dienst: das startete ihn beim Einschalten sofort.
+OnCalendar=*-*-* *:02/5:00 UTC
+AccuracySec=30s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

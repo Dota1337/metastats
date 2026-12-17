@@ -81,6 +81,10 @@ const EXCEPTIONS = {
     ['StateDirectory=metastats',
       'gh-dispatch.json (Stand je Termin) + Notaus gh-dispatch.off in /var/lib/metastats.'],
   ],
+  'metastats-patch-watch.service': [
+    ['StateDirectory=metastats',
+      'patch-watch.json (beobachteter Stand) + Notaus patch-watch.off in /var/lib/metastats.'],
+  ],
   'metastats-pg-backup.service': [
     ['ReadWritePaths=/mnt/HC_Volume_105869432/backups',
       'Dump-Ablage (700 root) + Sperre .backup.lock. Ohne "-": fehlt das Volume, scheitert die Unit sichtbar statt still.'],

@@ -31,7 +31,9 @@ const cut = (patch, from_day, extra = {}) => ({
 const meta = (cuts = [], extra = {}) => ({ setNumber: 18, latestPatch: '18.3', patchStarts: STARTS, patchCuts: cuts, ...extra });
 const NOW = '2026-10-05T03:00:00.000Z';
 const fromFixtures = async base => (['18.1', '18.2', '18.3'].includes(base) ? notesOf(base) : null);
-const fakeNotes = (base, body, publishIso) => ({ url: notesUrl(base), body: `<h2 id="patch-midpatch-updates">X</h2>${body}`, publishIso });
+// Eine echte Werte-Zeile vor dem Mid-Patch-Teil: eine Seite ganz ohne Zeilen ist seit 17.12.2026 ein Befund.
+const MAIN_LINE = '<h2 id="patch-balance">BALANCE</h2><ul><li>Ahri<ul><li>Mana: 30/80 ⇒ 20/70</li></ul></li></ul>';
+const fakeNotes = (base, body, publishIso) => ({ url: notesUrl(base), body: `${MAIN_LINE}<h2 id="patch-midpatch-updates">X</h2>${body}`, publishIso });
 
 test('echte Seiten ergeben die richtigen Schnitte', () => {
   const from = base => show(mergeBaseCuts({ existing: [], days: balanceDays(base), base, set: 18, today: '2026-10-05', source: 'x', nowIso: NOW }).cuts);
@@ -345,4 +347,20 @@ test('Abruf: 404 ist leer, 403 wirft sofort, dreimal 503 wirft', async () => {
   const c = fakeFetch([response(503)]);
   await assert.rejects(fetchNotes('18.3', { fetchImpl: c.impl, sleep: noSleep }), /HTTP 503/);
   assert.equal(c.calls.length, 3);
+});
+
+test('feste MetaTFT-Schnitte einen Tag neben Riots Datum: derselbe Update, kein Abbruch (19.1b/19.1c)', () => {
+  const mt = (patch, from_day) => ({ set: 19, patch, base: '19.1', from_day, pinned: true, source: 'https://api-hc.metatft.com/tft-stat-api/patch', detected_at: '2026-12-10T02:20:21.120Z' });
+  const existing = [mt('19.1b', '2026-12-03'), mt('19.1c', '2026-12-09')];
+  const r = mergeBaseCuts({ existing, days: ['2026-12-02', '2026-12-08'], base: '19.1', set: 19, today: '2026-12-16', source: 'riot', nowIso: NOW });
+  assert.equal(r.conflict, null);
+  assert.deepEqual(show(r.cuts), ['19.1b 2026-12-03', '19.1c 2026-12-09']);
+  assert.deepEqual(r.changes, []);
+  assert.equal(r.notes.length, 2);
+  // Ein neuer Riot-Tag danach wird weiter angehaengt
+  const next = mergeBaseCuts({ existing, days: ['2026-12-02', '2026-12-08', '2026-12-11'], base: '19.1', set: 19, today: '2026-12-16', source: 'riot', nowIso: NOW });
+  assert.deepEqual(show(next.cuts), ['19.1b 2026-12-03', '19.1c 2026-12-09', '19.1d 2026-12-11']);
+  // Nicht fest (pinned fehlt): Regel wie bisher, Riots Tag gewinnt (wandert)
+  const loose = mergeBaseCuts({ existing: [{ ...mt('19.1b', '2026-12-03'), pinned: undefined }], days: ['2026-12-02'], base: '19.1', set: 19, today: '2026-12-04', source: 'riot', nowIso: NOW });
+  assert.deepEqual(show(loose.cuts), ['19.1b 2026-12-02']);
 });

@@ -1,0 +1,48 @@
+[Unit]
+Description=metastats TFT-Patch-Waechter (Riot-Notes, Riot-Versionsliste, Data Dragon, MetaTFT)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/metastats-crawler
+EnvironmentFile=/etc/metastats-crawler/env
+# Seit 17.12.2026 (User: Haupt- und b/c/d-Patches „so schnell wie moeglich“).
+# scripts/tft-patch-watch.mjs sieht eine neue Riot-Spielversion, neue oder
+# geaenderte Notes-Seiten, einen neuen Data-Dragon-Stand oder MetaTFTs
+# Patchwechsel und stoesst tft-bpatch-detect.yml (then_refresh=true) an, das
+# danach tft-data-refresh.yml startet. Exit 1, wenn der angestossene Lauf nach
+# 4 Versuchen nicht gruen war — dann steht die Unit auf failed, und
+# box/fehlgeschlagene-dienste meldet es. Eigene Unit statt gh-dispatch: dessen
+# 240-s-Frist ist schon fuer die Termine knapp. 3 min: 4 Notes-Seiten mit je
+# 25 s plus Versionsliste, Data Dragon, MetaTFT parallel, Laufliste 20 s.
+TimeoutStartSec=180
+ExecStart=/usr/bin/node scripts/tft-patch-watch.mjs
+StandardOutput=journal
+StandardError=journal
+
+# --- BEGIN metastats-hardening-floor ---
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# --- END metastats-hardening-floor ---
+# Ausnahmen dieser Unit (stehen bewusst NACH dem Boden — systemd nimmt
+# bei Nicht-Listen-Direktiven die letzte Zuweisung):
+#   patch-watch.json (beobachteter Stand) + Notaus patch-watch.off in /var/lib/metastats.
+StateDirectory=metastats

@@ -668,3 +668,35 @@ test('Skript: Freigabe, die einen B-Patch ueberholt, wird verworfen — Exit 2, 
   assert.match(r.stderr, /BEFUND Bestaetigung nicht angewendet — passt nicht zu den B-Patches: B-Patch 18\.6b ab 2026-11-15 liegt nach dem Go-Live von 18\.7 \(2026-11-12\)/);
   assert.equal(box.read(), before);
 });
+
+test('Waechter-Lauf (watch): kein neues/verlaengertes Anhalten, Freigabe nur mit MetaTFT-Start', () => {
+  const w = (starts, now, obs) => confirmStarts(starts, { set: RUNNING, now, nowIso: now, observations: obs, watch: true });
+  // Nacht vor Riots Tag, alle Quellen nein: der Tageslauf haelt an, der Waechter nicht
+  let r = w(S18, '2026-11-11T19:00:00.000Z', NONE);
+  assert.equal(outcome(r, '18.7'), 'watch-skip');
+  assert.deepEqual(r.starts, S18);
+  assert.deepEqual(r.alerts, []);
+  // angehalten, Quellen weiter nein: bleibt, rueckt NICHT weiter (kein Commit, kein Deploy)
+  r = w(held('2026-11-13'), '2026-11-13T09:00:00.000Z', NONE);
+  assert.equal(outcome(r, '18.7'), 'watch-skip');
+  assert.equal(get(r.starts, '18.7').from_day, '2026-11-13');
+  assert.deepEqual(get(r.starts, '18.7').hold, HOLD);
+  // angehalten, Notes + CDragon ja, MetaTFT noch alter Patch: wartet (sonst gaelte er erst ab morgen)
+  r = w(held('2026-11-13'), '2026-11-12T19:30:00.000Z', votes('ja', MT('18.6'), CD_NEW));
+  assert.equal(outcome(r, '18.7'), 'watch-wait');
+  assert.deepEqual(get(r.starts, '18.7').hold, HOLD);
+  assert.deepEqual(r.alerts, []);
+  // MetaTFT sieht den Patch (Start am Abend des 12.11. = Sammeltag 12.11.): Freigabe ab dem Start-Tag
+  r = w(held('2026-11-13'), '2026-11-12T20:45:00.000Z', votes('ja', MT('18.7', '2026-11-12T20:41:35Z'), CD_OLD));
+  assert.equal(outcome(r, '18.7'), 'released');
+  assert.equal(get(r.starts, '18.7').from_day, '2026-11-12');
+  assert.equal(get(r.starts, '18.7').confirmed, true);
+  assert.ok(!('hold' in get(r.starts, '18.7')));
+  // MetaTFT mit B-Buchstaben zaehlt nicht als Start dieses Patches
+  r = w(held('2026-11-13'), '2026-11-12T20:45:00.000Z', votes('ja', MT('18.7', '2026-11-12T20:41:35Z', 'b'), CD_NEW));
+  assert.equal(outcome(r, '18.7'), 'watch-wait');
+  // nicht angehalten, 2× ja: bestaetigen aendert den Tag nicht — darf auch der Waechter
+  r = w(S18, '2026-11-11T19:00:00.000Z', votes('ja', MT('18.6'), '2026-11-10T00:50:00.000Z'));
+  assert.equal(outcome(r, '18.7'), 'confirmed');
+  assert.equal(get(r.starts, '18.7').from_day, '2026-11-11');
+});

@@ -601,6 +601,26 @@
       "persistent": false
     },
     {
+      "name": "metastats-patch-watch.service",
+      "kind": "service",
+      "description": "metastats TFT-Patch-Waechter (Riot-Notes, Riot-Versionsliste, Data Dragon, MetaTFT)",
+      "scripts": [
+        "scripts/tft-patch-watch.mjs"
+      ]
+    },
+    {
+      "name": "metastats-patch-watch.timer",
+      "kind": "timer",
+      "description": "metastats TFT-Patch-Waechter alle 5 Minuten",
+      "scripts": [],
+      "onCalendar": [
+        "*-*-* *:02/5:00 UTC"
+      ],
+      "interval": [],
+      "activates": "metastats-patch-watch.service",
+      "persistent": false
+    },
+    {
       "name": "metastats-pg-backup.service",
       "kind": "service",
       "description": "metastats taegliche Sicherung der Box-Datenbank (pg_dump auf das Volume)",
@@ -1136,6 +1156,13 @@
       ]
     },
     {
+      "timer": "metastats-patch-watch.timer",
+      "activates": "metastats-patch-watch.service",
+      "onCalendar": [
+        "*-*-* *:02/5:00 UTC"
+      ]
+    },
+    {
       "timer": "metastats-pg-backup.timer",
       "activates": "metastats-pg-backup.service",
       "onCalendar": [
@@ -1375,6 +1402,7 @@
       "scripts": [
         "scripts/relabel-tft-bpatch.mjs",
         "scripts/gh-dispatch-due.mjs",
+        "scripts/tft-patch-watch.mjs",
         "scripts/detect-tft-patch-schedule.mjs",
         "scripts/detect-tft-set.mjs",
         "scripts/detect-tft-bpatches.mjs",
@@ -2023,6 +2051,9 @@
     ".github/workflows/pro-teams-weekly.yml": [
       "pro-teams/datei-frische",
       "pro-teams/historientiefe"
+    ],
+    "metastats-patch-watch.service": [
+      "patch-watch/takt"
     ],
     "scripts/build-pro-teams-derivate.mjs": [
       "pro-teams/derivat-frische"

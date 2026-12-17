@@ -1,12 +1,12 @@
 {
   "set": 19,
   "source": "tactics.tools/info/augments",
-  "fetchedAt": "2026-12-16T23:32:34.231Z",
+  "fetchedAt": "2026-12-17T02:40:38.140Z",
   "counts": {
-    "silver": 96,
-    "gold": 142,
-    "prismatic": 119,
-    "pinned": 367
+    "silver": 99,
+    "gold": 148,
+    "prismatic": 122,
+    "pinned": 369
   },
   "tiers": {
     "DA_ThreeFourTime": 1,
@@ -111,6 +111,7 @@
     "DA_VerticalityI": 1,
     "DA_WorldTour": 1,
     "DA_YoungAndWildAndFree": 1,
+    "DA_19_HundredPercentChanceOfSlay": 2,
     "DA_AdvancedLoan": 2,
     "DA_AdvancedLoanPlus": 2,
     "DA_19_AimHigh": 2,
@@ -355,6 +356,7 @@
     "DA_StarOfTheShow": 3,
     "DA_DangerousDuetIII": 3,
     "DA_StrangeDuetIII": 3,
+    "DA_PandorasBox": 3,
     "DA_SweetTreats": 3,
     "DA_19_SwiftstrikerCirclet": 3,
     "DA_19_SwiftstrikerCrown": 3,

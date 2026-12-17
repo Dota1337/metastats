@@ -29,7 +29,7 @@ import { SENTENCE_CORRECTIONS, TEXT_CORRECTIONS, applyValueTable, binHash, corre
 import { AUGMENTS_RIOT, applyRiotAugments, augmentStatusFromNotes, carryRiotTexts, loadRiotAugments, riotAugmentPool, riotSetGate, setTagged } from './lib/tft-riot-augments.mjs';
 import { nameKey } from './lib/tft-riot-notes.mjs';
 import { fetchNotes } from './detect-tft-bpatches.mjs';
-import { applyAutofixUpdates, augmentThings, autofixCovers, autofixFromNotes, notesCatalog, printAutofix, printCovered, traitThings, withPublishDates } from './lib/tft-notes-autofix.mjs';
+import { applyAutofixUpdates, assertAutofixOk, augmentThings, autofixCovers, autofixFromNotes, notesCatalog, printAutofix, printCovered, traitThings, withPublishDates } from './lib/tft-notes-autofix.mjs';
 import { writeJsonIfChanged } from './lib/write-if-changed.mjs';
 import { isSourceDown } from './lib/source-down.mjs';
 import { cdragonHashToPath } from './lib/tft-image-paths.mjs';
@@ -967,9 +967,10 @@ async function main() {
     changes,
     publishByPatch: datedNotes.publishByPatch,
     set: active.number,
-    currentSet: setMeta.setNumber ?? setMeta.currentSet?.number,
+    currentSet: setMeta.currentSet?.number ?? setMeta.setNumber,
   });
   printAutofix(autofix);
+  assertAutofixOk(autofix);
   applyAutofixUpdates(autofix.updates, { traits, augments });
 
   // Zahlen nach Riots Notes, die die Textquelle noch nicht fuehrt (tft-value-corrections.mjs,

@@ -51,9 +51,22 @@ function changesOfSection(html, meta) {
   // Name je Listen-Tiefe. Riot setzt die Unterliste mal in das <li> des Namens,
   // mal als Geschwister dahinter — die Tiefe stimmt in beiden Faellen.
   const names = [];
-  const re = /<(\/?)(ul|li|h[1-6])\b[^>]*>/g;
+  const re = /<(\/?)(ul|li|p|h[1-6])\b[^>]*>/g;
   let depth = 0, m;
   while ((m = re.exec(html))) {
+    if (m[2] === 'p') {
+      // Ab Set 19 steht der Name auch als Absatz direkt vor seiner Liste
+      // („<p>Soul Awakening:</p><ul><li>True Damage Cap: 12% → 10%“). Nur ausserhalb von
+      // Listen und nur ein kurzer Name; jeder andere Absatz beendet den vorigen Namen.
+      if (m[1] || depth > 0) continue;
+      const rest = html.slice(re.lastIndex);
+      const end = rest.search(/<\/p>/i);
+      const text = plain(end < 0 ? rest : rest.slice(0, end)).replace(/\s*:\s*$/, '');
+      const lead = end >= 0 && /^\s*<ul\b/i.test(rest.slice(end + 4));
+      names.length = 0;
+      if (lead && text && !ARROW.test(text) && !text.includes(':') && !SENTENCE.test(text) && text.split(' ').length <= 6) names[0] = text;
+      continue;
+    }
     if (m[2] === 'ul') {
       depth = Math.max(0, depth + (m[1] ? -1 : 1));
       names.length = Math.min(names.length, depth + 1);
@@ -95,22 +108,29 @@ export function parseRiotChanges(body, patch = null) {
   // Zerlegen an den h2: jeder Abschnitt ist Mid-Patch oder Patch.
   for (const part of String(body).split(/(?=<h2[\s>])/)) {
     if (!part.includes('patch-midpatch-updates')) {
-      // Abschnitt mitgeben: „Blue Buff“ unter RADIANT ITEMS meint das Radiant-Item.
-      const section = plain(/^<h2[^>]*>([\s\S]*?)<\/h2>/.exec(part)?.[1] ?? '') || null;
-      main.push(...changesOfSection(part, { patch, mid: false, section }));
+      // Abschnitt mitgeben: „Blue Buff“ unter RADIANT ITEMS meint das Radiant-Item. Ab Set 19
+      // steht die Art oft erst in der Unterueberschrift („LARGE CHANGES · RADIANT ITEMS“,
+      // „SYSTEM CHANGES · Opening Encounters“) — sie gehoert mit dazu, wie in parseRiotStatus.
+      const title = plain(/^<h2[^>]*>([\s\S]*?)<\/h2>/.exec(part)?.[1] ?? '') || null;
+      for (const block of part.split(/(?=<h[34][\s>])/)) {
+        const sub = /^<h[34][^>]*>([\s\S]*?)<\/h[34]>/.exec(block);
+        const section = [title, sub ? plain(sub[1]) : null].filter(Boolean).join(' · ') || null;
+        main.push(...changesOfSection(block, { patch, mid: false, section }));
+      }
       continue;
     }
-    // Mid-Patch: je Datums-Ueberschrift ein Block, mal h3, mal h4.
+    // Mid-Patch: je Datums-Ueberschrift ein Block, mal h3, mal h4; darin die Art als
+    // Unterueberschrift („TRAITS“, „AUGMENTS“).
     let current = null;
     for (const block of part.split(/(?=<h[34][\s>])/)) {
       const h = /^<h[34][^>]*>([\s\S]*?)<\/h[34]>/.exec(block);
       const rank = h ? dayRank(plain(h[1])) : null;
-      if (rank != null) { current = { rank, html: '' }; mids.push(current); }
-      if (current) current.html += block;
+      if (rank != null) { current = { rank, blocks: [] }; mids.push(current); }
+      if (current) current.blocks.push({ section: rank == null && h ? plain(h[1]) || null : null, html: block });
     }
   }
   mids.sort((a, b) => a.rank - b.rank);
-  return [...main, ...mids.flatMap(b => changesOfSection(b.html, { patch, mid: true, rank: b.rank }))];
+  return [...main, ...mids.flatMap(b => b.blocks.flatMap(x => changesOfSection(x.html, { patch, mid: true, rank: b.rank, ...(x.section ? { section: x.section } : {}) })))];
 }
 
 // ---------------------------------------------------------------- Seitenbloecke

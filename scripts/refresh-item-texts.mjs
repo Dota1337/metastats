@@ -28,7 +28,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { loadCurrentSet } from './lib/current-set.mjs';
 import { TEXT_CORRECTIONS, correctItemText, livePatchOf, loadSetChanges, patchesUpTo, textCorrectionNote } from './lib/tft-value-corrections.mjs';
-import { applyAutofixUpdates, autofixCovers, autofixFromNotes, itemThings, notesCatalog, printAutofix, printCovered, withPublishDates } from './lib/tft-notes-autofix.mjs';
+import { applyAutofixUpdates, assertAutofixOk, autofixCovers, autofixFromNotes, itemThings, notesCatalog, printAutofix, printCovered, withPublishDates } from './lib/tft-notes-autofix.mjs';
 import { fetchNotes } from './detect-tft-bpatches.mjs';
 import { writeJsonIfChanged } from './lib/write-if-changed.mjs';
 
@@ -142,9 +142,10 @@ async function main() {
     changes,
     publishByPatch: dated.publishByPatch,
     set,
-    currentSet: meta.setNumber ?? meta.currentSet?.number,
+    currentSet: meta.currentSet?.number ?? meta.setNumber,
   });
   printAutofix(autofix);
+  assertAutofixOk(autofix);
   applyAutofixUpdates(autofix.updates, { textItems: items });
   let fixed = 0;
   let covered = 0;

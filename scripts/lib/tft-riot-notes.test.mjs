@@ -145,3 +145,21 @@ test('Mid-Patch-Zahlen tragen die Reihenfolge ebenfalls', () => {
   assert.equal(c.rank, 1118);
   assert.equal(c.mid, true);
 });
+
+test('Set-19-Format: Unterueberschrift gehoert zum Abschnitt, Name als Absatz vor der Liste', () => {
+  const body = '<h2>LARGE CHANGES</h2><h4>AUGMENTS</h4><p>Soul Awakening:&nbsp;</p><ul><li>Max Stack True Damage: 12% → 10%</li></ul>'
+    + '<p>The following augments now list the name of the champion granted by its effect:</p><ul><li>Bonus: 1 → 2</li></ul>'
+    + '<h4>RADIANT ITEMS</h4><p>Radiant Blue Buff</p><ul><li>Mana Regen: 10 → 12</li></ul>'
+    + '<h2>SYSTEM CHANGES</h2><h4>Opening Encounters</h4><ul><li>Superstar<ul><li>Rounds to grant champions: 2 → 3</li></ul></li></ul>'
+    + '<h2 id="patch-midpatch-updates">MID-PATCH UPDATES</h2><h4>DECEMBER 8TH</h4><h4>TRAITS</h4><ul><li>Illbeats<ul><li>Bonus: 65% → 50%</li></ul></li></ul>';
+  const c = parseRiotChanges(body, '19.1');
+  assert.deepEqual(c.map(x => [x.section, x.entity, x.label]), [
+    ['LARGE CHANGES · AUGMENTS', 'Soul Awakening', 'Max Stack True Damage'],
+    ['LARGE CHANGES · AUGMENTS', null, 'Bonus'],          // Satz ist kein Name
+    ['LARGE CHANGES · RADIANT ITEMS', 'Radiant Blue Buff', 'Mana Regen'],
+    ['SYSTEM CHANGES · Opening Encounters', 'Superstar', 'Rounds to grant champions'],
+    ['TRAITS', 'Illbeats', 'Bonus'],
+  ]);
+  assert.equal(c[4].mid, true);
+  assert.equal(c[4].rank, 1108);
+});

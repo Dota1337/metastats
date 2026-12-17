@@ -5,7 +5,7 @@ import { gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
-  AUTOFIX_MAX, AUTOFIX_LANGS, applyAutofixUpdates, augmentThings, autofixFromNotes, chronological, itemThings,
+  AUTOFIX_MAX, AUTOFIX_LANGS, applyAutofixUpdates, assertAutofixOk, augmentThings, autofixFromNotes, chronological, itemThings,
   midDay, notesCatalog, parseSide, resolveLine, traitThings, unitThings, withPublishDates,
 } from './tft-notes-autofix.mjs';
 import { loadSetNotes, numberPattern } from './tft-value-corrections.mjs';
@@ -336,19 +336,69 @@ test('Skripte: Reihen-Regel → automatische Regel → Handtabelle, Notschalter 
   for (const s of [unit, item, assets]) assert.ok(s.includes('TFT_NOTES_AUTOFIX'), 'Notschalter im Skript genannt');
 });
 
-test('autofixCovers: „already“ der Handtabelle nur still, wenn die Automatik dieselbe Sache geaendert hat', async () => {
+test('autofixCovers: „already“ der Handtabelle nur still, wenn die Automatik denselben Wert gesetzt hat', async () => {
   const { autofixCovers } = await import('./tft-notes-autofix.mjs');
   const updates = new Map([
-    ['unit|TFT19_Ekko', { fields: { desc: { en: 'x' } } }],
-    ['unit|TFT19_DrMundo', { stats: { armor: 65 } }],
-    ['item|TFT_Item_AdaptiveHelm', { fields: { desc: { en: 'y' } } }],
+    ['unit|TFT19_Ekko', { fields: { desc: { en: 'x' } }, edits: [{ kind: 'unit', id: 'TFT19_Ekko', from: '30%', to: '35%' }] }],
+    ['unit|TFT19_DrMundo', { stats: { armor: 65 }, edits: [{ kind: 'stat', id: 'TFT19_DrMundo', key: 'armor', from: 60, to: 65 }] }],
+    ['item|TFT_Item_AdaptiveHelm', { fields: { desc: { en: 'y' } }, edits: [{ kind: 'item', id: 'TFT_Item_AdaptiveHelm', from: '80', to: '85' }] }],
   ]);
-  assert.equal(autofixCovers(updates, { kind: 'unit', id: 'TFT19_Ekko' }), true);
-  assert.equal(autofixCovers(updates, { kind: 'stat', id: 'TFT19_DrMundo' }), true);
-  assert.equal(autofixCovers(updates, { kind: 'stat', id: 'TFT19_Ekko' }), false);   // Text geaendert, nicht Grundwert
-  assert.equal(autofixCovers(updates, { kind: 'unit', id: 'TFT19_DrMundo' }), false); // Grundwert, nicht Text
-  assert.equal(autofixCovers(updates, { kind: 'item', id: 'TFT_Item_AdaptiveHelm' }), true);
-  assert.equal(autofixCovers(updates, { kind: 'augment', id: 'TFT_Item_AdaptiveHelm' }), false);
-  assert.equal(autofixCovers(new Map(), { kind: 'unit', id: 'TFT19_Ekko' }), false);
-  assert.equal(autofixCovers(undefined, { kind: 'unit', id: 'TFT19_Ekko' }), false);
+  assert.equal(autofixCovers(updates, { kind: 'unit', id: 'TFT19_Ekko', from: '30%', to: '35%' }), true);
+  assert.equal(autofixCovers(updates, { kind: 'unit', id: 'TFT19_Ekko', from: '20%', to: '25%' }), false);  // andere Zahl derselben Unit
+  assert.equal(autofixCovers(updates, { kind: 'stat', id: 'TFT19_DrMundo', key: 'armor', from: 60, to: 65 }), true);
+  assert.equal(autofixCovers(updates, { kind: 'stat', id: 'TFT19_DrMundo', key: 'mr', from: 60, to: 65 }), false); // anderer Grundwert
+  assert.equal(autofixCovers(updates, { kind: 'stat', id: 'TFT19_Ekko', key: 'armor', to: 35 }), false);   // Text geaendert, nicht Grundwert
+  assert.equal(autofixCovers(updates, { kind: 'unit', id: 'TFT19_DrMundo', to: '65' }), false);            // Grundwert, nicht Text
+  assert.equal(autofixCovers(updates, { kind: 'item', id: 'TFT_Item_AdaptiveHelm', to: '85' }), true);
+  assert.equal(autofixCovers(updates, { kind: 'augment', id: 'TFT_Item_AdaptiveHelm', to: '85' }), false);
+  assert.equal(autofixCovers(new Map(), { kind: 'unit', id: 'TFT19_Ekko', to: '35%' }), false);
+  assert.equal(autofixCovers(undefined, { kind: 'unit', id: 'TFT19_Ekko', to: '35%' }), false);
+});
+
+test('G: Art des Abschnitts — Encounter und System nie, Abschnitt mit Art nur diese Art', () => {
+  const trait = thing('trait', 'T_S', 'Superstar', 'Every 2 rounds, gain a fan.');
+  const enc = fix([trait], [line('Superstar', 'Rounds to grant champions', '2', '3', { section: 'SYSTEM CHANGES · Opening Encounters' })]);
+  assert.equal(enc.updates.size, 0);
+  assert.equal(enc.skipped[0].reason, 'Abschnitt ohne Sachen des Sets');
+  // Item unter TRAITS (Riot 19.1 Mid „TRAITS · Ionic Spark“): nicht das Item
+  const item = thing('item', 'I_IS', 'Ionic Spark', 'Gain 22% AD.');
+  const wrong = fix([item], [line('Ionic Spark', '5-Piece AD/AP', '22%', '25%', { section: 'TRAITS' })]);
+  assert.equal(wrong.updates.size, 0);
+  assert.equal(wrong.skipped[0].reason, 'Art passt nicht zum Abschnitt');
+  // gleiche Zeile unter ITEMS: wie gehabt
+  const right = fix([item], [line('Ionic Spark', 'AD', '22%', '25%', { section: 'LARGE CHANGES · ITEMS' })]);
+  assert.equal(textOf(right, 'item|I_IS'), 'Gain 25% AD.');
+  // Radiant als Unterueberschrift (Set-19-Format): nie das Grund-Item
+  const base = thing('item', 'I_BB', 'Blue Buff', 'Gain 10 Mana.');
+  const rad = thing('item', 'I_BB_R', 'Radiant Blue Buff', 'Gain 10 Mana.');
+  const r = fix([base, rad], [line('Blue Buff', 'Mana', '10', '20', { section: 'LARGE CHANGES · RADIANT ITEMS' })]);
+  assert.equal(textOf(r, 'item|I_BB'), undefined);
+  assert.equal(textOf(r, 'item|I_BB_R'), 'Gain 20 Mana.');
+});
+
+test('H: Kette nur bei gleicher Art der Zahl; F: „1.5k“ ist keine Zahl', () => {
+  const t = [thing('unit', 'U_A', 'Annie', 'Deal 10 damage. Gain 12% crit.')];
+  const mixed = fix(t, [
+    line('Annie', 'Damage', '10', '12'),
+    line('Annie', 'Crit Chance', '12%', '15%', { mid: true, rank: 1218 }),
+  ]);
+  // keine Kette 10 → 12 → 15 (vorher: „Deal 15 damage“); beide teilen die 12 → nichts, der Melder meldet
+  assert.equal(textOf(mixed, 'unit|U_A'), undefined);
+  assert.ok(mixed.skipped.every(x => x.reason === 'teilt Werte mit anderer Zeile'));
+  assert.equal(parseSide('1.5k'), null);
+  assert.deepEqual(parseSide('4s').nums, [4]);
+});
+
+test('K: Obergrenze zaehlt nur den juengsten Patch; assertAutofixOk bricht bei Ueberschreitung ab', () => {
+  const many = n => Array.from({ length: n }, (_, i) => thing('unit', `U_${i}`, `Unit${'abcdefghijklmnopqrstuvwxyz'[i % 26]}${'abcdefghijklmnopqrstuvwxyz'[Math.floor(i / 26)]}`, 'Rewind 30% of damage.'));
+  const old = many(AUTOFIX_MAX + 5);
+  const fresh = thing('unit', 'U_new', 'Newunit', 'Rewind 30% of damage.');
+  const ls = [...old.map(x => line(x.name, 'Rewind', '30%', '35%', { patch: '19.1' })), line('Newunit', 'Rewind', '30%', '35%')];
+  const r = fix([...old, fresh], ls);
+  assert.equal(r.status, 'ok');
+  assert.equal(r.edits.length, AUTOFIX_MAX + 6);
+  assert.doesNotThrow(() => assertAutofixOk(r));
+  const cap = fix(old, old.map(x => line(x.name, 'Rewind', '30%', '35%')));
+  assert.equal(cap.status, 'cap');
+  assert.throws(() => assertAutofixOk(cap), /nichts geschrieben/);
 });

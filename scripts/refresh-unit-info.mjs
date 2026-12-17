@@ -41,7 +41,7 @@ import { extractAssigned } from './refresh-item-texts.mjs';
 import { fetchNotes } from './detect-tft-bpatches.mjs';
 import { TEXT_CORRECTIONS, correctLangTexts, correctStat, livePatchOf, loadSetChanges, patchesUpTo, replaySeries, textCorrectionNote } from './lib/tft-value-corrections.mjs';
 import { overlayNumbers, releasePatch, unitSeries } from './lib/tft-unit-numbers.mjs';
-import { applyAutofixUpdates, autofixCovers, autofixFromNotes, notesCatalog, printAutofix, printCovered, unitThings, withPublishDates } from './lib/tft-notes-autofix.mjs';
+import { applyAutofixUpdates, assertAutofixOk, autofixCovers, autofixFromNotes, notesCatalog, printAutofix, printCovered, unitThings, withPublishDates } from './lib/tft-notes-autofix.mjs';
 import { writeJsonIfChanged } from './lib/write-if-changed.mjs';
 import { readAssigned } from './lib/tft-metatft-source.mjs';
 
@@ -276,9 +276,10 @@ async function main() {
     changes,
     publishByPatch: dated.publishByPatch,
     set,
-    currentSet: meta.setNumber ?? meta.currentSet?.number,
+    currentSet: meta.currentSet?.number ?? meta.setNumber,
   });
   printAutofix(autofix);
+  assertAutofixOk(autofix);
   applyAutofixUpdates(autofix.updates, { units });
   // Grundwerte von Hand (TEXT_CORRECTIONS kind stat), vor dem Angriffsschaden je Stern,
   // der auf stats.damage aufsetzt.

@@ -20,6 +20,8 @@
 //    Einheitenwort; „8,000“ ist 8000; „15 + 30% AP“, zweiter Pfeil, „50% max HP“ → nichts.
 //  G Etikett-Rueckfall nur ohne Namen darueber. Radiant wie im Melder, nie aufs
 //    Grund-Item. Item und Augment gleichen Namens ohne passenden Abschnitt → nichts.
+//    Nennt der Abschnitt eine Art, nur Sachen dieser Art; Encounter, Double Up, PvE,
+//    System → nichts.
 //  H Zeilen in zeitlicher Folge (Haupt vor Mid, Mid nach Datum mit Jahr). Eine Kette
 //    alt → neu → neuer gilt nur von der Stelle an, auf der der Text steht; Ketten, die
 //    sich Werte teilen, sind mehrdeutig.
@@ -27,13 +29,18 @@
 //    Schreibweise des Textes.
 //  J Nur das laufende Set (public/tft-set.json).
 //  K Notschalter TFT_NOTES_AUTOFIX=0. Jede Aenderung eine Log-Zeile mit Riots Zeile. Mehr
-//    als AUTOFIX_MAX in einem Lauf → keine, WARN.
+//    als AUTOFIX_MAX aus dem juengsten Patch → keine, WARN, und das Skript bricht ab
+//    (assertAutofixOk), die alte Datei bleibt.
 //
 // Reihenfolge je Sache in den Skripten: Reihen-Regel (replaySeries) → diese Regel →
 // Handtabelle TEXT_CORRECTIONS (meldet dann „already“).
 
+import { kindOfCategory } from './tft-patch-note-links.mjs';
 import { nameKey } from './tft-riot-notes.mjs';
 import { numberPattern } from './tft-value-corrections.mjs';
+
+// Abschnitte ohne Units, Synergien, Items oder Augments des Sets (Riots Ueberschriften).
+const NO_THINGS_SECTION = /\b(SYSTEM CHANGES|ENCOUNTERS?|DOUBLE UP|PVE|CAROUSELS?|TRAINING DUMMY|COSMETICS?)\b/i;
 
 // Notschalter: TFT_NOTES_AUTOFIX=0 (Einzelzahlen wieder nur ueber die Handtabelle).
 export const NOTES_AUTOFIX = process.env.TFT_NOTES_AUTOFIX !== '0';
@@ -75,7 +82,8 @@ export const RIOT_TYPOS = Object.freeze({ vladmir: 'vladimir', '1000cuts': 'deat
 
 // Eine Zahl: Tausender „8,000“ oder Dezimalpunkt „4.5“. „2,5“ (kein Tausender) faellt durch.
 const NUM = String.raw`(?:\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(?![\d,]|\.\d)`;
-const SIDE = new RegExp(String.raw`^\s*(-?)\+?(${NUM}(?:\s*/\s*${NUM})*)\s*(%?)\s*(?:[A-Za-z]+)?\.?\s*$`);
+// Einheitenwort erlaubt, aber kein Tausender-Kuerzel: „1.5k“ ist nicht 1,5.
+const SIDE = new RegExp(String.raw`^\s*(-?)\+?(${NUM}(?:\s*/\s*${NUM})*)\s*(%?)\s*(?:(?![kKmM]\b)[A-Za-z]+)?\.?\s*$`);
 
 /**
  * Eine Seite einer Riot-Zeile: genau eine Zahl oder Reihe, hoechstens ein Einheitenwort
@@ -160,6 +168,9 @@ const thingKey = t => `${t.kind}|${t.id}`;
 export function resolveLine(c, catalog) {
   const raw = nameKey(c.entity);
   const entity = RIOT_TYPOS[raw] ?? raw;
+  // G: Abschnitte ohne Sachen des Sets — gleichnamige Encounter, Double Up, PvE, Karussell
+  // („SYSTEM CHANGES · Opening Encounters · Superstar“ ist nicht der Trait Superstar).
+  if (NO_THINGS_SECTION.test(String(c.section ?? ''))) return { reason: 'Abschnitt ohne Sachen des Sets' };
   let cands = entity ? (catalog.byKey.get(entity) ?? []) : [];
   let via = 'name';
   if (!cands.length) {
@@ -179,6 +190,13 @@ export function resolveLine(c, catalog) {
     const p = paren.replace(/[^a-z0-9]/gi, '').toLowerCase();
     const hit = p ? cands.filter(t => t.id.toLowerCase().replace(/_/g, '').includes(p)) : [];
     if (hit.length === 1) cands = hit;
+  }
+  // G: Nennt der Abschnitt eine Art (TRAITS, CHAMPIONS, AUGMENTS, ITEMS …), nur Sachen dieser
+  // Art — dieselbe Regel wie bei den Links der Patch-Seiten (kindOfCategory).
+  const kind = kindOfCategory(c.section);
+  if (kind) {
+    cands = cands.filter(t => t.kind === kind);
+    if (!cands.length) return { reason: 'Art passt nicht zum Abschnitt' };
   }
   // G: Radiant wie im Melder — eigener Abschnitt oder „Radiant …“ im Etikett; nie das Grund-Item.
   if (/^radiant\b/i.test(c.label ?? '') || /radiant/i.test(c.section ?? '')) {
@@ -279,7 +297,9 @@ function planTexts(thing, entries, decDefaults) {
   // H: Ketten — spaeterer Block, alter Wert = neuer Wert des Vorgaengers.
   const chains = [];
   for (const e of lines) {
-    const hits = chains.filter(ch => ch.links.at(-1).block < e.block && sameNums(ch.links.at(-1).new.nums, e.old.nums));
+    // Nur gleiche Zahl UND gleiche Art (Prozent oder nicht): „Damage 10 → 12“ und spaeter
+    // „Crit Chance 12% → 15%“ sind keine Kette.
+    const hits = chains.filter(ch => ch.links.at(-1).block < e.block && ch.links.at(-1).new.pct === e.old.pct && sameNums(ch.links.at(-1).new.nums, e.old.nums));
     if (hits.length === 1) { hits[0].links.push(e); continue; }
     const ch = { links: [e], conflict: hits.length > 1 ? 'Kette verzweigt' : null };
     for (const h of hits) h.conflict = 'Kette verzweigt';
@@ -409,7 +429,12 @@ export function autofixFromNotes({ catalog, things = [], changes = [], publishBy
   const textLines = new Map();
   const statLines = new Map();
   const skipped = [];
-  for (const { c, block } of chronological(changes, publishByPatch)) {
+  const chron = chronological(changes, publishByPatch);
+  // Juengster Patch der Seiten (Hauptteil + Mid-Patches): nur seine Aenderungen zaehlen fuer
+  // AUTOFIX_MAX. Die aelteren kommen jeden Lauf wieder (die Textquelle zieht nicht nach) und
+  // sind schon durch, als sie die juengsten waren — sonst wuerde die Grenze mit dem Set wachsen.
+  const newest = chron.at(-1)?.c.patch ?? null;
+  for (const { c, block } of chron) {
     const r = resolveLine(c, catalog);
     if (!r.thing) { skipped.push({ line: riotLine(c), reason: r.reason }); continue; }
     const thing = owned.get(thingKey(r.thing));
@@ -444,21 +469,24 @@ export function autofixFromNotes({ catalog, things = [], changes = [], publishBy
     skipped.push(...r.skipped);
     if (!r.edits.length) continue;
     edits.push(...r.edits);
-    updates.set(key, { ...(updates.get(key) ?? {}), fields: r.fields });
+    updates.set(key, { ...(updates.get(key) ?? {}), fields: r.fields, edits: [...(updates.get(key)?.edits ?? []), ...r.edits] });
   }
   for (const [key, entries] of statLines) {
     const thing = owned.get(key);
     const r = planStats(thing, entries);
     if (!r.edits.length) continue;
     edits.push(...r.edits);
-    updates.set(key, { ...(updates.get(key) ?? {}), stats: r.stats });
+    updates.set(key, { ...(updates.get(key) ?? {}), stats: r.stats, edits: [...(updates.get(key)?.edits ?? []), ...r.edits] });
   }
 
   const describe = e => `${e.id} ${e.kind === 'stat' ? `stats.${e.key}` : e.field ?? 'desc'} ${e.from} → ${e.to} (${e.lines.map(riotLine).join(' ; ')})`;
-  if (edits.length > max) {
+  const fresh = edits.filter(e => e.lines.some(c => c.patch === newest));
+  if (fresh.length > max) {
+    // Die Skripte brechen dann ab (assertAutofixOk): die alte Datei mit den Korrekturen der
+    // frueheren Laeufe bleibt stehen, statt ohne alle Korrekturen neu geschrieben zu werden.
     return {
       status: 'cap', edits, updates: new Map(), skipped,
-      log: [`WARN autofix: ${edits.length} automatische Aenderungen (> ${max}) — keine angewandt, bitte pruefen`, ...edits.slice(0, 10).map(e => `WARN autofix (nicht angewandt): ${describe(e)}`)],
+      log: [`WARN autofix: ${fresh.length} automatische Aenderungen aus Patch ${newest} (> ${max}) — keine angewandt, bitte pruefen`, ...fresh.slice(0, 10).map(e => `WARN autofix (nicht angewandt): ${describe(e)}`)],
     };
   }
   const log = edits.map(e => `autofix: ${describe(e)}`);
@@ -543,7 +571,16 @@ export function applyAutofixUpdates(updates, { units, textItems, traits, augment
 export function autofixCovers(updates, entry) {
   const upd = updates?.get?.(`${entry?.kind === 'stat' ? 'unit' : entry?.kind}|${entry?.id}`);
   if (!upd) return false;
-  return entry.kind === 'stat' ? Boolean(upd.stats && Object.keys(upd.stats).length) : Boolean(upd.fields && Object.keys(upd.fields).length);
+  // Derselbe Zielwert: Grundwert gleicher Schluessel, Text gleiche Zahl (ohne Leerzeichen).
+  const same = v => String(v ?? '').replace(/\s+/g, '');
+  return (upd.edits ?? []).some(e => (entry.kind === 'stat'
+    ? e.kind === 'stat' && e.key === entry.key && e.to === entry.to
+    : e.kind !== 'stat' && same(e.to) === same(entry.to)));
+}
+
+/** Zu viele Aenderungen auf einmal: abbrechen, damit die alte Datei stehen bleibt. */
+export function assertAutofixOk(result) {
+  if (result?.status === 'cap') throw new Error('autofix: zu viele automatische Aenderungen auf einmal (siehe WARN oben) — nichts geschrieben, die alte Datei bleibt');
 }
 
 /** Eine Zeile statt einer WARN je Eintrag, den die Automatik schon erledigt hat. */

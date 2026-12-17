@@ -27,7 +27,9 @@
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { loadCurrentSet } from './lib/current-set.mjs';
-import { TEXT_CORRECTIONS, correctItemText, livePatchOf, textCorrectionNote } from './lib/tft-value-corrections.mjs';
+import { TEXT_CORRECTIONS, correctItemText, livePatchOf, loadSetChanges, patchesUpTo, textCorrectionNote } from './lib/tft-value-corrections.mjs';
+import { applyAutofixUpdates, autofixCovers, autofixFromNotes, itemThings, notesCatalog, printAutofix, printCovered, withPublishDates } from './lib/tft-notes-autofix.mjs';
+import { fetchNotes } from './detect-tft-bpatches.mjs';
 import { writeJsonIfChanged } from './lib/write-if-changed.mjs';
 
 const LANGS = ['en', 'de', 'ko', 'zh', 'es', 'fr'];
@@ -126,18 +128,36 @@ async function main() {
     throw new Error(`Nur ${counts.en} englische Texte (< ${MIN_TEXTS}). Format bei tactics.tools geaendert?`);
   }
 
-  // Werte aus Riots Notes, die tactics.tools nicht fuehrt (tft-value-corrections.mjs).
+  // Werte aus Riots Notes, die tactics.tools nicht fuehrt: erst automatisch, nur wenn
+  // eindeutig (tft-notes-autofix.mjs, Notschalter TFT_NOTES_AUTOFIX=0), dann die Tabelle von
+  // Hand (tft-value-corrections.mjs). Riots Seite nicht erreichbar: Abbruch, die alte Datei
+  // bleibt — sonst kaemen still die alten Zahlen zurueck.
   const meta = JSON.parse(readFileSync('public/tft-set.json', 'utf8'));
   const livePatch = livePatchOf(meta, new Date().toISOString().slice(0, 10));
+  const dated = withPublishDates(fetchNotes);
+  const changes = await loadSetChanges(patchesUpTo(meta, livePatch), dated.fetchNotes);
+  const autofix = autofixFromNotes({
+    catalog: notesCatalog({ champions: bundle.champions, traits: bundle.traits, items: bundle.items, activeItems: active, augments: bundle.augments, activeAugments: bundle.active?.augments ?? [] }),
+    things: itemThings(items, bundle.items, active),
+    changes,
+    publishByPatch: dated.publishByPatch,
+    set,
+    currentSet: meta.setNumber ?? meta.currentSet?.number,
+  });
+  printAutofix(autofix);
+  applyAutofixUpdates(autofix.updates, { textItems: items });
   let fixed = 0;
+  let covered = 0;
   for (const entry of TEXT_CORRECTIONS.filter(e => e.kind === 'item')) {
     if (!items[entry.id]) { console.warn(`       WARN Tabelle: ${textCorrectionNote(entry, 'no-entry')}`); continue; }
     const r = correctItemText(items[entry.id].i18n, entry, livePatch);
     items[entry.id].i18n = r.i18n;
     if (r.status === 'applied') fixed++;
+    else if (r.status === 'already' && autofixCovers(autofix.updates, entry)) covered++;
     else console.warn(`       WARN Tabelle: ${textCorrectionNote(entry, r.status, r.lang)}`);
   }
   console.log(`       Patch ${livePatch}: ${fixed} Item-Zahlen nach Riots Notes`);
+  printCovered(covered);
 
   const out = `public/tft-item-texts-${set}.json`;
   console.log(`[3/3] ${out} schreiben`);

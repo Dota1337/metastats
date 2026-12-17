@@ -31,6 +31,8 @@
  *    wieder voraus ist, wenn der naechste Lauf kommt (tft-unit-numbers.mjs).
  * 2. Riots Notes in zeitlicher Folge, damit auch Mid-Patch-Werte stimmen, die MetaTFT
  *    nicht hat (tft-value-corrections.mjs).
+ * 3. Einzelne Zahlen und Grundwerte aus Riots Notes automatisch, nur wenn eindeutig
+ *    (tft-notes-autofix.mjs, Notschalter TFT_NOTES_AUTOFIX=0), danach die Tabelle von Hand.
  * Riots Seite nicht erreichbar: Abbruch, die alte Datei bleibt.
  */
 import { readFileSync, existsSync } from 'node:fs';
@@ -39,6 +41,7 @@ import { extractAssigned } from './refresh-item-texts.mjs';
 import { fetchNotes } from './detect-tft-bpatches.mjs';
 import { TEXT_CORRECTIONS, correctLangTexts, correctStat, livePatchOf, loadSetChanges, patchesUpTo, replaySeries, textCorrectionNote } from './lib/tft-value-corrections.mjs';
 import { overlayNumbers, releasePatch, unitSeries } from './lib/tft-unit-numbers.mjs';
+import { applyAutofixUpdates, autofixCovers, autofixFromNotes, notesCatalog, printAutofix, printCovered, unitThings, withPublishDates } from './lib/tft-notes-autofix.mjs';
 import { writeJsonIfChanged } from './lib/write-if-changed.mjs';
 import { readAssigned } from './lib/tft-metatft-source.mjs';
 
@@ -245,19 +248,62 @@ async function main() {
   }
   for (const u of Object.values(units)) u.forms?.sort((a, b) => units[a].form.en.localeCompare(units[b].form.en));
 
-  // Grundwerte nach Riots Notes (tft-value-corrections.mjs, TEXT_CORRECTIONS kind stat),
-  // vor dem Angriffsschaden je Stern, der auf stats.damage aufsetzt.
-  const statPatch = livePatchOf(JSON.parse(readFileSync('public/tft-set.json', 'utf8')), new Date().toISOString().slice(0, 10));
+  console.log('[3.2/4] Zahlen auf den Patch-Stand bringen');
+  const meta = JSON.parse(readFileSync('public/tft-set.json', 'utf8'));
+  const livePatch = livePatchOf(meta, new Date().toISOString().slice(0, 10));
+  const numbers = await loadUnitNumbers(set, livePatch, champs);
+  const dated = withPublishDates(fetchNotes);
+  const changes = await loadSetChanges(patchesUpTo(meta, livePatch), dated.fetchNotes);
+  let overlaid = 0, replayed = 0;
+  for (const [id, u] of Object.entries(units)) {
+    if (numbers?.units?.[id]) {
+      const r = overlayNumbers(u.ability.desc, numbers.units[id]);
+      u.ability.desc = r.text;
+      overlaid += r.replaced.length;
+    }
+    // Form „Lux (Coven)“ heisst in den Notes „Lux“.
+    const r = replaySeries(u.ability.desc, String(champs[id]?.name ?? '').replace(/\s*\(.*\)$/, ''), changes);
+    u.ability.desc = r.text;
+    replayed += r.applied.length;
+  }
+  console.log(`       Patch ${livePatch}: MetaTFT-Stand ${numbers?.patch ?? '-'}, ${overlaid} Reihen aus MetaTFT, ${replayed} aus Riots Notes`);
+  // Einzelne Zahlen und Grundwerte automatisch nach Riots Notes, nur wenn eindeutig
+  // (tft-notes-autofix.mjs, Notschalter TFT_NOTES_AUTOFIX=0). Nach den Reihen oben, vor den
+  // Tabellen von Hand, die fuer schon Uebernommenes dann „already“ melden.
+  const autofix = autofixFromNotes({
+    catalog: notesCatalog({ champions: champs, unitIds: Object.keys(units), traits: bundle.traits, items: bundle.items, activeItems: bundle.active?.items ?? [], augments: bundle.augments, activeAugments: bundle.active?.augments ?? [] }),
+    things: unitThings(units, champs),
+    changes,
+    publishByPatch: dated.publishByPatch,
+    set,
+    currentSet: meta.setNumber ?? meta.currentSet?.number,
+  });
+  printAutofix(autofix);
+  applyAutofixUpdates(autofix.updates, { units });
+  // Grundwerte von Hand (TEXT_CORRECTIONS kind stat), vor dem Angriffsschaden je Stern,
+  // der auf stats.damage aufsetzt.
   let statFixed = 0;
+  let covered = 0;
   for (const entry of TEXT_CORRECTIONS.filter(e => e.kind === 'stat')) {
     const u = units[entry.id];
     if (!u) { console.warn(`       WARN Tabelle: ${textCorrectionNote(entry, 'no-entry')}`); continue; }
-    const r = correctStat(u.stats, entry, statPatch);
-    if (r.status === 'applied') { u.stats = r.stats; statFixed++; } else console.warn(`       WARN Tabelle: ${textCorrectionNote(entry, r.status)}`);
+    const r = correctStat(u.stats, entry, livePatch);
+    if (r.status === 'applied') { u.stats = r.stats; statFixed++; } else if (r.status === 'already' && autofixCovers(autofix.updates, entry)) covered++; else console.warn(`       WARN Tabelle: ${textCorrectionNote(entry, r.status)}`);
   }
-  console.log(`       Patch ${statPatch}: ${statFixed} Grundwerte nach Riots Notes`);
+  console.log(`       ${statFixed} Grundwerte nach Riots Notes (Tabelle)`);
+  // Einzelne Zahlen und 3-Sterne-Werte von Hand (TEXT_CORRECTIONS kind unit), nach den
+  // Reihen und der Automatik oben: deren Ergebnis ist der Ausgangstext der Tabelle.
+  let textFixed = 0;
+  for (const entry of TEXT_CORRECTIONS.filter(x => x.kind === 'unit')) {
+    const u = units[entry.id];
+    if (!u) { console.warn(`       WARN Tabelle: ${textCorrectionNote(entry, 'no-entry')}`); continue; }
+    const r = correctLangTexts(u.ability.desc, entry, livePatch);
+    if (r.status === 'applied') { u.ability.desc = r.byLang; textFixed++; } else if (r.status === 'already' && autofixCovers(autofix.updates, entry)) covered++; else console.warn(`       WARN Tabelle: ${textCorrectionNote(entry, r.status, r.lang)}`);
+  }
+  console.log(`       ${textFixed} Faehigkeits-Zahlen nach Riots Notes (Tabelle)`);
+  printCovered(covered);
 
-  console.log('[3.2/4] Rollen, Ressource und Angriffsschaden je Stern (MetaTFT)');
+  console.log('[3.5/4] Rollen, Ressource und Angriffsschaden je Stern (MetaTFT)');
   const mt = await loadMetatftUnits(set);
   const roles = {};
   if (mt) {
@@ -288,35 +334,6 @@ async function main() {
     }
     console.log(`       ${withRole} Units mit Rolle (${Object.keys(roles).length} Rollen), ${withCurve} mit Angriffsschaden je Stern`);
   }
-
-  console.log('[3.5/4] Zahlen auf den Patch-Stand bringen');
-  const meta = JSON.parse(readFileSync('public/tft-set.json', 'utf8'));
-  const livePatch = livePatchOf(meta, new Date().toISOString().slice(0, 10));
-  const numbers = await loadUnitNumbers(set, livePatch, champs);
-  const changes = await loadSetChanges(patchesUpTo(meta, livePatch), fetchNotes);
-  let overlaid = 0, replayed = 0;
-  for (const [id, u] of Object.entries(units)) {
-    if (numbers?.units?.[id]) {
-      const r = overlayNumbers(u.ability.desc, numbers.units[id]);
-      u.ability.desc = r.text;
-      overlaid += r.replaced.length;
-    }
-    // Form „Lux (Coven)“ heisst in den Notes „Lux“.
-    const r = replaySeries(u.ability.desc, String(champs[id]?.name ?? '').replace(/\s*\(.*\)$/, ''), changes);
-    u.ability.desc = r.text;
-    replayed += r.applied.length;
-  }
-  console.log(`       Patch ${livePatch}: MetaTFT-Stand ${numbers?.patch ?? '-'}, ${overlaid} Reihen aus MetaTFT, ${replayed} aus Riots Notes`);
-  // Einzelne Zahlen und 3-Sterne-Werte von Hand (TEXT_CORRECTIONS kind unit), nach den
-  // Reihen oben: deren Ergebnis ist der Ausgangstext der Tabelle.
-  let textFixed = 0;
-  for (const entry of TEXT_CORRECTIONS.filter(x => x.kind === 'unit')) {
-    const u = units[entry.id];
-    if (!u) { console.warn(`       WARN Tabelle: ${textCorrectionNote(entry, 'no-entry')}`); continue; }
-    const r = correctLangTexts(u.ability.desc, entry, livePatch);
-    if (r.status === 'applied') { u.ability.desc = r.byLang; textFixed++; } else console.warn(`       WARN Tabelle: ${textCorrectionNote(entry, r.status, r.lang)}`);
-  }
-  console.log(`       ${textFixed} Faehigkeits-Zahlen nach Riots Notes (Tabelle)`);
 
   const total = Object.keys(units).length;
   console.log(`       Units mit Text: ${total} (${LANGS.map(l => `${l} ${counts[l]}`).join(', ')})`);

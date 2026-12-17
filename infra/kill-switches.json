@@ -1350,6 +1350,17 @@
       ]
     },
     {
+      "name": "TFT_NOTES_AUTOFIX",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): Asset-Bau, Item-Texte und Unit-Infos uebernehmen einzelne Zahlen aus Riots Notes (Haupt- und Mid-Patch) nicht mehr automatisch, sondern nur ueber die Handtabelle TEXT_CORRECTIONS, wie vor dem 17.12.2026. Der Melder meldet weiter.",
+      "eingefuehrt": "2026-12-17",
+      "pruefen_ab": "set:20+14",
+      "memory": [
+        "reference_tft_data_refresh"
+      ]
+    },
+    {
       "name": "TFT_TT_WHITELIST",
       "art": "notschalter",
       "dauer": "laeuft-ab",

@@ -17,6 +17,7 @@ import { resolve } from 'node:path';
 import { changeMatchesName, livePatchOf, loadSetNotes, patchesUpTo } from './lib/tft-value-corrections.mjs';
 import { augmentStatusFromNotes } from './lib/tft-riot-augments.mjs';
 import { isPercent, nameKey, seriesOf } from './lib/tft-riot-notes.mjs';
+import { RIOT_TYPOS, STAT_LABELS } from './lib/tft-notes-autofix.mjs';
 import { fetchNotes } from './detect-tft-bpatches.mjs';
 
 // Einzelne Zahlen, ohne Riots Symbole („40 %i:scaleMR%“ sind nicht 40 %) und ohne
@@ -58,17 +59,8 @@ export function staleInText(text, change) {
   return last(olds[0]) && !last(news[0]);
 }
 
-// Grundwerte einer Unit: Riots Etikett → Felder in unit-info.stats.
-// `each`: dieselbe Zahl fuer jedes Feld („Resists: 60 ⇒ 65“ = Ruestung und MR).
-// `split`: Mana „30/70“ = Start- und Gesamt-Mana, eine einzelne Zahl = Gesamt-Mana.
-const STAT_LABELS = [
-  [/^(base )?(health|hp)$/i, ['hp'], 'each'],
-  [/^(base )?(ad|attack damage)$/i, ['damage'], 'each'],
-  [/^(base )?resists$/i, ['armor', 'magicResist'], 'each'],
-  [/^(base )?armor$/i, ['armor'], 'each'],
-  [/^(base )?(mr|magic resist)$/i, ['magicResist'], 'each'],
-  [/^(base |total )?mana$/i, ['initialMana', 'mana'], 'split'],
-];
+// Grundwerte einer Unit: Riots Etikett → Felder in unit-info.stats (STAT_LABELS, eine
+// Tabelle mit der Automatik in tft-notes-autofix.mjs).
 
 /** Steht ein Grundwert noch auf Riots altem Wert? */
 export function staleInStats(stats, change) {
@@ -124,8 +116,8 @@ export function withoutReverted(changes) {
   return changes.filter((_, i) => !drop.has(i));
 }
 
-// Riots Schreibfehler in den Notes (19.2: „Vladmir“, „1000 Cuts“).
-const RIOT_TYPOS = Object.freeze({ vladmir: 'vladimir', '1000cuts': 'deathbyathousandcuts' });
+// Riots Schreibfehler in den Notes (19.2: „Vladmir“, „1000 Cuts“): RIOT_TYPOS, eine Tabelle
+// mit der Automatik in tft-notes-autofix.mjs.
 
 /**
  * Je Sache nur die letzte Zeile des Sets: aendert ein spaeterer Patch denselben Wert

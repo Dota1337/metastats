@@ -29,6 +29,7 @@ import { SENTENCE_CORRECTIONS, TEXT_CORRECTIONS, applyValueTable, binHash, corre
 import { AUGMENTS_RIOT, applyRiotAugments, augmentStatusFromNotes, carryRiotTexts, loadRiotAugments, riotAugmentPool, riotSetGate, setTagged } from './lib/tft-riot-augments.mjs';
 import { nameKey } from './lib/tft-riot-notes.mjs';
 import { fetchNotes } from './detect-tft-bpatches.mjs';
+import { applyAutofixUpdates, augmentThings, autofixCovers, autofixFromNotes, notesCatalog, printAutofix, printCovered, traitThings, withPublishDates } from './lib/tft-notes-autofix.mjs';
 import { writeJsonIfChanged } from './lib/write-if-changed.mjs';
 import { isSourceDown } from './lib/source-down.mjs';
 import { cdragonHashToPath } from './lib/tft-image-paths.mjs';
@@ -327,7 +328,9 @@ async function main() {
   console.log('[3.1/4] Zahlen gegen Riots Notes und den Testserver pruefen');
   const setMeta = JSON.parse(readFileSync('public/tft-set.json', 'utf8'));
   const livePatch = livePatchOf(setMeta, new Date().toISOString().slice(0, 10));
-  const { changes, status: noteStatus } = await loadSetNotes(patchesUpTo(setMeta, livePatch), fetchNotes);
+  // Datum je Notes-Seite fuer die zeitliche Folge der Mid-Patch-Tage (Jahr, tft-notes-autofix.mjs).
+  const datedNotes = withPublishDates(fetchNotes);
+  const { changes, status: noteStatus } = await loadSetNotes(patchesUpTo(setMeta, livePatch), datedNotes.fetchNotes);
   let pbeSet;
   let pbeItems;
   // Ersatzquelle: Zahlen stehen schon aufgeloest in den tactics.tools-Texten, die
@@ -954,9 +957,25 @@ async function main() {
   }
   console.log(`       Patch ${livePatch}: ${sentenceFixed} Augment-Saetze nach Riots Notes`);
 
+  // Einzelne Zahlen aus Riots Notes (Haupt- und Mid-Patch) automatisch, nur wenn eindeutig
+  // (tft-notes-autofix.mjs, Notschalter TFT_NOTES_AUTOFIX=0). Synergien und aktive Augments;
+  // Units und Items schreiben refresh-unit-info.mjs und refresh-item-texts.mjs. Danach die
+  // Tabelle von Hand, die fuer schon Uebernommenes „already“ meldet.
+  const autofix = autofixFromNotes({
+    catalog: notesCatalog({ champions, traits, items, activeItems, augments, activeAugments }),
+    things: [...traitThings(traits), ...augmentThings(augments, activeAugments)],
+    changes,
+    publishByPatch: datedNotes.publishByPatch,
+    set: active.number,
+    currentSet: setMeta.setNumber ?? setMeta.currentSet?.number,
+  });
+  printAutofix(autofix);
+  applyAutofixUpdates(autofix.updates, { traits, augments });
+
   // Zahlen nach Riots Notes, die die Textquelle noch nicht fuehrt (tft-value-corrections.mjs,
   // TEXT_CORRECTIONS). Augments: desc + i18n, Synergien: desc + descs — immer alle Sprachen.
   let textFixed = 0;
+  let textCovered = 0;
   for (const entry of TEXT_CORRECTIONS.filter(e => e.kind === 'augment' || e.kind === 'trait')) {
     const target = entry.kind === 'augment' ? augments[entry.id] : traits[entry.id];
     if (!target) { console.warn(`       WARN Tabelle: ${textCorrectionNote(entry, 'no-entry')}`); continue; }
@@ -964,6 +983,7 @@ async function main() {
       ? Object.fromEntries(Object.entries(target.i18n ?? {}).map(([lang, loc]) => [lang, loc?.desc]))
       : { en: target.desc, ...(target.descs ?? {}) };
     const r = correctLangTexts(byLang, entry, livePatch);
+    if (r.status === 'already' && autofixCovers(autofix.updates, entry)) { textCovered++; continue; }
     if (r.status !== 'applied') { console.warn(`       WARN Tabelle: ${textCorrectionNote(entry, r.status, r.lang)}`); continue; }
     textFixed++;
     if (entry.kind === 'augment') {
@@ -976,6 +996,7 @@ async function main() {
     }
   }
   console.log(`       Patch ${livePatch}: ${textFixed} Augment- und Synergie-Zahlen nach Riots Notes`);
+  printCovered(textCovered);
 
   // Eigene Bilder fuer Augments, die bei CDragon nur den Platzhalter haben
   // (scripts/lib/tft-augment-icons.mjs). Geladen wird nur mit --augment-icons

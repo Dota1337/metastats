@@ -16,8 +16,9 @@
 //    mehr und die Korrektur faellt von selbst weg. Ohne Zeile bleibt der Wert:
 //    dann kommt er erst mit dem naechsten Patch (Taric-Mana, Blossom am 01.11.).
 // 2. replaySeries: Zahlenreihen im Text in zeitlicher Folge ersetzen. Nur Reihen
-//    („190/285/470“), einzelne Zahlen sind nicht eindeutig genug.
-// 3. Tabellen von Hand fuer das, was 1 und 2 nicht erreichen. Passt der Wert nicht
+//    („190/285/470“). Einzelne Zahlen seit 17.12.2026 in tft-notes-autofix.mjs, nur
+//    wenn eindeutig (Waechter A–K, Notschalter TFT_NOTES_AUTOFIX=0).
+// 3. Tabellen von Hand fuer das, was 1, 2 und die Automatik nicht erreichen. Passt der Wert nicht
 //    mehr, wird gemeldet und nichts geaendert, nie abgebrochen: der Abruf laeuft
 //    mit vielen anderen Daten, ein Abbruch liesse sie still veralten.
 
@@ -212,8 +213,10 @@ const SOURCE_192 = 'https://teamfighttactics.leagueoflegends.com/en-us/news/game
 /**
  * Texte und Grundwerte von Hand nach Riots Notes. Alle angezeigten Texte kommen von
  * tactics.tools und liegen oft Patches zurueck (Set 19: seit Set-Start nicht
- * aktualisiert, gemessen 16.12.2026). Einzelne Zahlen sind fuer eine Automatik nicht
- * eindeutig, deshalb diese Tabelle. Massstab ist Riot, nicht MetaTFT.
+ * aktualisiert, gemessen 16.12.2026). Eindeutige einzelne Zahlen uebernimmt seit 17.12.2026
+ * tft-notes-autofix.mjs; diese Tabelle bleibt fuer das Uneindeutige und als Rueckfall bei
+ * TFT_NOTES_AUTOFIX=0 (Eintraege, die die Automatik erledigt, melden dann nur eine
+ * Sammelzeile statt „Eintrag loeschen“). Massstab ist Riot, nicht MetaTFT.
  *
  * `kind` und wo der Eintrag wirkt:
  *   item    tft-item-texts-*.json  i18n[lang][field ?? 'desc']   refresh-item-texts.mjs
@@ -349,13 +352,15 @@ const NUMBER = /^-?\d+(?:\.\d+)?(?:\/-?\d+(?:\.\d+)?)*/;
  * Muster fuer eine angezeigte Zahl oder Reihe. `i:` schliesst Riots Symbole aus
  * („40 %i:scaleMR%“ sind nicht 40 %), `\.\d` die 4 aus „4.5“ (sonst „4.5.5“), und eine
  * Zahl ohne % trifft kein „20%“ (wohl aber „250 %i:scaleHealth%“). `after`: Anker
- * direkt dahinter.
+ * direkt dahinter. Dezimalkomma (de/es/fr „2,5“) und Tausender („1,000“) sind keine
+ * Grenze: „2“ trifft weder „2,5“ noch „1,000“ (tft-notes-autofix.mjs, Regel I).
+ * `decimal`: ',' sucht „4,5“ statt „4.5“.
  */
-export function numberPattern(token, after) {
+export function numberPattern(token, after, decimal = '.') {
   const m = /^(-?\d+(?:\.\d+)?(?:\/-?\d+(?:\.\d+)?)*)(%?)$/.exec(String(token));
   if (!m) return null;
-  const num = m[1].replace(/\./g, '\\.');
-  return new RegExp(`(?<![\\d./])${num}(\\s*${m[2]})(?![\\d/]|\\.\\d|i:)${m[2] ? '' : '(?!\\s*%(?!i:))'}${after ? `(?=${after})` : ''}`, 'g');
+  const num = m[1].replace(/\./g, decimal === ',' ? ',' : '\\.');
+  return new RegExp(`(?<![\\d./])(?<!\\d,)${num}(\\s*${m[2]})(?![\\d/]|[.,]\\d|i:)${m[2] ? '' : '(?!\\s*%(?!i:))'}${after ? `(?=${after})` : ''}`, 'g');
 }
 
 const count = (text, re) => (String(text ?? '').match(re) || []).length;

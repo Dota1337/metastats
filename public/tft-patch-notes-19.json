@@ -1,12 +1,12 @@
 {
   "set": 19,
   "source": "riot+tactics.tools",
-  "fetchedAt": "2026-12-16T23:32:34.328Z",
+  "fetchedAt": "2026-12-18T00:43:45.131Z",
   "patches": {
     "19.1": {
       "source": "riot",
       "url": "https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-19-1/",
-      "scrapedAt": "2026-12-16T23:32:34.540Z",
+      "scrapedAt": "2026-12-18T00:43:45.374Z",
       "sections": [
         {
           "category": "MID-PATCH UPDATES · DECEMBER 8TH · TRAITS",
@@ -1334,8 +1334,47 @@
     "19.2": {
       "source": "riot",
       "url": "https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-19-2/",
-      "scrapedAt": "2026-12-16T23:32:34.648Z",
+      "scrapedAt": "2026-12-18T00:43:45.499Z",
       "sections": [
+        {
+          "category": "MID-PATCH UPDATES · DECEMBER 18TH · 2-COST UNITS",
+          "day": "2026-12-18",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Annie Shield: 325/375/525 AP → 300/350/475 AP"
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Jax Ability Empowered Attack Damage: 200/300/480 AP → 190/285/450 AP"
+            }
+          ],
+          "patch": "19.2b"
+        },
+        {
+          "category": "MID-PATCH UPDATES · DECEMBER 18TH · BUG FIXES",
+          "day": "2026-12-18",
+          "entries": [
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Smeech once again counts R&B towards his unlock condition. This was bugged for the first day of 19.2 but was fixed shortly after."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Fixed a server crash observed in some situations where Locke fought against Yuumi and Draven during combat."
+            },
+            {
+              "apiName": null,
+              "displayName": "",
+              "change": "Double Up - Invisible untargetable Beach Pop instrument prop spawns on player's board after reinforcing"
+            }
+          ],
+          "patch": "19.2b"
+        },
         {
           "category": "SYSTEM CHANGES · Opening Encounters",
           "entries": [
@@ -2304,7 +2343,7 @@
         }
       ],
       "counts": {
-        "totalEntries": 154,
+        "totalEntries": 159,
         "withApiName": 96
       }
     }

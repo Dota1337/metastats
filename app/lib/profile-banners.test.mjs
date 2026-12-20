@@ -6,11 +6,22 @@ import { PROFILE_BANNERS, bannerIdFor, bannersFor, parseBannerUpdate } from './p
 const ROOT = new URL('../../', import.meta.url);
 const ids = PROFILE_BANNERS.map(b => b.id);
 
-test('je Spiel 8 Banner, Kennungen eindeutig und im Format der Datenbank (0136)', () => {
-  assert.equal(bannersFor('tft').length, 8);
-  assert.equal(bannersFor('lol').length, 8);
+test('je Spiel 18 Banner, Kennungen eindeutig und im Format der Datenbank (0136)', () => {
+  assert.equal(bannersFor('tft').length, 18);
+  assert.equal(bannersFor('lol').length, 18);
   assert.equal(new Set(ids).size, ids.length);
   for (const id of ids) assert.match(id, /^(tft|lol)-[a-z0-9-]{1,40}$/);
+});
+
+// Diese Kennungen stehen bei Spielern in der Datenbank: hier darf nur etwas
+// dazukommen. Faellt eine weg oder heisst sie anders, ist ihr Banner verschwunden.
+test('einmal vergebene Kennungen bleiben', () => {
+  for (const id of [
+    'tft-nunu', 'tft-karma', 'tft-shen', 'tft-zed', 'tft-zoe', 'tft-ekko', 'tft-tahm-kench', 'tft-amumu',
+    'tft-ahri', 'tft-akali', 'tft-sona', 'tft-karthus', 'tft-sett', 'tft-yasuo', 'tft-twisted-fate', 'tft-teemo', 'tft-jhin', 'tft-kayle',
+    'lol-aurelion-sol', 'lol-ashe', 'lol-viego', 'lol-aatrox', 'lol-azir', 'lol-yone', 'lol-thresh', 'lol-jinx',
+    'lol-garen', 'lol-ornn', 'lol-lee-sin', 'lol-kindred', 'lol-lux', 'lol-katarina', 'lol-kaisa', 'lol-ezreal', 'lol-pyke', 'lol-senna',
+  ]) assert.ok(ids.includes(id), id);
 });
 
 test('Liste, Zuschnitte und Bilder passen zusammen', () => {

@@ -161,8 +161,6 @@ export default function MarketValueHero({ fullName, region, lang, ref }: MarketV
   const [historyLoading, setHistoryLoading] = useState(true);
   const [peaks, setPeaks] = useState<PeakEntry[]>([]);
   const [showDetails, setShowDetails] = useState(false);
-  const [refreshState, setRefreshState] = useState<'idle' | 'busy' | 'cooldown' | 'error'>('idle');
-  const [refreshMessage, setRefreshMessage] = useState<string | null>(null);
 
   // Anderer Spieler oder andere Region: alte Werte schon beim Rendern
   // verwerfen (React-Muster „State bei Prop-Wechsel anpassen"), nicht erst im
@@ -175,21 +173,12 @@ export default function MarketValueHero({ fullName, region, lang, ref }: MarketV
     setData(null);
     setHistory([]);
     setPeaks([]);
-    setRefreshState('idle');
-    setRefreshMessage(null);
   }
   // Abbruch der Anfragen des gezeigten Spielers (Wechsel oder Verlassen).
   const loadCtrl = useRef<AbortController | null>(null);
 
-  const resetValue = () => {
-    setLoading(true);
-    setData(null);
-    setHistory([]);
-    setPeaks([]);
-  };
-
   // Setzt State nur in den .then-Callbacks; das Zuruecksetzen davor macht
-  // der Aufrufer (resetValue bzw. der Wechsel-Block oben).
+  // der Wechsel-Block oben.
   // quiet: Zahlen bleiben stehen, bis die neuen da sind.
   const loadValue = (signal?: AbortSignal, quiet = false) => {
     // Fetch marketvalue + current-set in parallel — the set's startDate
@@ -247,53 +236,24 @@ export default function MarketValueHero({ fullName, region, lang, ref }: MarketV
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fullName, region]);
 
-  // On-demand refresh: the Vercel API forwards to the Hetzner crawler box,
-  // which re-fills the match cache for this puuid and pushes a fresh snapshot
-  // to Supabase before responding. After 200 we re-read /api/tft/marktwert
-  // and the user sees the new value.
-  // quiet (Knopf im Spielerkopf): ohne Hinweistexte; hoechstens einmal je Minute
-  // und Spieler rechnet die Box neu, dann bleibt der Wert einfach stehen.
-  const triggerRefresh = async (quiet = false) => {
-    if (!data?.summoner?.puuid || refreshState === 'busy') return;
+  // Neu rechnen lassen (Aktualisieren-Knopf im Spielerkopf): Vercel reicht es an die
+  // Box weiter, die fehlende Partien nachlaedt und einen frischen Wert nach Supabase
+  // schreibt. Hoechstens einmal je Minute und Spieler — sonst und bei Fehlern bleibt
+  // der gezeigte Wert einfach stehen.
+  const refreshValue = async () => {
+    if (!data?.summoner?.puuid) return;
     const signal = loadCtrl.current?.signal;
-    setRefreshState('busy');
-    setRefreshMessage(null);
-    try {
-      const res = await fetch('/api/tft/marktwert/refresh', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ puuid: data.summoner.puuid, region }),
-      });
-      // Inzwischen ein anderer Spieler: dessen Zustand nicht anfassen.
-      if (signal?.aborted) return;
-      if (quiet) {
-        if (res.ok) await loadValue(signal, true);
-        if (!signal?.aborted) setRefreshState('idle');
-        return;
-      }
-      if (res.status === 429) {
-        const j = await res.json().catch(() => ({}));
-        const sec = j.retryAfter || 60;
-        setRefreshState('cooldown');
-        setRefreshMessage(t('tft.marketValue.refresh.cooldown').replace('{s}', String(sec)));
-        setTimeout(() => { setRefreshState('idle'); setRefreshMessage(null); }, sec * 1000);
-        return;
-      }
-      if (!res.ok) throw new Error(`refresh failed: ${res.status}`);
-      resetValue();
-      await loadValue(signal);
-      if (!signal?.aborted) setRefreshState('idle');
-    } catch {
-      if (signal?.aborted) return;
-      if (quiet) { setRefreshState('idle'); return; }
-      setRefreshState('error');
-      setRefreshMessage(t('tft.marketValue.refresh.failed'));
-      setTimeout(() => { setRefreshState('idle'); setRefreshMessage(null); }, 5000);
-    }
+    const res = await fetch('/api/tft/marktwert/refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ puuid: data.summoner.puuid, region }),
+    }).catch(() => null);
+    // Inzwischen ein anderer Spieler: dessen Zustand nicht anfassen.
+    if (res?.ok && !signal?.aborted) await loadValue(signal, true);
   };
 
   useImperativeHandle(ref, () => ({
-    refresh: (worth) => { if (worth || data?.marketValue.rated) void triggerRefresh(true); },
+    refresh: (worth) => { if (worth || data?.marketValue.rated) void refreshValue(); },
   }));
 
   // Pre-compute chart data here (before any early returns) so the order of
@@ -405,17 +365,6 @@ export default function MarketValueHero({ fullName, region, lang, ref }: MarketV
         {/* Phone: own row at full card width (min-w-[300px] overflowed the
             card padding at 360px). */}
         <div className="basis-full min-w-0 sm:basis-auto sm:flex-1 sm:min-w-[300px]">
-          <div className="flex items-center justify-end gap-2 mb-1.5">
-            <button
-              onClick={() => triggerRefresh()}
-              disabled={refreshState === 'busy' || refreshState === 'cooldown'}
-              className="inline-flex items-center gap-1 text-[10px] uppercase tracking-widest text-fg-secondary hover:text-white disabled:text-fg-muted disabled:cursor-not-allowed transition-colors"
-              title={data.snapshotDate ? `${t('tft.marketValue.dataFrom')} ${new Date(data.snapshotDate).toLocaleDateString(LOCALE_MAP[lang])}` : ''}
-            >
-              <span className={refreshState === 'busy' ? 'inline-block animate-spin' : 'inline-block'}>↻</span>
-              {refreshState === 'busy' ? t('tft.marketValue.refresh.busy') : t('tft.marketValue.refresh.button')}
-            </button>
-          </div>
           <div className="h-28">
             {historyLoading ? (
               <div className="h-full w-full bg-surface-overlay rounded animate-pulse" />
@@ -456,13 +405,6 @@ export default function MarketValueHero({ fullName, region, lang, ref }: MarketV
           {setInfo && <PatchTimeline info={setInfo} lang={lang} />}
         </div>
       </div>
-
-      {/* Refresh feedback (cooldown / error) — only shown transiently */}
-      {refreshMessage && (
-        <div className="mt-2 text-[11px] text-fg-secondary" role="status">
-          {refreshMessage}
-        </div>
-      )}
 
       {/* Compact set-remaining indicator */}
       {setInfo && <SetTimeline lang={lang} info={setInfo} />}

@@ -130,7 +130,7 @@ const AUSNAHMEN = {
     'Riot-Format, Riot-Fehler schreiben keine Zustandszeile, Bremse je IP. fresh=1 ' +
     '(Aktualisieren-Knopf) holt neue Spiele schon nach 1 Minute, PROFILE_REFRESH=0 aus.',
   'app/api/tft/marktwert/refresh/route.ts':
-    'Knopf „Marktwert aktualisieren" auf der Spielerseite, oeffentlich gewollt. ' +
+    'Teil des Aktualisieren-Knopfs im Spielerkopf, oeffentlich gewollt. ' +
     'Die Box schreibt nur Zeilen des Spielers, den Riot zur Kennung kennt ' +
     '(refreshOnePlayer prueft das Konto vor dem ersten Schreiben). Kennung im ' +
     'Riot-Format, Region aus der Positivliste, Bremse je IP, Box sperrt je Spieler 60 s.',

@@ -121,13 +121,17 @@ async function refreshPlayerCacheOnce(
     riotRejected.set(key, Date.now() + RIOT_REJECT_TTL_MS);
     return { cached: 0, newMatches: 0, skippedFresh: false };
   }
+  const known: number = state?.total_cached_matches ?? 0;
   if (recentIds.length === 0) {
-    const known: number = state?.total_cached_matches ?? 0;
-    await upsertFetchState(puuid, region, state?.latest_match_id ?? null, known, startedAt);
+    // Eine leere Liste schiebt checked_until nie weiter: kaeme sie von einem Aussetzer bei
+    // Riot, fehlten die Spiele davor fuer immer. Die naechste Abfrage kostet dadurch nicht mehr.
+    await upsertFetchState(puuid, region, state?.latest_match_id ?? null, known, null);
     return { cached: known, newMatches: 0, skippedFresh: false };
   }
 
   const cachedAlready = await listCachedIds(puuid, recentIds);
+  // Datenbank antwortet nicht: sonst gaelte jedes Spiel als neu und wuerde noch einmal geladen.
+  if (!cachedAlready) return { cached: known, newMatches: 0, skippedFresh: false };
   const cachedSet = new Set(cachedAlready);
   const missingRecent = recentIds.filter(id => !cachedSet.has(id));
 
@@ -150,6 +154,7 @@ async function refreshPlayerCacheOnce(
     // Filter against cache one more time in case other concurrent visits
     // already populated the deeper history.
     const allCached = await listCachedIds(puuid, fullIds);
+    if (!allCached) return { cached: known, newMatches: 0, skippedFresh: false };
     const allCachedSet = new Set(allCached);
     allMissing = fullIds.filter(id => !allCachedSet.has(id));
     log(`[cache] first-time fill: ${fullIds.length} ids on Riot, ${allMissing.length} new`);
@@ -207,17 +212,21 @@ async function fetchState(puuid: string, region: string) {
   return rows[0] || null;
 }
 
-async function listCachedIds(puuid: string, idsToCheck: string[]): Promise<string[]> {
-  if (idsToCheck.length === 0) return [];
-  // PostgREST `in.(...)` filter — handles up to a few hundred values cleanly
-  const inFilter = `(${idsToCheck.map(id => `"${id}"`).join(',')})`;
-  const r = await fetch(
-    `${SUPA_URL}/rest/v1/tft_player_match_cache?puuid=eq.${encodeURIComponent(puuid)}&match_id=in.${encodeURIComponent(inFilter)}&select=match_id`,
-    { headers: supaHeaders() },
-  );
-  if (!r.ok) return [];
-  const rows = await r.json();
-  return rows.map((row: any) => row.match_id);
+/** null = Datenbank hat nicht geantwortet. In Stuecken: 1.000 Kennungen sprengen eine Adresse. */
+async function listCachedIds(puuid: string, idsToCheck: string[]): Promise<string[] | null> {
+  const CHUNK = 200;
+  const found: string[] = [];
+  for (let i = 0; i < idsToCheck.length; i += CHUNK) {
+    const inFilter = `(${idsToCheck.slice(i, i + CHUNK).map(id => `"${id}"`).join(',')})`;
+    const r = await fetch(
+      `${SUPA_URL}/rest/v1/tft_player_match_cache?puuid=eq.${encodeURIComponent(puuid)}&match_id=in.${encodeURIComponent(inFilter)}&select=match_id`,
+      { headers: supaHeaders() },
+    );
+    if (!r.ok) return null;
+    const rows: { match_id: string }[] = await r.json();
+    found.push(...rows.map(row => row.match_id));
+  }
+  return found;
 }
 
 async function countCachedTotal(puuid: string): Promise<number> {

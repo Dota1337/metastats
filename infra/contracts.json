@@ -1159,6 +1159,7 @@
         "INTERNAL_DASHBOARD_SECRET",
         "LADDER_COUNTS",
         "LOLESPORTS_API_KEY",
+        "LOL_MATCH_CACHE",
         "LOL_SEASON_STATS_ENABLED",
         "NEXT_PUBLIC_SUPABASE_ANON_KEY",
         "NEXT_PUBLIC_SUPABASE_URL",
@@ -1443,8 +1444,8 @@
         "vn2_high",
         "vn2_low"
       ],
-      "maxLagDays": 2,
-      "note": "Platz im TFT-Spielerkopf: je Region drei Teile. apex = collect-tft-apex (alle 15 min), high = collect-tft-ladder (taeglich), low = collect-tft-low.mjs --count (taeglich 00:12 UTC). Rot heisst: der Teil wurde seit ueber zwei Tagen nicht vollstaendig gezaehlt; nach Ablauf zeigt die Seite fuer Raenge darunter keinen Platz. Erst journalctl des zustaendigen Dienstes nach „UNVOLLSTAENDIG\", „ausgelassen\" oder „Zaehlwerte:\" durchsuchen. Rund um einen Set-Wechsel kann es bis zu zwei Tage dauern, bis Riot die Rangliste wieder fuellt. Nachholen: node scripts/collect-tft-low.mjs --count --regions X auf der Box."
+      "maxLagDays": 1,
+      "note": "Platz im TFT-Spielerkopf: je Region drei Teile. apex = collect-tft-apex (alle 15 min), high und low = collect-tft-low.mjs --count (00:12, 08:12, 16:12 UTC). Rot heisst: der Teil wurde seit vorgestern nicht vollstaendig gezaehlt; schon 20 h nach der letzten Zaehlung zeigt die Seite fuer Raenge darunter keinen Platz. Erst journalctl des zustaendigen Dienstes nach „UNVOLLSTAENDIG\" oder „Zaehlwerte:\" durchsuchen. Rund um einen Set-Wechsel kann es bis zu zwei Tage dauern, bis Riot die Rangliste wieder fuellt. Nachholen: node scripts/collect-tft-low.mjs --count --regions X auf der Box."
     }
   ]
 }

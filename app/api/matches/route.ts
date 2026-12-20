@@ -4,6 +4,7 @@ import { calculateStatsOverview } from '../../lib/stats-categories';
 
 import { getRegionalRouting, parseRegion } from '../../lib/regions';
 import { riotFetch } from '../../lib/riot-fetch';
+import { lolMatchReader } from '../../lib/lol-match-cache';
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -44,15 +45,14 @@ export async function GET(request: NextRequest) {
     // null = voruebergehend fehlend (429/5xx/Netz) -> spaeter nachholbar,
     // undefined = gibt es bei Riot nicht (404) -> endgueltig ueberspringen.
     const rawMatches: any[] = [];
+    const matchReader = lolMatchReader(puuid);
     for (let i = 0; i < matchIds.length; i += 10) {
       const batch = await Promise.all(
         matchIds.slice(i, i + 10).map(async (id) => {
           try {
             // Eine statt zwei Wiederholungen: bei Ueberlast sonst bis zu 90 Abrufe pro
             // Klick — die Luecke holt der Knopf nach.
-            const res = await riotFetch(`https://${regional}.api.riotgames.com/lol/match/v5/matches/${encodeURIComponent(id)}`, apiKey, {}, 1);
-            if (res.ok) return await res.json();
-            return res.status === 404 ? undefined : null;
+            return await matchReader.get(id, () => riotFetch(`https://${regional}.api.riotgames.com/lol/match/v5/matches/${encodeURIComponent(id)}`, apiKey, {}, 1));
           } catch {
             return null;
           }
@@ -60,6 +60,7 @@ export async function GET(request: NextRequest) {
       );
       rawMatches.push(...batch);
     }
+    matchReader.log('matches');
     const firstMissing = rawMatches.findIndex((r) => r === null);
     const missing = rawMatches.filter((r) => r === null).length;
 

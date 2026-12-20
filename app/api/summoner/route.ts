@@ -6,6 +6,7 @@ import { calculateStatsOverview } from '../../lib/stats-categories';
 
 import { getAccountRouting, getRegionalRouting, parseRegion } from '../../lib/regions';
 import { riotFetch } from '../../lib/riot-fetch';
+import { lolMatchReader } from '../../lib/lol-match-cache';
 import { checkRateLimit } from '../../lib/rate-limit';
 import { currentSplit, isBeforeSplit, splitForPatch } from '../../lib/seasons';
 import { forgetLolName, rememberLolName } from '../../lib/lol-player-names-write';
@@ -115,7 +116,9 @@ async function streamSummoner(request: NextRequest): Promise<Response> {
       closed = true;
       try { controller?.close(); } catch { /* Browser schon weg */ }
     });
-  try { after(finish); } catch { /* ausserhalb eines Requests (Test) */ }
+  // Eine Sekunde Nachlauf: die Ablage der Spiele (lol-match-cache.ts) schreibt im Hintergrund,
+  // und after() wartet nur auf das, was es kennt. Der Browser ist da schon fertig.
+  try { after(finish.then(() => new Promise(r => setTimeout(r, 1000)))); } catch { /* ausserhalb eines Requests (Test) */ }
   // text/plain statt application/x-ndjson: nur bekannte Text-Typen werden
   // komprimiert (gemessen lokal: x-ndjson 392 KB unkomprimiert, JSON vorher
   // ~63 KB br). Die Seite erkennt den Strom an X-Summoner-Stream.
@@ -488,20 +491,19 @@ async function computeSummoner(request: NextRequest, emit?: (line: SummonerLine)
 
     // Fetch match details (batched)
     const allMatchDetails: any[] = [];
+    const matchReader = lolMatchReader(account.puuid);
     for (let batch = 0; batch < allMatchIdArray.length; batch += 10) {
       const batchIds = allMatchIdArray.slice(batch, batch + 10);
       const batchResults = await Promise.all(
-        batchIds.map(async (id) => {
+        // 404 = gibt es bei Riot nicht (mehr): endgueltig weglassen (undefined),
+        // sonst voruebergehend fehlend (null).
+        batchIds.map((id) => matchReader.get(id, () => (
           // Spielerseite: nennt Riot eine Wartezeit ueber allen Wiederholungen,
           // sofort aufgeben — die Seite zeigt dann „Erneut versuchen“.
-          const res = forPlayerPage
-            ? await riotFetch(`https://${regional}.api.riotgames.com/lol/match/v5/matches/${encodeURIComponent(id)}`, apiKey, {}, undefined, { giveUpAboveRetryAfter: true })
-            : await riotFetch(`https://${regional}.api.riotgames.com/lol/match/v5/matches/${encodeURIComponent(id)}`, apiKey);
-          if (res.ok) return res.json();
-          // 404 = gibt es bei Riot nicht (mehr): endgueltig weglassen (undefined),
-          // sonst voruebergehend fehlend (null).
-          return res.status === 404 ? undefined : null;
-        })
+          forPlayerPage
+            ? riotFetch(`https://${regional}.api.riotgames.com/lol/match/v5/matches/${encodeURIComponent(id)}`, apiKey, {}, undefined, { giveUpAboveRetryAfter: true })
+            : riotFetch(`https://${regional}.api.riotgames.com/lol/match/v5/matches/${encodeURIComponent(id)}`, apiKey)
+        )))
       );
       allMatchDetails.push(...batchResults);
       for (const raw of batchResults) {
@@ -528,6 +530,8 @@ async function computeSummoner(request: NextRequest, emit?: (line: SummonerLine)
         });
       }
     }
+
+    matchReader.log('summoner');
 
     const matchDetails = allMatchDetails.filter(Boolean);
     // Fehlt ein Abruf (meist 429, weil der Key ausgelastet ist), ist die Rechnung

@@ -1,5 +1,5 @@
 [Unit]
-Description=metastats TFT-Rangliste Eisen bis Platin zaehlen (Platz im Spielerkopf)
+Description=metastats TFT-Rangliste Eisen bis Diamant zaehlen (Platz im Spielerkopf)
 Wants=network-online.target
 After=network-online.target
 # Kein Conflicts=: nur Plattform-Hosts (Liga-Listen, 40 Aufrufe je 10,5 s und

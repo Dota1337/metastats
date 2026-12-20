@@ -367,7 +367,8 @@ test('kein LoL-Konto (by-game/lol 404) → lol_region null; kein TFT (404) → h
 });
 
 test('Ziel nach der Anmeldung: nur eigene Pfade', async () => {
-  for (const bad of ['//evil.com', '/\\evil.com', '/\t/evil.com', 'https://evil.com', '/auth/riot/start', 'javascript:alert(1)', '']) {
+  for (const bad of ['//evil.com', '/\\evil.com', '/\t/evil.com', 'https://evil.com', '/auth/riot/start', 'javascript:alert(1)', '',
+    '/.//evil.com', '/..//evil.com', '/%2e//evil.com', '/a/..//evil.com']) {
     assert.equal(safeNext(bad), '/', bad);
   }
   assert.equal(safeNext('/%09/evil.com'), '/%09/evil.com');  // bleibt ein eigener Pfad

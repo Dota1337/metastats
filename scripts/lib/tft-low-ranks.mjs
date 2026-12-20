@@ -58,7 +58,7 @@ export function lowRunIsEnd(lowRun, endedAt) {
 }
 
 /**
- * Alle Eintraege Eisen–Platin einer Region, gebuendelt an onBatch (nie alles im Speicher).
+ * Alle Eintraege einer Region (tiers, Standard Eisen–Platin), gebuendelt an onBatch (nie alles im Speicher).
  * onBatch darf false liefern: dann wird abgebrochen (Reset erkannt).
  * parallel: so viele Divisionen gleichzeitig (die Seiten einer Division nacheinander).
  *
@@ -66,7 +66,7 @@ export function lowRunIsEnd(lowRun, endedAt) {
  * 4 Divisionen: 2,4–2,5 %, immer auf der Nachbarseite). Sie zaehlen einmal.
  * @returns {Promise<{ players: number, calls: number, incomplete: string[], stopped: boolean }>}
  */
-export async function fetchLowEntries(region, fetchJson, onBatch, { log = () => {}, batch = 4000, retries = 3, parallel = 1, sleep = (ms) => new Promise(r => setTimeout(r, ms)) } = {}) {
+export async function fetchLowEntries(region, fetchJson, onBatch, { tiers = LOW_TIERS, log = () => {}, batch = 4000, retries = 3, parallel = 1, sleep = (ms) => new Promise(r => setTimeout(r, ms)) } = {}) {
   const incomplete = [];
   let players = 0;
   let calls = 0;
@@ -113,7 +113,7 @@ export async function fetchLowEntries(region, fetchJson, onBatch, { log = () => 
     }
     if (!complete) incomplete.push(`${tier}_${div}`);
   };
-  const queue = LOW_TIERS.flatMap(t => DIVISIONS.map(d => [t, d]));
+  const queue = tiers.flatMap(t => DIVISIONS.map(d => [t, d]));
   await Promise.all(Array.from({ length: parallel }, async () => {
     for (let d = queue.shift(); d && !stopped; d = queue.shift()) await division(d[0], d[1]);
   }));

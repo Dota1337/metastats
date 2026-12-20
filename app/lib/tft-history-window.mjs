@@ -3,10 +3,10 @@
 //
 // User 20.12.2026: nur das laufende Set, und davon nur die neuen Spiele. Nie vor dem Set-Start;
 // danach ab der letzten lueckenlosen Durchsicht (tft_player_fetch_state.checked_until, 0139).
-// Ein Tag Ueberlappung: fuehrt Riot ein Spiel verspaetet auf, geht es nicht verloren. Was davon
-// schon gespeichert ist, wird nicht noch einmal geladen.
+// Eine Woche Ueberlappung: fuehrt Riot ein Spiel verspaetet auf oder liefert es zuerst mit 404,
+// geht es nicht verloren. Was davon schon gespeichert ist, wird nicht noch einmal geladen.
 
-export const HISTORY_OVERLAP_SEC = 24 * 3600;
+export const HISTORY_OVERLAP_SEC = 7 * 24 * 3600;
 
 /**
  * @param {number|null|undefined} setStartSec Set-Start in Sekunden, null = unbekannt

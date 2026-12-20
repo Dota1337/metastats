@@ -5,9 +5,10 @@
 // Regionszustand; den Rest macht der Abschluss (close-tft-set.mjs).
 //
 //   node scripts/collect-tft-low.mjs [--regions me1,ru] [--dry]
-//   --count       taeglich (metastats-tft-ladder-counts.timer): nur zaehlen, wie viele
-//                 Spieler auf welcher Stufe mit wie vielen LP stehen (Platz im Spielerkopf,
-//                 tft_ladder_counts). Speichert keine Spieler und setzt low_run nicht.
+//   --count       alle 8 h (metastats-tft-ladder-counts.timer): nur zaehlen, wie viele
+//                 Spieler von Diamant bis Eisen auf welcher Stufe mit wie vielen LP stehen
+//                 (Platz im Spielerkopf, tft_ladder_counts). Speichert keine Spieler und
+//                 setzt low_run nicht.
 //   --force A|B   Lauf ohne Termin; B zaehlt als Endstand wie ein geplanter Lauf
 //   --no-mark     low_run nicht setzen (Test)
 
@@ -22,7 +23,7 @@ const { createRiotClient } = await import('./lib/riot-client.mjs');
 const { LEAGUE_COUNT_PER_PLATFORM, leagueWindow } = await import('./lib/riot-limits.mjs');
 const { ACTIVE_REGIONS } = await import('./lib/active-regions.mjs');
 const { loadSetStates, observationRows, observeRanks, openSet, rankingLive } = await import('./lib/tft-set-state.mjs');
-const { fetchLowEntries, lowPhase } = await import('./lib/tft-low-ranks.mjs');
+const { fetchLowEntries, LOW_TIERS, lowPhase } = await import('./lib/tft-low-ranks.mjs');
 const { createLadderCounter } = await import('../app/lib/tft-ladder-place.mjs');
 const { ladderCountsRow, saveLadderCounts } = await import('./lib/tft-ladder-counts.mjs');
 
@@ -70,36 +71,49 @@ async function collect(region, set, job) {
   return complete;
 }
 
-/** Zaehlt eine Region und schreibt sofort. Unvollstaendig → der alte Stand bleibt stehen. */
+// Diamant–Smaragd zuerst: das sind nur wenige Seiten.
+const COUNT_PARTS = [['high', ['DIAMOND', 'EMERALD']], ['low', LOW_TIERS]];
+
+/** Jeder Teil wird fuer sich gezaehlt und geschrieben: eine Luecke haelt den anderen nicht auf. */
 async function countRegion(region) {
+  let ok = true;
+  for (const [part, tiers] of COUNT_PARTS) {
+    ok = (await countPart(region, part, tiers).catch(err => {
+      console.error(`[${region}] ${part}: FEHLER ${String(err?.message || err).slice(0, 200)}`);
+      return false;
+    })) && ok;
+  }
+  return ok;
+}
+
+/** Unvollstaendig → der alte Stand bleibt stehen. */
+async function countPart(region, part, tiers) {
   const at = new Date();
+  const tag = `[${region}] ${part}:`;
   const set = openSet(await ownRows(region));
-  if (set == null) { console.log(`[${region}] kein offenes Set — nicht gezaehlt`); return true; }
+  if (set == null) { console.log(`${tag} kein offenes Set — nicht gezaehlt`); return true; }
   const riot = createRiotClient({ ...leagueWindow(LEAGUE_COUNT_PER_PLATFORM), apiKey: process.env.RIOT_API_KEY_TFT, log: () => {} });
-  const counter = createLadderCounter('low');
-  const res = await fetchLowEntries(region, url => riot.fetchJson(url), async (part) => {
-    for (const e of part) counter.add(e);
-  }, { log: console.log, parallel: 4 });
+  const counter = createLadderCounter(part);
+  const res = await fetchLowEntries(region, url => riot.fetchJson(url), async (entries) => {
+    for (const e of entries) counter.add(e);
+  }, { tiers, log: console.log, parallel: 4 });
   // Nach einem Reset liefert Riot leere Seiten: dann waere „vollstaendig" falsch.
   const live = await rankingLive(pool, { region, set, fetchJson: url => riot.fetchJson(url) });
   const secs = Math.round((Date.now() - at.getTime()) / 1000);
-  if (!live) { console.log(`[${region}] Rangliste gerade zurueckgesetzt — nicht geschrieben (${secs} s)`); return true; }
+  if (!live) { console.log(`${tag} Rangliste gerade zurueckgesetzt — nicht geschrieben (${secs} s)`); return true; }
   if (res.incomplete.length) {
-    console.log(`[${region}] UNVOLLSTAENDIG (${res.incomplete.join(' ')}) — alter Stand bleibt (${secs} s)`);
+    console.log(`${tag} UNVOLLSTAENDIG (${res.incomplete.join(' ')}) — alter Stand bleibt (${secs} s)`);
     return false;
   }
-  const row = ladderCountsRow({ region, set, part: 'low', at, counter });
+  const row = ladderCountsRow({ region, set, part, at, counter });
   if (!DRY) await saveLadderCounts([row]);
-  console.log(`[${region}] Set ${set}: ${row.players} Spieler gezaehlt, ${res.calls} Aufrufe, ${secs} s${DRY ? ' (nicht geschrieben)' : ''}`);
+  console.log(`${tag} Set ${set}, ${row.players} Spieler gezaehlt, ${res.calls} Aufrufe, ${secs} s${DRY ? ' (nicht geschrieben)' : ''}`);
   return true;
 }
 
 async function countAll() {
   if (process.env.LADDER_COUNTS === '0') { console.log('LADDER_COUNTS=0 — nichts zu tun'); return 0; }
-  const ok = await Promise.all(REGIONS.map(r => countRegion(r).catch(err => {
-    console.error(`[${r}] FEHLER: ${String(err?.message || err).slice(0, 200)}`);
-    return false;
-  })));
+  const ok = await Promise.all(REGIONS.map(countRegion));
   const bad = ok.filter(x => !x).length;
   console.log(`=== gezaehlt: ${ok.length - bad} von ${ok.length} Regionen ===`);
   return bad ? 1 : 0;

@@ -822,7 +822,7 @@
     {
       "name": "metastats-tft-ladder-counts.service",
       "kind": "service",
-      "description": "metastats TFT-Rangliste Eisen bis Platin zaehlen (Platz im Spielerkopf)",
+      "description": "metastats TFT-Rangliste Eisen bis Diamant zaehlen (Platz im Spielerkopf)",
       "scripts": [
         "scripts/collect-tft-low.mjs"
       ]
@@ -830,10 +830,10 @@
     {
       "name": "metastats-tft-ladder-counts.timer",
       "kind": "timer",
-      "description": "metastats TFT-Rangliste Eisen bis Platin zaehlen (taeglich)",
+      "description": "metastats TFT-Rangliste Eisen bis Diamant zaehlen (alle 8 Stunden)",
       "scripts": [],
       "onCalendar": [
-        "*-*-* 00:12:00 UTC"
+        "*-*-* 00,08,16:12:00 UTC"
       ],
       "interval": [],
       "activates": "metastats-tft-ladder-counts.service",
@@ -1240,7 +1240,7 @@
       "timer": "metastats-tft-ladder-counts.timer",
       "activates": "metastats-tft-ladder-counts.service",
       "onCalendar": [
-        "*-*-* 00:12:00 UTC"
+        "*-*-* 00,08,16:12:00 UTC"
       ]
     },
     {

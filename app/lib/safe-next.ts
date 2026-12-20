@@ -23,6 +23,8 @@ export function safeNext(raw: string | null | undefined, fallback = '/'): string
     return fallback;
   }
   if (url.origin !== PARSE_ORIGIN) return fallback;
+  // Aufgeloest kann der Pfad wieder mit // beginnen: aus `/.//evil.com` wird `//evil.com`.
+  if (url.pathname.startsWith('//')) return fallback;
   // Nie zurueck in die Riot-Anmeldung, sonst startet sie im Kreis.
   if (url.pathname === '/auth/riot' || url.pathname.startsWith('/auth/riot/')) return fallback;
   return `${url.pathname}${url.search}${url.hash}`;

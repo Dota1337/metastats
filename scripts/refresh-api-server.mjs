@@ -106,7 +106,7 @@ import {
   buildRecommendedItems,
 } from './lib/tft-season-aggregator.mjs';
 import { computeBaseValue } from './lib/tft-marketvalue.mjs';
-import { fetchChallengerLadder } from './lib/tft-league-entries.mjs';
+import { fetchChallengerLadder, soloRankOf } from './lib/tft-league-entries.mjs';
 import { extractRawMetrics, scoreSkill } from './lib/tft-skill-score.mjs';
 // loadPopulation: gespeicherte Vergleichsgruppe der Region (null, wenn der
 // Tageslauf sie noch nicht gebaut hat → neutraler Multiplikator). Lag hier als
@@ -245,11 +245,7 @@ async function pushToSupabase(snapshotRow, seasonRow) {
 // ─ Fetch ranked + account for the puuid ────────────────────────────────────
 async function fetchPlayerRanked(puuid, region) {
   const rankedUrl = `https://${region}.api.riotgames.com/tft/league/v1/by-puuid/${puuid}`;
-  const ranked = await riot.fetchJson(rankedUrl, { safe: true });
-  const rankedSolo = Array.isArray(ranked)
-    ? ranked.find(r => r.queueType === 'RANKED_TFT')
-    : null;
-  return rankedSolo;
+  return soloRankOf(await riot.fetchJson(rankedUrl, { safe: true }));
 }
 
 // ─ Challenger-Plaetze je Region, 10 Min zwischengespeichert ────────────────
@@ -338,6 +334,20 @@ async function refreshOnePlayer(puuid, region) {
     console.log(`[refresh] ${region}: ${cacheRes.bundleSkipped} Spiele ohne Set-Datei → kein Marktwert geschrieben`);
     return { ok: true, rated: false, reason: 'set_file_missing', sampleSize: 0 };
   }
+  const today = new Date().toISOString().slice(0, 10);
+  const lastRow = await pool.query(
+    `select set_number, games_played, snapshot_date::text as day from tft_player_marketvalue_snapshots
+      where puuid = $1 and region = $2 and rated
+      order by snapshot_date desc, created_at desc limit 1`,
+    [puuid, region],
+  );
+  // Riot hat Spiele nicht geliefert: aus demselben Grund kein Wert von heute. Steht heute
+  // schon einer, verschiebt ein weiterer nichts — sonst sperrte ein Spiel, das Riot nie
+  // ausliefert, den Marktwert bis zum Set-Ende.
+  if (!cacheRes.complete && lastRow.rows[0]?.day !== today) {
+    console.log(`[refresh] ${region}: Riot hat nicht alle Spiele geliefert → kein Marktwert geschrieben`);
+    throw Object.assign(new Error('riot_unavailable'), { status: 503 });
+  }
 
   // 1b) Backfill Supabase with ANY cached matches not yet mirrored. The
   //     refresh above only mirrors *new* rows — for players who were
@@ -355,12 +365,6 @@ async function refreshOnePlayer(puuid, region) {
     console.log(`[refresh] ${region}: ${stateSet.skip} → kein Marktwert geschrieben`);
     return { ok: true, rated: false, reason: 'set_change', sampleSize: 0 };
   }
-  const lastRow = await pool.query(
-    `select set_number, games_played from tft_player_marketvalue_snapshots
-      where puuid = $1 and region = $2 and rated
-      order by snapshot_date desc, created_at desc limit 1`,
-    [puuid, region],
-  );
   const setNumber = stateSet.known ? stateSet.set : playerLadderSet({
     currentSet: fileSet,
     lastSet: lastRow.rows[0]?.set_number ?? null,
@@ -430,7 +434,6 @@ async function refreshOnePlayer(puuid, region) {
   const finalValue = Math.round(base.baseValue * multiplier);
 
   // 6) Persist locally + remotely
-  const today = new Date().toISOString().slice(0, 10);
   const snapshotRow = {
     puuid, region, snapshot_date: today, set_number: setNumber,
     game_name: account?.gameName ?? null, tag_line: account?.tagLine ?? null,

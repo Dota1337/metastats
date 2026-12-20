@@ -52,12 +52,16 @@ const riotDeps: RefreshDeps = {
   },
 };
 
-async function writeRefresh(userId: string, fresh: LinkRefresh): Promise<boolean> {
+/** Nur solange noch dasselbe Riot-Konto verknuepft ist: wer waehrend der Abfrage trennt und ein
+ *  anderes verknuepft, bekaeme sonst den Namen des alten. false = nicht (ganz) geschrieben. */
+async function writeRefresh(userId: string, tftPuuid: string, fresh: LinkRefresh): Promise<boolean> {
   const now = new Date().toISOString();
   const write = (patch: Partial<LinkRefresh>) => supabaseAdmin.from('user_riot_links')
-    .update({ ...patch, updated_at: now, names_checked_at: now }).eq('user_id', userId);
-  const { error } = await write(fresh);
-  if (!error) return true;
+    .update({ ...patch, updated_at: now, names_checked_at: now })
+    .eq('user_id', userId).eq('tft_puuid', tftPuuid)
+    .select('user_id');
+  const { data, error } = await write(fresh);
+  if (!error) return data.length > 0;
   // lol_puuid ist eindeutig; haengt sie an einer anderen Zeile, ohne sie.
   const rest = { ...fresh };
   delete rest.lol_puuid;
@@ -69,7 +73,7 @@ async function writeRefresh(userId: string, fresh: LinkRefresh): Promise<boolean
 export async function resolveLolPuuid(userId: string, tftPuuid: string): Promise<boolean> {
   const fresh = await fetchLinkRefresh(tftPuuid, riotDeps);
   if (!fresh) return false;
-  return (await writeRefresh(userId, fresh)) && !!fresh.lol_puuid;
+  return (await writeRefresh(userId, tftPuuid, fresh)) && !!fresh.lol_puuid;
 }
 
 /** Hoechstens einmal je 24 h, im Hintergrund (after()). Erst die Zeile belegen,
@@ -80,14 +84,14 @@ export async function refreshLinkIfDue(userId: string, tftPuuid: string): Promis
   const due = new Date(now - REFRESH_EVERY_MS).toISOString();
   const { data, error } = await supabaseAdmin.from('user_riot_links')
     .update({ names_checked_at: new Date(now).toISOString() })
-    .eq('user_id', userId)
+    .eq('user_id', userId).eq('tft_puuid', tftPuuid)
     .or(`names_checked_at.is.null,names_checked_at.lt."${due}"`)
     .select('lol_puuid');
   if (error || !data?.length) return;
   const fresh = await fetchLinkRefresh(tftPuuid, riotDeps);
-  const complete = !!fresh && (await writeRefresh(userId, fresh)) && (!!fresh.lol_puuid || fresh.lol_region === null);
+  const complete = !!fresh && (await writeRefresh(userId, tftPuuid, fresh)) && (!!fresh.lol_puuid || fresh.lol_region === null);
   if (complete) return;
   await supabaseAdmin.from('user_riot_links')
     .update({ names_checked_at: new Date(now - REFRESH_EVERY_MS + RETRY_AFTER_FAIL_MS).toISOString() })
-    .eq('user_id', userId);
+    .eq('user_id', userId).eq('tft_puuid', tftPuuid);
 }

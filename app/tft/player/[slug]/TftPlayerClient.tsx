@@ -466,7 +466,7 @@ export default function TftPlayerPage({ head = null }: { head?: Promise<PlayerHe
                     </div>
                   )}
                   <div className="mt-1.5">
-                    <ProfileRefreshButton key={`${data.summoner.puuid}|${data.region}`} onRefresh={refreshPlayer} />
+                    <ProfileRefreshButton key={`${data.summoner.puuid}|${data.region}`} onRefresh={refreshPlayer} disabled={statsLoading} />
                   </div>
                 </div>
                 <RankBlock ranked={data.ranked} ladder={data.ladder} rankedSet={data.rankedSet === undefined ? CURRENT_SET : data.rankedSet} seasonRanks={playerStats?.seasonRanks} />

@@ -624,7 +624,7 @@
       "name": "LADDER_COUNTS",
       "art": "notschalter",
       "dauer": "dauerhaft",
-      "dauerhaft_grund": "Rueckweg fuer die naechtliche Zaehlung der ganzen Rangliste (Tausende Riot-Seiten) und die Platz-Anzeige.",
+      "dauerhaft_grund": "Rueckweg fuer die Zaehlung der ganzen Rangliste alle 8 Stunden (Tausende Riot-Seiten) und die Platz-Anzeige.",
       "zweck": "AUS (=0): auf der Box schreibt kein Sammler Zaehlwerte der Rangliste mehr, auf Vercel (nach Redeploy) zeigt der TFT-Spielerkopf keinen Platz.",
       "eingefuehrt": "2026-12-20",
       "pruefen_ab": "2027-12-20",
@@ -721,6 +721,17 @@
       "memory": [
         "reference_seo_404_gate",
         "reference_tft_player_name_index"
+      ]
+    },
+    {
+      "name": "LOL_MATCH_CACHE",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): /api/summoner und /api/matches laden jedes LoL-Spiel wieder live bei Riot statt aus dem dauerhaften Zwischenspeicher (Vercel, nach Redeploy).",
+      "eingefuehrt": "2026-12-20",
+      "pruefen_ab": "2027-02-18",
+      "memory": [
+        "reference_lol_player_page_overload"
       ]
     },
     {

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createLadderCounter, ladderStep, LADDER_PARTS, PART_ORDER, placeOf, topPercent } from './tft-ladder-place.mjs';
+import { createLadderCounter, ladderStep, LADDER_PARTS, PART_ORDER, placeOf, LADDER_FILLING_MS, topPercent } from './tft-ladder-place.mjs';
 
 const NOW = Date.parse('2026-12-20T12:00:00Z');
+const RUNNING = NOW - LADDER_FILLING_MS - 1;
 const STEPS = PART_ORDER.flatMap(p => LADDER_PARTS[p]);
 const partOf = (step) => PART_ORDER.find(p => LADDER_PARTS[p].includes(step));
 
@@ -16,7 +17,7 @@ function build(players, over = {}) {
 }
 // So kommen die Zeilen aus der Datenbank: nur die eigene Stufe, in den anderen Teilen null.
 const rows = (parts, step) => parts.map(({ counts, ...p }) => ({ ...p, step: counts[step] ?? null }));
-const ask = (parts, p) => placeOf({ parts: rows(parts, ladderStep(p.tier, p.rank)), ...p, setNumber: 42, now: NOW });
+const ask = (parts, p, setStartMs = RUNNING) => placeOf({ parts: rows(parts, ladderStep(p.tier, p.rank)), ...p, setNumber: 42, setStartMs, now: NOW });
 
 let seed = 7;
 const rnd = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
@@ -49,18 +50,28 @@ test('fehlende, alte oder fremde Teile: kein falscher Platz', () => {
   const old = (h) => ({ counted_at: new Date(NOW - h * 3_600_000).toISOString() });
   const ok = build(PLAYERS);
   assert.equal(ask(ok.filter(p => p.part !== 'high'), gold), null);
-  assert.equal(ask(build(PLAYERS, { high: old(51) }), gold), null);
+  assert.equal(ask(build(PLAYERS, { high: old(21) }), gold), null);
   assert.equal(ask(build(PLAYERS, { apex: old(7) }), master), null);
   assert.equal(ask(build(PLAYERS, { high: { set_number: 41 } }), gold), null);
   // Nur die Summe fehlt: Platz ja, Anteil nein.
-  const noLow = ask(build(PLAYERS, { low: old(60) }), master);
+  const noLow = ask(build(PLAYERS, { low: old(21) }), master);
   assert.equal(noLow.total, null);
   assert.equal(noLow.place, ask(ok, master).place);
   assert.equal(ask(ok, { tier: null, rank: null, lp: null }), null);
   assert.equal(ask(ok, { tier: 'GOLD', rank: 'V', lp: 3 }), null);
 });
 
-test('leerer Anfang eines Sets: erster Spieler ist Platz 1 von 1', () => {
+test('Anfang eines Sets: unter Master kein Platz, Master ohne Gesamtzahl', () => {
+  // Nachgestellt 20.12.2026: kurz nach dem Start waere Diamant IV „Platz 1 von 5.003“.
+  const parts = build(PLAYERS);
+  const diamond = { tier: 'DIAMOND', rank: 'IV', lp: 20 };
+  const master = { tier: 'MASTER', rank: 'I', lp: 10 };
+  const place = ask(parts, master).place;
+  for (const start of [null, NOW - 3_600_000, NOW - LADDER_FILLING_MS + 1]) {
+    assert.equal(ask(parts, diamond, start), null);
+    assert.deepEqual(ask(parts, master, start), { place, total: null });
+  }
+  assert.ok(ask(parts, diamond, NOW - LADDER_FILLING_MS).place > place);
   assert.deepEqual(ask(build([]), { tier: 'IRON', rank: 'II', lp: 20 }), { place: 1, total: 1 });
 });
 

@@ -69,4 +69,8 @@ test('Abruf: blaettert bis leer, wiederholt Fehler, meldet Luecken, haelt auf Zu
   assert.deepEqual([got[0].tier, got[0].games, got[3].tier], ['PLATINUM', 7, 'GOLD']);
   const s = await fetchLowEntries('me1', get, async () => false, { batch: 2, sleep: async () => {} });
   assert.deepEqual([s.stopped, s.players], [true, 2]);
+  // Andere Stufen (Zaehlung Diamant–Smaragd): nur diese, ohne Luecken.
+  const seen = new Set();
+  const high = await fetchLowEntries('me1', async (url) => { seen.add(/entries\/(\w+)/.exec(url)[1]); return []; }, async () => {}, { tiers: ['DIAMOND', 'EMERALD'] });
+  assert.deepEqual([[...seen], high.incomplete, high.calls], [['DIAMOND', 'EMERALD'], [], 8]);
 });

@@ -4,8 +4,8 @@
 // Gespeichert werden keine Spieler, nur Zaehlwerte (Tabelle tft_ladder_counts,
 // Migration 0137), je Region in drei Teilen, weil sie verschieden oft kommen:
 //   apex  Challenger–Master    alle 15 min  scripts/collect-tft-apex.mjs
-//   high  Diamant–Smaragd      04:30 UTC    scripts/collect-tft-ladder.mjs
-//   low   Platin–Eisen         00:12 UTC    scripts/collect-tft-low.mjs --count
+//   high  Diamant–Smaragd      alle 8 h     scripts/collect-tft-low.mjs --count
+//   low   Platin–Eisen         alle 8 h     scripts/collect-tft-low.mjs --count
 // Reihenfolge Stufe → Division → LP wie /api/tft/leaderboard. Bei gleichen LP
 // bekommen alle denselben Platz; die Rangliste zaehlt dort einfach weiter.
 
@@ -22,9 +22,14 @@ export const LADDER_PARTS = {
 export const PART_ORDER = ['apex', 'high', 'low'];
 
 /** Aelter gilt ein Teil nicht mehr: lieber kein Platz als ein falscher.
- *  apex kommt alle 15 min, die anderen einmal am Tag (ein Ausfall ist erlaubt).
+ *  apex kommt alle 15 min, die anderen alle 8 h (ein Ausfall ist erlaubt).
  *  @type {Record<string, number>} */
-export const PART_MAX_AGE_MS = { apex: 6 * 3_600_000, high: 50 * 3_600_000, low: 50 * 3_600_000 };
+export const PART_MAX_AGE_MS = { apex: 6 * 3_600_000, high: 20 * 3_600_000, low: 20 * 3_600_000 };
+
+/** So lange nach dem Start des Sets gibt es unter Master keinen Platz und keine Gesamtzahl: die
+ *  Rangliste fuellt sich schneller, als gezaehlt wird. EUW ab Smaragd im Dezember 2026: am 10.12.
+ *  +27 % in einem Tag, am 14.12. +18 %, am 20.12. +10 %. Am ersten Tag waere jeder Platz falsch. */
+export const LADDER_FILLING_MS = 10 * 24 * 3_600_000;
 
 /** 'EMERALD_I' bzw. 'MASTER'; null, wenn der Rang keine Stufe ergibt.
  *  @param {string|null|undefined} tier @param {string|null|undefined} rank */
@@ -77,14 +82,17 @@ function aboveInStep(step, lp) {
  * Platz und Zahl aller Spieler mit Rang.
  * @param {{ parts: Array<{part: string, set_number: number, players: number, counted_at: string,
  *   step: {a: number, n: number, lp: number[][]} | null}>, tier?: string|null,
- *   rank?: string|null, lp?: number|null, setNumber: number, now?: number }} o
+ *   rank?: string|null, lp?: number|null, setNumber: number, setStartMs: number|null, now?: number }} o
  *   parts: Zeilen der Region; step = counts der Stufe des Spielers (nur in seinem Teil gesetzt)
+ *   setStartMs: Beginn des Sets in dieser Region; null = unbekannt, gilt wie gerade begonnen
  * @returns {{ place: number, total: number|null } | null}
  *   null = kein Rang oder ein noetiger Teil fehlt; total null = Summe unbekannt.
  */
-export function placeOf({ parts, tier, rank, lp, setNumber, now = Date.now() }) {
+export function placeOf({ parts, tier, rank, lp, setNumber, setStartMs, now = Date.now() }) {
   const key = ladderStep(tier, rank);
   if (!key) return null;
+  const filling = setStartMs === null || now - setStartMs < LADDER_FILLING_MS;
+  if (filling && !APEX.includes(key)) return null;
   const fresh = new Map();
   for (const p of parts) {
     const age = now - Date.parse(p.counted_at);
@@ -100,7 +108,7 @@ export function placeOf({ parts, tier, rank, lp, setNumber, now = Date.now() }) 
     above += row.step.a + aboveInStep(row.step, Number(lp ?? 0));
     break;
   }
-  const complete = PART_ORDER.every(p => fresh.has(p));
+  const complete = !filling && PART_ORDER.every(p => fresh.has(p));
   const total = complete ? PART_ORDER.reduce((sum, p) => sum + Number(fresh.get(p).players), 0) : null;
   // Wer gerade erst seinen ersten Rang hat, fehlt in der Zaehlung noch.
   return { place: above + 1, total: total === null ? null : Math.max(total, above + 1) };

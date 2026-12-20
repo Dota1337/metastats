@@ -80,8 +80,8 @@ export const OPS_SERVICES: Record<string, OpsService> = {
     'Holt alle 15 Minuten alle Master, Grandmaster und Challenger bei Riot und haelt je Spieler den hoechsten Stand des Sets fest, weil Riot selbst keinen Hoechststand herausgibt. Erkennt ausserdem je Region, wann die Rangliste zurueckgesetzt wurde und das Set damit zu Ende ist.' },
   'metastats-tft-low.service': { kind: 'oneshot', maxAgeMs: 26 * H, text:
     'Erfasst kurz vor dem Ende eines Sets einmal alle Spieler von Eisen bis Platin, damit auch ihr Endrang erhalten bleibt. Startet taeglich, tut aber nur um Riots Termin fuer das naechste Set herum etwas.' },
-  'metastats-tft-ladder-counts.service': { kind: 'oneshot', maxAgeMs: 26 * H, text:
-    'Zaehlt jede Nacht, wie viele TFT-Spieler je Region auf welcher Stufe von Eisen bis Platin stehen. Daraus entsteht der Platz im Spielerkopf („Platz 3.204“). Speichert keine einzelnen Spieler.' },
+  'metastats-tft-ladder-counts.service': { kind: 'oneshot', maxAgeMs: 10 * H, text:
+    'Zaehlt alle acht Stunden, wie viele TFT-Spieler je Region auf welcher Stufe von Eisen bis Diamant stehen. Daraus entsteht der Platz im Spielerkopf („Platz 3.204“). Speichert keine einzelnen Spieler.' },
   'metastats-player-scoring.service': { kind: 'oneshot', maxAgeMs: 26 * H, text:
     'Spieler-Bewertung im Spielervergleich. Traegt nachts die Raenge der Mitspieler in die gespeicherten Lobbys ein und berechnet daraus die Vergleichswerte, an denen jeder Spieler gemessen wird (50 = typisch unter den bewerteten Spielern).' },
   'metastats-mirror-rising.service': { kind: 'oneshot', maxAgeMs: 26 * H, text:

@@ -1,6 +1,6 @@
 // Zaehlwerte der TFT-Rangliste nach Supabase (tft_ladder_counts, Migration 0137).
-// Form und Rechnung: app/lib/tft-ladder-place.mjs. Geschrieben von drei Laeufen:
-// collect-tft-apex (apex), collect-tft-ladder (high), collect-tft-low --count (low).
+// Form und Rechnung: app/lib/tft-ladder-place.mjs. Geschrieben von zwei Laeufen:
+// collect-tft-apex (apex) und collect-tft-low --count (high, low).
 //
 // Ein Teil wird nur ersetzt, wenn er vollstaendig geladen wurde — sonst bleibt der
 // letzte gute Stand stehen und verfaellt nach PART_MAX_AGE_MS.

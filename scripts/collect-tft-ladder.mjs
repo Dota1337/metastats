@@ -16,9 +16,6 @@
 // geholt, bis mindestens 2.500 Spieler gespeichert sind. Set-Rang und
 // Set-Erkennung bekommen weiter nur Smaragd+. Aus mit RISING_FALLBACK=0.
 //
-// Nebenbei: Zaehlwerte Diamant–Smaragd fuer den Platz im Spielerkopf
-// (tft_ladder_counts, 0137). Aus mit LADDER_COUNTS=0.
-//
 // Flags:
 //   --regions euw1,kr   nur diese Regionen
 //   --no-matches        nur die Liste schreiben, keine Partien, keine Namen
@@ -41,8 +38,7 @@ const {
   queryRisingCandidates, RISING_DAYS, RISING_LIMIT, APEX, RISING_FALLBACK_MIN_APEX, RISING_FALLBACK_STORE,
 } = await import('./lib/tft-rising.mjs');
 const { ladderSetFromDb } = await import('./lib/mv-ladder-set.mjs');
-const { loadSetStatesIfAny, observationRows, observeRanks, rankingLive, writableSet } = await import('./lib/tft-set-state.mjs');
-const { countEntries, ladderCountsRow, saveLadderCounts } = await import('./lib/tft-ladder-counts.mjs');
+const { loadSetStatesIfAny, observationRows, observeRanks, writableSet } = await import('./lib/tft-set-state.mjs');
 
 const API_KEY = process.env.RIOT_API_KEY_TFT;
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -117,15 +113,6 @@ async function writeLadder(region, entries, setNumber) {
   return rows.length;
 }
 
-/** Zaehlwerte Diamant–Smaragd: nur aus vollstaendigen Divisionen und nie nach einem Reset. */
-async function writeCounts(region, set, at, entries, incomplete, fetchJson) {
-  const gaps = incomplete.filter(d => /^(DIAMOND|EMERALD)_/.test(d));
-  if (gaps.length) { console.log(`[${region}] Zaehlwerte ausgelassen: ${gaps.join(' ')}`); return; }
-  if (!(await rankingLive(pool, { region, set, fetchJson }))) { console.log(`[${region}] Zaehlwerte ausgelassen: Rangliste zurueckgesetzt`); return; }
-  const row = ladderCountsRow({ region, set, part: 'high', at, counter: countEntries('high', entries.values()) });
-  if (await saveLadderCounts([row])) console.log(`[${region}] Zaehlwerte: ${row.players} Spieler Diamant–Smaragd`);
-}
-
 async function collectRegion(region) {
   const t0 = Date.now();
   const league = createRiotClient({ ...leagueWindow(), apiKey: API_KEY, log: () => {} });
@@ -176,10 +163,6 @@ async function collectRegion(region) {
     } catch (err) {
       console.log(`[${region}] Set-Rang nicht geschrieben: ${err.message}`);
     }
-  }
-  if (stateSet.known) {
-    await writeCounts(region, stateSet.set, new Date(t0), entries, incomplete, url => league.fetchJson(url))
-      .catch(err => console.log(`[${region}] Zaehlwerte: ${err.message}`));
   }
   console.log(`[${region}] Set ${ladderSet.set} (${ladderSet.reason}): ${written} Spieler geschrieben, ${calls} Aufrufe, ${Math.round((Date.now() - t0) / 1000)} s`
     + (incomplete.length ? `, unvollstaendig: ${incomplete.join(' ')}` : ''));

@@ -205,6 +205,17 @@ export async function fetchChallengerLadder(region, rl) {
 }
 
 /**
+ * Solo-Rang aus `/tft/league/v1/by-puuid` (Riot-Client mit safe:true). Eine leere Liste heisst
+ * „kein Rang". Alles andere ist ein Aussetzer bei Riot und wirft: als „kein Rang" gelesen,
+ * verschwaende der Marktwert eines Spielers, der seinen Rang noch hat.
+ * @returns {object|null}
+ */
+export function soloRankOf(raw) {
+  if (!Array.isArray(raw)) throw Object.assign(new Error('riot_unavailable'), { status: 503 });
+  return raw.find(r => r?.queueType === 'RANKED_TFT') ?? null;
+}
+
+/**
  * Teilt die Iterations-Kandidaten in aktiv/inaktiv anhand des Spielzaehlers.
  *
  * Regeln, bewusst konservativ — im Zweifel AKTIV, weil ein zu Unrecht

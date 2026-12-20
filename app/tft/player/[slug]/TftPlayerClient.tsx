@@ -11,6 +11,9 @@ import MatchCard from '../../../components/tft/MatchCard';
 import MarketValueHero from '../../../components/tft/MarketValueHero';
 import PlayerTournamentHistory from '../../../components/tft/PlayerTournamentHistory';
 import BookmarkButton from '../../../components/BookmarkButton';
+import ProfileBanner, { bannerRow } from '../../../components/profile/ProfileBanner';
+import ProfileEditButton from '../../../components/profile/ProfileEditButton';
+import { bannerIdFor, type BannerId } from '../../../lib/profile-banners';
 import { useI18n } from '../../../lib/i18n';
 import { RANK_TIER_COLOR } from '../../../lib/rank-format';
 import { formatStage } from '../../../lib/tft-stage';
@@ -60,6 +63,8 @@ interface SummonerData {
   rankedSet?: number | null;
   matchIds: string[];
   region: string;
+  /** Gewaehltes Banner; fehlt = unbekannt, null = keins. */
+  banner?: string | null;
 }
 
 interface SeasonRank {
@@ -141,7 +146,7 @@ function LoadingHead({ head }: { head: Promise<PlayerHead> }) {
         <div className="w-16 h-16 rounded-lg bg-surface-overlay animate-pulse" />
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-white text-xl font-medium">{h.gameName}</h1>
+            <h1 className="text-white text-xl font-medium min-w-0 break-words">{h.gameName}</h1>
           </div>
           <div className="text-fg-secondary text-sm">#{h.tagLine}</div>
         </div>
@@ -230,12 +235,14 @@ export default function TftPlayerPage({ head = null }: { head?: Promise<PlayerHe
     setMatchCache({});
     const regionQuery = urlRegion ? `&region=${encodeURIComponent(urlRegion)}` : '';
     const puuidQuery = urlPuuid ? `&puuid=${encodeURIComponent(urlPuuid)}` : '';
-    fetch(`/api/tft/summoner?name=${encodeURIComponent(fullName)}${regionQuery}${puuidQuery}`)
+    fetch(`/api/tft/summoner?name=${encodeURIComponent(fullName)}${regionQuery}${puuidQuery}&banner=1`)
       .then(async r => {
         if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || `HTTP ${r.status}`); }
         return r.json();
       })
       .then((d: SummonerData) => {
+        // Inzwischen ein anderer Spieler: spaete Antwort verwerfen.
+        if (fetchedKeyRef.current !== key) return;
         setData(d);
         setLoading(false);
         if (d.region && d.region !== urlRegion) {
@@ -245,7 +252,7 @@ export default function TftPlayerPage({ head = null }: { head?: Promise<PlayerHe
           router.replace(`${pathname}?${sp.toString()}`, { scroll: false });
         }
       })
-      .catch(e => { setError(e.message); setLoading(false); });
+      .catch(e => { if (fetchedKeyRef.current === key) { setError(e.message); setLoading(false); } });
     // searchParams/pathname/router bewusst nicht als Abhaengigkeit: nur Name
     // und Region aus der Adresse loesen einen neuen Abruf aus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -359,6 +366,15 @@ export default function TftPlayerPage({ head = null }: { head?: Promise<PlayerHe
   const hashAt = shownName.indexOf('#');
   const shownGameName = hashAt >= 0 ? shownName.slice(0, hashAt) : shownName;
   const shownTagLine = hashAt >= 0 ? shownName.slice(hashAt + 1) : tagLine;
+  const banner = bannerIdFor('tft', data?.banner);
+  const iconUrl = ddVersion && data?.summoner.profileIconId != null
+    ? `https://ddragon.leagueoflegends.com/cdn/${ddVersion}/img/profileicon/${data.summoner.profileIconId}.png` : null;
+  const editButton = {
+    game: 'tft' as const,
+    profile: { puuid: data?.summoner.puuid ?? '', name: shownName, region },
+    iconUrl,
+    onSaved: (b: BannerId | null) => setData(d => (d && d.summoner.puuid === data?.summoner.puuid ? { ...d, banner: b } : d)),
+  };
 
   return (
     <main className="min-h-screen bg-surface-page">
@@ -379,17 +395,18 @@ export default function TftPlayerPage({ head = null }: { head?: Promise<PlayerHe
         {data && (
           <>
             <div className="bg-surface-base border border-border-subtle rounded-lg p-3 sm:p-5 mb-3 sm:mb-5">
-              <div className="flex items-center gap-3 sm:gap-4 flex-wrap">
-                {ddVersion && data.summoner.profileIconId != null && (
+              <div className={`relative flex items-center gap-3 sm:gap-4 flex-wrap ${bannerRow(banner)}`}>
+                <ProfileBanner id={banner} game="tft" />
+                {iconUrl && (
                   <img
-                    src={`https://ddragon.leagueoflegends.com/cdn/${ddVersion}/img/profileicon/${data.summoner.profileIconId}.png`}
+                    src={iconUrl}
                     alt=""
                     className="w-16 h-16 rounded-lg border-2 border-accent"
                   />
                 )}
-                <div className="flex-1 min-w-0">
+                <div className="flex-1 min-w-0" data-banner-text="left">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h1 className="text-white text-xl font-medium">{shownGameName}</h1>
+                    <h1 className="text-white text-xl font-medium min-w-0 break-words">{shownGameName}</h1>
                     {/* TFT-native pro record wins if both sources match —
                         it's puuid-verified, not just name-matched. */}
                     {tftProInfo ? <TftProBadge pro={tftProInfo} /> : proInfo && <ProBadge pro={proInfo} />}
@@ -403,6 +420,7 @@ export default function TftPlayerPage({ head = null }: { head?: Promise<PlayerHe
                         stopPropagation={false}
                       />
                     )}
+                    <ProfileEditButton {...editButton} className="max-sm:hidden" />
                   </div>
                   <div className="text-fg-secondary text-sm">#{shownTagLine} · Level {data.summoner.summonerLevel ?? '—'}</div>
                   {tftProInfo && (
@@ -420,6 +438,9 @@ export default function TftPlayerPage({ head = null }: { head?: Promise<PlayerHe
                   )}
                 </div>
                 <RankBlock ranked={data.ranked} rankedSet={data.rankedSet === undefined ? CURRENT_SET : data.rankedSet} seasonRanks={playerStats?.seasonRanks} />
+                {/* Am Handy unten rechts statt neben dem Namen: dort wuerde der Knopf bei
+                    langen Namen umbrechen und den Kopf nachtraeglich hoeher machen. */}
+                <ProfileEditButton {...editButton} className="sm:hidden absolute right-0 bottom-0" />
               </div>
             </div>
 
@@ -885,7 +906,7 @@ function RankBlock({ ranked, rankedSet, seasonRanks }: { ranked: SummonerData['r
   );
 
   return (
-    <div className="basis-full sm:basis-auto text-left sm:text-right relative">
+    <div className="basis-full sm:basis-auto text-left sm:text-right relative" data-banner-text="right">
       {inner}
       {pastSeasons.length > 0 && (
         <>

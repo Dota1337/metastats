@@ -9,6 +9,7 @@ import { riotFetch } from '../../lib/riot-fetch';
 import { checkRateLimit } from '../../lib/rate-limit';
 import { currentSplit, isBeforeSplit, splitForPatch } from '../../lib/seasons';
 import { forgetLolName, rememberLolName } from '../../lib/lol-player-names-write';
+import { readPlayerBanner, settleBanner, type BannerAnswer } from '../../lib/profile-banner-read';
 
 // Unter so vielen Partien im Split wird kein neuer Marktwert geschrieben; der
 // gespeicherte bleibt stehen. Die Formel liefert auch mit 0 Partien einen
@@ -40,7 +41,7 @@ export const maxDuration = 300;
 // Zeilen des Strom-Modus (NDJSON, je Zeile ein JSON-Objekt, Kennung X-Summoner-Stream):
 // head → matches (je 10er-Paket, nur Anzeige-Spiele) → done | error.
 type SummonerLine =
-  | { t: 'head'; summoner: Record<string, unknown>; ranked: unknown[]; storedMarketValue: number | null }
+  | { t: 'head'; summoner: Record<string, unknown>; ranked: unknown[]; storedMarketValue: number | null; banner?: string | null }
   | { t: 'matches'; matches: unknown[]; extended: ExtendedMatchData[]; nextStart: number; missing: number }
   | { t: 'done'; body: Record<string, unknown> }
   | { t: 'error'; status: number };
@@ -142,6 +143,14 @@ async function computeSummoner(request: NextRequest, emit?: (line: SummonerLine)
   const tagLine = parts[1]?.trim() || 'EUW';
   const fullName = `${gameName}#${tagLine}`;
 
+  // Banner des Spielerkopfs: nur fuer die Spielerseite, die als einzige stream=1
+  // schickt. Am Parameter festgemacht, nicht an `emit` — sonst schaltete
+  // LOL_PLAYER_STREAM=0 die Banner mit ab. Eine Abfrage je Anfrage, gestartet
+  // sobald die puuid feststeht; Kopf und Schlusszeile tragen dasselbe Ergebnis.
+  const forPlayerPage = searchParams.get('stream') === '1';
+  let bannerJob: Promise<BannerAnswer> | null = null;
+  const startBanner = (puuid: string) => { if (forPlayerPage) bannerJob ??= readPlayerBanner('lol', puuid); };
+
   // Konto liegt auf einem anderen Server als angefragt? Riot weiss es
   // (account-v1 region/by-game); nur wenn Riot nicht antwortet, gilt der
   // gespeicherte Server. Ein Abruf, ohne Wiederholung, eigene Bremse je IP —
@@ -181,6 +190,7 @@ async function computeSummoner(request: NextRequest, emit?: (line: SummonerLine)
   // nachfragen; im Rueckfall bei Ueberlast aus, der Schluessel ist ja ausgelastet.
   // nameConfirmed: Riot hat fullName eben zu cached.puuid aufgeloest.
   const serveCached = async (cached: any, opts: { riotRefresh: boolean; rateLimited: boolean; nameConfirmed: boolean }) => {
+    startBanner(cached.puuid);
     let { data: rankedData } = await supabase
       .from('ranked_stats')
       .select('*')
@@ -290,8 +300,9 @@ async function computeSummoner(request: NextRequest, emit?: (line: SummonerLine)
       matches: [], // loaded via /api/matches
       fromCache: true,
       storedMarketValue: cached.market_value,
+      ...(await settleBanner(bannerJob)),
       ...(opts.rateLimited ? { rateLimited: true } : {}),
-    }, opts.rateLimited ? { headers: { 'Cache-Control': 'no-store' } } : undefined);
+    }, opts.rateLimited || forPlayerPage ? { headers: { 'Cache-Control': 'no-store' } } : undefined);
   };
 
   try {
@@ -334,6 +345,7 @@ async function computeSummoner(request: NextRequest, emit?: (line: SummonerLine)
       );
     }
     const account = await accountRes.json();
+    startBanner(account.puuid);
 
     // === Step 2: Load cached player from Supabase ===
     const { data: cached } = await supabase
@@ -409,7 +421,7 @@ async function computeSummoner(request: NextRequest, emit?: (line: SummonerLine)
           leaguePoints: r.league_points, wins: r.wins, losses: r.losses,
         }));
       }
-      emit({ t: 'head', summoner: { ...summoner, name: fullName }, ranked: headRanked, storedMarketValue: cached?.market_value ?? null });
+      emit({ t: 'head', summoner: { ...summoner, name: fullName }, ranked: headRanked, storedMarketValue: cached?.market_value ?? null, ...(await settleBanner(bannerJob)) });
     }
 
     const soloQueue = Array.isArray(ranked)
@@ -717,11 +729,12 @@ async function computeSummoner(request: NextRequest, emit?: (line: SummonerLine)
       matchesMissing: displayMissing,
       statsOverview,
       storedMarketValue: writeValue ? marketValue.value : (existingPlayer?.market_value ?? null),
+      ...(await settleBanner(bannerJob)),
       rankedGamesAnalyzed: splitRankedMatches.length,
       primaryQueue: primaryQueueId === 420 ? 'RANKED_SOLO_5x5' : 'RANKED_FLEX_SR',
       // Fuer den Marktwert-Lauf: Riot hat Spiele nicht geliefert, nichts geschrieben.
       ...(matchFetchComplete ? {} : { matchFetchIncomplete: true }),
-    }, matchFetchComplete && displayMissing === 0 ? undefined : { headers: { 'Cache-Control': 'no-store' } });
+    }, matchFetchComplete && displayMissing === 0 && !forPlayerPage ? undefined : { headers: { 'Cache-Control': 'no-store' } });
 
   } catch (error) {
     return NextResponse.json({ error: 'Server Fehler' }, { status: 500 });

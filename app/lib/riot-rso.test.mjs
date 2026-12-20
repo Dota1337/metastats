@@ -242,7 +242,7 @@ test('Login bei schon angemeldetem Nutzer und unbekannter Riot-ID → already_si
   const store = fakeStore();
   const { r, state } = await startFlow();
   store.setCurrent('u1');
-  assert.equal((await callback({ state, cookieValue: r.cookie.value }, deps(riot, store))).location, '/auth/login?error=already_signed_in');
+  assert.equal((await callback({ state, cookieValue: r.cookie.value }, deps(riot, store))).location, '/auth/login?error=already_signed_in&next=%2Ftft');
   assert.equal(store.users.size, 0);
 });
 
@@ -265,11 +265,11 @@ test('falscher state, fehlendes Cookie, manipuliertes Cookie, abgelaufenes Cooki
 test('Riot: abgebrochen → riot_denied; Token 500 → exchange; accounts/me 401 → account', async () => {
   const store = fakeStore();
   let f = await startFlow();
-  assert.equal((await callback({ state: f.state, cookieValue: f.r.cookie.value, extraQuery: { error: 'access_denied' } }, deps(fakeRiot(), store))).location, '/auth/login?error=riot_denied');
+  assert.equal((await callback({ state: f.state, cookieValue: f.r.cookie.value, extraQuery: { error: 'access_denied' } }, deps(fakeRiot(), store))).location, '/auth/login?error=riot_denied&next=%2Ftft');
   f = await startFlow();
-  assert.equal((await callback({ state: f.state, cookieValue: f.r.cookie.value }, deps(fakeRiot({ tokenStatus: 500 }), store))).location, '/auth/login?error=exchange');
+  assert.equal((await callback({ state: f.state, cookieValue: f.r.cookie.value }, deps(fakeRiot({ tokenStatus: 500 }), store))).location, '/auth/login?error=exchange&next=%2Ftft');
   f = await startFlow();
-  assert.equal((await callback({ state: f.state, cookieValue: f.r.cookie.value }, deps(fakeRiot({ meStatus: [401] }), store))).location, '/auth/login?error=account');
+  assert.equal((await callback({ state: f.state, cookieValue: f.r.cookie.value }, deps(fakeRiot({ meStatus: [401] }), store))).location, '/auth/login?error=account&next=%2Ftft');
   assert.equal(store.users.size, 0);
 });
 
@@ -295,7 +295,7 @@ test('Teilfehler: Konto angelegt, Verknuepfung scheitert → Konto weg; naechste
   const riot = fakeRiot();
   const store = fakeStore({ failInsertOnce: true });
   let f = await startFlow();
-  assert.equal((await callback({ state: f.state, cookieValue: f.r.cookie.value }, deps(riot, store))).location, '/auth/login?error=account');
+  assert.equal((await callback({ state: f.state, cookieValue: f.r.cookie.value }, deps(riot, store))).location, '/auth/login?error=account&next=%2Ftft');
   assert.equal(store.users.size, 0);
   f = await startFlow();
   assert.equal((await callback({ state: f.state, cookieValue: f.r.cookie.value, code: 'code-2' }, deps(riot, store))).location, '/tft');
@@ -319,7 +319,7 @@ test('fremdes Konto mit derselben Adresse (nicht vom Server angelegt) wird NICHT
   const id = await rsoUserId(ACC.puuid, SECRET);
   store.users.set(id, { id, email: await rsoPlaceholderEmail(ACC.puuid, SECRET), rsoCreated: false });
   const { r, state } = await startFlow();
-  assert.equal((await callback({ state, cookieValue: r.cookie.value }, deps(riot, store))).location, '/auth/login?error=account');
+  assert.equal((await callback({ state, cookieValue: r.cookie.value }, deps(riot, store))).location, '/auth/login?error=account&next=%2Ftft');
   assert.equal(store.links.size, 0);
   assert.deepEqual(store.sessions, []);
 });
@@ -478,7 +478,7 @@ test('Ausweis laesst sich nicht bauen → exchange, kein Riot-Abruf, nur fester 
   const { r, state } = await startFlow();
   const boom = () => { throw new Error('geheimer Schluesselinhalt'); };
   const res = await callback({ state, cookieValue: r.cookie.value }, deps(riot, store, { clientAuth: boom }));
-  assert.equal(res.location, '/auth/login?error=exchange');
+  assert.equal(res.location, '/auth/login?error=exchange&next=%2Ftft');
   assert.equal(riot.calls.length, 0);
   assert.deepEqual(store.log.map(l => l.event), ['rso_client_auth_failed']);
   assert.ok(!JSON.stringify(store.log).includes('geheim'));

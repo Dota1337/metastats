@@ -1,0 +1,18 @@
+{
+  "lol-aurelion-sol": {"src":"AurelionSol_0.jpg","focus":[730,150],"wide":{"scale":1.2,"at":[0.57,0.467]},"mobile":{"scale":1.1,"at":[0.86,0.34]}},
+  "lol-ashe": {"src":"Ashe_0.jpg","focus":[735,165],"wide":{"scale":1.35,"at":[0.57,0.467]},"mobile":{"scale":1,"at":[0.79,0.34]}},
+  "lol-viego": {"src":"Viego_0.jpg","focus":[830,150],"wide":{"scale":1.2,"at":[0.6,0.467]},"mobile":{"scale":1,"at":[0.8,0.34]}},
+  "lol-aatrox": {"src":"Aatrox_0.jpg","focus":[800,215],"wide":{"scale":1.25,"at":[0.57,0.467]},"mobile":{"scale":1.15,"at":[0.86,0.34]}},
+  "lol-azir": {"src":"Azir_0.jpg","focus":[830,170],"wide":{"scale":1.15,"at":[0.58,0.467]},"mobile":{"scale":0.97,"at":[0.8,0.34]},"brightness":0.7},
+  "lol-yone": {"src":"Yone_1.jpg","focus":[600,150],"wide":{"scale":1.25,"at":[0.57,0.467]},"mobile":{"scale":1.05,"at":[0.82,0.34]},"brightness":0.78},
+  "lol-thresh": {"src":"Thresh_5.jpg","focus":[830,215],"wide":{"scale":1.15,"at":[0.64,0.467]},"mobile":{"scale":0.97,"at":[0.74,0.34]}},
+  "lol-jinx": {"src":"Jinx_0.jpg","focus":[740,165],"wide":{"scale":1.25,"at":[0.57,0.467]},"mobile":{"scale":1.05,"at":[0.83,0.34]}},
+  "tft-nunu": {"src":"Nunu_35.jpg","focus":[700,235],"wide":{"scale":0.95,"at":[0.57,0.467]},"mobile":{"scale":0.97,"at":[0.82,0.34]}},
+  "tft-karma": {"src":"Karma_8.jpg","focus":[600,120],"wide":{"scale":1.2,"at":[0.57,0.467]},"mobile":{"scale":1,"at":[0.84,0.34]}},
+  "tft-shen": {"src":"Shen_49.jpg","focus":[560,135],"wide":{"scale":1.25,"at":[0.57,0.467]},"mobile":{"scale":1,"at":[0.8,0.34]}},
+  "tft-zed": {"src":"Zed_68.jpg","focus":[540,190],"wide":{"scale":1.2,"at":[0.57,0.467]},"mobile":{"scale":1,"at":[0.83,0.34]}},
+  "tft-zoe": {"src":"Zoe_43.jpg","focus":[650,165],"wide":{"scale":1.2,"at":[0.57,0.467]},"mobile":{"scale":1,"at":[0.75,0.34]},"brightness":0.92},
+  "tft-ekko": {"src":"Ekko_59.jpg","focus":[720,175],"wide":{"scale":1.15,"at":[0.57,0.467]},"mobile":{"scale":1.05,"at":[0.86,0.34]}},
+  "tft-tahm-kench": {"src":"TahmKench_11.jpg","focus":[600,310],"wide":{"scale":1.2,"at":[0.57,0.467]},"mobile":{"scale":0.97,"at":[0.8,0.34]}},
+  "tft-amumu": {"src":"Amumu_3.jpg","focus":[900,200],"wide":{"scale":1.2,"at":[0.6,0.467]},"mobile":{"scale":1.05,"at":[0.86,0.34]}}
+}

@@ -37,6 +37,8 @@
 #                                     statt erst als rote CI-Mail
 #  16. Logo-Dateien                 — catches Logos/Icons, die nicht mehr zur
 #                                     Quelle in assets/brand/ passen
+#  17. Banner im Spielerkopf        — catches Banner-Bilder, die nicht zu
+#                                     assets/banners/ passen oder zu gross sind
 #
 # Ohne Riegel laufen ausserdem mit: der Memory-Reindex, der Wecker fuer die
 # vierteljaehrliche Sicherheitsdurchsicht, der Hinweis auf einen faelligen
@@ -306,6 +308,15 @@ echo "[pre-push] Checking Logo-Dateien ..."
 if ! node scripts/build-brand-assets.mjs --check; then
   echo ""
   echo "Logo-Dateien veraltet — push blocked."
+  exit 1
+fi
+
+# --- Gate 17: Banner im Spielerkopf ---------------------------------------
+# Zuschnitt, Bilder und Stempel muessen zusammenpassen, kein Bild ueber 90 KB.
+echo "[pre-push] Checking Banner-Dateien ..."
+if ! node scripts/build-profile-banners.mjs --check; then
+  echo ""
+  echo "Banner-Dateien veraltet — push blocked."
   exit 1
 fi
 

@@ -153,6 +153,10 @@
      Gleicher Wert wie --series-purple-soft, bewusst eigener Name. */
   --brand-text: #a892ff;
   --gold-earnings: #c89b3c;
+  /* Riots Markenrot aus dem Press Kit, nur fuer den Anmelde-Knopf mit dem
+     Riot-Zeichen. Weiss darauf 4,60:1, Hover 6,03:1. */
+  --riot-red: #eb0029;
+  --riot-red-hover: #c80023;
   /* 3★-Abzeichen auf Unit-Kacheln (Comp-Liste + Comp-Kopf). */
   --star3-badge: #e7c310;
 
@@ -270,6 +274,8 @@
   --color-brand-fill-hover: var(--brand-fill-hover);
   --color-brand-text: var(--brand-text);
   --color-gold-earnings: var(--gold-earnings);
+  --color-riot-red: var(--riot-red);
+  --color-riot-red-hover: var(--riot-red-hover);
   --color-star3-badge: var(--star3-badge);
 
   /* Transparente Accent-Stufen.
@@ -671,4 +677,60 @@ body {
    Kennzeichen, sonst bleibt alles wie es ist. */
 [data-tft-tip] {
   -webkit-touch-callout: none;
+}
+
+/* ============================================================================
+   BANNER IM SPIELERKOPF  ·  app/components/profile/ProfileBanner.tsx
+   ----------------------------------------------------------------------------
+   Abdunklung zwischen Bild und Schrift. --pb-l / --pb-r misst der Baustein: so
+   weit reicht die Schrift von links bzw. rechts (Vorgaben gelten nur bis zur
+   ersten Messung). Unter der Schrift fast deckend im Seitenton, daneben in
+   wenigen Schritten durchsichtig. Unter dem Rang darf das Bild nie heller sein
+   als die Karte: TFT-Lila hat dort nur 4,45:1 (check-contrast.mjs, EXCEPTIONS).
+   Nach Aenderungen die Lesbarkeit aller Banner nachmessen, nicht schaetzen.
+   ========================================================================== */
+.profile-banner-scrim {
+  --pb: var(--surface-page-rgb);
+  background:
+    linear-gradient(90deg,
+      rgb(var(--pb) / 90%) 0,
+      rgb(var(--pb) / 86%) var(--pb-l, 320px),
+      rgb(var(--pb) / 52%) calc(var(--pb-l, 320px) + var(--pb-f, 170px) * .28),
+      rgb(var(--pb) / 18%) calc(var(--pb-l, 320px) + var(--pb-f, 170px) * .64),
+      rgb(var(--pb) / 0%) calc(var(--pb-l, 320px) + var(--pb-f, 170px))),
+    linear-gradient(270deg,
+      rgb(var(--pb) / 95%) 0,
+      rgb(var(--pb) / 94%) var(--pb-r, 230px),
+      rgb(var(--pb) / 56%) calc(var(--pb-r, 230px) + var(--pb-f, 170px) * .28),
+      rgb(var(--pb) / 18%) calc(var(--pb-r, 230px) + var(--pb-f, 170px) * .64),
+      rgb(var(--pb) / 0%) calc(var(--pb-r, 230px) + var(--pb-f, 170px)))
+    rgb(var(--pb) / var(--pb-dim, 0));
+}
+/* Login-Seite: Bild hinter der Karte, zu den Raendern in die Seite auslaufend. */
+.login-scrim {
+  background: radial-gradient(ellipse at 50% 45%,
+    rgb(var(--surface-page-rgb) / 72%) 0,
+    rgb(var(--surface-page-rgb) / 40%) 45%,
+    var(--surface-page) 100%);
+}
+/* LoL: das Banner endet ueber den Kacheln und laeuft dort in die Karte aus. */
+[data-banner="lol"] > .profile-banner-scrim::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 48px;
+  background: linear-gradient(0deg, var(--surface-base), rgb(var(--surface-base-rgb) / 0%));
+}
+/* Handy: Schrift steht links untereinander, rechts davon bleibt das Motiv frei. */
+@media (max-width: 639px) {
+  .profile-banner-scrim {
+    background:
+      linear-gradient(90deg,
+        rgb(var(--pb) / 95%) 0,
+        rgb(var(--pb) / 94%) calc(var(--pb-l, 240px) * .65),
+        rgb(var(--pb) / 86%) var(--pb-l, 240px),
+        rgb(var(--pb) / 48%) calc(var(--pb-l, 240px) + 34px),
+        rgb(var(--pb) / 14%) calc(var(--pb-l, 240px) + 84px),
+        rgb(var(--pb) / 6%) calc(var(--pb-l, 240px) + 130px));
+  }
 }

@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { getSupabaseBrowser } from './supabase-client';
 import { isRiotPlaceholderEmail } from './riot-rso-email';
+import type { BannerGame, BannerId } from './profile-banners';
 
 // Lightweight auth context. Subscribes to Supabase auth changes and exposes
 // { user, loading, signOut } to any component that needs them. Sign-in/up
@@ -20,7 +21,12 @@ interface AuthUser {
 export interface RiotAccountInfo {
   enabled: boolean;
   riotOnly: boolean;
-  link: { gameName: string; tagLine: string; tftPath: string | null; lolPath: string | null } | null;
+  link: {
+    gameName: string; tagLine: string; tftPath: string | null; lolPath: string | null;
+    tftPuuid: string | null; lolPuuid: string | null; lolRegion: string | null;
+  } | null;
+  /** Gewaehlte Banner; null = Bearbeiten nicht moeglich (Schalter aus, keine Verknuepfung). */
+  banners: Record<BannerGame, BannerId | null> | null;
 }
 
 interface AuthCtx {

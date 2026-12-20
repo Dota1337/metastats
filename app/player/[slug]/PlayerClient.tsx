@@ -21,6 +21,9 @@ import { parseLolPlayerSlug } from '../../lib/og/slugs';
 import type { ExtendedMatchData } from '../../lib/match-processor';
 import { roleShares } from '../../lib/lol-role-assignment';
 import type { PlayerHead } from '../../lib/player-lookup';
+import { bannerIdFor, type BannerId } from '../../lib/profile-banners';
+import ProfileBanner, { bannerRow } from '../../components/profile/ProfileBanner';
+import ProfileEditButton from '../../components/profile/ProfileEditButton';
 import { createLineSplitter, parseStreamLine } from '../../lib/ndjson-lines';
 
 // Strom von /api/summoner: so lange ohne neue Zeile gilt er als abgerissen.
@@ -37,6 +40,8 @@ type SummonerData = {
   matchesMissing?: number;
   statsOverview?: unknown;
   rateLimited?: boolean;
+  /** Gewaehltes Banner; fehlt = unbekannt, null = keins. */
+  banner?: string | null;
 };
 type StreamBatch = { matches: { matchId?: string }[]; extended: unknown; nextStart: number; missing: number };
 
@@ -91,6 +96,10 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
   const [listLoading, setListLoading] = useState(false);
   // Strom offen: der Marktwert kann sich bei „fertig“ noch aendern.
   const [streaming, setStreaming] = useState(false);
+  // Banner als eigener Wert, nicht Teil von `player`: die Schlusszeile des Stroms
+  // ersetzt das ganze Profil und kann bis zu zwei Minuten alt sein — ein eben
+  // gespeichertes Banner spraenge sonst zurueck. undefined = noch unbekannt.
+  const [banner, setBanner] = useState<BannerId | null | undefined>(undefined);
   const [error, setError] = useState('');
   // Nur echtes „gibt es nicht" (Riot 404) — nicht Ueberlast oder Netzfehler.
   const [notFound, setNotFound] = useState(false);
@@ -140,6 +149,7 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
     setStreaming(false);
     setError('');
     setNotFound(false);
+    setBanner(undefined);
     setStoredMarketValue(null);
     setProInfo(null);
     setMatches([]);
@@ -284,6 +294,10 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
   function applySummary(data: SummonerData) {
     setPlayer(data);
     if (data.storedMarketValue) setStoredMarketValue(data.storedMarketValue);
+    if (data.banner !== undefined) {
+      const id = bannerIdFor('lol', data.banner);
+      setBanner(now => (now === undefined ? id : now));
+    }
   }
   function applyListMeta(data: SummonerData, fallbackNextStart: number) {
     setMatchesNextStart(typeof data.matchesNextStart === 'number' ? data.matchesNextStart : fallbackNextStart);
@@ -383,7 +397,7 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
             puuid = head.summoner.puuid;
             setStreaming(true);
             setListLoading(true);
-            show({ summoner: head.summoner, ranked: head.ranked, storedMarketValue: head.storedMarketValue });
+            show({ summoner: head.summoner, ranked: head.ranked, storedMarketValue: head.storedMarketValue, banner: head.banner });
           } else if (line.t === 'matches' && puuid) {
             const batch = line as unknown as StreamBatch;
             nextStart = batch.nextStart;
@@ -693,6 +707,8 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
     return ['all', ...Array.from(roles)];
   }, [matches]);
 
+  const iconUrl = player ? 'https://ddragon.leagueoflegends.com/cdn/' + ddVersion + '/img/profileicon/' + player.summoner.profileIconId + '.png' : undefined;
+
   return (
     <main className="min-h-screen bg-surface-page">
       <Nav />
@@ -715,13 +731,14 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
           <>
             {/* Header */}
             <div className="bg-surface-base border border-border-subtle rounded p-4 sm:p-6 mb-4">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-6 mb-6">
+              <div className={`flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-6 mb-6 ${bannerRow(banner)}`}>
+                <ProfileBanner id={banner} game="lol" />
                 <img
-                  src={'https://ddragon.leagueoflegends.com/cdn/' + ddVersion + '/img/profileicon/' + player.summoner.profileIconId + '.png'}
+                  src={iconUrl}
                   alt="icon"
                   className="w-16 h-16 sm:w-20 sm:h-20 rounded-full border-2 border-accent"
                 />
-                <div className="flex-1 min-w-0">
+                <div className="flex-1 min-w-0 max-w-full" data-banner-text="left">
                   <h1 className="text-white text-xl sm:text-2xl font-medium flex flex-wrap items-center gap-2 sm:gap-3">
                     <span className="truncate">{player.summoner.name}</span>
                     {proInfo && (
@@ -735,6 +752,12 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
                         LIVE
                       </span>
                     )}
+                    <ProfileEditButton
+                      game="lol"
+                      profile={{ puuid: player.summoner.puuid, name: player.summoner.name, region }}
+                      iconUrl={iconUrl}
+                      onSaved={setBanner}
+                    />
                   </h1>
                   <div className="text-fg-secondary text-sm mt-1">
                     {proInfo ? (
@@ -745,7 +768,7 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
                       : (roleLabels[marketValue.role] || '-')}
                   </div>
                 </div>
-                <div className="sm:text-right">
+                <div className="sm:text-right" data-banner-text="right">
                   <div className="text-fg-secondary text-xs mb-1">{t('player.aiMarketValue')}</div>
                   {marketValue.rated ? (
                     <div className="text-accent text-2xl sm:text-3xl font-medium">{marketValue.formatted}</div>

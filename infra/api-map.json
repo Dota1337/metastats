@@ -6,12 +6,12 @@
     "belegen laesst, steht in `unresolved` statt als geratene Kante im Graphen."
   ],
   "counts": {
-    "routes": 92,
+    "routes": 93,
     "groups": 28,
-    "tables": 49,
+    "tables": 50,
     "rpcs": 44,
     "files": 15,
-    "edges": 505,
+    "edges": 510,
     "unused": 2,
     "unresolved": 1
   },
@@ -37,16 +37,16 @@
       "count": 4
     },
     {
+      "name": "account",
+      "count": 3
+    },
+    {
       "name": "tft/pros",
       "count": 3
     },
     {
       "name": "tournaments",
       "count": 3
-    },
-    {
-      "name": "account",
-      "count": 2
     },
     {
       "name": "champions",
@@ -143,12 +143,32 @@
       ]
     },
     {
+      "id": "api:/api/account/profile",
+      "kind": "route",
+      "label": "/api/account/profile",
+      "group": "account",
+      "file": "app/api/account/profile/route.ts",
+      "via": [
+        "app/lib/profile-account-server.ts",
+        "app/lib/profile-banner-read.ts",
+        "app/lib/riot-fetch.ts",
+        "app/lib/riot-rso.ts"
+      ],
+      "used": true,
+      "usedBy": [
+        "app/components/profile/ProfileEditDialog.tsx"
+      ]
+    },
+    {
       "id": "api:/api/account/riot",
       "kind": "route",
       "label": "/api/account/riot",
       "group": "account",
       "file": "app/api/account/riot/route.ts",
       "via": [
+        "app/lib/profile-account-server.ts",
+        "app/lib/profile-banner-read.ts",
+        "app/lib/riot-fetch.ts",
         "app/lib/riot-rso.ts"
       ],
       "used": true,
@@ -751,6 +771,7 @@
       "file": "app/api/summoner/route.ts",
       "via": [
         "app/lib/lol-player-names-write.ts",
+        "app/lib/profile-banner-read.ts",
         "app/lib/riot-fetch.ts",
         "app/lib/seasons.ts"
       ],
@@ -1501,6 +1522,7 @@
       "group": "tft",
       "file": "app/api/tft/summoner/route.ts",
       "via": [
+        "app/lib/profile-banner-read.ts",
         "app/lib/riot-fetch.ts",
         "app/lib/tft-set-state-server.ts"
       ],
@@ -2008,6 +2030,12 @@
       "declared": true
     },
     {
+      "id": "db:user_riot_links",
+      "kind": "table",
+      "label": "user_riot_links",
+      "declared": true
+    },
+    {
       "id": "ext:cdragon",
       "kind": "external",
       "label": "CommunityDragon"
@@ -2393,6 +2421,21 @@
     }
   ],
   "edges": [
+    {
+      "from": "api:/api/account/profile",
+      "to": "db:user_riot_links",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/account/profile",
+      "to": "ext:riot-api",
+      "kind": "fetches"
+    },
+    {
+      "from": "api:/api/account/riot",
+      "to": "db:user_riot_links",
+      "kind": "reads"
+    },
     {
       "from": "api:/api/account/riot",
       "to": "ext:riot-api",
@@ -3131,6 +3174,11 @@
     {
       "from": "api:/api/summoner",
       "to": "db:ranked_stats",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/summoner",
+      "to": "db:user_riot_links",
       "kind": "reads"
     },
     {
@@ -4296,6 +4344,11 @@
     {
       "from": "api:/api/tft/summoner",
       "to": "db:tft_set_region_state",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/summoner",
+      "to": "db:user_riot_links",
       "kind": "reads"
     },
     {

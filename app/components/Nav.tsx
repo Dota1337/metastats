@@ -495,6 +495,9 @@ export default function Nav({ active }: NavProps) {
                       {riot?.enabled && !riot.link && (
                         <a href={`/auth/riot/start?mode=link&next=${encodeURIComponent('/auth/account')}`} className={USER_MENU_ITEM}>{t('nav.linkRiot')}</a>
                       )}
+                      {riot?.link && riot.banners && (
+                        <a href="/auth/account?edit=1" className={USER_MENU_ITEM}>{t('profile.edit')}</a>
+                      )}
                       {riot?.link && !riot.riotOnly && (
                         <a href="/auth/account" className={USER_MENU_ITEM}>{t('nav.unlinkRiot')}</a>
                       )}

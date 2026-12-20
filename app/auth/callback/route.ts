@@ -16,7 +16,8 @@ export async function GET(req: NextRequest) {
     const supabase = await getSupabaseServer();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (error) {
-      return NextResponse.redirect(`${origin}/auth/login?error=oauth`);
+      const keep = next !== '/' ? `&next=${encodeURIComponent(next)}` : '';
+      return NextResponse.redirect(`${origin}/auth/login?error=oauth${keep}`);
     }
   }
   return NextResponse.redirect(`${origin}${next}`);

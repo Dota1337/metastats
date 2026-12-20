@@ -1023,6 +1023,18 @@
       ]
     },
     {
+      "name": "PROFILE_BANNERS",
+      "art": "notschalter",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Rueckweg fuer oeffentlich sichtbare, von Spielern gewaehlte Banner (z. B. Riot verlangt die Bilder weg).",
+      "zweck": "AUS (=0): Banner im Spielerkopf, Bearbeiten-Knopf, Menuepunkt und Speichern sind aus; die Auswahl bleibt in der Datenbank (nach Redeploy).",
+      "eingefuehrt": "2026-12-20",
+      "pruefen_ab": "2027-12-20",
+      "memory": [
+        "reference_profile_banners"
+      ]
+    },
+    {
       "name": "PUBLISH_PARTIAL_AUTO",
       "art": "notschalter",
       "dauer": "laeuft-ab",

@@ -373,7 +373,11 @@ export async function rsoCallback(input: CallbackInput, d: RsoDeps): Promise<Cal
     return { location: '/auth/login?error=state', clearCookies };
   }
   const errBase = ck.m === 'link' ? '/auth/account' : '/auth/login';
-  const fail = (code: RsoErrorCode): CallbackResult => ({ location: `${errBase}?error=${code}`, clearCookies });
+  // Ziel behalten: nach einem Abbruch bei Riot soll der zweite Versuch wieder
+  // dorthin fuehren, wo die Anmeldung begann.
+  const back = safeNext(ck.n);
+  const keep = ck.m === 'login' && back !== '/' ? `&next=${encodeURIComponent(back)}` : '';
+  const fail = (code: RsoErrorCode): CallbackResult => ({ location: `${errBase}?error=${code}${keep}`, clearCookies });
   const done = (): CallbackResult => ({ location: safeNext(ck.n), clearCookies });
 
   if (input.query.get('error')) return fail('riot_denied');

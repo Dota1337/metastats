@@ -2,6 +2,7 @@ import { after, NextRequest, NextResponse } from 'next/server';
 import { getAccountRouting, getRegionalRouting, isValidRegion, normalizeRegion, parseRegion } from '../../../lib/regions';
 import { riotFetch } from '../../../lib/riot-fetch';
 import { liveRankSet, observeLiveRank } from '../../../lib/tft-set-state-server';
+import { readPlayerBanner, settleBanner } from '../../../lib/profile-banner-read';
 
 // Lightweight TFT summoner endpoint — resolves Riot ID to puuid, pulls TFT
 // solo (1100) ranked entry and the latest match IDs. The match details are
@@ -114,6 +115,10 @@ export async function GET(request: NextRequest) {
     }
     const regional = getRegionalRouting(region);
 
+    // Banner des Spielerkopfs: nur fuer die Spielerseite (banner=1, der Companion
+    // braucht es nicht). Laeuft neben den Riot-Abrufen, haelt sie nie auf.
+    const bannerJob = searchParams.get('banner') === '1' ? readPlayerBanner('tft', puuid) : null;
+
     // Three calls in parallel: TFT summoner-by-puuid (icon, level), TFT ranked
     // entries (solo + double-up + hyperroll), recent match IDs (queue 1100).
     // count=120 covers the 4-page pagination (30 per page) on the player page;
@@ -157,6 +162,7 @@ export async function GET(request: NextRequest) {
       ...(rankedSet !== undefined ? { rankedSet } : {}),
       matchIds,
       region,
+      ...(await settleBanner(bannerJob)),
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err) {
     console.error('TFT summoner error:', err);

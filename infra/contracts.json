@@ -1166,6 +1166,8 @@
         "REVALIDATE_SECRET",
         "RIOT_API_KEY",
         "RIOT_API_KEY_TFT",
+        "RIOT_RSO_CLIENT_ID",
+        "RIOT_RSO_CLIENT_SECRET",
         "RIOT_RSO_LINK_SECRET",
         "SENTRY_DSN",
         "SNAPSHOT_MANIFEST_URL",

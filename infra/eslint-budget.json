@@ -3,7 +3,7 @@
   "updated": "2026-12-20",
   "rules": {
     "@typescript-eslint/no-explicit-any": {
-      "cap": 479
+      "cap": 478
     },
     "@next/next/no-html-link-for-pages": {
       "cap": 0,

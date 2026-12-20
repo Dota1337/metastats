@@ -8,13 +8,16 @@ import {
 import Nav from '../../../components/Nav';
 import Footer from '../../../components/Footer';
 import MatchCard from '../../../components/tft/MatchCard';
-import MarketValueHero from '../../../components/tft/MarketValueHero';
+import MarketValueHero, { type MarketValueHandle } from '../../../components/tft/MarketValueHero';
 import PlayerTournamentHistory from '../../../components/tft/PlayerTournamentHistory';
 import BookmarkButton from '../../../components/BookmarkButton';
 import ProfileBanner, { bannerRow } from '../../../components/profile/ProfileBanner';
 import ProfileEditButton from '../../../components/profile/ProfileEditButton';
+import ProfileRefreshButton from '../../../components/profile/ProfileRefreshButton';
+import { mergeRefreshed, type TftProfileData as SummonerData } from '../../../lib/tft-profile-refresh';
+import { topPercent } from '../../../lib/tft-ladder-place.mjs';
 import { bannerIdFor, type BannerId } from '../../../lib/profile-banners';
-import { useI18n } from '../../../lib/i18n';
+import { useI18n, LOCALE_MAP } from '../../../lib/i18n';
 import { RANK_TIER_COLOR } from '../../../lib/rank-format';
 import { formatStage } from '../../../lib/tft-stage';
 import { loadProLookup, lookupPro, type ProPlayer } from '../../../lib/pro-players';
@@ -55,17 +58,6 @@ import type { PlayerHead } from '../../../lib/player-lookup';
 import { compPath } from '../../../lib/tft-comp-path';
 import { TFT_DEFAULT_BUCKET } from '../../../lib/tft-tier-bucket';
 import AppLink from '../../../components/AppLink';
-
-interface SummonerData {
-  summoner: { name: string; puuid: string; profileIconId: number | null; summonerLevel: number | null; tier: string | null; rank: string | null };
-  ranked: { tier?: string; rank?: string; leaguePoints?: number; wins?: number; losses?: number } | null;
-  /** Set, zu dem der Live-Rang gehoert; null = Rangliste gerade zurueckgesetzt. */
-  rankedSet?: number | null;
-  matchIds: string[];
-  region: string;
-  /** Gewaehltes Banner; fehlt = unbekannt, null = keins. */
-  banner?: string | null;
-}
 
 interface SeasonRank {
   set_number: number;
@@ -135,7 +127,7 @@ const PAGE_SIZE = 30;
 
 // Kopf aus dem Namensverzeichnis, solange das Profil laedt (SEO-Plan Schritt 7):
 // der Name steht als h1 schon im ersten HTML. Markup wie der fertige Kopf unten
-// (Kasten, Icon-Platz, Name, #Tag) — bei Aenderungen beide anpassen. Ohne
+// (Kasten, Icon-Platz, Name, #Tag, Knopf-Platz) — bei Aenderungen beide anpassen. Ohne
 // Treffer nichts: dann bleibt es bei der Ladeanzeige wie bisher.
 function LoadingHead({ head }: { head: Promise<PlayerHead> }) {
   const h = use(head);
@@ -149,6 +141,7 @@ function LoadingHead({ head }: { head: Promise<PlayerHead> }) {
             <h1 className="text-white text-xl font-medium min-w-0 break-words">{h.gameName}</h1>
           </div>
           <div className="text-fg-secondary text-sm">#{h.tagLine}</div>
+          <div className="mt-1.5 h-6 w-28 rounded-full bg-surface-overlay animate-pulse" />
         </div>
       </div>
     </div>
@@ -235,7 +228,7 @@ export default function TftPlayerPage({ head = null }: { head?: Promise<PlayerHe
     setMatchCache({});
     const regionQuery = urlRegion ? `&region=${encodeURIComponent(urlRegion)}` : '';
     const puuidQuery = urlPuuid ? `&puuid=${encodeURIComponent(urlPuuid)}` : '';
-    fetch(`/api/tft/summoner?name=${encodeURIComponent(fullName)}${regionQuery}${puuidQuery}&banner=1`)
+    fetch(`/api/tft/summoner?name=${encodeURIComponent(fullName)}${regionQuery}${puuidQuery}&banner=1&place=1`)
       .then(async r => {
         if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || `HTTP ${r.status}`); }
         return r.json();
@@ -267,14 +260,47 @@ export default function TftPlayerPage({ head = null }: { head?: Promise<PlayerHe
     if (statsKey) setStatsLoading(true);
   }
 
+  // Saison-Statistik. fresh = Aktualisieren-Knopf: neue Spiele gleich nachladen,
+  // das Gezeigte bleibt bis dahin (und bei einem Fehler) stehen.
+  const statsAbort = useRef<AbortController | null>(null);
+  const loadStats = (puuid: string, fresh = false) => {
+    statsAbort.current?.abort();
+    const ctrl = new AbortController();
+    statsAbort.current = ctrl;
+    const setQuery = statsSetOverride != null ? `&set=${statsSetOverride}` : '';
+    fetch(`/api/tft/player-stats?puuid=${puuid}&region=${region}${setQuery}${fresh ? '&fresh=1' : ''}`, { signal: ctrl.signal })
+      .then(r => r.ok ? r.json() : null)
+      .then((s: PlayerStats | null) => {
+        if (ctrl.signal.aborted) return;
+        if (s || !fresh) setPlayerStats(s);
+        setStatsLoading(false);
+      })
+      .catch(() => { if (!ctrl.signal.aborted) setStatsLoading(false); });
+  };
   useEffect(() => {
     if (!data?.summoner.puuid) return;
-    const setQuery = statsSetOverride != null ? `&set=${statsSetOverride}` : '';
-    fetch(`/api/tft/player-stats?puuid=${data.summoner.puuid}&region=${region}${setQuery}`)
-      .then(r => r.ok ? r.json() : null)
-      .then((s: PlayerStats | null) => { setPlayerStats(s); setStatsLoading(false); })
-      .catch(() => setStatsLoading(false));
+    loadStats(data.summoner.puuid);
+    return () => statsAbort.current?.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data?.summoner.puuid, region, statsSetOverride]);
+
+  // Aktualisieren-Knopf: Rang, Platz und Spielliste frisch von Riot; Statistik und
+  // Marktwert ziehen danach still nach, der Knopf wartet nicht darauf.
+  const marketValueRef = useRef<MarketValueHandle>(null);
+  const refreshPlayer = async (): Promise<boolean> => {
+    if (!data) return false;
+    const { puuid, name } = data.summoner;
+    const key = fetchedKeyRef.current;
+    const res = await fetch(`/api/tft/summoner?name=${encodeURIComponent(name)}&region=${data.region}&puuid=${encodeURIComponent(puuid)}&banner=1&place=1`);
+    if (!res.ok) return false;
+    const next: SummonerData = await res.json();
+    // Inzwischen ein anderer Spieler: spaete Antwort verwerfen.
+    if (fetchedKeyRef.current !== key || next.summoner.puuid !== puuid) return false;
+    setData(now => (now?.summoner.puuid === puuid ? mergeRefreshed(now, next) : now));
+    loadStats(puuid, true);
+    marketValueRef.current?.refresh(hasMarketValueRank(next.ranked));
+    return !next.missing?.length;
+  };
 
   // Lobby-baseline fetch — Master+ avg-placement per champion in the
   // player's region. Hits the edge-cached /api/tft/units so it's a single
@@ -397,12 +423,16 @@ export default function TftPlayerPage({ head = null }: { head?: Promise<PlayerHe
             <div className="bg-surface-base border border-border-subtle rounded-lg p-3 sm:p-5 mb-3 sm:mb-5">
               <div className={`relative flex items-center gap-3 sm:gap-4 flex-wrap ${bannerRow(banner)}`}>
                 <ProfileBanner id={banner} game="tft" />
+                {/* Bild und „Bearbeiten“ (nur im eigenen Profil) in einer Spalte */}
                 {iconUrl && (
-                  <img
-                    src={iconUrl}
-                    alt=""
-                    className="w-16 h-16 rounded-lg border-2 border-accent"
-                  />
+                  <div className="w-16 shrink-0 space-y-1.5">
+                    <img
+                      src={iconUrl}
+                      alt=""
+                      className="w-16 h-16 rounded-lg border-2 border-accent"
+                    />
+                    <ProfileEditButton {...editButton} />
+                  </div>
                 )}
                 <div className="flex-1 min-w-0" data-banner-text="left">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -420,7 +450,6 @@ export default function TftPlayerPage({ head = null }: { head?: Promise<PlayerHe
                         stopPropagation={false}
                       />
                     )}
-                    <ProfileEditButton {...editButton} className="max-sm:hidden" />
                   </div>
                   <div className="text-fg-secondary text-sm">#{shownTagLine} · Level {data.summoner.summonerLevel ?? '—'}</div>
                   {tftProInfo && (
@@ -436,11 +465,11 @@ export default function TftPlayerPage({ head = null }: { head?: Promise<PlayerHe
                       {proInfo.proName} · {proInfo.team} · {proInfo.role}
                     </div>
                   )}
+                  <div className="mt-1.5">
+                    <ProfileRefreshButton key={`${data.summoner.puuid}|${data.region}`} onRefresh={refreshPlayer} />
+                  </div>
                 </div>
-                <RankBlock ranked={data.ranked} rankedSet={data.rankedSet === undefined ? CURRENT_SET : data.rankedSet} seasonRanks={playerStats?.seasonRanks} />
-                {/* Am Handy unten rechts statt neben dem Namen: dort wuerde der Knopf bei
-                    langen Namen umbrechen und den Kopf nachtraeglich hoeher machen. */}
-                <ProfileEditButton {...editButton} className="sm:hidden absolute right-0 bottom-0" />
+                <RankBlock ranked={data.ranked} ladder={data.ladder} rankedSet={data.rankedSet === undefined ? CURRENT_SET : data.rankedSet} seasonRanks={playerStats?.seasonRanks} />
               </div>
             </div>
 
@@ -448,7 +477,7 @@ export default function TftPlayerPage({ head = null }: { head?: Promise<PlayerHe
               <ProSpecialty puuid={data.summoner.puuid} setNumber={currentSet} assets={assets} t={t} />
             )}
 
-            <MarketValueHero fullName={shownName}region={region} lang={lang} />
+            <MarketValueHero ref={marketValueRef} fullName={shownName} region={region} lang={lang} />
 
             {data.summoner.puuid && <PlayerTournamentHistory puuid={data.summoner.puuid} />}
 
@@ -863,8 +892,14 @@ function TftProBadge({ pro }: { pro: TftProRecord }) {
   );
 }
 
-function RankBlock({ ranked, rankedSet, seasonRanks }: { ranked: SummonerData['ranked']; rankedSet: number | null; seasonRanks?: SeasonRank[] }) {
-  const { t } = useI18n();
+/** Ab Diamant II gibt es einen Marktwert — darunter muss die Box nicht rechnen. */
+function hasMarketValueRank(r: SummonerData['ranked']): boolean {
+  if (!r?.tier) return false;
+  return ['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(r.tier) || (r.tier === 'DIAMOND' && (r.rank === 'I' || r.rank === 'II'));
+}
+
+function RankBlock({ ranked, ladder, rankedSet, seasonRanks }: { ranked: SummonerData['ranked']; ladder: SummonerData['ladder']; rankedSet: number | null; seasonRanks?: SeasonRank[] }) {
+  const { t, lang } = useI18n();
   const [open, setOpen] = useState(false);
   // Je Set: Rang am Set-Ende + hoechste LP (Regel in tft-rank-kind.ts).
   // Laufendes Set der Region (rankedSet): der Live-Rang ist der aktuelle Stand.
@@ -895,6 +930,14 @@ function RankBlock({ ranked, rankedSet, seasonRanks }: { ranked: SummonerData['r
       <div className="text-lg font-medium mt-1" style={{ color: TIER_COLORS[ranked.tier] || 'var(--fg-secondary)' }}>
         {formatTier(ranked.tier, ranked.rank)} <span className="text-white">{ranked.leaguePoints ?? 0} LP</span>
       </div>
+      {ladder && (
+        <div className="text-white text-xs tabular-nums mb-0.5">
+          {t('tft.player.place').replace('{n}', ladder.place.toLocaleString(LOCALE_MAP[lang]))}
+          {ladder.total != null && (
+            <span className="text-fg-secondary"> · {t('tft.player.top').replace('{p}', topPercent(ladder.place, ladder.total).toLocaleString(LOCALE_MAP[lang]))}</span>
+          )}
+        </div>
+      )}
       <div className="text-fg-secondary text-xs">
         {/* Riot zaehlt in TFT jede Top-4-Platzierung als "win" — daher Top 4 / Bottom 4. */}
         {ranked.wins ?? 0} {t('tft.top4')} · {ranked.losses ?? 0} {t('tft.bottom4')}

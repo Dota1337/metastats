@@ -51,9 +51,16 @@ type SummonerLine =
 // Schluessel-Probe (refresh-riot-key.mjs), Spielervergleich — bekommen die
 // unveraenderte JSON-Antwort. Notschalter LOL_PLAYER_STREAM=0: Parameter wird
 // ignoriert; die Seite entscheidet nach der Kennung X-Summoner-Stream und liest sonst JSON.
+// refresh=1 (Aktualisieren-Knopf der Spielerseite): immer JSON, Rang schon nach 1 min statt 6 h
+// neu bei Riot. Der LoL-Schluessel ist knapp (100 Abrufe je 2 min), deshalb eine Bremse je IP.
+// Notschalter PROFILE_REFRESH=0: wie ein gewoehnlicher Seitenaufruf.
 export async function GET(request: NextRequest) {
-  const wantsStream = new URL(request.url).searchParams.get('stream') === '1'
-    && process.env.LOL_PLAYER_STREAM !== '0';
+  const params = new URL(request.url).searchParams;
+  if (params.get('refresh') === '1') {
+    const limited = checkRateLimit(request, { key: 'summoner-refresh', max: 5, windowMs: 60_000 });
+    return limited ?? computeSummoner(request);
+  }
+  const wantsStream = params.get('stream') === '1' && process.env.LOL_PLAYER_STREAM !== '0';
   return wantsStream ? streamSummoner(request) : computeSummoner(request);
 }
 
@@ -148,6 +155,7 @@ async function computeSummoner(request: NextRequest, emit?: (line: SummonerLine)
   // LOL_PLAYER_STREAM=0 die Banner mit ab. Eine Abfrage je Anfrage, gestartet
   // sobald die puuid feststeht; Kopf und Schlusszeile tragen dasselbe Ergebnis.
   const forPlayerPage = searchParams.get('stream') === '1';
+  const refresh = searchParams.get('refresh') === '1' && process.env.PROFILE_REFRESH !== '0';
   let bannerJob: Promise<BannerAnswer> | null = null;
   const startBanner = (puuid: string) => { if (forPlayerPage) bannerJob ??= readPlayerBanner('lol', puuid); };
 
@@ -199,8 +207,9 @@ async function computeSummoner(request: NextRequest, emit?: (line: SummonerLine)
     // Touch-refresh: if the players row is stale (>6h since last write), pull
     // ranked stats again so LP movements show up without a full recalculation.
     // 6h matches typical solo-queue session length — anything finer would
-    // burn API quota for marginal freshness gains.
-    const STALE_MS = 6 * 60 * 60 * 1000;
+    // burn API quota for marginal freshness gains. Aktualisieren-Knopf: 1 min.
+    const STALE_MS = refresh ? 60_000 : 6 * 60 * 60 * 1000;
+    let rankFailed = !opts.riotRefresh;
     const lastUpdate = cached.updated_at ? new Date(cached.updated_at).getTime() : 0;
     const isStale = !lastUpdate || (Date.now() - lastUpdate) > STALE_MS;
 
@@ -208,16 +217,10 @@ async function computeSummoner(request: NextRequest, emit?: (line: SummonerLine)
     if (opts.riotRefresh && (!rankedData || rankedData.length === 0 || isStale)) {
       try {
         const rankedRes = await riotFetch(`https://${region}.api.riotgames.com/lol/league/v4/entries/by-puuid/${cached.puuid}`, apiKey);
+        rankFailed = !rankedRes.ok;
         if (rankedRes.ok) {
           const freshRanked = await rankedRes.json();
           if (Array.isArray(freshRanked)) {
-            // Weggefallene Queues (Season-Reset, Flex nicht mehr gespielt)
-            // loeschen — ein Upsert allein liesse sie stehen.
-            const liveQueues = freshRanked.map((q: any) => q.queueType);
-            const staleDelete = supabase.from('ranked_stats').delete().eq('player_id', cached.id);
-            await (liveQueues.length > 0
-              ? staleDelete.not('queue_type', 'in', `(${liveQueues.join(',')})`)
-              : staleDelete);
             // Store ranked stats and update player tier
             const soloQ = freshRanked.find((r: any) => r.queueType === 'RANKED_SOLO_5x5');
             const flexQ = freshRanked.find((r: any) => r.queueType === 'RANKED_FLEX_SR');
@@ -243,25 +246,14 @@ async function computeSummoner(request: NextRequest, emit?: (line: SummonerLine)
               cached.tier = null;
               cached.rank = null;
             }
-            for (const q of freshRanked) {
-              await supabase.from('ranked_stats').upsert({
-                player_id: cached.id,
-                queue_type: q.queueType,
-                tier: q.tier,
-                rank: q.rank,
-                league_points: q.leaguePoints,
-                wins: q.wins,
-                losses: q.losses,
-                updated_at: new Date().toISOString(),
-              }, { onConflict: 'player_id,queue_type' });
-            }
+            await saveRanked(cached.id, freshRanked);
             rankedData = freshRanked.map((q: any) => ({
               queue_type: q.queueType, tier: q.tier, rank: q.rank,
               league_points: q.leaguePoints, wins: q.wins, losses: q.losses,
             }));
           }
         }
-      } catch {}
+      } catch { rankFailed = true; }
     }
 
     const mapped = (rankedData || []).map((r: any) => ({
@@ -299,6 +291,7 @@ async function computeSummoner(request: NextRequest, emit?: (line: SummonerLine)
       ranked: mapped,
       matches: [], // loaded via /api/matches
       fromCache: true,
+      ...(refresh ? { latestMatchId: cached.summoner_id, refreshed: !rankFailed && !opts.rateLimited } : {}),
       storedMarketValue: cached.market_value,
       ...(await settleBanner(bannerJob)),
       ...(opts.rateLimited ? { rateLimited: true } : {}),
@@ -499,9 +492,9 @@ async function computeSummoner(request: NextRequest, emit?: (line: SummonerLine)
       const batchIds = allMatchIdArray.slice(batch, batch + 10);
       const batchResults = await Promise.all(
         batchIds.map(async (id) => {
-          // Strom-Modus: nennt Riot eine Wartezeit ueber allen Wiederholungen,
+          // Spielerseite: nennt Riot eine Wartezeit ueber allen Wiederholungen,
           // sofort aufgeben — die Seite zeigt dann „Erneut versuchen“.
-          const res = emit
+          const res = forPlayerPage
             ? await riotFetch(`https://${regional}.api.riotgames.com/lol/match/v5/matches/${encodeURIComponent(id)}`, apiKey, {}, undefined, { giveUpAboveRetryAfter: true })
             : await riotFetch(`https://${regional}.api.riotgames.com/lol/match/v5/matches/${encodeURIComponent(id)}`, apiKey);
           if (res.ok) return res.json();
@@ -690,22 +683,7 @@ async function computeSummoner(request: NextRequest, emit?: (line: SummonerLine)
     }
 
     // Store all ranked queues (solo + flex)
-    if (player && rankedOk && Array.isArray(ranked)) {
-      await supabase.from('ranked_stats').delete().eq('player_id', player.id);
-      for (const queue of ranked) {
-        await supabase.from('ranked_stats').insert({
-          player_id: player.id,
-          queue_type: queue.queueType,
-          tier: queue.tier,
-          rank: queue.rank,
-          league_points: queue.leaguePoints,
-          wins: queue.wins,
-          losses: queue.losses,
-          updated_at: new Date().toISOString(),
-        });
-      }
-    }
-
+    if (player && rankedOk && Array.isArray(ranked)) await saveRanked(player.id, ranked);
 
     let rankedOut: any[] = Array.isArray(ranked) ? ranked : [];
     if (!rankedOk && player) {
@@ -732,6 +710,7 @@ async function computeSummoner(request: NextRequest, emit?: (line: SummonerLine)
       ...(await settleBanner(bannerJob)),
       rankedGamesAnalyzed: splitRankedMatches.length,
       primaryQueue: primaryQueueId === 420 ? 'RANKED_SOLO_5x5' : 'RANKED_FLEX_SR',
+      ...(refresh ? { latestMatchId, refreshed: rankedOk && matchListRes.ok } : {}),
       // Fuer den Marktwert-Lauf: Riot hat Spiele nicht geliefert, nichts geschrieben.
       ...(matchFetchComplete ? {} : { matchFetchIncomplete: true }),
     }, matchFetchComplete && displayMissing === 0 && !forPlayerPage ? undefined : { headers: { 'Cache-Control': 'no-store' } });
@@ -739,6 +718,31 @@ async function computeSummoner(request: NextRequest, emit?: (line: SummonerLine)
   } catch (error) {
     return NextResponse.json({ error: 'Server Fehler' }, { status: 500 });
   }
+}
+
+interface RiotQueue { queueType: string; tier: string; rank: string; leaguePoints: number; wins: number; losses: number }
+
+// Raenge speichern: eine Zeile je Warteschlange (eindeutig seit Migration 0138 —
+// vorher scheiterte das Ersetzen still, und der neue Rang war beim naechsten Laden
+// wieder der alte). Weggefallene Warteschlangen (Season-Reset) werden geloescht.
+async function saveRanked(playerId: string, queues: RiotQueue[]) {
+  const live = queues.map(q => q.queueType);
+  const gone = supabase.from('ranked_stats').delete().eq('player_id', playerId);
+  const del = await (live.length > 0 ? gone.not('queue_type', 'in', `(${live.join(',')})`) : gone);
+  if (del.error) console.error('ranked_stats delete error:', del.error);
+  if (live.length === 0) return;
+  const now = new Date().toISOString();
+  const { error } = await supabase.from('ranked_stats').upsert(queues.map(q => ({
+    player_id: playerId,
+    queue_type: q.queueType,
+    tier: q.tier,
+    rank: q.rank,
+    league_points: q.leaguePoints,
+    wins: q.wins,
+    losses: q.losses,
+    updated_at: now,
+  })), { onConflict: 'player_id,queue_type' });
+  if (error) console.error('ranked_stats upsert error:', error);
 }
 
 // Namens-Rueckfall, wenn Riot den Riot-Namen gerade nicht aufloest. Nur bei genau

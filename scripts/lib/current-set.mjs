@@ -45,6 +45,22 @@ export function loadSetStartDate(repoRoot = process.cwd()) {
   } catch { return null; }
 }
 
+// Start eines bestimmten Sets in ms: das laufende aus setStartDate, fruehere aus dem
+// Terminplan (patchStarts, <Set>.1). null = unbekannt. Gebraucht, solange eine Region
+// noch im alten Set spielt (tft_set_region_state).
+export function loadSetStartMs(set, repoRoot = process.cwd()) {
+  const path = resolve(repoRoot, 'public', 'tft-set.json');
+  if (!existsSync(path)) return null;
+  try {
+    const j = JSON.parse(readFileSync(path, 'utf8'));
+    const day = Number(set) === Number(j.setNumber)
+      ? j.setStartDate
+      : (j.patchStarts ?? []).find(p => Number(p.set) === Number(set) && p.patch === `${Number(set)}.1`)?.from_day;
+    const ms = Date.parse(`${day}T00:00:00Z`);
+    return Number.isNaN(ms) ? null : ms;
+  } catch { return null; }
+}
+
 // Volle Tage seit dem Set-Start. null, wenn kein Startdatum bekannt ist —
 // Aufrufer muessen diesen Fall behandeln und duerfen ihn nicht als 0 lesen.
 export function daysSinceSetStart(repoRoot = process.cwd()) {

@@ -73,3 +73,11 @@ const detectedMs = typeof rawDetected === 'string' ? Date.parse(rawDetected) : N
 export const CURRENT_SET_STARTED_AT_MS: number | null = Number.isFinite(detectedMs)
   ? detectedMs
   : CURRENT_SET_START_DATE ? Date.parse(`${CURRENT_SET_START_DATE}T00:00:00Z`) : null;
+
+// Ab hier fragen die Spielerseiten bei Riot nach Spielen (Sekunden): der ganze
+// Starttag. Nicht detectedAt: Riot schaltet die Regionen ueber Stunden um, am
+// 01.12.2026 lagen die ersten rund 2.100 Set-19-Spiele aus kr, vn2, jp1, oc1, sg2
+// und tw2 davor. Spiele des alten Sets vom selben Tag sortiert set_number aus.
+export const CURRENT_SET_HISTORY_START_SEC: number | null = CURRENT_SET_START_DATE
+  ? Date.parse(`${CURRENT_SET_START_DATE}T00:00:00Z`) / 1000
+  : CURRENT_SET_STARTED_AT_MS !== null ? Math.floor(CURRENT_SET_STARTED_AT_MS / 1000) - 3600 : null;

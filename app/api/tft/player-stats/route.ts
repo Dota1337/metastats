@@ -77,7 +77,10 @@ export async function GET(request: NextRequest) {
   // contains those matches at scale).
   if (targetSet === currentSet) {
     try {
-      await refreshPlayerCache(puuid, region, { riotApiKey: apiKey });
+      // fresh=1: Aktualisieren-Knopf im Spielerkopf — neue Spiele schon nach 1 statt
+      // 5 min nachladen. Notschalter PROFILE_REFRESH=0.
+      const fresh = searchParams.get('fresh') === '1' && process.env.PROFILE_REFRESH !== '0';
+      await refreshPlayerCache(puuid, region, { riotApiKey: apiKey, ...(fresh ? { maxStaleMinutes: 1 } : {}) });
     } catch (e: any) {
       console.error('[tft/player-stats] cache refresh failed:', e?.message);
       return NextResponse.json({ error: 'cache refresh failed' }, { status: 502 });

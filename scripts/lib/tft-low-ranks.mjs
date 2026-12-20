@@ -60,13 +60,18 @@ export function lowRunIsEnd(lowRun, endedAt) {
 /**
  * Alle Eintraege Eisen–Platin einer Region, gebuendelt an onBatch (nie alles im Speicher).
  * onBatch darf false liefern: dann wird abgebrochen (Reset erkannt).
+ * parallel: so viele Divisionen gleichzeitig (die Seiten einer Division nacheinander).
+ *
+ * Riots Seiten ueberlappen: an jeder Seitengrenze kommen 5–12 Spieler doppelt (20.12.2026,
+ * 4 Divisionen: 2,4–2,5 %, immer auf der Nachbarseite). Sie zaehlen einmal.
  * @returns {Promise<{ players: number, calls: number, incomplete: string[], stopped: boolean }>}
  */
-export async function fetchLowEntries(region, fetchJson, onBatch, { log = () => {}, batch = 4000, retries = 3, sleep = (ms) => new Promise(r => setTimeout(r, ms)) } = {}) {
+export async function fetchLowEntries(region, fetchJson, onBatch, { log = () => {}, batch = 4000, retries = 3, parallel = 1, sleep = (ms) => new Promise(r => setTimeout(r, ms)) } = {}) {
   const incomplete = [];
   let players = 0;
   let calls = 0;
   let buf = [];
+  let stopped = false;
   const flush = async () => {
     if (!buf.length) return true;
     const part = buf;
@@ -74,36 +79,45 @@ export async function fetchLowEntries(region, fetchJson, onBatch, { log = () => 
     players += part.length;
     return (await onBatch(part)) !== false;
   };
-  for (const tier of LOW_TIERS) {
-    for (const div of DIVISIONS) {
-      let complete = false;
-      for (let page = 1; page <= PAGE_GUARD; page++) {
-        const at = new Date();
-        let data;
-        for (let i = 0; ; i++) {
-          try {
-            calls++;
-            data = await fetchJson(`https://${region}.api.riotgames.com/tft/league/v1/entries/${tier}/${div}?page=${page}`);
-            break;
-          } catch (err) {
-            if (i + 1 >= retries) { log(`[${region}] ${tier} ${div} Seite ${page}: ${err.message}`); data = null; break; }
-            await sleep(5000 * (i + 1));
-          }
+  const division = async (tier, div) => {
+    let complete = false;
+    let before = new Set();
+    for (let page = 1; page <= PAGE_GUARD; page++) {
+      const at = new Date();
+      let data;
+      for (let i = 0; ; i++) {
+        try {
+          calls++;
+          data = await fetchJson(`https://${region}.api.riotgames.com/tft/league/v1/entries/${tier}/${div}?page=${page}`);
+          break;
+        } catch (err) {
+          if (i + 1 >= retries) { log(`[${region}] ${tier} ${div} Seite ${page}: ${err.message}`); data = null; break; }
+          await sleep(5000 * (i + 1));
         }
-        if (!Array.isArray(data)) break;
-        if (data.length === 0) { complete = true; break; }
-        for (const e of data) {
-          if (!e?.puuid) continue;
-          buf.push({
-            puuid: e.puuid, tier: String(e.tier || tier).toUpperCase(), rank: e.rank || div, lp: Number(e.leaguePoints ?? 0),
-            games: Number(e.wins ?? 0) + Number(e.losses ?? 0), at,
-          });
-        }
-        if (buf.length >= batch && !(await flush())) return { players, calls, incomplete, stopped: true };
       }
-      if (!complete) incomplete.push(`${tier}_${div}`);
+      if (stopped) return;
+      if (!Array.isArray(data)) break;
+      if (data.length === 0) { complete = true; break; }
+      const here = new Set();
+      for (const e of data) {
+        if (!e?.puuid || here.has(e.puuid)) continue;
+        here.add(e.puuid);
+        if (before.has(e.puuid)) continue;
+        buf.push({
+          puuid: e.puuid, tier: String(e.tier || tier).toUpperCase(), rank: e.rank || div, lp: Number(e.leaguePoints ?? 0),
+          games: Number(e.wins ?? 0) + Number(e.losses ?? 0), at,
+        });
+      }
+      before = here;
+      if (buf.length >= batch && !(await flush())) { stopped = true; return; }
     }
-  }
+    if (!complete) incomplete.push(`${tier}_${div}`);
+  };
+  const queue = LOW_TIERS.flatMap(t => DIVISIONS.map(d => [t, d]));
+  await Promise.all(Array.from({ length: parallel }, async () => {
+    for (let d = queue.shift(); d && !stopped; d = queue.shift()) await division(d[0], d[1]);
+  }));
+  if (stopped) return { players, calls, incomplete, stopped: true };
   const ok = await flush();
   return { players, calls, incomplete, stopped: !ok };
 }

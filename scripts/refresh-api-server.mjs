@@ -114,9 +114,9 @@ import { extractRawMetrics, scoreSkill } from './lib/tft-skill-score.mjs';
 import { loadPopulation, writeUnratedMarker } from './lib/tft-marketvalue-pipeline.mjs';
 
 import { REGIONAL_ROUTING as REGIONAL, getAccountRouting } from './lib/regional-routing.mjs';
-import { CURRENT_SET, loadCurrentSet } from './lib/current-set.mjs';
+import { CURRENT_SET, loadCurrentSet, loadSetStartMs } from './lib/current-set.mjs';
 import { playerLadderSet } from './lib/mv-ladder-set.mjs';
-import { loadSetStatesIfAny, writableSet } from './lib/tft-set-state.mjs';
+import { loadSetStatesIfAny, runningSet, writableSet } from './lib/tft-set-state.mjs';
 import { queryRisingCandidates, playstyleOf, risingCacheUsable, RISING_DAYS, RISING_LIMIT } from './lib/tft-rising.mjs';
 import { ACTIVE_REGIONS } from './lib/active-regions.mjs';
 import { redactReport, verifySignature } from './lib/contracts-alert.mjs';
@@ -324,7 +324,16 @@ async function refreshOnePlayer(puuid, region) {
   // bringt), wird es nicht gespeichert und hier kein Marktwert geschrieben:
   // ein Wert von heute schoebe den Startpunkt des Nachtlaufs (letzter
   // Bewertungstag − 1 h) ueber das ausgelassene Spiel, es kaeme nie nach.
-  const cacheRes = await refreshPlayerMatchCache(pool, puuid, region, regional, riot, { force: true, onMissingBundle: 'skip' });
+  // Nur Spiele des Sets, das in dieser Region laeuft, und davon nur die seit der
+  // letzten Durchsicht (User 20.12.2026). Vorher lud jeder Klick bis zu 1.000
+  // Spiele aus allen Sets, einzeln nacheinander.
+  const states = await loadSetStatesIfAny(pool);
+  const stateSet = writableSet(states, region, fileSet);
+  const start = loadSetStartMs(runningSet(states, region, fileSet)) ?? loadSetStartMs(fileSet);
+  const cacheRes = await refreshPlayerMatchCache(pool, puuid, region, regional, riot, {
+    force: true, onMissingBundle: 'skip', sinceChecked: true,
+    startTimeSec: start === null ? undefined : Math.floor(start / 1000) - 3600,
+  });
   if (cacheRes.bundleSkipped > 0) {
     console.log(`[refresh] ${region}: ${cacheRes.bundleSkipped} Spiele ohne Set-Datei → kein Marktwert geschrieben`);
     return { ok: true, rated: false, reason: 'set_file_missing', sampleSize: 0 };
@@ -341,7 +350,6 @@ async function refreshOnePlayer(puuid, region) {
   //     waechst) — dann bleibt der Wert im alten Set (mv-ladder-set.mjs,
   //     Vorfall vn2 02.12.2026).
   const ranked = await fetchPlayerRanked(puuid, region);
-  const stateSet = writableSet(await loadSetStatesIfAny(pool), region, fileSet);
   // Waehrend eines Verdachts auf Reset gehoert der Wert zu keinem Set sicher.
   if (stateSet.skip) {
     console.log(`[refresh] ${region}: ${stateSet.skip} → kein Marktwert geschrieben`);
@@ -495,7 +503,7 @@ function refreshCacheShared(puuid, region, opts) {
   if (cacheInflight.has(key)) return cacheInflight.get(key);
   // Besucher-Abruf: ohne Set-Datei nicht stundenlang warten, das Spiel
   // auslassen — der naechste Abruf holt es (refreshPlayerMatchCache).
-  const p = refreshPlayerMatchCache(pool, puuid, region, REGIONAL[region], riot, { ...opts, onMissingBundle: 'skip' })
+  const p = refreshPlayerMatchCache(pool, puuid, region, REGIONAL[region], riot, { ...opts, sinceChecked: true, onMissingBundle: 'skip' })
     .finally(() => cacheInflight.delete(key));
   cacheInflight.set(key, p);
   return p;

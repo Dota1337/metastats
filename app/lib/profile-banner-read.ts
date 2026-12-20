@@ -8,6 +8,7 @@
 import 'server-only';
 import { supabaseAdmin } from './supabase';
 import { bannerIdFor, type BannerGame, type BannerId } from './profile-banners';
+import { settleWithin } from './settle';
 
 /** Notschalter PROFILE_BANNERS=0 (Vercel, danach neu deployen): kein Banner,
  *  kein Knopf, Speichern antwortet 404. */
@@ -20,7 +21,7 @@ export type BannerAnswer = BannerId | null | undefined;
 
 const READ_TIMEOUT_MS = 1000;
 /** Restwartezeit, wenn das Profil schon fertig ist. */
-const SETTLE_MS = 300;
+export const SETTLE_MS = 300;
 
 /** puuid: die des jeweiligen Spiels (TFT- bzw. LoL-Schluessel). */
 export async function readPlayerBanner(game: BannerGame, puuid: string): Promise<BannerAnswer> {
@@ -43,10 +44,6 @@ export async function readPlayerBanner(game: BannerGame, puuid: string): Promise
 
 /** Antwort-Feld `banner`; fehlt, solange nichts Sicheres bekannt ist. */
 export async function settleBanner(job: Promise<BannerAnswer> | null, ms = SETTLE_MS): Promise<{ banner?: BannerId | null }> {
-  if (!job) return {};
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), ms); });
-  const banner = await Promise.race([job, late]);
-  clearTimeout(timer);
+  const banner = await settleWithin(job, ms);
   return banner === undefined ? {} : { banner };
 }

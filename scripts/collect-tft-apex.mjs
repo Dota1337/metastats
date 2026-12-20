@@ -14,7 +14,11 @@
 // GRENZE: Riots Master-Liste endet bei 10.000 Spielern (kr, vn2, euw1). Wer
 // darueber hinaus faellt, fehlt hier — das ist nie ein Abstieg.
 //
-// Schalter: SET_RANK_WRITE=0 (Zustand wird gefuehrt, Raenge nicht geschrieben).
+// Nebenbei: Zaehlwerte Challenger–Master fuer den Platz im Spielerkopf
+// (tft_ladder_counts, 0137).
+//
+// Schalter: SET_RANK_WRITE=0 (Zustand wird gefuehrt, Raenge nicht geschrieben),
+//           LADDER_COUNTS=0 (keine Zaehlwerte).
 // Flags: --regions kr,euw1   --dry (nichts schreiben)
 
 import { resolve } from 'node:path';
@@ -31,6 +35,7 @@ const { CURRENT_SET } = await import('./lib/current-set.mjs');
 const {
   endPlausible, leadingRow, loadSetStates, needsProbes, nextState, observationRows, observeRanks, signalOf,
 } = await import('./lib/tft-set-state.mjs');
+const { countEntries, ladderCountsRow, saveLadderCounts } = await import('./lib/tft-ladder-counts.mjs');
 
 const API_KEY = process.env.RIOT_API_KEY_TFT;
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -107,6 +112,25 @@ async function comparePairs(region, set, entries) {
   return r;
 }
 
+/**
+ * Zaehlwerte der Region, oder null: nur aus drei geladenen Listen und nie waehrend
+ * eines Verdachts auf Reset. Ist die Master-Liste gekappt, kommen die Spieler
+ * dahinter aus unserem letzten Stand je Spieler dazu (Set 18 vn2: 33.814 Master).
+ */
+async function ladderPart(region, set, seen, next, entries, capped) {
+  if (DRY || !next.write || seen.apexLoaded !== 3) return null;
+  const counter = countEntries('apex', entries.values());
+  if (capped) {
+    const { rows } = await pool.query(
+      `select last_lp as lp from tft_player_set_rank
+        where region = $1 and set_number = $2 and last_tier = 'MASTER' and puuid <> all($3::text[])`,
+      [region, set, [...entries.keys()]],
+    );
+    for (const r of rows) counter.add({ tier: 'MASTER', lp: r.lp });
+  }
+  return ladderCountsRow({ region, set, part: 'apex', at: seen.now, counter, capped });
+}
+
 async function saveState(row, next, seen, run) {
   const client = await pool.connect();
   try {
@@ -178,10 +202,14 @@ async function collectRegion(region, states) {
     Object.assign(run, { written: r.written, behind: r.behind, copied: r.copied, peaks: peaks.length });
     if (r.no_set) console.log(`[${region}] ${r.no_set} Zeilen ohne offenes Set`);
   }
+  const ladder = await ladderPart(region, set, seen, next, entries, masterCapped).catch((err) => {
+    console.log(`[${region}] Zaehlwerte: ${err.message}`);
+    return null;
+  });
   const ok = apexLoaded === 3;
   console.log(`[${region}] Set ${set} ${next.state}: ${entries.size} Spieler (${seen.signal}), ${run.written ?? 0} geaendert, ${peaks.length} neue Hoechststaende`
     + `${run.behind ? `, ${run.behind} aelter` : ''}${run.copied ? `, ${run.copied} Altstaende abgewiesen` : ''}${masterCapped ? ', Master-Liste gekappt' : ''}`);
-  return { region, ok, set, run, peaks, startedAt: now, ended: next.ended };
+  return { region, ok, set, run, peaks, ladder, startedAt: now, ended: next.ended };
 }
 
 async function supa(path, body, extra = {}) {
@@ -254,6 +282,9 @@ async function main() {
     }
   }));
   if (!DRY) await copyToSupabase(results);
+  const counted = results.map(r => r.ladder).filter(Boolean);
+  const saved = await saveLadderCounts(counted, { retries: 2 }).catch((err) => { console.log(`[supabase] Zaehlwerte: ${err.message}`); return 0; });
+  if (counted.length) console.log(`[supabase] Zaehlwerte ${saved} Regionen`);
   const failed = results.filter(r => !r.ok).map(r => r.region);
   console.log(`=== Apex: ${results.length - failed.length}/${REGIONS.length} Regionen vollstaendig in ${Math.round((Date.now() - t0) / 1000)} s, Riot-Grenze ${methodLimit ?? 'unbekannt'}${failed.length ? `, unvollstaendig: ${failed.join(' ')}` : ''} ===`);
   await pool.end();

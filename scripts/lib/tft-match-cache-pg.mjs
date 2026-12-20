@@ -14,6 +14,7 @@ import { classifierBundleReady } from './tft-classify-comp.mjs';
 import { createBundleGate } from './tft-bundle-ready.mjs';
 import { timed } from './perf-timing.mjs';
 import { loadCurrentSet } from './current-set.mjs';
+import { historyStartSec } from '../../app/lib/tft-history-window.mjs';
 import { buildLobbyRow, lobbyCaptureEnabled, lobbySet, noteLobbyFailure, saveLobbies } from './tft-match-lobby.mjs';
 
 // Match-V1 detail endpoint has a 200/10s method limit per routing cluster.
@@ -50,7 +51,7 @@ const defaultBundleGate = createBundleGate({
  * Laeufe: warten, nach 3 h Fehler fuer diesen Spieler) oder 'skip' (Besucher-
  * Abrufe: Spiel nicht speichern, `bundleSkipped` zaehlt es; der naechste Abruf
  * holt es neu). bundleGate nur fuer Tests.
- * @param {{ force?: boolean, maxStaleMinutes?: number, startTimeSec?: number, maxIds?: number, concurrency?: number, syncSupabase?: boolean, log?: (s: string) => void, onMissingBundle?: 'wait'|'skip', bundleGate?: (set: number, mode: string) => Promise<'ok'|'skip'> }} [opts]
+ * @param {{ force?: boolean, maxStaleMinutes?: number, startTimeSec?: number, sinceChecked?: boolean, maxIds?: number, concurrency?: number, syncSupabase?: boolean, log?: (s: string) => void, onMissingBundle?: 'wait'|'skip', bundleGate?: (set: number, mode: string) => Promise<'ok'|'skip'> }} [opts]
  * @returns {Promise<{ cached: number, newMatches: number, skippedFresh: boolean, bundleSkipped?: number }>}
  */
 export async function refreshPlayerMatchCache(db, puuid, region, regional, riot, opts = {}) {
@@ -63,7 +64,23 @@ export async function refreshPlayerMatchCache(db, puuid, region, regional, riot,
   // set-start epoch); maxIds: cap the cold backfill. Without these a cold
   // player's first touch fetches their entire ~1000-match multi-set history —
   // the marketvalue first-fill throughput killer (~55s/cold player, no 429s).
-  const startTimeSec = opts.startTimeSec ?? null;
+  let startTimeSec = opts.startTimeSec ?? null;
+  // sinceChecked (Auffrischung eines Besuchers): nur Spiele seit der letzten
+  // lueckenlosen Durchsicht (checked_until, 0139). Die Nacht-Laeufe bleiben beim
+  // Set-Start — sie sind mit maxIds gedeckelt und duerfen den Stand nicht setzen.
+  const startedAt = new Date();
+  let complete = opts.sinceChecked === true;
+  let knownTotal = 0;
+  let knownLatest = null;
+  if (opts.sinceChecked) {
+    const { rows } = await db.query(
+      'select checked_until, total_cached_matches, latest_match_id from tft_player_fetch_state where puuid = $1 and region = $2',
+      [puuid, region],
+    );
+    startTimeSec = historyStartSec(startTimeSec, rows[0]?.checked_until);
+    knownTotal = rows[0]?.total_cached_matches ?? 0;
+    knownLatest = rows[0]?.latest_match_id ?? null;
+  }
   const maxIds = opts.maxIds ?? RIOT_HISTORY_MAX;
 
   if (!opts.force) {
@@ -87,9 +104,9 @@ export async function refreshPlayerMatchCache(db, puuid, region, regional, riot,
   // es entsteht also keine Luecke. Caller ohne maxIds (player-stats,
   // refresh-api) bekommen ueber RIOT_HISTORY_MAX weiterhin die vollen 200.
   const firstPageSize = Math.min(maxIds, RIOT_HISTORY_PAGE);
-  const recentIds = await timed('cache.fetchIds', () => fetchIds(regional, puuid, riot, 0, firstPageSize, startTimeSec));
+  const recentIds = await timed('cache.fetchIds', () => fetchIds(regional, puuid, riot, 0, firstPageSize, startTimeSec, () => { complete = false; }));
   if (recentIds.length === 0) {
-    await timed('cache.upsertFetchState', () => upsertFetchState(db, puuid, region, null, 0, false));
+    await timed('cache.upsertFetchState', () => upsertFetchState(db, puuid, region, knownLatest, knownTotal, false, complete ? startedAt : null));
     return { cached: 0, newMatches: 0, skippedFresh: false };
   }
   const cachedRecent = await timed('cache.listCachedIds', () => listCachedIds(db, puuid, recentIds));
@@ -99,17 +116,20 @@ export async function refreshPlayerMatchCache(db, puuid, region, regional, riot,
   // Decide between "incremental top-up" (most days) vs. "first-time backfill".
   let allMissing;
   let initialBackfill = false;
-  if (missingRecent.length === recentIds.length) {
+  const fullPage = recentIds.length >= firstPageSize;
+  if (missingRecent.length === recentIds.length || (opts.sinceChecked && fullPage)) {
     // Either truly first-time, or our cache is way out of sync. Walk up to
     // Riot's 1000-id cap.
     initialBackfill = true;
     const fullIds = [...recentIds];
     for (let start = RIOT_HISTORY_PAGE; start < maxIds; start += RIOT_HISTORY_PAGE) {
-      const page = await timed('cache.fetchIds', () => fetchIds(regional, puuid, riot, start, RIOT_HISTORY_PAGE, startTimeSec));
+      const page = await timed('cache.fetchIds', () => fetchIds(regional, puuid, riot, start, RIOT_HISTORY_PAGE, startTimeSec, () => { complete = false; }));
       if (page.length === 0) break;
       fullIds.push(...page);
       if (page.length < RIOT_HISTORY_PAGE) break;
     }
+    // Gedeckelt abgebrochen: aeltere Spiele fehlen vielleicht (Riots eigene Grenze zaehlt nicht).
+    if (fullIds.length >= maxIds && maxIds < RIOT_HISTORY_MAX) complete = false;
     const alreadyCached = await timed('cache.listCachedIds', () => listCachedIds(db, puuid, fullIds));
     const acSet = new Set(alreadyCached);
     allMissing = fullIds.filter(id => !acSet.has(id));
@@ -121,7 +141,7 @@ export async function refreshPlayerMatchCache(db, puuid, region, regional, riot,
 
   if (allMissing.length === 0) {
     const total = await timed('cache.countCachedTotal', () => countCachedTotal(db, puuid));
-    await timed('cache.upsertFetchState', () => upsertFetchState(db, puuid, region, recentIds[0], total, true));
+    await timed('cache.upsertFetchState', () => upsertFetchState(db, puuid, region, recentIds[0], total, true, complete ? startedAt : null));
     return { cached: total, newMatches: 0, skippedFresh: false };
   }
 
@@ -143,11 +163,15 @@ export async function refreshPlayerMatchCache(db, puuid, region, regional, riot,
       `https://${regional}.api.riotgames.com/tft/match/v1/matches/${id}`,
       { safe: true },
     );
-    if (!raw || raw._status) return;
+    if (!raw || raw._status) {
+      if (raw?._status !== 404) complete = false;
+      return;
+    }
     if ((raw.info?.queue_id ?? raw.info?.queueId) !== TFT_RANKED_QUEUE) return;
     const matchSet = detectSetNumber(raw.info);
     if (matchSet && (await bundleGate(matchSet, onMissingBundle)) === 'skip') {
       bundleSkipped++;
+      complete = false;
       return;
     }
     const row = buildCachedRow(raw, puuid, region);
@@ -199,7 +223,7 @@ export async function refreshPlayerMatchCache(db, puuid, region, regional, riot,
   }
 
   const total = await timed('cache.countCachedTotal', () => countCachedTotal(db, puuid));
-  await timed('cache.upsertFetchState', () => upsertFetchState(db, puuid, region, recentIds[0], total, initialBackfill || true));
+  await timed('cache.upsertFetchState', () => upsertFetchState(db, puuid, region, recentIds[0], total, initialBackfill || true, complete ? startedAt : null));
 
   log(`[cache] +${newRows.length} new matches, ${total} cached total${bundleSkipped ? `, ${bundleSkipped} ohne Set-Datei uebersprungen` : ''}`);
   return { cached: total, newMatches: newRows.length, skippedFresh: false, bundleSkipped };
@@ -207,14 +231,15 @@ export async function refreshPlayerMatchCache(db, puuid, region, regional, riot,
 
 // ── Riot helpers ────────────────────────────────────────────────────────────
 
-async function fetchIds(regional, puuid, riot, start, count, startTimeSec) {
+async function fetchIds(regional, puuid, riot, start, count, startTimeSec, onFail = () => {}) {
   // startTime (epoch seconds) restricts the result to matches after the set
   // start, so a cold player's walk covers the current set instead of years of
   // multi-set history.
   const st = startTimeSec ? `&startTime=${startTimeSec}` : '';
   const url = `https://${regional}.api.riotgames.com/tft/match/v1/matches/by-puuid/${puuid}/ids?start=${start}&count=${count}${st}`;
   const ids = await riot.fetchJson(url, { safe: true });
-  return Array.isArray(ids) ? ids : [];
+  if (!Array.isArray(ids)) { onFail(); return []; }
+  return ids;
 }
 
 // Convert a raw Match-V1 DTO + puuid into the row shape the schema expects.
@@ -275,7 +300,16 @@ async function countCachedTotal(db, puuid) {
   return r.rows[0]?.n ?? 0;
 }
 
-async function upsertFetchState(db, puuid, region, latestId, total, initialDone) {
+async function upsertFetchState(db, puuid, region, latestId, total, initialDone, checkedUntil = null) {
+  // Ohne lueckenlose Durchsicht bleibt die Spalte ganz weg: so laufen die
+  // Nacht-Sammler auch auf einer Datenbank ohne Migration 0139.
+  if (checkedUntil) {
+    await db.query(
+      `insert into tft_player_fetch_state (puuid, region, last_fetched_at, checked_until)
+         values ($1, $2, now(), $3) on conflict (puuid, region) do update set checked_until = excluded.checked_until`,
+      [puuid, region, checkedUntil],
+    );
+  }
   await db.query(
     `insert into tft_player_fetch_state (puuid, region, last_fetched_at, latest_match_id, total_cached_matches, initial_backfill_done)
        values ($1, $2, now(), $3, $4, $5)

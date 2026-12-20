@@ -1,0 +1,11 @@
+[Unit]
+Description=metastats TFT-Rangliste Eisen bis Platin zaehlen (taeglich)
+
+[Timer]
+# Vor der Tages-Rangliste (04:30 UTC) und weit weg von der Pruefung kurz vor dem
+# Set-Ende (metastats-tft-low.timer, 06:12 UTC), die dieselben Listen laedt.
+OnCalendar=*-*-* 00:12:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

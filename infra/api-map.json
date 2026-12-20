@@ -8,10 +8,10 @@
   "counts": {
     "routes": 93,
     "groups": 28,
-    "tables": 50,
+    "tables": 51,
     "rpcs": 44,
     "files": 15,
-    "edges": 510,
+    "edges": 512,
     "unused": 2,
     "unresolved": 1
   },
@@ -1522,8 +1522,10 @@
       "group": "tft",
       "file": "app/api/tft/summoner/route.ts",
       "via": [
+        "app/lib/current-set.ts",
         "app/lib/profile-banner-read.ts",
         "app/lib/riot-fetch.ts",
+        "app/lib/tft-ladder-read.ts",
         "app/lib/tft-set-state-server.ts"
       ],
       "used": true,
@@ -1895,6 +1897,12 @@
       "id": "db:tft_item_list_precomputed",
       "kind": "table",
       "label": "tft_item_list_precomputed",
+      "declared": true
+    },
+    {
+      "id": "db:tft_ladder_counts",
+      "kind": "table",
+      "label": "tft_ladder_counts",
       "declared": true
     },
     {
@@ -4338,6 +4346,11 @@
     },
     {
       "from": "api:/api/tft/summoner",
+      "to": "db:tft_ladder_counts",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/summoner",
       "to": "db:tft_player_set_rank",
       "kind": "reads"
     },
@@ -4355,6 +4368,11 @@
       "from": "api:/api/tft/summoner",
       "to": "ext:riot-api",
       "kind": "fetches"
+    },
+    {
+      "from": "api:/api/tft/summoner",
+      "to": "file:tft-set.json",
+      "kind": "reads"
     },
     {
       "from": "api:/api/tft/summoner",

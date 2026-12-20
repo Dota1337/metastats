@@ -2,7 +2,10 @@ import { after, NextRequest, NextResponse } from 'next/server';
 import { getAccountRouting, getRegionalRouting, isValidRegion, normalizeRegion, parseRegion } from '../../../lib/regions';
 import { riotFetch } from '../../../lib/riot-fetch';
 import { liveRankSet, observeLiveRank } from '../../../lib/tft-set-state-server';
-import { readPlayerBanner, settleBanner } from '../../../lib/profile-banner-read';
+import { readPlayerBanner, settleBanner, SETTLE_MS } from '../../../lib/profile-banner-read';
+import { readLadderPlace } from '../../../lib/tft-ladder-read';
+import { settleWithin } from '../../../lib/settle';
+import { CURRENT_SET_HISTORY_START_SEC } from '../../../lib/current-set';
 
 // Lightweight TFT summoner endpoint — resolves Riot ID to puuid, pulls TFT
 // solo (1100) ranked entry and the latest match IDs. The match details are
@@ -118,32 +121,55 @@ export async function GET(request: NextRequest) {
     // Banner des Spielerkopfs: nur fuer die Spielerseite (banner=1, der Companion
     // braucht es nicht). Laeuft neben den Riot-Abrufen, haelt sie nie auf.
     const bannerJob = searchParams.get('banner') === '1' ? readPlayerBanner('tft', puuid) : null;
+    // Set des Live-Rangs: Regionen setzen ihre Rangliste zu verschiedenen Zeiten zurueck.
+    const playerRegion = region;
+    const rankedSetJob = liveRankSet(region);
 
-    // Three calls in parallel: TFT summoner-by-puuid (icon, level), TFT ranked
-    // entries (solo + double-up + hyperroll), recent match IDs (queue 1100).
-    // count=120 covers the 4-page pagination (30 per page) on the player page;
-    // Riot's match-v1 endpoint accepts up to 200 in a single call.
-    const [summonerRes, rankedRes, matchIdsRes] = await Promise.all([
+    // Ranked-Eintraege (solo, Double Up, Hyper Roll). Angezeigt und bewertet wird nur
+    // Solo. undefined = Riot hat nicht geliefert, null = kein Rang. Der Platz in der
+    // Rangliste (place=1, nur Spielerseite) startet, sobald der Rang da ist.
+    let ladderJob: ReturnType<typeof readLadderPlace> | null = null;
+    const rankJob = (async (): Promise<RankedEntry | null | undefined> => {
+      const res = await riotFetch(`https://${playerRegion}.api.riotgames.com/tft/league/v1/by-puuid/${puuid}`, apiKey);
+      if (!res.ok) return undefined;
+      const all: RankedEntry[] = await res.json();
+      const solo = Array.isArray(all) ? all.find(r => r.queueType === TFT_RANKED_SOLO_QUEUE) ?? null : null;
+      if (searchParams.get('place') === '1') ladderJob = readLadderPlace(playerRegion, solo, rankedSetJob);
+      return solo;
+    })();
+
+    // Nur Spiele des laufenden Sets (User 20.12.2026); wer darin noch keins hat, behaelt
+    // seine letzten. count=120 covers the 4-page pagination (30 per page) on the player
+    // page; Riot's match-v1 endpoint accepts up to 200 in a single call.
+    const idsUrl = `https://${regional}.api.riotgames.com/tft/match/v1/matches/by-puuid/${puuid}/ids?count=120`;
+    const idsJob = (async (): Promise<string[] | undefined> => {
+      const list = async (url: string) => {
+        const res = await riotFetch(url, apiKey);
+        return res.ok ? await res.json() as string[] : undefined;
+      };
+      if (CURRENT_SET_HISTORY_START_SEC === null) return list(idsUrl);
+      const ids = await list(`${idsUrl}&startTime=${CURRENT_SET_HISTORY_START_SEC}`);
+      return ids?.length === 0 ? list(idsUrl) : ids;
+    })();
+
+    const [summonerRes, rankLoaded, idsLoaded] = await Promise.all([
       riotFetch(`https://${region}.api.riotgames.com/tft/summoner/v1/summoners/by-puuid/${puuid}`, apiKey),
-      riotFetch(`https://${region}.api.riotgames.com/tft/league/v1/by-puuid/${puuid}`, apiKey),
-      riotFetch(`https://${regional}.api.riotgames.com/tft/match/v1/matches/by-puuid/${puuid}/ids?count=120`, apiKey),
+      rankJob,
+      idsJob,
     ]);
 
     const summoner = summonerRes.ok ? await summonerRes.json() : null;
-    const rankedAll: RankedEntry[] = rankedRes.ok ? await rankedRes.json() : [];
-    const matchIds: string[] = matchIdsRes.ok ? await matchIdsRes.json() : [];
+    const soloRanked = rankLoaded ?? null;
+    const matchIds = idsLoaded ?? [];
+    // Was Riot gerade nicht geliefert hat — die Seite behaelt beim Aktualisieren dann ihren Stand.
+    const missing = [
+      ...(summoner ? [] : ['summoner']), ...(rankLoaded === undefined ? ['ranked'] : []), ...(idsLoaded ? [] : ['matches']),
+    ];
 
-    // Filter to the standard solo queue — that's what we display & later use
-    // for market value. Double Up / Hyper Roll deliberately out-of-scope.
-    const soloRanked = Array.isArray(rankedAll)
-      ? rankedAll.find(r => r.queueType === TFT_RANKED_SOLO_QUEUE) || null
-      : null;
-
-    // Set des Live-Rangs: Regionen setzen ihre Rangliste zu verschiedenen Zeiten
-    // zurueck. Den Rang haelt die Seite fuer den Hoechststand des Sets fest.
-    const rankedSet = await liveRankSet(region);
-    const playerRegion = region;
+    // Den Rang haelt die Seite fuer den Hoechststand des Sets fest.
+    const rankedSet = await rankedSetJob;
     runAfter(() => observeLiveRank(puuid, playerRegion, soloRanked));
+    const [bannerField, ladder] = await Promise.all([settleBanner(bannerJob), settleWithin(ladderJob, SETTLE_MS)]);
 
     // Spielerbezogene Antwort — nichts, was eine Zwischenspeicherung verträgt.
     // Ohne diese Zeile setzt Next gar keine Angabe, und dann entscheidet jede
@@ -160,9 +186,11 @@ export async function GET(request: NextRequest) {
       },
       ranked: soloRanked,
       ...(rankedSet !== undefined ? { rankedSet } : {}),
+      ...(ladder !== undefined ? { ladder } : {}),
       matchIds,
       region,
-      ...(await settleBanner(bannerJob)),
+      ...(missing.length ? { missing } : {}),
+      ...bannerField,
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err) {
     console.error('TFT summoner error:', err);

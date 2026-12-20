@@ -101,7 +101,7 @@ function Layer({ id, game }: { id: BannerId; game: BannerGame }) {
           draggable={false}
           ref={el => { if (el?.complete && el.naturalWidth) setShown(true); }}
           onLoad={() => setShown(true)}
-          className={`absolute inset-0 w-full h-full object-cover object-[50%_25%] sm:object-center transition-opacity duration-500 motion-reduce:transition-none ${shown ? 'opacity-100' : 'opacity-0'}`}
+          className={`absolute inset-0 w-full h-full object-cover object-[88%_25%] sm:object-center transition-opacity duration-500 motion-reduce:transition-none ${shown ? 'opacity-100' : 'opacity-0'}`}
         />
       </picture>
       <div className={`profile-banner-scrim absolute inset-0 transition-opacity duration-500 motion-reduce:transition-none ${shown ? 'opacity-100' : 'opacity-0'}`} />

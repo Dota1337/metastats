@@ -119,6 +119,22 @@ export async function loadSetStatesIfAny(db) {
   }
 }
 
+/**
+ * Laeuft `set` in der Region noch, JETZT? Der gespeicherte Zustand haengt dem
+ * 15-Minuten-Sammler hinterher; eine leere Challenger-Liste zeigt den Reset
+ * sofort (nur gefragt, wo es vorher genug Spitzenspieler gab).
+ * @param {{query: Function}} db
+ * @param {{ region: string, set: number, fetchJson: (url: string) => Promise<any> }} o
+ */
+export async function rankingLive(db, { region, set, fetchJson }) {
+  const rows = (await loadSetStates(db)).filter(s => s.region === region);
+  if (openSet(rows) !== set) return false;
+  const apex = Number(rows.find(r => Number(r.set_number) === set)?.apex_count ?? 0);
+  if (apex < MIN_APEX) return true;
+  const list = await fetchJson(`https://${region}.api.riotgames.com/tft/league/v1/challenger`);
+  return Array.isArray(list?.entries) && list.entries.length > 0;
+}
+
 /** Alle Zustandszeilen. @param {{query: Function}} db */
 export async function loadSetStates(db) {
   const { rows } = await db.query(

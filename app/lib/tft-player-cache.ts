@@ -5,12 +5,13 @@
 
 import { getRegionalRouting } from './regions';
 import { riotFetch } from './riot-fetch';
-import { CURRENT_SET_STARTED_AT_MS } from './current-set';
+import { CURRENT_SET_HISTORY_START_SEC } from './current-set';
+import { historyStartSec } from './tft-history-window.mjs';
 
-// Nur Spiele des laufenden Sets bei Riot abfragen (1 h Puffer vor dem Set-Wechsel). Gelesen wird die
+// Nur Spiele des laufenden Sets bei Riot abfragen, und nach der ersten lueckenlosen Durchsicht nur
+// noch die seither (historyStartSec; User 20.12.2026). Gelesen wird die
 // Ablage nur fuers aktuelle Set (player-stats ohne ?set=, SeasonStats waehlt kein anderes); aeltere
 // Sets kosteten bis zu 1000 Riot-Abrufe je Erstbefuellung und blieben in Supabase liegen (08.11.2026).
-const SET_START_SEC = CURRENT_SET_STARTED_AT_MS != null ? Math.floor(CURRENT_SET_STARTED_AT_MS / 1000) - 3600 : null;
 
 const SUPA_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPA_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -100,10 +101,11 @@ async function refreshPlayerCacheOnce(
   const log = opts.log || (() => {});
   const regional = getRegionalRouting(region);
   const maxStale = opts.maxStaleMinutes ?? STALE_AFTER_MINUTES_DEFAULT;
+  const startedAt = new Date().toISOString();
 
   // 0) Skip if we refreshed this player recently and the caller didn't force.
+  const state = await fetchState(puuid, region);
   if (!opts.force) {
-    const state = await fetchState(puuid, region);
     if (state && Date.now() - new Date(state.last_fetched_at).getTime() < maxStale * 60_000) {
       return { cached: state.total_cached_matches, newMatches: 0, skippedFresh: true };
     }
@@ -111,15 +113,18 @@ async function refreshPlayerCacheOnce(
 
   // 1) Pull the most recent 200 match-ids — we only need to diff against
   //    what's already cached, not the full history. If we find we're
-  //    missing the whole list, we'll keep paginating below.
-  const recentIds = await fetchIds(regional, puuid, opts.riotApiKey, 0, 200);
+  //    missing the whole list, we'll keep paginating below. Nach einer
+  //    lueckenlosen Durchsicht nur noch die Spiele seither (checked_until).
+  const startSec = historyStartSec(CURRENT_SET_HISTORY_START_SEC, state?.checked_until);
+  const recentIds = await fetchIds(regional, puuid, opts.riotApiKey, 0, 200, startSec);
   if (recentIds == null) {
     riotRejected.set(key, Date.now() + RIOT_REJECT_TTL_MS);
     return { cached: 0, newMatches: 0, skippedFresh: false };
   }
   if (recentIds.length === 0) {
-    await upsertFetchState(puuid, region, null, 0);
-    return { cached: 0, newMatches: 0, skippedFresh: false };
+    const known: number = state?.total_cached_matches ?? 0;
+    await upsertFetchState(puuid, region, state?.latest_match_id ?? null, known, startedAt);
+    return { cached: known, newMatches: 0, skippedFresh: false };
   }
 
   const cachedAlready = await listCachedIds(puuid, recentIds);
@@ -130,11 +135,14 @@ async function refreshPlayerCacheOnce(
   //    Paginate up to 1000 ids total. If we're missing only some, those are
   //    just the new games since last visit — single call is enough.
   let allMissing: string[];
-  if (missingRecent.length === recentIds.length) {
-    // First-time fetch — get the full 1000.
+  // Nur eine Durchsicht ohne Luecke schiebt checked_until weiter.
+  let complete = true;
+  if (missingRecent.length === recentIds.length || recentIds.length >= 200) {
+    // Erstbesuch oder volle Seite: alle Seiten seit startSec, hoechstens 1000.
     const fullIds = [...recentIds];
     for (let start = 200; start < 1000; start += 200) {
-      const page = await fetchIds(regional, puuid, opts.riotApiKey, start, 200);
+      const page = await fetchIds(regional, puuid, opts.riotApiKey, start, 200, startSec);
+      if (!page) complete = false;
       if (!page || page.length === 0) break;
       fullIds.push(...page);
       if (page.length < 200) break;
@@ -152,7 +160,7 @@ async function refreshPlayerCacheOnce(
 
   if (allMissing.length === 0) {
     const total = cachedSet.size + (await countCachedTotal(puuid));
-    await upsertFetchState(puuid, region, recentIds[0], total);
+    await upsertFetchState(puuid, region, recentIds[0], total, complete ? startedAt : null);
     return { cached: total, newMatches: 0, skippedFresh: false };
   }
 
@@ -164,6 +172,7 @@ async function refreshPlayerCacheOnce(
     const wave = allMissing.slice(i, i + WAVE_CONCURRENCY);
     const results = await Promise.all(wave.map(id => fetchDetail(regional, id, opts.riotApiKey)));
     for (const m of results) {
+      if (m === null) complete = false;
       if (!m) continue;
       const row = extractParticipant(m, puuid);
       if (row) newRows.push(row);
@@ -180,7 +189,7 @@ async function refreshPlayerCacheOnce(
   }
 
   const total = await countCachedTotal(puuid);
-  await upsertFetchState(puuid, region, recentIds[0], total);
+  await upsertFetchState(puuid, region, recentIds[0], total, complete ? startedAt : null);
 
   log(`[cache] +${newRows.length} new matches, ${total} cached total`);
   return { cached: total, newMatches: newRows.length, skippedFresh: false };
@@ -250,7 +259,8 @@ async function upsertMatchRows(puuid: string, region: string, rows: CachedMatch[
   }
 }
 
-async function upsertFetchState(puuid: string, region: string, latestMatchId: string | null, total: number) {
+/** checkedUntil null = Durchsicht mit Luecke: der gespeicherte Stand bleibt stehen. */
+async function upsertFetchState(puuid: string, region: string, latestMatchId: string | null, total: number, checkedUntil: string | null) {
   const res = await fetch(
     `${SUPA_URL}/rest/v1/tft_player_fetch_state?on_conflict=puuid,region`,
     {
@@ -265,6 +275,7 @@ async function upsertFetchState(puuid: string, region: string, latestMatchId: st
         last_fetched_at: new Date().toISOString(),
         latest_match_id: latestMatchId,
         total_cached_matches: total,
+        ...(checkedUntil ? { checked_until: checkedUntil } : {}),
       }]),
     },
   );
@@ -327,9 +338,9 @@ function supaHeaders() {
 // ── Riot wrappers ──────────────────────────────────────────────────────────
 
 /** null = Riot hat abgelehnt (Kennung unbekannt, Limit, Ausfall); [] = Spieler ohne Matches. */
-async function fetchIds(regional: string, puuid: string, apiKey: string, start: number, count: number): Promise<string[] | null> {
+async function fetchIds(regional: string, puuid: string, apiKey: string, start: number, count: number, startSec: number | null): Promise<string[] | null> {
   const r = await riotFetch(
-    `https://${regional}.api.riotgames.com/tft/match/v1/matches/by-puuid/${encodeURIComponent(puuid)}/ids?count=${count}&start=${start}${SET_START_SEC != null ? `&startTime=${SET_START_SEC}` : ''}`,
+    `https://${regional}.api.riotgames.com/tft/match/v1/matches/by-puuid/${encodeURIComponent(puuid)}/ids?count=${count}&start=${start}${startSec != null ? `&startTime=${startSec}` : ''}`,
     apiKey,
   );
   if (!r.ok) return null;
@@ -337,7 +348,8 @@ async function fetchIds(regional: string, puuid: string, apiKey: string, start: 
   return Array.isArray(ids) ? ids : null;
 }
 
-async function fetchDetail(regional: string, matchId: string, apiKey: string, attempt = 0): Promise<any | null> {
+/** undefined = gibt es bei Riot nicht (404), null = gerade nicht zu bekommen. */
+async function fetchDetail(regional: string, matchId: string, apiKey: string, attempt = 0): Promise<any | null | undefined> {
   const r = await riotFetch(`https://${regional}.api.riotgames.com/tft/match/v1/matches/${encodeURIComponent(matchId)}`, apiKey);
   if (r.ok) return r.json();
   if (r.status === 429 && attempt < 2) {
@@ -345,7 +357,7 @@ async function fetchDetail(regional: string, matchId: string, apiKey: string, at
     await new Promise(s => setTimeout(s, retryAfter * 1000 + 200));
     return fetchDetail(regional, matchId, apiKey, attempt + 1);
   }
-  return null;
+  return r.status === 404 ? undefined : null;
 }
 
 // Extract the participant-level row we want to cache. Returns null if the

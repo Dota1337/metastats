@@ -308,6 +308,12 @@ export const translations = {
   'account.deleteYes': t6('Endg\u00FCltig l\u00F6schen', 'Delete permanently', '\uC601\uAD6C \uC0AD\uC81C', '\u6C38\u4E45\u5220\u9664', 'Eliminar definitivamente', 'Supprimer d\u00E9finitivement'),
   'account.cancel': t6('Abbrechen', 'Cancel', '\uCDE8\uC18C', '\u53D6\u6D88', 'Cancelar', 'Annuler'),
   'profile.edit': t6('Profil bearbeiten', 'Edit profile', '\uD504\uB85C\uD544 \uD3B8\uC9D1', '\u7F16\u8F91\u8D44\u6599', 'Editar perfil', 'Modifier le profil'),
+  // Unter dem Profilbild, 64 px breit: nur das eine Wort.
+  'profile.editShort': t6('Bearbeiten', 'Edit', '\uD3B8\uC9D1', '\u7F16\u8F91', 'Editar', 'Modifier'),
+  'profile.refresh.button': t6('Aktualisieren', 'Update', '\uC804\uC801 \uAC31\uC2E0', '\u66F4\u65B0', 'Actualizar', 'Actualiser'),
+  'profile.refresh.busy': t6('L\u00E4dt\u2026', 'Updating\u2026', '\uAC31\uC2E0 \uC911\u2026', '\u66F4\u65B0\u4E2D\u2026', 'Cargando\u2026', 'Chargement\u2026'),
+  'profile.refresh.done': t6('Aktualisiert', 'Updated', '\uAC31\uC2E0 \uC644\uB8CC', '\u5DF2\u66F4\u65B0', 'Actualizado', '\u00C0 jour'),
+  'profile.refresh.failed': t6('Fehler', 'Failed', '\uC2E4\uD328', '\u5931\u8D25', 'Error', '\u00C9chec'),
   'profile.banner': t6('Banner', 'Banner', '\uBC30\uB108', '\u6A2A\u5E45', 'Banner', 'Banni\u00E8re'),
   'profile.noBanner': t6('Kein Banner', 'No banner', '\uBC30\uB108 \uC5C6\uC74C', '\u65E0\u6A2A\u5E45', 'Sin banner', 'Aucune banni\u00E8re'),
   'profile.save': t6('Speichern', 'Save', '\uC800\uC7A5', '\u4FDD\u5B58', 'Guardar', 'Enregistrer'),
@@ -320,6 +326,8 @@ export const translations = {
   'tft.slotThird': t6('Dritter Slot', 'Third slot', '\uC138 \uBC88\uC9F8 \uC2AC\uB86F', '\u7B2C\u4E09\u4EF6\u88C5\u5907', 'Tercer slot', 'Troisi\u00E8me slot'),
   'tft.player.proSpecialty': t6('Pro-Spezialisierung & Signature-Builds', 'Pro Specialty & Signature Builds', '\uD504\uB85C \uC804\uBB38\uD654 & \uC2DC\uADF8\uB2C8\uCC98 \uBE4C\uB4DC', '\u804C\u4E1A\u73A9\u5BB6\u4E13\u7CBE & \u6807\u5FD7\u6027\u51FA\u88C5', 'Especialidad Pro y Builds firma', 'Sp\u00E9cialit\u00E9 Pro & Builds signature'),
   'tft.player.loading': t6('Lade Spieler-Daten \u2026', 'Loading player data \u2026', '\uD50C\uB808\uC774\uC5B4 \uB370\uC774\uD130 \uBD88\uB7EC\uC624\uB294 \uC911 \u2026', '\u6B63\u5728\u52A0\u8F7D\u73A9\u5BB6\u6570\u636E \u2026', 'Cargando datos del jugador \u2026', 'Chargement des donn\u00E9es du joueur \u2026'),
+  'tft.player.place': t6('Platz {n}', 'Rank #{n}', '{n}\uC704', '\u7B2C {n} \u540D', 'Puesto {n}', 'Place {n}'),
+  'tft.player.top': t6('Top {p}\u00A0%', 'Top {p}%', '\uC0C1\uC704 {p}%', '\u524D {p}%', 'Top {p}\u00A0%', 'Top {p}\u00A0%'),
   'tft.player.error': t6('Fehler', 'Error', '\uC624\uB958', '\u9519\u8BEF', 'Error', 'Erreur'),
   'tft.player.matchHistory': t6('Match-History', 'Match History', '\uB9E4\uCE58 \uD788\uC2A4\uD1A0\uB9AC', '\u6BD4\u8D5B\u5386\u53F2', 'Historial de partidas', 'Historique des matchs'),
   'tft.player.loadingMatchHistory': t6('Lade Match-History \u2026', 'Loading match history \u2026', '\uB9E4\uCE58 \uD788\uC2A4\uD1A0\uB9AC \uBD88\uB7EC\uC624\uB294 \uC911 \u2026', '\u6B63\u5728\u52A0\u8F7D\u6BD4\u8D5B\u5386\u53F2 \u2026', 'Cargando historial \u2026', 'Chargement de l\'historique \u2026'),
@@ -1713,11 +1721,6 @@ export const translations = {
     'Beitrag', 'Contribution',
     '\uAE30\uC5EC\uB3C4', '\u8D21\u732E',
     'Aporte', 'Contribution'
-  ),
-  'tft.marketValue.ladderRank': t6(
-    'Region-Rang #{n}', 'Region rank #{n}',
-    '\uC9C0\uC5ED \uC21C\uC704 #{n}', '\u533A\u57DF\u6392\u540D #{n}',
-    'Rango de regi\u00F3n #{n}', 'Rang r\u00E9gional #{n}'
   ),
   'tft.marketValue.peak': t6(
     'H\u00F6chster MW Set {n}', 'Peak MV Set {n}',

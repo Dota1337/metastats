@@ -24,6 +24,7 @@ import type { PlayerHead } from '../../lib/player-lookup';
 import { bannerIdFor, type BannerId } from '../../lib/profile-banners';
 import ProfileBanner, { bannerRow } from '../../components/profile/ProfileBanner';
 import ProfileEditButton from '../../components/profile/ProfileEditButton';
+import ProfileRefreshButton from '../../components/profile/ProfileRefreshButton';
 import { createLineSplitter, parseStreamLine } from '../../lib/ndjson-lines';
 
 // Strom von /api/summoner: so lange ohne neue Zeile gilt er als abgerissen.
@@ -42,6 +43,9 @@ type SummonerData = {
   rateLimited?: boolean;
   /** Gewaehltes Banner; fehlt = unbekannt, null = keins. */
   banner?: string | null;
+  /** Nur bei refresh=1: neuestes Spiel laut Riot, und ob der Rang frisch ist. */
+  latestMatchId?: string | null;
+  refreshed?: boolean;
 };
 type StreamBatch = { matches: { matchId?: string }[]; extended: unknown; nextStart: number; missing: number };
 
@@ -66,6 +70,8 @@ function LoadingHead({ head }: { head: Promise<PlayerHead> }) {
           <h1 className="text-white text-xl sm:text-2xl font-medium flex flex-wrap items-center gap-2 sm:gap-3">
             <span className="truncate">{h.gameName}#{h.tagLine}</span>
           </h1>
+          <div className="mt-1 h-5 w-40 rounded bg-surface-overlay animate-pulse" />
+          <div className="mt-1.5 h-6 w-28 rounded-full bg-surface-overlay animate-pulse" />
         </div>
       </div>
     </div>
@@ -193,6 +199,16 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
       })
       .catch(() => { if (!stale()) setLiveGameUnavailable('down'); });
   };
+  const loadMastery = (puuid: string, stale: () => boolean) => {
+    fetch(`/api/mastery?puuid=${encodeURIComponent(puuid)}&region=${region}`)
+      .then(async masteryRes => {
+        if (!masteryRes.ok) return;
+        const masteryData = await masteryRes.json();
+        if (stale()) return;
+        setMasteries(masteryData.masteries || []);
+      })
+      .catch(() => {});
+  };
   const retryLive = () => {
     const puuid = player?.summoner?.puuid;
     if (!puuid) return;
@@ -267,15 +283,7 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
       // denselben knappen Riot-Schluessel. Bei gespeichertem Stand wegen
       // Riot-Ueberlast gar nicht — sie wuerden nur warten lassen.
       if (stale() || extras.rateLimited) return;
-      const puuid = encodeURIComponent(extras.puuid);
-      fetch(`/api/mastery?puuid=${puuid}&region=${region}`)
-        .then(async masteryRes => {
-          if (!masteryRes.ok) return;
-          const masteryData = await masteryRes.json();
-          if (stale()) return;
-          setMasteries(masteryData.masteries || []);
-        })
-        .catch(() => {});
+      loadMastery(extras.puuid, stale);
       loadLive(extras.puuid, stale);
     } catch (e: any) {
       if (stale()) return;
@@ -312,16 +320,57 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
     setListLoading(true);
     const page = await fetchMatchPage(puuid, 0, stale);
     if (stale()) return;
-    if (page) {
-      setMatches(page.matches);
-      setMatchesNextStart(page.nextStart);
-      setHasMoreMatches(page.hasMore);
-      if (page.statsOverview) setStatsOverview(page.statsOverview);
-      addExtended(page.extended);
-      if (page.missing > 0) flagRate();
-    }
+    if (page) showFirstPage(page);
     setListLoading(false);
   }
+  function showFirstPage(page: NonNullable<Awaited<ReturnType<typeof fetchMatchPage>>>) {
+    setMatches(page.matches);
+    setMatchesNextStart(page.nextStart);
+    setHasMoreMatches(page.hasMore);
+    if (page.statsOverview) setStatsOverview(page.statsOverview);
+    addExtended(page.extended);
+    if (page.missing > 0) flagRate();
+  }
+
+  // Aktualisieren-Knopf: Rang frisch von Riot; die Spielliste wird nur ersetzt, wenn
+  // ein neues Spiel da ist. Die Saison-Analyse fuellt allein der Sammler, sie bleibt.
+  const refreshing = useRef(false);
+  const refreshPlayer = async (): Promise<boolean> => {
+    const puuid = player?.summoner?.puuid;
+    if (!puuid) return false;
+    const req = loadReq.current;
+    const signal = loadAbort.current?.signal;
+    const stale = () => req !== loadReq.current || !!signal?.aborted;
+    refreshing.current = true;
+    try {
+      const { name, tag } = parseLolPlayerSlug(slug as string);
+      const res = await fetch(`/api/summoner?name=${encodeURIComponent(name + '#' + tag)}&region=${region}&stream=1&refresh=1`, { signal });
+      if (!res.ok) return false;
+      const data: SummonerData = await res.json();
+      // Riot ueberlastet: die Antwort ist nur der gespeicherte Stand, nichts uebernehmen.
+      if (stale() || data.summoner?.puuid !== puuid || data.rateLimited) return false;
+      applySummary(data);
+      if (data.latestMatchId && !matches.some(m => m.matchId === data.latestMatchId)) {
+        if (data.matches?.length) {
+          setExpandedMatch(null);
+          setMatches(data.matches);
+          setHasMoreMatches(true);
+          setMatchesError('');
+          applyListMeta(data, data.matches.length);
+          addExtended(data.extended);
+        } else {
+          const page = await fetchMatchPage(puuid, 0, stale);
+          if (stale()) return false;
+          if (page) { setExpandedMatch(null); showFirstPage(page); }
+        }
+      }
+      loadMastery(puuid, stale);
+      loadLive(puuid, stale);
+      return data.refreshed !== false;
+    } finally {
+      refreshing.current = false;
+    }
+  };
 
   // JSON-Antwort (heutiger Weg): Profil sofort, Spielliste danach.
   async function loadProfileJson(
@@ -548,7 +597,7 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
 
   const loadMoreMatches = async () => {
     // Waehrend die erste Liste noch kommt: sonst Doppelte und falscher Versatz.
-    if (!player?.summoner?.puuid || loadingMore || listLoading) return;
+    if (!player?.summoner?.puuid || loadingMore || listLoading || refreshing.current) return;
     const req = loadReq.current;
     const stale = () => req !== loadReq.current;
     setLoadingMore(true);
@@ -733,11 +782,20 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
             <div className="bg-surface-base border border-border-subtle rounded p-4 sm:p-6 mb-4">
               <div className={`flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-6 mb-6 ${bannerRow(banner)}`}>
                 <ProfileBanner id={banner} game="lol" />
-                <img
-                  src={iconUrl}
-                  alt="icon"
-                  className="w-16 h-16 sm:w-20 sm:h-20 rounded-full border-2 border-accent"
-                />
+                {/* Bild und „Bearbeiten“ (nur im eigenen Profil) in einer Spalte */}
+                <div className="w-16 sm:w-20 shrink-0 space-y-1.5">
+                  <img
+                    src={iconUrl}
+                    alt="icon"
+                    className="w-16 h-16 sm:w-20 sm:h-20 rounded-full border-2 border-accent"
+                  />
+                  <ProfileEditButton
+                    game="lol"
+                    profile={{ puuid: player.summoner.puuid, name: player.summoner.name, region }}
+                    iconUrl={iconUrl}
+                    onSaved={setBanner}
+                  />
+                </div>
                 <div className="flex-1 min-w-0 max-w-full" data-banner-text="left">
                   <h1 className="text-white text-xl sm:text-2xl font-medium flex flex-wrap items-center gap-2 sm:gap-3">
                     <span className="truncate">{player.summoner.name}</span>
@@ -752,12 +810,6 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
                         LIVE
                       </span>
                     )}
-                    <ProfileEditButton
-                      game="lol"
-                      profile={{ puuid: player.summoner.puuid, name: player.summoner.name, region }}
-                      iconUrl={iconUrl}
-                      onSaved={setBanner}
-                    />
                   </h1>
                   <div className="text-fg-secondary text-sm mt-1">
                     {proInfo ? (
@@ -766,6 +818,13 @@ export default function PlayerPage({ head = null }: { head?: Promise<PlayerHead>
                     Level {player.summoner.summonerLevel} · {regionLabel(region)} · {listLoading
                       ? <span className="inline-block align-middle h-3.5 w-10 rounded bg-surface-overlay animate-pulse" />
                       : (roleLabels[marketValue.role] || '-')}
+                  </div>
+                  <div className="mt-1.5">
+                    <ProfileRefreshButton
+                      key={`${player.summoner.puuid}|${region}`}
+                      onRefresh={refreshPlayer}
+                      disabled={loading || listLoading || streaming || loadingMore}
+                    />
                   </div>
                 </div>
                 <div className="sm:text-right" data-banner-text="right">

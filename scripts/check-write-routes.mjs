@@ -89,8 +89,8 @@ const PRUEFUNGEN = [
 const AUSNAHMEN = {
   'app/api/summoner/route.ts':
     'Legt beim Abruf die Daten des angefragten Spielers ab (Cache-Fuellung): ' +
-    'players-Zeile und ranked_stats dieses Spielers (alte Rang-Zeilen werden ' +
-    'dabei ersetzt, delete + insert je player_id). Haengt die Besucher-UUID aus ' +
+    'players-Zeile und ranked_stats dieses Spielers (eine Zeile je Warteschlange, ' +
+    'ersetzt; weggefallene Warteschlangen geloescht). Haengt die Besucher-UUID aus ' +
     'dem Cookie an searched_by — nur UUID-Format, hoechstens die juengsten 100. ' +
     'Traegt Name und Server ins LoL-Namensverzeichnis ein (lol_player_names, 0122), ' +
     'nur mit Riots Antwort; loescht dort bei „Konto nicht gefunden“ die Zeile mit ' +
@@ -98,7 +98,9 @@ const AUSNAHMEN = {
     'beim Eintragen aeltere Zeilen anderer puuids mit derselben Riot-ID. Sonst keine ' +
     'Zeilen anderer Spieler. Bremse je IP (checkRateLimit). Abschalter LOL_NAMES_WRITE=0. ' +
     'Mit stream=1 (Spielerseite) laufen dieselben Schreibschritte nach dem Kopf per ' +
-    'after() zu Ende, auch wenn der Browser den Strom abbricht (LOL_PLAYER_STREAM=0 aus).',
+    'after() zu Ende, auch wenn der Browser den Strom abbricht (LOL_PLAYER_STREAM=0 aus). ' +
+    'refresh=1 (Aktualisieren-Knopf) schreibt dasselbe, nur mit frischerem Rang; eigene ' +
+    'Bremse 5 je Minute und IP, PROFILE_REFRESH=0 aus.',
   'app/api/leaderboard/route.ts':
     'Oeffentliche LoL-Rangliste. Traegt die Riot-IDs, die Riot in DIESER Anfrage ' +
     'per account-v1 zu puuids der gezeigten Seite aufgeloest hat (puuid, Name, Tag, ' +
@@ -125,7 +127,8 @@ const AUSNAHMEN = {
     'Fuellt ueber tft-player-cache.ts und tft-rank-history.ts den Match- und ' +
     'Rang-Zwischenspeicher des angefragten Spielers (nur dessen Zeilen). ' +
     'Geschrieben wird nur, was Riot fuer diese Kennung liefert: Kennung im ' +
-    'Riot-Format, Riot-Fehler schreiben keine Zustandszeile, Bremse je IP.',
+    'Riot-Format, Riot-Fehler schreiben keine Zustandszeile, Bremse je IP. fresh=1 ' +
+    '(Aktualisieren-Knopf) holt neue Spiele schon nach 1 Minute, PROFILE_REFRESH=0 aus.',
   'app/api/tft/marktwert/refresh/route.ts':
     'Knopf „Marktwert aktualisieren" auf der Spielerseite, oeffentlich gewollt. ' +
     'Die Box schreibt nur Zeilen des Spielers, den Riot zur Kennung kennt ' +

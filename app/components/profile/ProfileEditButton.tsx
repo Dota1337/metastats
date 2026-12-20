@@ -6,7 +6,7 @@ import { useI18n } from '../../lib/i18n';
 import { riotIdKey, splitRiotId } from '../../lib/player-lookup';
 import type { BannerGame, BannerId } from '../../lib/profile-banners';
 
-// Stift im eigenen Spielerkopf. Nur Anzeige: wer was speichern darf, entscheidet
+// „Bearbeiten“ unter dem Bild im eigenen Spielerkopf, so breit wie das Bild. Nur Anzeige: wer was speichern darf, entscheidet
 // der Server an der Sitzung. Das Fenster laedt erst beim Klick.
 const ProfileEditDialog = dynamic(() => import('./ProfileEditDialog'), { ssr: false });
 
@@ -25,12 +25,11 @@ function isOwnProfile(riot: RiotAccountInfo | null, game: BannerGame, p: Shown):
     && riotIdKey(id.gameName, id.tagLine) === riotIdKey(link.gameName, link.tagLine);
 }
 
-export default function ProfileEditButton({ game, profile, iconUrl, onSaved, className = '' }: {
+export default function ProfileEditButton({ game, profile, iconUrl, onSaved }: {
   game: BannerGame;
   profile: Shown;
   iconUrl?: string | null;
   onSaved: (banner: BannerId | null) => void;
-  className?: string;
 }) {
   const { t } = useI18n();
   const { riot } = useAuth();
@@ -44,10 +43,9 @@ export default function ProfileEditButton({ game, profile, iconUrl, onSaved, cla
         onClick={() => setOpen(true)}
         aria-label={t('profile.edit')}
         title={t('profile.edit')}
-        className={`inline-flex items-center justify-center gap-1.5 h-6 min-w-6 px-1.5 lg:px-2.5 rounded-full border border-border-default bg-surface-raised text-fg-secondary hover:text-white hover:border-accent text-xs font-normal transition-colors ${className}`}
+        className="h-6 w-full rounded-full border border-border-default bg-surface-raised text-fg-secondary hover:text-white hover:border-accent text-[11px] leading-none whitespace-nowrap transition-colors"
       >
-        <PencilIcon />
-        <span className="hidden lg:inline">{t('profile.edit')}</span>
+        {t('profile.editShort')}
       </button>
       {open && (
         <ProfileEditDialog

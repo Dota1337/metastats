@@ -621,6 +621,18 @@
       ]
     },
     {
+      "name": "LADDER_COUNTS",
+      "art": "notschalter",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Rueckweg fuer die naechtliche Zaehlung der ganzen Rangliste (Tausende Riot-Seiten) und die Platz-Anzeige.",
+      "zweck": "AUS (=0): auf der Box schreibt kein Sammler Zaehlwerte der Rangliste mehr, auf Vercel (nach Redeploy) zeigt der TFT-Spielerkopf keinen Platz.",
+      "eingefuehrt": "2026-12-20",
+      "pruefen_ab": "2027-12-20",
+      "memory": [
+        "reference_tft_ladder_place"
+      ]
+    },
+    {
       "name": "LANG_PATHS",
       "art": "notschalter",
       "dauer": "laeuft-ab",
@@ -1032,6 +1044,19 @@
       "pruefen_ab": "2027-12-20",
       "memory": [
         "reference_profile_banners"
+      ]
+    },
+    {
+      "name": "PROFILE_REFRESH",
+      "art": "notschalter",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Schutz der knappen Riot-Schluessel: der Knopf ist fuer alle Besucher offen und loest je Klick Riot-Abrufe aus.",
+      "zweck": "AUS (=0): der Aktualisieren-Knopf im Spielerkopf (TFT und LoL) holt nichts schneller neu als ein gewoehnlicher Seitenaufruf (Vercel, nach Redeploy).",
+      "eingefuehrt": "2026-12-20",
+      "pruefen_ab": "2027-12-20",
+      "memory": [
+        "reference_tft_ladder_place",
+        "reference_lol_player_page_overload"
       ]
     },
     {

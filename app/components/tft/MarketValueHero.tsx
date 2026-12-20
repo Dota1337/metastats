@@ -1,5 +1,5 @@
 'use client';
-import { useLayoutEffect, useMemo, useState } from 'react';
+import { useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { ResponsiveContainer, LineChart, Line, BarChart, Bar, Cell, ReferenceLine, XAxis, YAxis, Tooltip as RechartsTooltip } from 'recharts';
 import { useI18n, LOCALE_MAP, type Lang, type TranslationKey } from '../../lib/i18n';
 import SetTimeline, { type SetInfo } from './SetTimeline';
@@ -7,7 +7,7 @@ import { CURRENT_SET } from '../../lib/current-set';
 import Link from 'next/link';
 
 interface MarketValueResponse {
-  summoner: { name: string; puuid: string; tier?: string; rank?: string; lp?: number; ladderRank?: number | null };
+  summoner: { name: string; puuid: string; tier?: string; rank?: string; lp?: number };
   marketValue: {
     baseValue: number;
     multiplier: number;
@@ -57,6 +57,13 @@ interface MarketValueHeroProps {
   fullName: string;            // 'gameName#tagLine'
   region: string;
   lang: Lang;
+  ref?: Ref<MarketValueHandle>;
+}
+
+/** Aktualisieren-Knopf im Spielerkopf: Marktwert leise mit neu rechnen lassen. */
+export interface MarketValueHandle {
+  /** worth: der Rang reicht fuer einen Marktwert (ab Diamant II). */
+  refresh: (worth: boolean) => void;
 }
 
 function formatEuro(value: number, lang: Lang): string {
@@ -145,7 +152,7 @@ function PeakDropdown({ peaks, lang }: { peaks: PeakEntry[]; lang: Lang }) {
   );
 }
 
-export default function MarketValueHero({ fullName, region, lang }: MarketValueHeroProps) {
+export default function MarketValueHero({ fullName, region, lang, ref }: MarketValueHeroProps) {
   const { t, withLang } = useI18n();
   const [data, setData] = useState<MarketValueResponse | null>(null);
   const [history, setHistory] = useState<HistoryPoint[]>([]);
@@ -168,7 +175,11 @@ export default function MarketValueHero({ fullName, region, lang }: MarketValueH
     setData(null);
     setHistory([]);
     setPeaks([]);
+    setRefreshState('idle');
+    setRefreshMessage(null);
   }
+  // Abbruch der Anfragen des gezeigten Spielers (Wechsel oder Verlassen).
+  const loadCtrl = useRef<AbortController | null>(null);
 
   const resetValue = () => {
     setLoading(true);
@@ -179,7 +190,8 @@ export default function MarketValueHero({ fullName, region, lang }: MarketValueH
 
   // Setzt State nur in den .then-Callbacks; das Zuruecksetzen davor macht
   // der Aufrufer (resetValue bzw. der Wechsel-Block oben).
-  const loadValue = (signal?: AbortSignal) => {
+  // quiet: Zahlen bleiben stehen, bis die neuen da sind.
+  const loadValue = (signal?: AbortSignal, quiet = false) => {
     // Fetch marketvalue + current-set in parallel — the set's startDate
     // scopes the sparkline window so the chart shows only this set's data.
     return Promise.all([
@@ -211,7 +223,7 @@ export default function MarketValueHero({ fullName, region, lang }: MarketValueH
         }
 
         if (j.marketValue?.rated && j.summoner?.puuid) {
-          setHistoryLoading(true);
+          if (!quiet) setHistoryLoading(true);
           const historyUrl = validSet?.startDate
             ? `/api/tft/marktwert/history?puuid=${j.summoner.puuid}&region=${region}&from=${validSet.startDate}`
             : `/api/tft/marktwert/history?puuid=${j.summoner.puuid}&region=${region}&days=30`;
@@ -229,6 +241,7 @@ export default function MarketValueHero({ fullName, region, lang }: MarketValueH
   // vorigen Spieler wieder ein (die Rueckstellung passiert schon beim Rendern).
   useLayoutEffect(() => {
     const ctrl = new AbortController();
+    loadCtrl.current = ctrl;
     loadValue(ctrl.signal);
     return () => ctrl.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -238,8 +251,11 @@ export default function MarketValueHero({ fullName, region, lang }: MarketValueH
   // which re-fills the match cache for this puuid and pushes a fresh snapshot
   // to Supabase before responding. After 200 we re-read /api/tft/marktwert
   // and the user sees the new value.
-  const triggerRefresh = async () => {
+  // quiet (Knopf im Spielerkopf): ohne Hinweistexte; hoechstens einmal je Minute
+  // und Spieler rechnet die Box neu, dann bleibt der Wert einfach stehen.
+  const triggerRefresh = async (quiet = false) => {
     if (!data?.summoner?.puuid || refreshState === 'busy') return;
+    const signal = loadCtrl.current?.signal;
     setRefreshState('busy');
     setRefreshMessage(null);
     try {
@@ -248,6 +264,13 @@ export default function MarketValueHero({ fullName, region, lang }: MarketValueH
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ puuid: data.summoner.puuid, region }),
       });
+      // Inzwischen ein anderer Spieler: dessen Zustand nicht anfassen.
+      if (signal?.aborted) return;
+      if (quiet) {
+        if (res.ok) await loadValue(signal, true);
+        if (!signal?.aborted) setRefreshState('idle');
+        return;
+      }
       if (res.status === 429) {
         const j = await res.json().catch(() => ({}));
         const sec = j.retryAfter || 60;
@@ -258,14 +281,20 @@ export default function MarketValueHero({ fullName, region, lang }: MarketValueH
       }
       if (!res.ok) throw new Error(`refresh failed: ${res.status}`);
       resetValue();
-      await loadValue();
-      setRefreshState('idle');
+      await loadValue(signal);
+      if (!signal?.aborted) setRefreshState('idle');
     } catch {
+      if (signal?.aborted) return;
+      if (quiet) { setRefreshState('idle'); return; }
       setRefreshState('error');
       setRefreshMessage(t('tft.marketValue.refresh.failed'));
       setTimeout(() => { setRefreshState('idle'); setRefreshMessage(null); }, 5000);
     }
   };
+
+  useImperativeHandle(ref, () => ({
+    refresh: (worth) => { if (worth || data?.marketValue.rated) void triggerRefresh(true); },
+  }));
 
   // Pre-compute chart data here (before any early returns) so the order of
   // React hooks stays stable across renders — useMemo can't sit below the
@@ -337,11 +366,6 @@ export default function MarketValueHero({ fullName, region, lang }: MarketValueH
             <div className="text-white text-3xl sm:text-5xl font-semibold tabular-nums leading-tight">
               {formatEuro(mv.finalValue, lang)}
             </div>
-            {data.summoner.ladderRank != null && data.summoner.ladderRank > 0 && (
-              <div className="text-fg-secondary text-xs mt-1.5 tabular-nums">
-                {t('tft.marketValue.ladderRank').replace('{n}', String(data.summoner.ladderRank))}
-              </div>
-            )}
           </div>
           {delta != null && (
             <div className="mt-2 flex items-center gap-2 text-sm">
@@ -383,7 +407,7 @@ export default function MarketValueHero({ fullName, region, lang }: MarketValueH
         <div className="basis-full min-w-0 sm:basis-auto sm:flex-1 sm:min-w-[300px]">
           <div className="flex items-center justify-end gap-2 mb-1.5">
             <button
-              onClick={triggerRefresh}
+              onClick={() => triggerRefresh()}
               disabled={refreshState === 'busy' || refreshState === 'cooldown'}
               className="inline-flex items-center gap-1 text-[10px] uppercase tracking-widest text-fg-secondary hover:text-white disabled:text-fg-muted disabled:cursor-not-allowed transition-colors"
               title={data.snapshotDate ? `${t('tft.marketValue.dataFrom')} ${new Date(data.snapshotDate).toLocaleDateString(LOCALE_MAP[lang])}` : ''}

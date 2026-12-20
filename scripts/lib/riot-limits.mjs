@@ -145,14 +145,19 @@ export function riotWindowFor(consumer, cluster) {
 
 // Liga-Listen (/tft/league/v1/*) laufen ueber die Plattform-Hosts (euw1, kr,
 // …), nicht ueber die Regional-Routen — eigene Zaehler, unabhaengig von
-// MATCH_DETAIL_LIMIT. Die genaue Riot-Grenze dafuer ist hier NICHT gemessen;
-// 20 je 10,5 s pro Plattform ist bewusst vorsichtig, der Marktwert-Snapshot
-// holt dieselben Listen parallel. Ein 429 haelt den Client ohnehin an.
+// MATCH_DETAIL_LIMIT. Gemessen 20.12.2026 (Antwort-Header, euw1 und vn2):
+// Divisionsseiten (entries/{tier}/{div}) 250 je 10 s, die drei Spitzenlisten
+// 30 je 10 s und 500 je 600 s. 20 je 10,5 s pro Plattform ist bewusst
+// vorsichtig, mehrere Laeufe holen dieselben Listen parallel. Ein 429 haelt
+// den Client ohnehin an.
 export const LEAGUE_PER_PLATFORM = 20;
+// Taegliche Zaehlung Platin–Eisen (collect-tft-low.mjs --count): nur
+// Divisionsseiten, vn2 allein 5.222 (20.12.2026). Mit 20 waeren das 46 min.
+export const LEAGUE_COUNT_PER_PLATFORM = 40;
 
-export function leagueWindow() {
+export function leagueWindow(perPlatform = LEAGUE_PER_PLATFORM) {
   return {
-    shortWindowRequests: LEAGUE_PER_PLATFORM,
+    shortWindowRequests: perPlatform,
     shortWindowMs: SHORT_WINDOW_MS,
     longWindowRequests: LONG_WINDOW.requests,
     longWindowMs: LONG_WINDOW.ms,

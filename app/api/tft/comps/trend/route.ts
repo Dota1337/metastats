@@ -5,8 +5,9 @@ import { getAvailablePatches } from '../../../../lib/tft-supabase-reader';
 import { selectFamilyMembers, familyKeyForMerge } from '../../../../lib/tft-comp-family-merge';
 import { publicError } from '../../../../lib/public-error';
 import {
-  addDays, trendFileCovers, trendFileKey, trendFileUsableStale, trendFileValid, trendGroupFor, trendPoints,
+  addDays, trendFileCovers, trendFileUsableStale, trendGroupFor, trendPoints,
 } from '../../../../lib/comp-trend-files.mjs';
+import { loadTrendFile } from '../../../../lib/comp-trend-server';
 import { TFT_DEFAULT_BUCKET } from '../../../../lib/tft-tier-bucket';
 
 // /api/tft/comps/trend
@@ -30,54 +31,10 @@ interface DailyTrendRow {
   top1: number | string;
 }
 
-const FILE_TIMEOUT_MS = 2500;
-const FILE_TTL_MS = 10 * 60_000;
-const MISS_TTL_MS = 60_000;
 const PATCHES_BUDGET_MS = 1000;
 // Notantwort aus der Datei vom Vortag: kurz halten, damit die Edge bald wieder
 // den echten Stand holt.
 const STALE_CACHE_CONTROL = 'public, s-maxage=300, stale-while-revalidate=300';
-
-// Form siehe buildTrendFile (app/lib/comp-trend-files.mjs); geprueft von trendFileValid.
-type TrendFile = { v: number; endDay: string; firstDay: string; days: string[]; comps: Record<string, number[]> };
-const fileCache = new Map<string, { at: number; file: TrendFile | null }>();
-const fileInflight = new Map<string, Promise<TrendFile | null>>();
-
-function blobBase(): string | null {
-  const m = process.env.SNAPSHOT_MANIFEST_URL;
-  if (!m) return null;
-  try { return new URL(m).origin; } catch { return null; }
-}
-
-async function fetchTrendFile(key: string, regions: string[], buckets: string[]): Promise<TrendFile | null> {
-  const base = blobBase();
-  if (!base) return null;
-  try {
-    const res = await fetch(`${base}/${key}`, { signal: AbortSignal.timeout(FILE_TIMEOUT_MS), cache: 'no-store' });
-    if (!res.ok) return null;
-    const body = await res.json();
-    return trendFileValid(body, regions, buckets) ? (body as TrendFile) : null;
-  } catch {
-    return null; // Datei nicht erreichbar -> live
-  }
-}
-
-/** Datei je Endtag + Gruppe, je Instanz zwischengespeichert, gleichzeitige Abrufe gebuendelt. */
-async function loadTrendFile(endDay: string, region: string, bucket: string, regions: string[], buckets: string[]): Promise<TrendFile | null> {
-  const key = trendFileKey(endDay, region, bucket);
-  const hit = fileCache.get(key);
-  if (hit && Date.now() - hit.at < (hit.file ? FILE_TTL_MS : MISS_TTL_MS)) return hit.file;
-  const running = fileInflight.get(key);
-  if (running) return running;
-  const p = fetchTrendFile(key, regions, buckets)
-    .then((file) => {
-      fileCache.set(key, { at: Date.now(), file });
-      return file;
-    })
-    .finally(() => fileInflight.delete(key));
-  fileInflight.set(key, p);
-  return p;
-}
 
 function toPoints(rows: DailyTrendRow[], dataEnd: string | null) {
   return rows.filter(r => !dataEnd || String(r.day).slice(0, 10) <= dataEnd).map(r => {

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Comp-Verlauf vorrechnen (seit 22.11.2026): 49 Dateien je Region-Gruppe x
-// Rang-Gruppe nach Vercel Blob, gelesen von app/api/tft/comps/trend/route.ts.
+// Comp-Verlauf vorrechnen (seit 22.11.2026): 160 Dateien je Region-Gruppe x
+// Rang-Gruppe nach Vercel Blob, gelesen von app/api/tft/comps/trend/route.ts
+// und app/api/tft/comps/day-delta/route.ts (Tages-Pfeile der Comp-Liste).
 // Format und Rechenregel: app/lib/comp-trend-files.mjs.
 //
 // Laeuft als ExecStartPre=- in metastats-snapshot-publisher.service direkt
@@ -47,6 +48,7 @@ const PAUSE_MS = FULL ? 1000 : 250;
 const STATEMENT_MS = 60_000;
 const MAX_LOADS_PER_RUN = 8;
 const RUN_BUDGET_MS = 10 * 60_000;
+const UPLOAD_PARALLEL = 4;
 const WARN_FILE_BYTES = 3 * 1024 * 1024;
 
 const ts = () => new Date().toISOString();
@@ -76,7 +78,7 @@ function statsWriterActive() {
   return false;
 }
 
-async function upload(key, body) {
+async function uploadOnce(key, body) {
   return put(key, body, {
     access: 'public',
     contentType: 'application/json',
@@ -86,8 +88,19 @@ async function upload(key, body) {
     // 60 s wie meta-pulse/route-mirrors: nur so kommt ein zweiter Lauf am
     // selben Endtag (Resume-Crawl) zeitnah an (reference_snapshot_first_pattern).
     cacheControlMaxAge: 60,
-    abortSignal: AbortSignal.timeout(120_000),
+    abortSignal: AbortSignal.timeout(30_000),
   });
+}
+
+/** Ein zweiter Versuch: 160 Dateien, ein Aussetzer soll nicht den ganzen Lauf kosten. */
+async function upload(key, body) {
+  try {
+    return await uploadOnce(key, body);
+  } catch (err) {
+    log(`Upload ${key} fehlgeschlagen (${err?.message || err}) — zweiter Versuch`);
+    await sleep(2000);
+    return uploadOnce(key, body);
+  }
 }
 
 /** Ordner mit Endtag aelter als COMP_TREND_KEEP_DAYS loeschen. Fehler nur melden. */
@@ -147,6 +160,7 @@ async function main() {
   let queries = 0;
   let loaded = 0;
   const rowsByDay = new Map();
+  let metaRows = null;
   try {
     await client.connect();
     // Der Pooler verwirft die Startoption statement_timeout — nur set_config wirkt.
@@ -205,6 +219,21 @@ async function main() {
       log(`Tag ${d}: ${clean.length} Zeilen (${Date.now() - tl} ms)`);
     }
     pruneCache(dir, new Set(days));
+    // Zaehlart, Katalog und Set je Region x Tag fuer die Tages-Pfeile. Scheitert
+    // das, kommen die Verlaufsdateien trotzdem — nur ohne dayInfo (keine Pfeile).
+    try {
+      queries++;
+      const { rows } = await client.query(
+        `select distinct m.region, m.day::text as day, m.set_number, m.catalog_id::text as catalog_id, c.rules_version
+           from tft_daily_crawl_meta m
+           left join tft_comp_catalog c on c.catalog_id = m.catalog_id
+          where m.day >= $1::date and m.day <= $2::date and m.bucket = any($3::text[])`,
+        [days[0], endDay, TREND_ALL_TIERS],
+      );
+      metaRows = rows;
+    } catch (err) {
+      log(`WARNUNG: Tages-Angaben nicht lesbar (${scrub(err?.message || err)}) — Dateien ohne dayInfo, keine Tages-Pfeile`);
+    }
   } finally {
     await client.end().catch(() => {});
   }
@@ -224,8 +253,8 @@ async function main() {
   const entries = {};
   let bytesTotal = 0;
   let biggest = 0;
-  for (const g of trendGroups()) {
-    const file = buildTrendFile({ region: g.region, bucket: g.bucket, endDay, days, rowsByDay, builtAt });
+  const publishGroup = async (g) => {
+    const file = buildTrendFile({ region: g.region, bucket: g.bucket, endDay, days, rowsByDay, metaRows, builtAt });
     const body = JSON.stringify(file);
     const bytes = Buffer.byteLength(body, 'utf8');
     bytesTotal += bytes;
@@ -234,8 +263,12 @@ async function main() {
     const key = trendFileKey(endDay, g.region, g.bucket);
     if (!DRY) await upload(key, body);
     entries[trendGroupId(g.region, g.bucket)] = { key, bytes, comps: Object.keys(file.comps).length };
-  }
-  // index.json zuletzt und nur bei 49/49: steht er, sind alle Dateien dieses Laufs oben.
+  };
+  const queue = trendGroups();
+  await Promise.all(Array.from({ length: UPLOAD_PARALLEL }, async () => {
+    for (let g = queue.shift(); g; g = queue.shift()) await publishGroup(g);
+  }));
+  // index.json zuletzt und nur bei 160/160: steht er, sind alle Dateien dieses Laufs oben.
   // Nur fuer den Waechter (infra/contracts.json) — die Route liest ihn nicht.
   const index = { builtAt, endDay, firstDay: days[0], days: days.length, entries };
   if (!DRY) {

@@ -8,6 +8,7 @@ import { compPath } from '../../lib/tft-comp-path';
 import { familyLinkKey } from '../../lib/tft-comp-families';
 import type { PatchDelta } from '../../lib/tft-patch-delta';
 import type { DeltaView } from './CompRow';
+import type { DayDeltaView } from './CompDayDelta';
 
 // CompFamilyRow — Trait+Carry-Family-Card mit Drop-Down (MetaTFT-Style).
 // Hauptcomp rendert als reguläre CompRow mit Toggle-Pfeil zwischen Trait+
@@ -78,6 +79,7 @@ export default function CompFamilyRow({
   days,
   patch,
   deltaView = null,
+  dayDelta = null,
   compareSelected = false,
   onCompareToggle = null,
   end = null,
@@ -92,6 +94,8 @@ export default function CompFamilyRow({
   patch: string;
   // Vergleichs-Spalte „vs Vorpatch" (Werte in family.delta / variant.delta).
   deltaView?: DeltaView | null;
+  // Tages-Pfeil der Comp (tft-comp-day-delta.ts), nur an der Hauptzeile.
+  dayDelta?: DayDeltaView | null;
   // Compare-Toggle (User-Flow für /tft/comps/compare). Listing-Page hält den
   // Selection-State + reicht hier mit dem Family-Main-Slug durch.
   compareSelected?: boolean;
@@ -135,6 +139,7 @@ export default function CompFamilyRow({
           assets={assets}
           href={withLang(familyHref(familyLinkKey(family), region, bucket, days))}
           deltaView={deltaView}
+          dayDelta={dayDelta}
           compareSelected={compareSelected}
           onCompareToggle={onCompareToggle}
           roles={familyRoles}
@@ -169,6 +174,7 @@ export default function CompFamilyRow({
         assets={assets}
         href={withLang(familyHref(familyLinkKey(family), region, bucket, days))}
         deltaView={deltaView}
+        dayDelta={dayDelta}
         expandToggle={{ expanded, onToggle: () => setExpanded(e => !e) }}
         compareSelected={compareSelected}
         onCompareToggle={onCompareToggle}

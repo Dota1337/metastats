@@ -9,10 +9,10 @@ import {
 
 const sorted = (a) => [...a].sort();
 
-test('Gruppen = expandRegions/expandBuckets der Route (alle 49)', async () => {
+test('Gruppen = expandRegions/expandBuckets der Route (alle 160)', async () => {
   const { expandRegions, expandBuckets, ALL_BUCKETS } = await import('./tft-supabase-reader.ts');
   assert.deepEqual(sorted(TREND_ALL_TIERS), sorted(ALL_BUCKETS));
-  assert.equal(trendGroups().length, 49);
+  assert.equal(trendGroups().length, 160);
   for (const g of trendGroups()) {
     assert.deepEqual(sorted(g.regions), sorted(expandRegions(g.region)), g.region);
     assert.deepEqual(sorted(g.buckets), sorted(expandBuckets(g.bucket)), g.bucket);
@@ -20,11 +20,11 @@ test('Gruppen = expandRegions/expandBuckets der Route (alle 49)', async () => {
   }
 });
 
-// Seit 02.12.2026 bietet die Detailseite mehr an, als es Dateien gibt: Gold,
-// Silber, Bronze und die kleinen Regionen rechnet die Route live.
-test('Gruppen: Teil der Auswahl der Detailseite, Standard dabei', async () => {
+// Seit 22.12.2026 gibt es zu jeder Auswahl der Filterleiste eine Datei: die
+// Tages-Pfeile der Comp-Liste haben keinen Live-Weg.
+test('Gruppen = Auswahl der Filterleiste, Standard dabei', async () => {
   const { TIER_BUCKETS, TFT_DEFAULT_BUCKET } = await import('./tft-tier-bucket.ts');
-  assert.deepEqual(TIER_BUCKETS.filter((b) => !TREND_BUCKET_GROUPS.includes(b)), ['gold', 'silver', 'bronze']);
+  assert.deepEqual(TIER_BUCKETS.filter((b) => !TREND_BUCKET_GROUPS.includes(b)), []);
   assert.deepEqual(TREND_BUCKET_GROUPS.filter((b) => !TIER_BUCKETS.includes(b)), []);
   assert.ok(TREND_BUCKET_GROUPS.includes(TFT_DEFAULT_BUCKET));
   const detail = readFileSync(new URL('../tft/comps/[slug]/CompDetailClient.tsx', import.meta.url), 'utf8');
@@ -35,7 +35,7 @@ test('Gruppen: Teil der Auswahl der Detailseite, Standard dabei', async () => {
   assert.match(bar, /from '\.\.\/\.\.\/lib\/tft-region-options'/);
   const { REGION_OPTIONS } = await import('./tft-region-options.ts');
   const values = REGION_OPTIONS.map((o) => o.value);
-  assert.deepEqual(TREND_REGION_GROUPS.filter((r) => !values.includes(r)), []);
+  assert.deepEqual(sorted(TREND_REGION_GROUPS), sorted(values));
   assert.equal(values[0], 'all');
 });
 

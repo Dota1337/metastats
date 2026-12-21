@@ -6,12 +6,12 @@
     "belegen laesst, steht in `unresolved` statt als geratene Kante im Graphen."
   ],
   "counts": {
-    "routes": 93,
+    "routes": 94,
     "groups": 28,
     "tables": 51,
     "rpcs": 44,
     "files": 15,
-    "edges": 513,
+    "edges": 519,
     "unused": 2,
     "unresolved": 1
   },
@@ -26,7 +26,7 @@
     },
     {
       "name": "tft/comps",
-      "count": 9
+      "count": 10
     },
     {
       "name": "tft/marktwert",
@@ -907,6 +907,24 @@
       ]
     },
     {
+      "id": "api:/api/tft/comps/day-delta",
+      "kind": "route",
+      "label": "/api/tft/comps/day-delta",
+      "group": "tft/comps",
+      "file": "app/api/tft/comps/day-delta/route.ts",
+      "via": [
+        "app/lib/comp-trend-server.ts",
+        "app/lib/current-set.ts",
+        "app/lib/snapshot-lookup.ts",
+        "app/lib/tft-comp-catalog-resolver.ts",
+        "app/lib/tft-supabase-reader.ts"
+      ],
+      "used": true,
+      "usedBy": [
+        "app/lib/tft-comp-day-delta.ts"
+      ]
+    },
+    {
       "id": "api:/api/tft/comps/duel",
       "kind": "route",
       "label": "/api/tft/comps/duel",
@@ -970,6 +988,7 @@
       "group": "tft/comps",
       "file": "app/api/tft/comps/trend/route.ts",
       "via": [
+        "app/lib/comp-trend-server.ts",
         "app/lib/current-set.ts",
         "app/lib/snapshot-lookup.ts",
         "app/lib/tft-supabase-reader.ts"
@@ -3379,6 +3398,36 @@
       "from": "api:/api/tft/comps/community/[id]/upvote",
       "to": "db:tft_public_comps",
       "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/comps/day-delta",
+      "to": "blob:manifest",
+      "kind": "fetches"
+    },
+    {
+      "from": "api:/api/tft/comps/day-delta",
+      "to": "db:tft_daily_crawl_meta",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/comps/day-delta",
+      "to": "file:tft-set.json",
+      "kind": "reads"
+    },
+    {
+      "from": "api:/api/tft/comps/day-delta",
+      "to": "fn:get_tft_available_patches",
+      "kind": "calls"
+    },
+    {
+      "from": "api:/api/tft/comps/day-delta",
+      "to": "fn:get_tft_comp_catalog_window",
+      "kind": "calls"
+    },
+    {
+      "from": "api:/api/tft/comps/day-delta",
+      "to": "fn:get_tft_comp_merges",
+      "kind": "calls"
     },
     {
       "from": "api:/api/tft/comps/duel",

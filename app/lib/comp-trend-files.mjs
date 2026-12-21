@@ -32,11 +32,16 @@ export const COMP_TREND_FORMAT = 1;
 /** So viele Endtage bleiben im Blob-Speicher liegen (Seiten mit &end= aus den Vortagen). */
 export const COMP_TREND_KEEP_DAYS = 10;
 
-// Region-Auswahl der Comp-Detailseite (app/tft/comps/[slug]/CompDetailClient.tsx).
-export const TREND_REGION_GROUPS = ['all', 'euw1', 'kr', 'na1', 'eun1', 'br1', 'jp1'];
+// Region-Auswahl der Filterleiste (REGION_OPTIONS, app/lib/tft-region-options.ts).
+// Seit 22.12.2026 alle 16 Regionen und alle 10 Raenge (vorher 7 x 7): die
+// Tages-Pfeile der Comp-Liste (/api/tft/comps/day-delta) lesen nur Dateien.
+export const TREND_REGION_GROUPS = [
+  'all', 'euw1', 'eun1', 'kr', 'na1', 'br1', 'jp1', 'la1', 'la2', 'oc1', 'tr1', 'ru', 'me1', 'sg2', 'tw2', 'vn2',
+];
 // Rang-Auswahl (TIER_BUCKETS, app/lib/tft-tier-bucket.ts).
 export const TREND_BUCKET_GROUPS = [
   'all', 'challenger', 'grandmaster_plus', 'master_plus', 'diamond_plus', 'emerald_plus', 'platinum_plus',
+  'gold', 'silver', 'bronze',
 ];
 
 // = REGION_GROUPS.all (app/lib/tft-supabase-reader.ts, Quelle app/lib/active-regions.ts).
@@ -66,7 +71,7 @@ export function trendGroupMembers(region, bucket) {
   return { regions, buckets };
 }
 
-/** Alle 49 Gruppen in fester Reihenfolge. */
+/** Alle 160 Gruppen in fester Reihenfolge. */
 export function trendGroups() {
   const out = [];
   for (const region of TREND_REGION_GROUPS) {
@@ -129,11 +134,44 @@ export function dayRange(first, last) {
 }
 
 /**
+ * Tages-Angaben einer Gruppe, gleiche Reihenfolge wie `days` (null = Tag fehlt):
+ * s = Set (null, wenn gemischt), k = Zaehlart wie risingDayTypes (snapshot-matrix.ts),
+ * c = Kataloge des Tags, r = Regionen mit Zeilen. Die Tages-Pfeile vergleichen
+ * nur Tage, bei denen das zusammenpasst (tft-comp-day-delta.ts).
+ * @param {{ region: string, day: string, set_number: number|string|null,
+ *   catalog_id: number|string|null, rules_version: number|null }[]} metaRows
+ */
+export function trendDayInfo(metaRows, days, regions) {
+  const wanted = new Set(regions);
+  const byDay = new Map();
+  for (const m of metaRows) {
+    if (!wanted.has(m.region)) continue;
+    let d = byDay.get(m.day);
+    if (!d) byDay.set(m.day, (d = { sets: new Set(), cats: new Set(), kinds: new Map() }));
+    d.sets.add(Number(m.set_number));
+    if (m.catalog_id != null) d.cats.add(String(m.catalog_id));
+    const kind = m.catalog_id == null ? 0 : Number(m.rules_version) === 2 ? 2 : 1;
+    d.kinds.set(m.region, Math.max(d.kinds.get(m.region) ?? 0, kind));
+  }
+  return days.map((day) => {
+    const d = byDay.get(day);
+    if (!d) return null;
+    const kinds = new Set(d.kinds.values());
+    return {
+      s: d.sets.size === 1 ? [...d.sets][0] : null,
+      k: kinds.size === 1 ? ['classic', 'catalog', 'catalog2'][[...kinds][0]] : 'mixed',
+      c: [...d.cats].sort().join(','),
+      r: [...d.kinds.keys()].sort().join(','),
+    };
+  });
+}
+
+/**
  * Tageszeile: [region, bucket, cluster_key, games, sum_placement, top4, top1].
  * @param {{ region: string, bucket: string, endDay: string, days: string[],
- *   rowsByDay: Map<string, any[][]>, builtAt?: string }} p
+ *   rowsByDay: Map<string, any[][]>, metaRows?: any[] | null, builtAt?: string }} p
  */
-export function buildTrendFile({ region, bucket, endDay, days, rowsByDay, builtAt = new Date().toISOString() }) {
+export function buildTrendFile({ region, bucket, endDay, days, rowsByDay, metaRows = null, builtAt = new Date().toISOString() }) {
   const members = trendGroupMembers(region, bucket);
   if (!members) throw new Error(`unbekannte Gruppe ${region}/${bucket}`);
   if (!days.length || days[days.length - 1] !== endDay) throw new Error('Tage enden nicht am Endtag');
@@ -163,6 +201,7 @@ export function buildTrendFile({ region, bucket, endDay, days, rowsByDay, builtA
     firstDay: days[0],
     endDay,
     days,
+    ...(metaRows ? { dayInfo: trendDayInfo(metaRows, days, members.regions) } : {}),
     builtAt,
     comps,
   };

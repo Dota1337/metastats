@@ -300,6 +300,18 @@
       ]
     },
     {
+      "name": "COMP_DAY_DELTA",
+      "art": "notschalter",
+      "dauer": "laeuft-ab",
+      "zweck": "AUS (=0): die Comp-Liste zeigt keine Tages-Pfeile unter dem Durchschnittsplatz (die Route day-delta antwortet ohne Daten).",
+      "eingefuehrt": "2026-12-22",
+      "pruefen_ab": "2027-02-20",
+      "gruppe": "comp-verlauf",
+      "memory": [
+        "reference_tft_comp_trend_files"
+      ]
+    },
+    {
       "name": "COMP_TREND_BLOB",
       "art": "notschalter",
       "dauer": "laeuft-ab",

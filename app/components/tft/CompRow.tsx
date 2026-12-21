@@ -19,6 +19,7 @@ import { descriptorTag } from '../../lib/tft-comp-descriptor';
 import { computeRoles, namedCarries, shownItems, componentCheckFromItems, forcedCoreIds, sortUnitsByImportance, type CompRoles } from '../../lib/tft-comp-roles';
 import type { PatchDelta, PatchDeltaPair } from '../../lib/tft-patch-delta';
 import { deltaTooltip } from './PatchDeltaCell';
+import CompDayDelta, { type DayDeltaView } from './CompDayDelta';
 import { tipAttrs } from '../../lib/tft-tip';
 import UnitUnlockLock from './UnitUnlockLock';
 import UnitHeroBadge from './UnitHeroBadge';
@@ -53,7 +54,7 @@ export interface DeltaView { pair: PatchDeltaPair; loading: boolean }
 export function compListGrid(delta: boolean) {
   return delta
     ? {
-        cols: 'md:grid-cols-[1.5rem_1.75rem_minmax(0,1fr)_3.5rem_3.5rem_3.5rem_3.5rem_3.5rem]',
+        cols: 'md:grid-cols-[1.5rem_2.5rem_minmax(0,1fr)_3.5rem_3.5rem_3.5rem_3.5rem_3.5rem]',
         // Units eine Spalte breiter als ohne Δ: die Δ-Spalte nimmt dem Namen
         // Platz, sonst bricht Flex bei 768 px um (gemessen 38 von 56 Zeilen).
         units: 'md:col-[1/6] md:row-start-2',
@@ -61,7 +62,7 @@ export function compListGrid(delta: boolean) {
         oneLineOnly: 'hidden',
       }
     : {
-        cols: 'md:grid-cols-[1.5rem_1.75rem_minmax(0,1fr)_3.5rem_3.5rem_3.5rem_3.5rem] min-[85.375rem]:grid-cols-[1.5rem_1.75rem_minmax(13rem,1fr)_minmax(0,auto)_3.5rem_3.5rem_3.5rem_3.5rem_9.125rem]',
+        cols: 'md:grid-cols-[1.5rem_2.5rem_minmax(0,1fr)_3.5rem_3.5rem_3.5rem_3.5rem] min-[85.375rem]:grid-cols-[1.5rem_2.5rem_minmax(13rem,1fr)_minmax(0,auto)_3.5rem_3.5rem_3.5rem_3.5rem_9.125rem]',
         units: 'md:col-[1/5] md:row-start-2 min-[85.375rem]:col-auto min-[85.375rem]:row-auto',
         actions: 'md:col-[5/-1] md:row-start-2 min-[85.375rem]:col-auto min-[85.375rem]:row-auto',
         oneLineOnly: 'hidden min-[85.375rem]:block',
@@ -115,7 +116,7 @@ function extractTraitVariant(traitApiName: string, traitDisplayName: string): st
 // descriptorTag + rerollLevelForCost ausgelagert nach app/lib/tft-comp-descriptor.ts
 
 export default function CompRow({
-  comp, rank, assets, href, deltaView = null,
+  comp, rank, assets, href, deltaView = null, dayDelta = null,
   expandToggle = null,
   compareSelected = false,
   onCompareToggle = null,
@@ -130,6 +131,9 @@ export default function CompRow({
   assets: TftAssetsBundle | null;
   href: string;
   deltaView?: DeltaView | null;
+  // Tages-Pfeil unter der Ø-Zahl (nur Hauptzeilen des Comps-Reiters); null = keine
+  // Pfeilzeile.
+  dayDelta?: DayDeltaView | null;
   // Optional Drop-Down-Toggle (für CompFamilyRow). Wenn gesetzt, rendert
   // CompRow einen Pfeil-Button rechts. Click auf den Pfeil triggert onToggle
   // (mit stopPropagation), Click auf den Rest der Card navigiert weiterhin
@@ -396,13 +400,13 @@ export default function CompRow({
           Augen-Lärm + verwirrend (Identifikation einmal über Portrait,
           einmal über Tile in Reihe). Grid-Spalte (vormals 2.5rem)
           entsprechend entfernt. */}
-      <div className={`grid grid-cols-[1.5rem_1.75rem_minmax(7rem,1fr)_minmax(0,auto)_auto] ${grid.cols} items-center gap-2.5 md:gap-3`}>
+      <div className={`grid grid-cols-[1.5rem_2.5rem_minmax(7rem,1fr)_minmax(0,auto)_auto] ${grid.cols} items-center gap-2.5 md:gap-3`}>
         {/* Rang ist eine Ordnungszahl, kein Messwert — vorher trug er als
             einzige Zahl der Zeile font-medium, während top4/top1 in Regular
             standen. Die Hierarchie zeigte also auf die unwichtigste Zahl. */}
         <div className="text-fg-muted tabular-nums text-right text-[13px]">{rank > 0 ? rank : ''}</div>
         <div
-          className="w-[30px] h-[30px] rounded-md flex items-center justify-center font-bold text-sm shadow-sm"
+          className="w-10 h-10 rounded-lg flex items-center justify-center font-bold text-lg leading-none shadow-sm"
           style={{ color: tier.color, backgroundColor: `${withAlpha(tier.color, 0x28)}`, border: `1.5px solid ${withAlpha(tier.color, 0x55)}` }}
           title={tierLetter ? t(TIER_TOOLTIP_KEY[tierLetter]) : t('tft.tier.tooltip.empty')}
         >
@@ -610,6 +614,7 @@ export default function CompRow({
         {/* Stats: mobile = single column on the right; desktop = 4-5 columns */}
         <div className="hidden md:block text-center tabular-nums font-semibold text-lg" style={{ color: tier.color }}>
           {comp.avgPlacement != null ? comp.avgPlacement.toFixed(2) : '—'}
+          {dayDelta && <CompDayDelta view={dayDelta} />}
         </div>
         {/* Drei Stufen statt vier fast gleicher Grautöne, alle in identischer
             Schriftgröße wie vorher:
@@ -650,8 +655,9 @@ export default function CompRow({
             drei Knoepfe, die sonst nur in der Aktions-Leiste stehen. */}
         <div className="md:hidden flex items-center gap-2.5 col-span-full justify-end tabular-nums">
           {boardButton(true)}
-          <span className="font-semibold text-lg" style={{ color: tier.color }}>
+          <span className={`font-semibold text-lg text-center ${dayDelta ? 'leading-tight' : ''}`} style={{ color: tier.color }}>
             {comp.avgPlacement != null ? comp.avgPlacement.toFixed(2) : '—'}
+            {dayDelta && <CompDayDelta view={dayDelta} />}
           </span>
           {/* Gleiche drei Stufen wie Desktop. Die Pickrate stand mobil auf
               demselben Hellton wie Top4 und wirkte dadurch gleich wichtig. */}

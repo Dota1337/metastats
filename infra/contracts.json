@@ -671,9 +671,9 @@
       "url": "https://unyv1wum3kbegjer.public.blob.vercel-storage.com/tft/comp-trend/v1/index.json",
       "dateField": "builtAt",
       "entriesField": "entries",
-      "minEntries": 49,
+      "minEntries": 160,
       "maxAgeDays": 2,
-      "note": "Vorberechneter Comp-Verlauf (seit 22.11.2026, scripts/publish-comp-trends.mjs als ExecStartPre des Publishers): 49 Dateien je Region x Rang unter tft/comp-trend/v1/<Endtag>/, index.json wird nur nach 49/49 Uploads geschrieben. Die Route /api/tft/comps/trend liest die Datei zum Endtag der Anfrage; fehlt sie, rechnet sie live (kalt ~13 s, Besucherfrist 8 s — genau die Abbrueche, die die Dateien beseitigen). 2 Tage = eine ausgefallene Nacht geht durch, zwei nicht. Rot: journalctl -u metastats-snapshot-publisher | grep comp-trend (Writer aktiv, kein Endtag, Grenze von 8 Tagen je Lauf, DB- oder Blob-Fehler)."
+      "note": "Vorberechneter Comp-Verlauf (seit 22.11.2026, scripts/publish-comp-trends.mjs als ExecStartPre des Publishers): 160 Dateien (16 Regionen x 10 Raenge, bis 22.12.2026 49) je Region x Rang unter tft/comp-trend/v1/<Endtag>/, index.json wird nur nach 160/160 Uploads geschrieben. Die Route /api/tft/comps/trend liest die Datei zum Endtag der Anfrage; fehlt sie, rechnet sie live (kalt ~13 s, Besucherfrist 8 s — genau die Abbrueche, die die Dateien beseitigen). Die Tages-Pfeile der Comp-Liste (/api/tft/comps/day-delta) lesen NUR diese Dateien: fehlen sie, fehlen die Pfeile. 2 Tage = eine ausgefallene Nacht geht durch, zwei nicht. Rot: journalctl -u metastats-snapshot-publisher | grep comp-trend (Writer aktiv, kein Endtag, Grenze von 8 Tagen je Lauf, DB- oder Blob-Fehler)."
     },
     {
       "id": "metatft-comps/datei-frische",

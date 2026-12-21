@@ -196,6 +196,22 @@ export interface CompanionPlayerResponse {
   matches: CompanionMatch[];
   /** Startwert fuer die naechste Seite, null = keine weiteren Spiele (ab 0.5). */
   nextStart?: number | null;
+  /**
+   * Was Riot gerade nicht geliefert hat (ab 0.11.1), z. B. ['matches']: dann ist
+   * `matches` unvollstaendig und darf einen gespeicherten Stand nicht ersetzen.
+   */
+  missing?: string[];
+}
+
+/**
+ * Ab 0.11.1, `/api/companion/v1/player?part=since`: Riots Spiel-IDs eines
+ * Spielers, deren Lobby nach `since` (Sekunden) zu Ende ging — alle Spielmodi,
+ * neueste zuerst. Ein Riot-Abruf; die App laedt das volle Profil erst, wenn
+ * hier eine neue ID steht.
+ */
+export interface CompanionSinceResponse {
+  v: number;
+  ids: string[];
 }
 
 // ---------------------------------------------------------------------------

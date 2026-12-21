@@ -43,6 +43,7 @@ import type { Lang } from './i18n.ts';
 import type { RoundKind } from './gep.ts';
 import type { OverlayName } from './windows.ts';
 import type { MatchSnapshot } from './match-state.ts';
+import type { ProfileWait } from './profile-wait.ts';
 import type { Nudge } from './placement.ts';
 import { normalizeSubs, SUBS_DEFAULT, type SubsState } from './subs.ts';
 import { FILTER_DEFAULT, normalizeFilter, type CompFilter, type PinnedComp } from './comp-list.ts';
@@ -166,6 +167,8 @@ interface Schema {
   'ms.buildState': Record<string, LoadState>;                        // je Unit der Box
   // Ab 0.11.
   'ms.subs': SubsState;
+  // Ab 0.11.1: Nachfrage nach dem Spiel, bis Riot es im Verlauf hat (nur Hintergrund schreibt).
+  'ms.profileWait': ProfileWait | null;
 }
 export type StoreKey = keyof Schema;
 
@@ -210,6 +213,7 @@ const DEFAULTS: { [K in StoreKey]: Schema[K] } = {
   'ms.buildData': {},
   'ms.buildState': {},
   'ms.subs': SUBS_DEFAULT,
+  'ms.profileWait': null,
 };
 
 export function read<K extends StoreKey>(key: K): Schema[K] {

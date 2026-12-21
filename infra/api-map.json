@@ -11,7 +11,7 @@
     "tables": 51,
     "rpcs": 44,
     "files": 15,
-    "edges": 512,
+    "edges": 513,
     "unused": 2,
     "unresolved": 1
   },
@@ -394,6 +394,7 @@
       "via": [
         "app/lib/cdragon-base.ts",
         "app/lib/current-set.ts",
+        "app/lib/riot-fetch.ts",
         "app/lib/tft-cdragon.ts",
         "app/lib/tft-comp-guides.ts",
         "app/lib/tft-item-texts.ts"
@@ -2782,6 +2783,11 @@
     {
       "from": "api:/api/companion/v1/player",
       "to": "ext:cdragon",
+      "kind": "fetches"
+    },
+    {
+      "from": "api:/api/companion/v1/player",
+      "to": "ext:riot-api",
       "kind": "fetches"
     },
     {

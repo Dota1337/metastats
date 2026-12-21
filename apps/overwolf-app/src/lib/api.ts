@@ -4,7 +4,7 @@
 import type {
   CompanionBuildBox, CompanionBuildOptions, CompanionBuildQuestion, CompanionCompDetail, CompanionCompsResponse, CompanionCompsVsResponse,
   CompanionDeltaResponse, CompanionItemListResponse, CompanionItemsResponse, CompanionLobbyResponse, CompanionLookups, CompanionPlayerResponse,
-  CompanionSearchResponse, CompanionTablesResponse, CompanionUnitBuilds, CompanionUnitDetailV2, CompanionUnitListResponse,
+  CompanionSearchResponse, CompanionSinceResponse, CompanionTablesResponse, CompanionUnitBuilds, CompanionUnitDetailV2, CompanionUnitListResponse,
 } from '../../../../app/lib/companion-types.ts';
 import { boxEntryFits, buildAskSig, buildBoxPath, buildBoxSig, buildBucketOf, buildOptionsPath, buildQuestionPath, type BuildScope } from './build-view.ts';
 import { API_BASE } from './config.ts';
@@ -366,10 +366,20 @@ export async function loadItemStats(force = false): Promise<CompanionItemsRespon
   }
 }
 
-export function loadPlayer(name: string, start = 0, opts: { lobby?: boolean; region?: string | null } = {}): Promise<CompanionPlayerResponse> {
+// after = neueste Spiel-ID (ab 0.11.1): eigene Adresse, damit der
+// Zwischenspeicher nach einem neuen Spiel nicht den alten Stand liefert.
+export function loadPlayer(name: string, start = 0, opts: { lobby?: boolean; region?: string | null; after?: string | null } = {}): Promise<CompanionPlayerResponse> {
   const q = `name=${encodeURIComponent(name)}${start > 0 ? `&start=${start}` : ''}`
-    + (opts.lobby === false ? '&lobby=0' : '') + (opts.region ? `&region=${encodeURIComponent(opts.region)}` : '');
+    + (opts.lobby === false ? '&lobby=0' : '') + (opts.region ? `&region=${encodeURIComponent(opts.region)}` : '')
+    + (opts.after ? `&after=${encodeURIComponent(opts.after)}` : '');
   return getJson<CompanionPlayerResponse>(`/api/companion/v1/player?${q}`, 30000);
+}
+
+// Ab 0.11.1: nur Riots Spiel-IDs seit `since` (Sekunden, Lobby-Ende) — ein
+// Riot-Abruf, fuer die Nachfrage nach dem Spiel.
+export function loadSinceIds(puuid: string, region: string, since: number): Promise<CompanionSinceResponse> {
+  const q = `part=since&puuid=${encodeURIComponent(puuid)}&region=${encodeURIComponent(region)}&since=${since}`;
+  return getJson<CompanionSinceResponse>(`/api/companion/v1/player?${q}`, 15000);
 }
 
 // Comp-Details und Matchups: nur im Speicher des Fensters, 30 Minuten (wie 0.9).

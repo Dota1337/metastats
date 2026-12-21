@@ -10,7 +10,7 @@ import { findLocalMatch, type LocalMatch } from '../../lib/boards.ts';
 import { localMatches } from '../../lib/history-store.ts';
 import { boardView } from '../../lib/board-view.ts';
 import { h, unitIcon } from '../../lib/dom.ts';
-import { lookups, rerender } from './ctx.ts';
+import { lookups, nav, rerender } from './ctx.ts';
 
 const ui = {
   name: '',
@@ -89,8 +89,10 @@ async function more(): Promise<void> {
   try {
     const next = await loadPlayer(ui.name, d.nextStart, { region: ui.region ?? d.region });
     if (my !== seq) return;
-    const seen = new Set(d.matches.map(m => m.id));
-    ui.data = { ...d, matches: [...d.matches, ...next.matches.filter(m => !seen.has(m.id))], nextStart: next.nextStart ?? null };
+    // Auf den aktuellen Stand anhaengen: das leise Neuladen (refreshMine) kann ihn inzwischen ersetzt haben.
+    const cur = ui.data ?? d;
+    const seen = new Set(cur.matches.map(m => m.id));
+    ui.data = { ...cur, matches: [...cur.matches, ...next.matches.filter(m => !seen.has(m.id))], nextStart: next.nextStart ?? null };
   } catch {
     // Knopf bleibt stehen, der naechste Klick versucht es neu.
     if (my !== seq) return;
@@ -102,6 +104,59 @@ async function more(): Promise<void> {
 function isMe(): boolean {
   const me = read('ms.me');
   return !!me && me.toLowerCase() === ui.name.toLowerCase();
+}
+
+// Ab 0.11.1: Hat der Hintergrund nach einem Spiel das eigene Profil neu geladen
+// (ms.profile) und zeigt der Reiter das eigene Profil, laedt er leise nach: die
+// alte Liste bleibt stehen, bis die neue da ist; aufgeklappte Spiele, getippter
+// Text und weitere Seiten bleiben. Reiter nicht sichtbar: nur vormerken, beim
+// naechsten Zeichnen laden — ein Abruf mit Lobby kostet bis zu ~80 Riot-Abrufe.
+let stale = false;
+let refreshing = false;
+
+/** Neueste eigene Spiel-ID, die der Reiter noch nicht zeigt — sonst null. */
+function missingNewest(): string | null {
+  if (!isMe() || !ui.data || ui.loading || ui.loadingMore || refreshing) return null;
+  const p = read('ms.profile');
+  if (!p || p.name.toLowerCase() !== ui.name.toLowerCase()) return null;
+  const id = p.data.matches[0]?.id ?? null;
+  return id && !ui.data.matches.some(m => m.id === id) ? id : null;
+}
+
+export function onProfileChanged(): void {
+  if (!missingNewest()) return;
+  if (nav.tab === 'history') void refreshMine();
+  else stale = true;
+}
+
+async function refreshMine(): Promise<void> {
+  stale = false;
+  const after = missingNewest();
+  const old = ui.data;
+  if (!after || !old) return;
+  const my = seq;
+  const name = ui.name;
+  refreshing = true;
+  try {
+    const [data, local] = await Promise.all([loadPlayer(name, 0, { region: ui.region ?? old.region, after }), localMatches()]);
+    if (my !== seq || ui.name !== name || !ui.data) return;
+    // Riot lieferte die Liste gerade nicht: alten Stand behalten.
+    if (data.missing?.includes('matches')) return;
+    const cur = ui.data;
+    const fresh = new Set(data.matches.map(m => m.id));
+    ui.data = {
+      ...data,
+      matches: [...data.matches, ...cur.matches.filter(m => !fresh.has(m.id))],
+      // Weitere Seiten schon geladen: deren Fortsetzung behalten (Doppelte filtert more()).
+      nextStart: cur.matches.length > data.matches.length ? cur.nextStart ?? null : data.nextStart ?? null,
+    };
+    ui.local = local;
+  } catch {
+    // Naechstes Spiel oder eine Suche versucht es neu.
+  } finally {
+    refreshing = false;
+  }
+  rerender();
 }
 
 function stageLabel(round: number): string {
@@ -152,6 +207,7 @@ function matchRow(m: CompanionMatch): HTMLElement {
 }
 
 export function historyTab(): HTMLElement {
+  if (stale) queueMicrotask(() => void refreshMine());
   const me = read('ms.me');
   const input = h('input', { class: 'search', type: 'search', 'data-keep': 'history', placeholder: t('profile.placeholder'), value: ui.draft ?? (ui.name || me || '') });
   input.addEventListener('input', () => { ui.draft = input.value; });

@@ -25,8 +25,11 @@ import {
 import { read, write, subscribe, type Live, type RosterRow, type Settings } from '../lib/store.ts';
 import {
   loadCompList, loadLookups, loadCompDetail, loadItemStats, loadLobby, loadPlayer, loadDelta, loadUnitList, loadUnitDetail, loadUnitBuilds,
-  loadItemList, loadTables, loadBuildOptions, loadBuildBoxes, loadBuildAnswer,
+  loadItemList, loadTables, loadBuildOptions, loadBuildBoxes, loadBuildAnswer, loadSinceIds, type ApiError,
 } from '../lib/api.ts';
+import {
+  addGame, confirmIds, freshIds, nextAfterCheck, sinceSec, waitState, type WaitGame,
+} from '../lib/profile-wait.ts';
 import { retryAfterMs } from '../lib/stats-view.ts';
 import { filterSig, pinFrom, pinVerdict } from '../lib/comp-list.ts';
 import { show, close, front, moveTo, minimize, setTopmost, setPassThrough, obtain, isVisible, openExternal } from '../lib/ow.ts';
@@ -56,7 +59,6 @@ const WATCHDOG_MS = 60_000;
 const NEW_PROCESS_GRACE_MS = 60_000;   // Doppelmeldung des Spielstarts kurz nach dem App-Start
 const ITEM_OFFER_MAX_MS = 90_000;      // Item-Auswahl ohne Abschlussmeldung
 const PROFILE_TTL = 10 * 60_000;
-const PROFILE_AFTER_GAME_MS = 90_000;  // Riot braucht etwas, bis das Spiel im Verlauf steht
 const SNAPSHOT_EVERY_MS = 2000;
 // Jeder neue Info-Schluessel einmal mit gekuerztem Rohwert ins Log — zum
 // Auswerten echter Spiele (welche Daten kommen wann).
@@ -226,8 +228,9 @@ function setHandle(name: string): void {
   if (!name.includes('#') && me && me.split('#')[0].toLowerCase() === name.toLowerCase()) handle = me;
   match.handle = handle.slice(0, 100);
   if (handle.includes('#') && me !== handle) {
+    // Laedt das Profil ueber den ms.me-Abonnenten (ab 0.11.1 ein Abruf zur
+    // Zeit, ein zweiter Aufruf hier liesse es zweimal laden).
     write('ms.me', handle);
-    void loadProfile(true);
   }
   if (!match.region) match.region = regionFromHandle(handle);
 }
@@ -666,6 +669,9 @@ function endGame(reason: string): void {
   const wasTft = live.wasTft;
   const real = match.placement != null || match.ended;
   log('game end', { reason, wasTft, real, placement: match.placement, ended: match.ended, pending: !!pending });
+  const finished: WaitGame | null = wasTft && real
+    ? { start: match.startedAt, end: Date.now(), placement: match.placement }
+    : null;
   if (wasTft && !real && !pending) saveSnapshot();
   activeGame = null;
   armGen++;
@@ -695,7 +701,7 @@ function endGame(reason: string): void {
   syncOverlays();
   void runPolicy('game-end', { wasTft: wasTft && real });
   winChain(async () => { await setTopmost('main', false); });
-  if (wasTft && real) setTimeout(() => void loadProfile(true), PROFILE_AFTER_GAME_MS);
+  if (finished) startWait(finished);
 }
 
 // Waechter: haengt eine Partie, obwohl das Spiel nicht mehr laeuft (verpasstes
@@ -1228,21 +1234,144 @@ async function loadLobbyFor(roster: RosterRow[]): Promise<void> {
 
 // Eigenes Profil fuer die Live-Spalte: Rang und letzte Platzierungen. Bei 429
 // (Riot-Grenze) kein sofortiger Neuversuch, erst beim naechsten Anlass.
-let profileBusy = false;
-async function loadProfile(force: boolean): Promise<void> {
+// Ab 0.11.1: ein Abruf zur Zeit; wer waehrenddessen mit force ruft, laedt danach
+// neu (bis 0.11.0 ging der Aufruf still verloren, z. B. nach einem Kontowechsel).
+// Ergebnis fuer die Nachfrage nach dem Spiel: ok | kept (Riot lieferte die
+// Spiel-Liste nicht, gespeicherter Stand bleibt) | failed | skipped.
+// after = neueste Spiel-ID, siehe loadPlayer.
+type ProfileResult = 'ok' | 'kept' | 'failed' | 'skipped';
+let profileJob: Promise<ProfileResult> | null = null;
+async function loadProfile(force: boolean, after: string | null = null): Promise<ProfileResult> {
+  while (profileJob) {
+    await profileJob;
+    if (!force) return 'skipped';
+  }
   const me = read('ms.me');
-  if (!me || !me.includes('#') || profileBusy) return;
+  if (!me || !me.includes('#')) return 'skipped';
   const cur = read('ms.profile');
-  if (!force && cur?.name === me && Date.now() - cur.fetchedAt < PROFILE_TTL) return;
-  profileBusy = true;
+  if (!force && cur?.name === me && Date.now() - cur.fetchedAt < PROFILE_TTL) return 'skipped';
+  const job = (async (): Promise<ProfileResult> => {
+    try {
+      const data = await loadPlayer(me, 0, { lobby: false, region: regionFromHandle(me) ?? launcher.platform, after });
+      // Konto waehrenddessen gewechselt: Antwort gehoert dem alten.
+      if (read('ms.me') !== me) return 'failed';
+      const partial = !!data.missing?.includes('matches');
+      const old = read('ms.profile');
+      // Nie eine volle Liste durch eine leere ersetzen, nur weil Riot gerade nicht lieferte.
+      if (partial && old?.name === me && old.data.matches.length > 0) {
+        log('profile kept', { missing: data.missing });
+        return 'kept';
+      }
+      write('ms.profile', { name: me, fetchedAt: Date.now(), data });
+      log('profile', { matches: data.matches.length, ranked: !!data.ranked, newest: data.matches[0]?.id ?? null, after, missing: data.missing ?? null });
+      return partial ? 'kept' : 'ok';
+    } catch (e) {
+      log('profile failed', { status: (e as { status?: number }).status ?? null, error: errMsg(e) });
+      return 'failed';
+    }
+  })();
+  profileJob = job;
   try {
-    const data = await loadPlayer(me, 0, { lobby: false, region: regionFromHandle(me) ?? launcher.platform });
-    write('ms.profile', { name: me, fetchedAt: Date.now(), data });
-    log('profile', { matches: data.matches.length, ranked: !!data.ranked });
-  } catch (e) {
-    log('profile failed', { status: (e as { status?: number }).status ?? null, error: errMsg(e) });
+    return await job;
   } finally {
-    profileBusy = false;
+    if (profileJob === job) profileJob = null;
+  }
+}
+
+// ---------- Nachfrage nach dem Spiel (ab 0.11.1) ----------
+//
+// Riot traegt ein Spiel erst ein, wenn die ganze Lobby fertig ist (bis ~21 min
+// nach dem eigenen Ausscheiden). Regeln: lib/profile-wait.ts. Je Takt ein
+// leichter Abruf (nur Spiel-IDs); das volle Profil erst bei einer neuen ID. Der
+// Zustand steht in ms.profileWait und uebersteht einen Neustart der App.
+let waitTimer: ReturnType<typeof setTimeout> | null = null;
+let waitBusy = false;
+
+function scheduleWait(): void {
+  if (waitTimer) { clearTimeout(waitTimer); waitTimer = null; }
+  const w = read('ms.profileWait');
+  if (!w || w.open.length === 0) return;
+  waitTimer = setTimeout(() => { waitTimer = null; void waitTick(); }, Math.max(1000, w.next - Date.now()));
+}
+
+function startWait(g: WaitGame): void {
+  const me = read('ms.me');
+  if (!me || !me.includes('#')) return;
+  const cur = read('ms.profile');
+  const known = cur?.name === me ? cur.data.matches.map(m => m.id) : [];
+  const w = addGame(read('ms.profileWait'), { me, ...g }, known, Date.now());
+  write('ms.profileWait', w);
+  log('wait start', { open: w.open.length, placement: g.placement, firstInS: Math.round((w.next - Date.now()) / 1000) });
+  scheduleWait();
+}
+
+/** Netz wieder da: offene Nachfrage gleich ausfuehren. */
+function pokeWait(): void {
+  const w = read('ms.profileWait');
+  if (waitState(w, Date.now()) !== 'active' || !w) return;
+  write('ms.profileWait', { ...w, next: Math.min(w.next, Date.now() + 2000) });
+  scheduleWait();
+}
+
+async function waitTick(): Promise<void> {
+  if (waitBusy) return;
+  const w0 = read('ms.profileWait');
+  const me = read('ms.me');
+  if (!w0 || w0.open.length === 0) return;
+  if (!me || w0.me !== me) { write('ms.profileWait', null); return; }
+  if (waitState(w0, Date.now()) === 'expired') {
+    // Frist um: einmal voll laden, dann aufhoeren.
+    log('wait expired', { open: w0.open.length });
+    write('ms.profileWait', { ...w0, open: [] });
+    void loadProfile(true);
+    return;
+  }
+  waitBusy = true;
+  try {
+    const prof = read('ms.profile');
+    const puuid = prof?.name === me ? prof.data.player.puuid : null;
+    const region = prof?.name === me ? prof.data.region : null;
+    if (!puuid || !region) {
+      // Noch kein Profil (erste Partie mit der App): volles Profil holen, danach weiter wie gewohnt.
+      const r = await loadProfile(true);
+      const w1 = read('ms.profileWait');
+      if (w1 && w1.me === me) write('ms.profileWait', nextAfterCheck(w1, Date.now(), r === 'ok'));
+      return;
+    }
+    let ids: string[];
+    try {
+      ids = (await loadSinceIds(puuid, region, sinceSec(w0))).ids;
+    } catch (e) {
+      const err = e as ApiError;
+      const rateLimited = err.status === 429 || err.code === 'riot_rate_limit' || err.code === 'rate_limited';
+      log('wait check failed', { status: err.status ?? null, code: err.code ?? null });
+      // Kennung passt nicht mehr: Profil (mit neuer Kennung) neu holen.
+      if (err.code === 'bad_puuid') await loadProfile(true);
+      const w1 = read('ms.profileWait');
+      if (w1 && w1.me === me) write('ms.profileWait', nextAfterCheck(w1, Date.now(), false, rateLimited));
+      return;
+    }
+    const fresh = freshIds(w0, ids);
+    if (fresh.length === 0) {
+      const w1 = read('ms.profileWait');
+      if (w1 && w1.me === me) write('ms.profileWait', nextAfterCheck(w1, Date.now(), true));
+      log('wait check', { ids: ids.length, open: w0.open.length });
+      return;
+    }
+    const r = await loadProfile(true, fresh[0]);
+    const w1 = read('ms.profileWait');
+    if (!w1 || w1.me !== me) return;
+    if (r !== 'ok') {
+      write('ms.profileWait', nextAfterCheck(w1, Date.now(), false));
+      log('wait found, profile not loaded', { fresh: fresh.length, result: r });
+      return;
+    }
+    const done = confirmIds(w1, fresh);
+    write('ms.profileWait', done.open.length ? nextAfterCheck(done, Date.now(), true) : done);
+    log('wait found', { fresh: fresh.length, open: done.open.length });
+  } finally {
+    waitBusy = false;
+    scheduleWait();
   }
 }
 
@@ -1569,7 +1698,13 @@ try {
 const REOPEN: Array<[keyof Settings, OverlayName]> = [['pinned', 'pinned'], ['compPicker', 'pinned'], ['shop', 'shop'], ['opponent', 'matchup'], ['items', 'items']];
 let lastSettings = read('ms.settings');
 subscribe(['ms.settings', 'ms.pin', 'ms.me'], key => {
-  if (key === 'ms.me') { void loadProfile(true); return; }
+  if (key === 'ms.me') {
+    // Anderes Konto: die offenen Spiele gehoeren dem alten.
+    const w = read('ms.profileWait');
+    if (w && w.me !== read('ms.me')) { write('ms.profileWait', null); scheduleWait(); }
+    void loadProfile(true);
+    return;
+  }
   if (key === 'ms.settings') {
     const settings = read('ms.settings');
     const prev = lastSettings;
@@ -1625,6 +1760,13 @@ async function startup(): Promise<void> {
   }
   syncOverlays();
   setTimeout(() => void loadProfile(false), 5000);
+  // Nachfrage nach dem Spiel ueber einen Neustart hinweg fortsetzen (laeuft sie ab, laedt waitTick einmal voll).
+  const w = read('ms.profileWait');
+  if (w && w.open.length) {
+    log('wait resume', { open: w.open.length, inS: Math.round((w.next - Date.now()) / 1000) });
+    write('ms.profileWait', { ...w, next: Math.max(w.next, Date.now() + 10_000) });
+    scheduleWait();
+  }
 }
 
 write('ms.live', live);
@@ -1640,7 +1782,7 @@ void refreshData();
 void flushOutbox();
 setInterval(() => { void refreshData(true); void flushOutbox(); }, REFRESH_MS);
 setInterval(() => void watchdog('timer'), WATCHDOG_MS);
-window.addEventListener('online', () => void flushOutbox());
+window.addEventListener('online', () => { void flushOutbox(); pokeWait(); });
 void startup();
 // Abo „Werbefrei" (ab 0.11): eigener Start, ein Fehler hier haelt startup() nie auf.
 void checkSubs('start');

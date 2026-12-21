@@ -22,7 +22,7 @@ import { unlocksTab } from './main/unlocks.ts';
 import { itemsTab } from './main/items.ts';
 import { tablesTab } from './main/tables.ts';
 import { buildTab } from './main/build.ts';
-import { historyTab, openPlayer } from './main/history.ts';
+import { historyTab, onProfileChanged, openPlayer } from './main/history.ts';
 import { settingsTab } from './main/settings.ts';
 import { ingameTab } from './main/ingame.ts';
 import { liveColumn } from './main/live.ts';
@@ -153,7 +153,7 @@ const BASE_KEYS: StoreKey[] = ['ms.compList', 'ms.compFilter', 'ms.lookups', 'ms
 const DATA_KEYS = [...new Set(Object.values(TAB_KEYS).flat())] as StoreKey[];
 subscribe([...BASE_KEYS, ...DATA_KEYS], key => {
   if (key === 'ms.live') { onLive(); return; }
-  if (key === 'ms.profile') { swapLive(); return; }
+  if (key === 'ms.profile') { swapLive(); onProfileChanged(); return; }
   if (key === 'ms.lobby' && nav.tab !== 'ingame') return;
   if (DATA_KEYS.includes(key) && !BASE_KEYS.includes(key) && !TAB_KEYS[nav.tab]?.includes(key)) return;
   // Die Einstellungen lesen nur ms.settings und werden nie neu gebaut, sonst

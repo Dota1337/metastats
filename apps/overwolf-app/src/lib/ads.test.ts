@@ -11,22 +11,41 @@ test('Werbung im Desktop-Hauptfenster: an, auf dem Einstellungs-Reiter nur ausge
   assert.equal(adMode({ ...on, tab: 'settings' }), 'hidden');
 });
 
-test('Aus: Overlay, Abo, Server-Schalter, zu schmal', () => {
+test('Aus (beendet): Overlay, Abo, Server-Schalter — auch im Spiel und schmal', () => {
   assert.equal(adMode({ ...on, overlay: true }), 'off');
   assert.equal(adMode({ ...on, overlay: true, tab: 'settings' }), 'off');
   assert.equal(adMode({ ...on, adFree: true }), 'off');
   assert.equal(adMode({ ...on, adFree: true, tab: 'settings' }), 'off');
   assert.equal(adMode({ ...on, enabled: false }), 'off');
-  assert.equal(adMode({ ...on, wide: false }), 'off');
+  assert.equal(adMode({ ...on, adFree: true, inTft: true }), 'off');
+  assert.equal(adMode({ ...on, enabled: false, wide: false }), 'off');
 });
 
-test('Waehrend TFT nur, wenn das Hauptfenster nachweislich neben dem Spiel liegt', () => {
-  assert.equal(adMode({ ...on, inTft: true }), 'off');
-  assert.equal(adMode({ ...on, inTft: true, tab: 'ingame' }), 'off');
+test('Zu schmal (auch beim Minimieren): nur ausgeblendet, nicht beendet', () => {
+  assert.equal(adMode({ ...on, wide: false }), 'paused');
+  assert.equal(adMode({ ...on, wide: false, tab: 'settings' }), 'paused');
+});
+
+test('Waehrend TFT sichtbar nur, wenn das Hauptfenster nachweislich neben dem Spiel liegt; sonst ausgeblendet', () => {
+  assert.equal(adMode({ ...on, inTft: true }), 'paused');
+  assert.equal(adMode({ ...on, inTft: true, tab: 'ingame' }), 'paused');
+  assert.equal(adMode({ ...on, inTft: true, tab: 'settings' }), 'paused');
   assert.equal(adMode({ ...on, inTft: true, mainOffGame: true, tab: 'ingame' }), 'on');
   assert.equal(adMode({ ...on, inTft: true, mainOffGame: true, tab: 'settings' }), 'hidden');
   // Ausserhalb der Partie zaehlt mainOffGame nicht.
   assert.equal(adMode({ ...on, mainOffGame: true }), 'on');
+});
+
+test('Nur Overlay, Abo und Server-Schalter beenden den Baustein', () => {
+  const keys: Array<keyof AdGateInput> = ['overlay', 'adFree', 'enabled', 'inTft', 'mainOffGame', 'wide'];
+  for (let mask = 0; mask < 1 << keys.length; mask++) {
+    const i = { ...on };
+    keys.forEach((k, b) => { (i as Record<string, unknown>)[k] = !!(mask & (1 << b)); });
+    for (const tab of ['comps', 'settings']) {
+      const m = adMode({ ...i, tab });
+      assert.equal(m === 'off', i.overlay || i.adFree || !i.enabled, JSON.stringify({ ...i, tab, m }));
+    }
+  }
 });
 
 test('Breiten-Schwelle = Schwelle der Live-Spalte in app.css', () => {

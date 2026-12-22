@@ -19,19 +19,16 @@ import 'server-only';
 //     (gleiche Filter, gleiche Sortierung), sonst springt die Liste nach dem
 //     ersten Abruf. Ausnahme Comps (Liste und Uebersicht, gleicher Eintrag):
 //     nur die Zeilen der gezeigten Familien, ohne Mitspiel-Anteil (`partial`,
-//     compsStart unten). Die Uebersicht bekommt dazu den Vorpatch-Vergleich
-//     ihrer Familien (compDeltaStart).
+//     compsStart unten). Die Tages-Pfeile laden beide im Browser
+//     (useCompDayDelta).
 import { lookupSnapshot } from '../snapshot-lookup';
 import type { SnapshotEndpoint } from '../snapshot-matrix';
-import { resolveFilters, getAvailablePatches, ALL_REGIONS } from '../tft-supabase-reader';
+import { resolveFilters, getAvailablePatches } from '../tft-supabase-reader';
 import { snapshotFilterOpts, withDisplayPatch } from '../stats-patch-display';
-import { compTraitFamilyKey } from '../tft-cluster';
-import { patchDeltaPair, patchDeltaQuery, type PatchDeltaRow, type PatchDeltaStart } from '../tft-patch-delta';
-import { compactDeltaRows, loadPatchDeltaBlobs } from '../patch-delta-server';
 import { filtersFromSearchParams, filtersToApiQueryString, filtersDataKey, type Filters, type PatchInfo } from '../tft-filters';
 import { sortUnitsRareLast } from '../tft-list-sort';
 import { parseClusterKey } from '../tft-cluster';
-import { dataEndOf, shownFamilyRows, type CompApiRow } from '../tft-comp-families';
+import { shownFamilyRows, type CompApiRow } from '../tft-comp-families';
 import { componentCheckFromItems } from '../tft-comp-roles';
 import { startCompRow } from '../tft-comps-start-pack';
 import { listPayloadWithCatalog } from '../tft-comp-catalog-resolver';
@@ -365,72 +362,4 @@ export function compsStart<Row extends CompApiRow>(sp: URLSearchParams): Promise
       return subsetBundle(bundle, { champions, items, traitIds });
     },
   }, sp);
-}
-
-// ---------- Comp-Uebersicht: Vorpatch-Vergleich ----------
-
-const DELTA_BUDGET_MS = 800;
-const deltaCache = new Map<string, { at: number; value: PatchDeltaStart | null }>();
-
-/**
- * Pfeile der Uebersicht im ersten HTML (User 18.10.2026: „immer vs Vorpatch",
- * ohne Nachspringen): dieselbe Antwort, die der Browser von
- * /api/tft/patch-diff?full=1 bekaeme (gleiche Adresse `url`, gleiches Paar aus
- * derselben Patch-Liste), aber nur die Zeilen der gezeigten Familien — der
- * Browser legt sie deshalb nicht in seinen gemeinsamen Speicher
- * (usePatchDelta). Nur alle Regionen (Dateien der Box, keine DB-Abfrage); in
- * hoechstens DELTA_BUDGET_MS, sonst laedt der Browser wie bisher.
- */
-export async function compDeltaStart(
-  filters: Filters,
-  start: StatsInitial<CompApiRow> | null,
-): Promise<PatchDeltaStart | null> {
-  if (!start || filters.region !== 'all' || process.env.SEO_START_DATA === '0') return null;
-  // Wie der Browser der Uebersicht (useTftCompsData, prevOnly): immer gegen
-  // den Vorpatch, ab dem ersten vollen Tag der Antwort.
-  const pair = patchDeltaPair(start.payload.patches, filters.patch, {
-    dataEnd: dataEndOf(start.payload.filters), prevOnly: true,
-  });
-  if (!pair) return null;
-  const url = patchDeltaQuery('comp', filters.bucket, filters.region, pair);
-  const families = new Set(start.payload.rows.map(r => compTraitFamilyKey(r.slug || r.clusterKey)));
-  const key = `${url}|${[...families].sort().join(',')}`;
-  const hit = deltaCache.get(key);
-  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.value;
-
-  const value = await withTimeout((async (): Promise<PatchDeltaStart | null> => {
-    const all = await getAvailablePatches(180);
-    const current = all.find(p => p.patch === pair.patch);
-    const previous = all.find(p => p.patch === pair.prev);
-    if (!current || !previous || !all[0]) return null;
-    const blobs = await loadPatchDeltaBlobs({
-      entity: 'comp', regions: ALL_REGIONS, bucketLabel: filters.bucket,
-      current, previous, newestPatch: all[0].patch, patches: all,
-    });
-    if (!blobs) return null;
-    // Seiten zaehlen verschieden (compDeltaSides): dieselbe Antwort wie die
-    // Route, der Browser fragt dann nicht nach.
-    if (blobs.kind === 'assign') {
-      return { url, res: { hasData: false, currentPatch: pair.patch, previousPatch: pair.prev, reason: 'assign' } };
-    }
-    const own = (rows: PatchDeltaRow[]) => rows.filter(r => families.has(compTraitFamilyKey(r.k)));
-    return {
-      url,
-      res: {
-        hasData: true,
-        currentPatch: pair.patch,
-        previousPatch: pair.prev,
-        ...(blobs.assign ? { assign: blobs.assign } : {}),
-        current: own(compactDeltaRows(blobs.current)),
-        previous: own(compactDeltaRows(blobs.previous)),
-      },
-    };
-  })().catch(() => null), DELTA_BUDGET_MS);
-  // Nur Treffer merken: ein Fehlschlag (Zeitlimit, Datei der Box noch nicht
-  // da) soll beim naechsten Aufruf neu versucht werden.
-  if (value) {
-    deltaCache.set(key, { at: Date.now(), value });
-    while (deltaCache.size > CACHE_MAX) deltaCache.delete(deltaCache.keys().next().value as string);
-  }
-  return value;
 }

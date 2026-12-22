@@ -7,7 +7,7 @@
 // Server-Seite schickt die Zeilen der 40 gezeigten Familien mit
 // (app/lib/seo/initial-data.ts, compsStart) — Teildaten. Die volle Liste (bis 1,8 MB) laedt erst, wenn eine
 // Ansicht sie braucht: Suche, Erweitert (`wantFull` bzw. `fullForView`).
-// Vorpatch-Vergleich (Spalte der Liste, Pfeile der Uebersicht, Trending):
+// Vorpatch-Vergleich (Spalte und Trending der Liste):
 // eigene Abfrage ueber usePatchDelta, die Liste bleibt dieselbe. Sonst gelten die Regeln von useTftStatsList:
 //   - Erstes Rendern = Server-HTML (Filter, Zeilen, Assets, Tier-Grenzen als
 //     Props), gespeicherte Filter erst im useLayoutEffect; weichen sie ab:
@@ -46,7 +46,6 @@ import {
 import { attachPatchDeltas, buildCompFamilies, currentSetFamilies, dataEndOf, TOP_FAMILY_LIMIT, topFamilyKeys, type CompApiRow, type CompSortBy } from './tft-comp-families';
 import { partialAtOf } from './useTftStatsList';
 import { usePatchDelta } from './usePatchDelta';
-import type { PatchDeltaStart } from './tft-patch-delta';
 
 // Volle Antwort bis 1,8 MB; ein Versuch darf auf langsamen Leitungen dauern.
 const FETCH_TIMEOUT_MS = 25_000;
@@ -64,17 +63,16 @@ interface Loaded {
 }
 
 
-export function useTftCompsData({ initialFilters, initial: initialData = null, wantFull = false, deltaAlways = false, initialDelta = null, extraQuery = '' }: {
+export function useTftCompsData({ initialFilters, initial: initialData = null, wantFull = false, noPatchDelta = false, extraQuery = '' }: {
   /** Liste: Filter der Server-Ansicht (Adresse + vom Server bestimmter Rang). */
   initialFilters?: Filters;
   /** Startdaten der Server-Seite, gepackt (tft-comps-start-pack). */
   initial?: CompsStartData | null;
   /** Die Seite braucht die volle Liste (Suche, Vergleich aus der Adresse). */
   wantFull?: boolean;
-  /** Uebersicht: Vorpatch-Vergleich immer (User 18.10.2026), nicht nur mit Δ-Filter. */
-  deltaAlways?: boolean;
-  /** Vorpatch-Vergleich der Server-Seite (seo/initial-data.ts compDeltaStart). */
-  initialDelta?: PatchDeltaStart | null;
+  /** Uebersicht: nie der Vorpatch-Vergleich, auch nicht mit gespeichertem
+   *  Δ-Filter — ihre Pfeile sind Tageswerte (User 22.12.2026, useCompDayDelta). */
+  noPatchDelta?: boolean;
   /** Weitere Adress-Parameter der Seite (Uebersicht: `&group=tier`). Der Hook
    *  bleibt einziger Schreiber der Adresse; Daten-Schluessel aendert das nicht. */
   extraQuery?: string;
@@ -334,12 +332,11 @@ export function useTftCompsData({ initialFilters, initial: initialData = null, w
   };
   const chooseSort = (s: CompSortBy) => { setSortTouched(true); setSortBy(s); };
 
-  // Vorpatch-Vergleich: Liste nur mit Δ-Filter, Uebersicht immer. Ohne Paar
+  // Vorpatch-Vergleich: nur in der Liste mit Δ-Filter. Ohne Paar
   // (Set-Start, zu junger Patch) gibt es ihn nicht — auch nicht mit Filter.
-  const deltaOn = deltaAlways || filters.velocity > 0;
-  // Uebersicht immer „vs Vorpatch" (prevOnly), wie die Server-Startdaten.
+  const deltaOn = !noPatchDelta && filters.velocity > 0;
   const delta = usePatchDelta({
-    entity: 'comp', filters, patches, dataEnd, prevOnly: deltaAlways, enabled: deltaOn, initial: initialDelta,
+    entity: 'comp', filters, patches, dataEnd, enabled: deltaOn,
   });
   const deltaView = useMemo(
     () => (delta.pair && deltaOn ? { pair: delta.pair, loading: delta.loading } : null),
@@ -373,7 +370,7 @@ export function useTftCompsData({ initialFilters, initial: initialData = null, w
     sortBy, chooseSort,
     comps, advCounts, hasData, patches, minGames, assets, loading,
     error, retry, dataEnd, partialAt,
-    // Vergleichs-Spalte bzw. Pfeile (null = aus).
+    // Vergleichs-Spalte der Liste (null = aus).
     deltaView,
     // Teildaten: Zaehler ueber alle Comps waeren falsch. Auf Teildaten mit
     // Erweitert zeigt die Seite die Ladeanzeige.

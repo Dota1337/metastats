@@ -79,7 +79,7 @@ export async function GET(request: NextRequest) {
       const out: CompanionDeltaResponse = { v: COMPANION_API_VERSION, entity, list };
       return companionJson(out, list.pending ? PENDING : CACHE);
     }
-    // Liste: Vorpatch, sonst Haupt-Patch. Kacheln: immer Vorpatch (AtlasClient).
+    // Liste: Vorpatch, sonst Haupt-Patch. Kacheln: immer Vorpatch (nur App; Website: Tages-Pfeile).
     const listPair = deltaPairFor('comp', patches, 'current', { dataEnd });
     const tilesPair = deltaPairFor('comp', patches, 'current', { dataEnd, prevOnly: true });
     const same = JSON.stringify(listPair) === JSON.stringify(tilesPair);

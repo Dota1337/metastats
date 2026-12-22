@@ -14,8 +14,9 @@ import { useI18n, type TranslationKey } from '../../../lib/i18n';
 import { tftChampionTileUrl, tftLabel, tftTraitDisplayName, type TftAssetsBundle } from '../../../lib/tft-cdragon';
 import { namedCarries } from '../../../lib/tft-comp-roles';
 import { dedupeByCarry, familyCost, visibleFamilies, familyLinkKey, type CompSortBy } from '../../../lib/tft-comp-families';
-import type { PatchDeltaPair, PatchDeltaStart } from '../../../lib/tft-patch-delta';
-import { deltaTooltip } from '../../../components/tft/PatchDeltaCell';
+import { dayArrowsOn, dayDeltaOf, sortByDayDelta, type DayDelta } from '../../../lib/tft-comp-day-delta';
+import { useCompDayDelta } from '../../../lib/useCompDayDelta';
+import { dayDeltaLook } from '../../../components/tft/CompDayDelta';
 import { compPath } from '../../../lib/tft-comp-path';
 import { costColor, HEX_CLIP } from '../../../lib/tft-ui';
 import { familyTierLetter, TIER_COLORS, TIER_NONE_COLOR, TIER_TOOLTIP_KEY, type TierLetter } from '../../../lib/tft-tier-letter';
@@ -37,44 +38,60 @@ import { useTftCompsData } from '../../../lib/useTftCompsData';
 
 export type { AtlasGroup };
 
+type AtlasTileData = { f: CompFamily; cost: number; delta: DayDelta | null };
 type AtlasRow =
-  | { kind: 'cost'; cost: number; families: CompFamily[] }
-  | { kind: 'tier'; tier: TierLetter | null; families: CompFamily[] };
+  | { kind: 'cost'; cost: number; families: AtlasTileData[] }
+  | { kind: 'tier'; tier: TierLetter | null; families: AtlasTileData[] };
 
 const prettyId = (s: string) => s.replace(/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?/, '');
 
-export default function AtlasClient({ initialFilters, initial, initialDelta = null, initialGroup = 'cost' }: {
+export default function AtlasClient({ initialFilters, initial, initialGroup = 'cost' }: {
   // Vom Server (page.tsx): Filter aus der Adresse + Standard-Rang, dazu die
   // Zeilen der 40 gezeigten Familien, falls der Zwischenstand sie hatte.
   initialFilters: Filters;
   initial: CompsStartData | null;
-  // Vorpatch-Vergleich dieser Familien (Pfeile im ersten HTML).
-  initialDelta?: PatchDeltaStart | null;
   // Ansicht aus der Adresse (?group=tier), damit das erste HTML schon stimmt.
   initialGroup?: AtlasGroup;
 }) {
   const { t, withLang } = useI18n();
   const [group, setGroup] = useState<AtlasGroup>(initialGroup);
-  // Pfeile immer gegen den Vorpatch (User 18.10.2026) — deshalb hier kein Δ-Feld.
   const {
     filters, handleFiltersChange, sortBy, chooseSort,
     hasData, patches, assets, loading, currentPatchLabel, error, retry,
-    currentSetFamilies, topFamilyKeys, awaitingStored, awaitingFull, deltaView, partialAt,
-  } = useTftCompsData({ initialFilters, initial, deltaAlways: true, initialDelta, extraQuery: group === 'tier' ? '&group=tier' : '' });
+    currentSetFamilies, topFamilyKeys, awaitingStored, awaitingFull, dataEnd, partialAt,
+  } = useTftCompsData({ initialFilters, initial, noPatchDelta: true, extraQuery: group === 'tier' ? '&group=tier' : '' });
+
+  // Dieselben Tages-Pfeile wie die Liste (User 22.12.2026, vorher Vorpatch):
+  // letzter voller Tag gegen den Tag N Tage davor, N = Zeitfenster.
+  const dayDelta = useCompDayDelta({
+    region: filters.region, bucket: filters.bucket, end: dataEnd,
+    enabled: dayArrowsOn(filters.patch, patches),
+  });
+  const dayRes = dayDelta?.res ?? null;
 
   // Dieselben 40 Familien wie die Liste, in der gewaehlten Sortierung —
   // ohne Doppelungen (gleicher Carry + gleiches Board, bestes Ø bleibt).
   // Beide Ansichten zeigen dieselbe Menge: ohne Kosten des Carrys keine Kachel.
-  const rows = useMemo((): AtlasRow[] => {
+  const tiles = useMemo(() => {
     if (!assets) return [];
-    const shown = dedupeByCarry(visibleFamilies(currentSetFamilies, topFamilyKeys, '', assets))
-      .map(f => ({ f, cost: familyCost(f, assets) }))
-      .filter((x): x is { f: CompFamily; cost: number } => x.cost != null);
+    return dedupeByCarry(visibleFamilies(currentSetFamilies, topFamilyKeys, '', assets))
+      .map(f => ({ f, cost: familyCost(f, assets), delta: dayDeltaOf(dayRes, f.familyKey, filters.days) }))
+      .filter((x): x is AtlasTileData => x.cost != null);
+  }, [currentSetFamilies, topFamilyKeys, assets, dayRes, filters.days]);
+  // „Trending“ gibt es nur, wenn eine gezeigte Kachel einen Vergleich hat;
+  // sonst gilt Ø (auch bei ?sort=velocity in der Adresse).
+  const canTrend = !!dayDelta?.loading || tiles.some(x => x.delta?.deltaAvgPlace != null);
+  const effectiveSort: CompSortBy = sortBy === 'velocity' && !canTrend ? 'avg' : sortBy;
+
+  const rows = useMemo((): AtlasRow[] => {
+    // Erst nach dem Entdoppeln umsortieren: sonst wechselten Kacheln, sobald die Pfeile da sind.
+    const shown = effectiveSort === 'velocity'
+      ? sortByDayDelta(tiles, x => x.delta, x => x.f.weightedAvgPlacement) : tiles;
     // Reihen-Regel geteilt mit der Overwolf-App (tft-atlas-core.ts).
     return atlasRows(shown, group, x => x.cost, x => familyTierLetter(x.f)).map(r => (r.kind === 'tier'
-      ? { kind: 'tier' as const, tier: r.tier, families: r.items.map(x => x.f) }
-      : { kind: 'cost' as const, cost: r.cost, families: r.items.map(x => x.f) }));
-  }, [currentSetFamilies, topFamilyKeys, assets, group]);
+      ? { kind: 'tier' as const, tier: r.tier, families: r.items }
+      : { kind: 'cost' as const, cost: r.cost, families: r.items }));
+  }, [tiles, effectiveSort, group]);
 
   const rowLabel = (cost: number) => {
     const plan = cost === 5 ? t('tft.comps.atlas.fast9')
@@ -121,7 +138,7 @@ export default function AtlasClient({ initialFilters, initial, initialDelta = nu
           <div className="flex items-center gap-2 ml-auto">
             <span className="text-fg-muted">{t('tft.sortBy')}:</span>
             <select
-              value={sortBy}
+              value={effectiveSort}
               onChange={e => chooseSort(e.target.value as CompSortBy)}
               className="bg-surface-raised border border-border-subtle rounded px-2.5 py-1 text-xs text-white focus:outline-none focus:border-accent-a60"
             >
@@ -130,7 +147,7 @@ export default function AtlasClient({ initialFilters, initial, initialDelta = nu
               <option value="win">{t('tft.top1')}</option>
               <option value="pick">{t('tft.pickRate')}</option>
               <option value="games">{t('tft.gamesShort')}</option>
-              {deltaView && (
+              {canTrend && (
                 <option value="velocity">{t('tft.velocity.trending')}</option>
               )}
             </select>
@@ -171,8 +188,8 @@ export default function AtlasClient({ initialFilters, initial, initialDelta = nu
                   )}
                 </div>
                 <div className="flex flex-wrap gap-x-2 gap-y-3 min-w-0">
-                  {row.families.map(f => (
-                    <AtlasTile key={f.familyKey} family={f} assets={assets} href={withLang(href(f))} t={t} pair={deltaView?.pair ?? null} />
+                  {row.families.map(({ f, delta }) => (
+                    <AtlasTile key={f.familyKey} family={f} assets={assets} href={withLang(href(f))} t={t} delta={delta} />
                   ))}
                 </div>
               </section>
@@ -186,13 +203,13 @@ export default function AtlasClient({ initialFilters, initial, initialDelta = nu
 }
 
 function AtlasTile({
-  family: f, assets, href, t, pair,
+  family: f, assets, href, t, delta,
 }: {
   family: CompFamily;
   assets: TftAssetsBundle;
   href: string;
   t: (k: TranslationKey) => string;
-  pair: PatchDeltaPair | null;
+  delta: DayDelta | null;
 }) {
   const { withLang, lang } = useI18n();
   const named = namedCarries({ carries: f.carries, tanks: f.tanks }, f.carry);
@@ -206,8 +223,8 @@ function AtlasTile({
   // (User 06.12.2026) — als Klammer fiel er aus den zwei Namenszeilen.
   const suffix = f.nameSuffix ? t('tft.comp.withCarry').replace('{name}', carryName(f.nameSuffix)) : null;
   const avg = f.weightedAvgPlacement;
-  // Pfeil nur mit belastbarem Vergleich (je Patch ≥ PATCH_DELTA_MIN_GAMES Spiele).
-  const trend = pair ? f.delta?.deltaAvgPlace ?? null : null;
+  // Pfeil nur mit belastbarem Vergleich beider Tage, kleine Unterschiede blass.
+  const look = dayDeltaLook(delta, t, lang);
   const tip = [
     suffix ? `${name} (${carryName(f.nameSuffix!)})` : name,
     `${t('tft.avgPlacement')}: ${avg != null ? avg.toFixed(2) : '—'}`,
@@ -237,13 +254,13 @@ function AtlasTile({
             {avg.toFixed(2)}
           </span>
         )}
-        {trend != null && trend !== 0 && (
+        {look && look.size !== '0.00' && (
           <span
             className="absolute -top-1 -left-1.5 text-[11px] leading-none font-bold"
-            style={{ color: trend < 0 ? '#3ecf8e' : 'var(--pos-loss-text)' }}
-            title={`${deltaTooltip(f.delta ?? null, pair, t, lang)} (${trend > 0 ? '+' : ''}${trend.toFixed(2)})`}
+            style={{ color: look.color }}
+            title={`${look.title} (${look.better ? '-' : '+'}${look.size})`}
           >
-            {trend < 0 ? '▲' : '▼'}
+            {look.better ? '▲' : '▼'}
           </span>
         )}
       </div>

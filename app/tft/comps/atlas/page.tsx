@@ -1,4 +1,4 @@
-import { compDeltaStart, compsStart, toSearchParams } from '../../../lib/seo/initial-data';
+import { compsStart, toSearchParams } from '../../../lib/seo/initial-data';
 import { packCompsStart } from '../../../lib/tft-comps-start-pack';
 import { STATS_PENDING_CSS } from '../../../lib/seo/stats-pending';
 import type { CompApiRow } from '../../../lib/tft-comp-families';
@@ -15,8 +15,6 @@ export default async function Page({ searchParams }: {
 }) {
   const sp = await searchParams;
   const start = await compsStart<CompApiRow>(toSearchParams(sp));
-  // Pfeile „vs Vorpatch" gleich mit (nur die gezeigten Familien, Box-Dateien).
-  const delta = await compDeltaStart(start.filters, start.data);
   // Ansicht „Tier" (?group=tier) schon im ersten HTML; aendert keine Daten.
   const group = sp.group === 'tier' ? 'tier' : 'cost';
   return (
@@ -24,7 +22,7 @@ export default async function Page({ searchParams }: {
       {/* Gespeicherte Filter (E3): blendet die Server-Kacheln aus, solange das
           Vorab-Skript im Wurzel-Layout ein Merkmal gesetzt hat. */}
       <style dangerouslySetInnerHTML={{ __html: STATS_PENDING_CSS }} />
-      <AtlasClient initialFilters={start.filters} initial={packCompsStart(start.data)} initialDelta={delta} initialGroup={group} />
+      <AtlasClient initialFilters={start.filters} initial={packCompsStart(start.data)} initialGroup={group} />
     </>
   );
 }

@@ -21,7 +21,7 @@ import CompSearchBox from '../../components/tft/CompSearchBox';
 import type { Filters } from '../../lib/tft-filters';
 import type { CompsStartData } from '../../lib/tft-comps-start-pack';
 import { useCompDayDelta } from '../../lib/useCompDayDelta';
-import { dayDeltaOf } from '../../lib/tft-comp-day-delta';
+import { dayArrowsOn, dayDeltaOf } from '../../lib/tft-comp-day-delta';
 import { useTftCompsData } from '../../lib/useTftCompsData';
 import CompFamilyListHeader from '../../components/tft/CompFamilyListHeader';
 import { tipAttrs } from '../../lib/tft-tip';
@@ -62,11 +62,10 @@ export default function CompsClient({ initialFilters, initial }: {
   } = useTftCompsData({ initialFilters, initial, wantFull, extraQuery: chipsToQuery(chips) });
 
   // Tages-Pfeile (User 22.12.2026): letzter voller Tag gegen den Tag N Tage
-  // davor, N = Zeitfenster. Nur beim laufenden Patch — bei einem aelteren stuenden
-  // sonst heutige Werte neben alten Listenzahlen.
+  // davor, N = Zeitfenster. Nur beim laufenden Patch (dayArrowsOn).
   const dayDelta = useCompDayDelta({
     region: filters.region, bucket: filters.bucket, end: dataEnd,
-    enabled: filters.patch === 'current' || filters.patch === patches[0]?.patch,
+    enabled: dayArrowsOn(filters.patch, patches),
   });
 
   // Compare-Selection State (für /tft/comps/compare User-Flow): bis zu 2 Slugs

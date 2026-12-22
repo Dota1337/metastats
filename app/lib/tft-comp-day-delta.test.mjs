@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTrendFile, trendDayInfo, trendGroupMembers, addDays } from './comp-trend-files.mjs';
 import {
-  buildDayDelta, catalogSwitches, comparableDays, dayDeltaOf, dayTotals, sameCompAcross, sumByComp,
+  buildDayDelta, catalogSwitches, comparableDays, dayArrowsOn, dayDeltaOf, dayTotals, sameCompAcross, shownDayDelta, sortByDayDelta, sumByComp,
 } from './tft-comp-day-delta.ts';
 
 const E = '2026-12-20';
@@ -82,4 +82,24 @@ test('Datei der Box: dayInfo je Gruppe, Summen je Comp', () => {
   assert.equal('dayInfo' in buildTrendFile({ region: 'euw1', bucket: 'gold', endDay: E, days: asc, rowsByDay }), false);
   const mixed = trendDayInfo([{ region: 'kr', day: E, set_number: 19, catalog_id: null }, { region: 'euw1', day: E, set_number: 19, catalog_id: '5', rules_version: 1 }], [E, 'x'], trendGroupMembers('all', 'all').regions);
   assert.deepEqual(mixed, [{ s: 19, k: 'mixed', c: '5', r: 'euw1,kr' }, null]);
+});
+
+test('Uebersicht: Trending sortiert nach Tages-Pfeil, ohne Vergleich ans Ende nach Ø', () => {
+  const d = (deltaAvgPlace) => ({ deltaAvgPlace });
+  const items = [['a', null, 4.1], ['b', d(0.1), 4.5], ['c', d(-0.2), 4.9], ['e', null, 3.9], ['f', d(null), 4.0]];
+  const order = (list) => sortByDayDelta(list, (x) => x[1], (x) => x[2]).map((x) => x[0]).join('');
+  assert.equal(order(items), 'cbefa');
+  assert.equal(order(items.map(([k, , a]) => [k, null, a])), 'efabc');
+});
+
+test('Pfeil aus den angezeigten Werten, nur beim laufenden Patch', () => {
+  const d = (now, prev) => ({ deltaAvgPlace: now - prev, avgPlaceNow: now, avgPlacePrev: prev });
+  assert.equal(shownDayDelta(d(4.2549, 4.2451)), 0);
+  assert.equal(shownDayDelta(d(4.2, 4.27)), -0.07);
+  assert.equal(shownDayDelta(null), null);
+  const patches = [{ patch: '19.2b' }, { patch: '19.2' }];
+  assert.equal(dayArrowsOn('current', patches), true);
+  assert.equal(dayArrowsOn('19.2b', patches), true);
+  assert.equal(dayArrowsOn('19.2', patches), false);
+  assert.equal(dayArrowsOn('19.2', []), false);
 });

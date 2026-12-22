@@ -169,3 +169,23 @@ export function dayDeltaOf(res: DayDeltaResponse | null | undefined, key: string
 export function dayDeltaQuery(region: string, bucket: string, end: string): string {
   return `/api/tft/comps/day-delta?${new URLSearchParams({ region, bucket, end }).toString()}`;
 }
+
+/** Tages-Pfeile nur beim laufenden Patch — bei einem aelteren stuenden sonst
+ *  heutige Werte neben alten Zahlen. */
+export function dayArrowsOn(patch: string, patches: readonly { patch: string }[]): boolean {
+  return patch === 'current' || patch === patches[0]?.patch;
+}
+
+/** Unterschied der ANGEZEIGTEN Werte („4.25 → 4.25“ ist 0, nicht 0.01); null = kein Vergleich. */
+export function shownDayDelta(d: DayDelta | null | undefined): number | null {
+  if (!d || d.deltaAvgPlace == null || d.avgPlaceNow == null || d.avgPlacePrev == null) return null;
+  return (Math.round(Number(d.avgPlaceNow.toFixed(2)) * 100) - Math.round(Number(d.avgPlacePrev.toFixed(2)) * 100)) / 100;
+}
+
+/** „Trending“: groesste Verbesserung zuerst, ohne Vergleich ans Ende, Gleichstand nach Ø. */
+export function sortByDayDelta<T>(items: readonly T[], deltaOf: (x: T) => DayDelta | null, avgOf: (x: T) => number | null | undefined): T[] {
+  return items
+    .map(x => ({ x, d: deltaOf(x)?.deltaAvgPlace ?? 99, a: avgOf(x) ?? 9 }))
+    .sort((p, q) => p.d - q.d || p.a - q.a)
+    .map(e => e.x);
+}

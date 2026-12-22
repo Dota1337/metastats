@@ -5,9 +5,7 @@
 // Regionen aus den Dateien der Box (scripts/publish-meta-pulse-diffs.mjs),
 // dieselben wie bei Patch-Gewinner.
 //
-// Ohne 'use client': die Server-Seite der Uebersicht rechnet das Patch-Paar mit
-// derselben Funktion wie der Browser (seo/initial-data.ts), sonst fragte der
-// Browser nach dem ersten Zeichnen ein anderes Paar ab und die Pfeile sprangen.
+// Ohne 'use client': die Companion-Route rechnet das Patch-Paar mit derselben Funktion.
 import { previousPatchOf, patchDayCount, patchFamily, PREVIOUS_PATCH_MIN_DAYS, type CompAssign } from './snapshot-matrix';
 import type { PatchInfo } from './tft-filters';
 import { deltaFromSums, PATCH_DELTA_MIN_GAMES, type PatchDelta, type PatchDeltaFamilySums, type PatchDeltaSum } from './tft-patch-delta-core';
@@ -31,9 +29,6 @@ export interface PatchDeltaResponse {
   current?: PatchDeltaRow[];
   previous?: PatchDeltaRow[];
 }
-
-/** Startdaten der Server-Seite: Antwort samt der Adresse, fuer die sie gilt. */
-export interface PatchDeltaStart { url: string; res: PatchDeltaResponse }
 
 export interface PatchDeltaPair { patch: string; prev: string }
 
@@ -115,8 +110,8 @@ export function patchDeltaOptions(
 
 /**
  * Das Paar, das Liste und Spalte abfragen: das gewaehlte Ziel, sonst das
- * andere (Set-Start: nur „vs Haupt-Patch"). `prevOnly`: Uebersicht der Comps,
- * deren Pfeile immer gegen den Vorpatch zeigen. null blendet die Option aus.
+ * andere (Set-Start: nur „vs Haupt-Patch"). `prevOnly`: Items-Seite und
+ * Comp-Kacheln der App, immer gegen den Vorpatch. null blendet die Option aus.
  */
 export function patchDeltaPair(
   patches: readonly PatchInfo[],
@@ -135,7 +130,7 @@ export const ITEM_NO_TREND_REGIONS: readonly string[] = ['west', 'asia'];
  * Das Paar je Art und Ansicht — eine Regel fuer die Hooks der Website
  * (usePatchDelta) und die Companion-Huelle (App: immer Patch `current`):
  *   - Items: nur gegen den Vorpatch, nicht in den Regionen west/asia.
- *   - prevOnly (Comp-Uebersicht): nur gegen den Vorpatch.
+ *   - prevOnly (Comp-Kacheln der App): nur gegen den Vorpatch.
  *   - sonst (Units, Comp-Liste, Traits): gewaehltes Ziel, sonst das andere.
  */
 export function deltaPairFor(

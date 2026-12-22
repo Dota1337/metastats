@@ -90,7 +90,7 @@ export interface CompanionDeltaResponse {
   entity: 'unit' | 'item' | 'comp';
   /** Units/Items: das eine Paar der Seite. Comps: die Liste (Vorpatch, sonst Haupt-Patch). */
   list: CompanionDeltaSide;
-  /** Nur Comps: Kacheln der Uebersicht, immer gegen den Vorpatch; fehlt = wie `list`. */
+  /** Nur Comps: Kacheln der App-Uebersicht, immer gegen den Vorpatch (die Website zeigt dort seit 22.12.2026 Tages-Pfeile); fehlt = wie `list`. */
   tiles?: CompanionDeltaSide;
 }
 

@@ -16,7 +16,7 @@ export default async function Page({ searchParams }: {
           Vorab-Skript im Wurzel-Layout ein Merkmal gesetzt hat. Als roher Text,
           damit die Anfuehrungszeichen im Selektor unveraendert ankommen. */}
       <style dangerouslySetInnerHTML={{ __html: STATS_PENDING_CSS }} />
-      <UnitsClient initialFilters={start.filters} initial={start.data} />
+      <UnitsClient initialFilters={start.filters} initial={start.data} patchList={start.patchList} />
     </>
   );
 }

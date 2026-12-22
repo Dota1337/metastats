@@ -12,7 +12,7 @@ export default async function Page({ searchParams }: {
   return (
     <>
       <style dangerouslySetInnerHTML={{ __html: STATS_PENDING_CSS }} />
-      <UnlocksClient initialFilters={start.filters} initial={start.data} />
+      <UnlocksClient initialFilters={start.filters} initial={start.data} patchList={start.patchList} />
     </>
   );
 }

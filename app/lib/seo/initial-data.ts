@@ -71,6 +71,9 @@ export interface StatsStart<Row> {
   /** Start-Filter: Adresse + vom Server bestimmter Standard-Rang. */
   filters: Filters;
   data: StatsInitial<Row> | null;
+  /** Neueste Patches, auch ohne Startdaten: der Browser prueft damit den
+   *  gespeicherten Patch (selectablePatch). */
+  patchList: PatchInfo[];
 }
 
 export function toSearchParams(raw: Record<string, string | string[] | undefined>): URLSearchParams {
@@ -184,7 +187,21 @@ interface EndpointSpec<Row> {
   partial?: boolean;
 }
 
-async function loadStart<Row>(spec: EndpointSpec<Row>, sp: URLSearchParams): Promise<StatsStart<Row>> {
+const PATCH_LIST_BUDGET_MS = 800;
+// So viele Patches reichen fuer die Regel (neuester, Kurz-Patches, Vorpatch).
+const PATCH_LIST_MAX = 8;
+
+/** Startdaten; ein nicht mehr waehlbarer Patch in der Adresse zeigt den
+ *  aktuellen (tft-patch-pick.ts). */
+async function loadStart<Row>(spec: EndpointSpec<Row>, spIn: URLSearchParams): Promise<StatsStart<Row>> {
+  const patchList = ((await withTimeout(getAvailablePatches().catch(() => []), PATCH_LIST_BUDGET_MS)) ?? []).slice(0, PATCH_LIST_MAX);
+  const sp = new URLSearchParams(spIn);
+  const asked = sp.get('patch');
+  if (asked) sp.set('patch', selectablePatch(asked, patchList));
+  return { ...await loadRows(spec, sp), patchList };
+}
+
+async function loadRows<Row>(spec: EndpointSpec<Row>, sp: URLSearchParams): Promise<Omit<StatsStart<Row>, 'patchList'>> {
   const deadline = Date.now() + BUDGET_MS;
   const left = () => Math.max(0, deadline - Date.now());
 
@@ -314,18 +331,8 @@ export function traitsStart<Row extends TraitListRow>(sp: URLSearchParams): Prom
 
 // ---------- Comps ----------
 
-const PATCH_LIST_BUDGET_MS = 800;
-// So viele Patches reichen fuer die Regel (neuester, Kurz-Patches, Vorpatch).
-const PATCH_LIST_MAX = 8;
-
-/** Dazu die Patch-Liste: ein nicht mehr waehlbarer Patch in der Adresse zeigt
- *  den aktuellen (tft-patch-pick.ts), der Browser prueft den gespeicherten. */
-export async function compsStart<Row extends CompApiRow>(spIn: URLSearchParams): Promise<StatsStart<Row> & { patchList: PatchInfo[] }> {
-  const patchList = ((await withTimeout(getAvailablePatches().catch(() => []), PATCH_LIST_BUDGET_MS)) ?? []).slice(0, PATCH_LIST_MAX);
-  const sp = new URLSearchParams(spIn);
-  const asked = sp.get('patch');
-  if (asked) sp.set('patch', selectablePatch(asked, patchList));
-  const start = await loadStart<Row>({
+export function compsStart<Row extends CompApiRow>(sp: URLSearchParams): Promise<StatsStart<Row>> {
+  return loadStart<Row>({
     endpoint: 'comps',
     field: 'comps',
     // Erweitert-Filter und Trend-Sortierung rechnen auf der VOLLEN Liste —
@@ -373,5 +380,4 @@ export async function compsStart<Row extends CompApiRow>(spIn: URLSearchParams):
       return subsetBundle(bundle, { champions, items, traitIds });
     },
   }, sp);
-  return { ...start, patchList };
 }

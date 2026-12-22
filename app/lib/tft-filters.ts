@@ -164,7 +164,7 @@ export function loadInitialFilters(searchParams: URLSearchParams): Filters {
 export function resolveMountFilters(
   initial: Filters,
   params: URLSearchParams,
-  /** Comp-Seiten: nicht mehr waehlbaren Patch ersetzen (selectablePatch). */
+  /** Nicht mehr waehlbaren Patch ersetzen (selectablePatch). */
   fixPatch?: (patch: string) => string,
 ): { filters: Filters; change: 'data' | 'delta' | null } {
   const wanted = hasUrlFilters(params) ? filtersFromSearchParams(params) : loadInitialFilters(params);

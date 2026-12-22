@@ -6,7 +6,7 @@ import StatsListPending from '../../components/tft/StatsListPending';
 import StatsFilterBar from '../../components/tft/StatsFilterBar';
 import TftHero from '../../components/tft/TftHero';
 import { heroPatch } from '../../lib/tft-patch-label';
-import type { Filters } from '../../lib/tft-filters';
+import type { Filters, PatchInfo } from '../../lib/tft-filters';
 import type { StatsInitial } from '../../lib/seo/initial-data';
 import { useTftStatsList } from '../../lib/useTftStatsList';
 import { useI18n } from '../../lib/i18n';
@@ -35,13 +35,14 @@ import { sortUnlockRows, unlockCompsOf, unlockLabels, unlockRowsOf } from '../..
 // Unlock-Units mit eigener Bedingung und bleiben getrennt.
 const COMPS_PER_UNIT = 3;
 
-export default function UnlocksClient({ initialFilters, initial }: {
+export default function UnlocksClient({ initialFilters, initial, patchList }: {
   initialFilters: Filters;
   initial: StatsInitial<UnitRow> | null;
+  patchList?: readonly PatchInfo[];
 }) {
   const { t, lang, withLang } = useI18n();
   const { filters, setFilters, rows: units, hasData, patches, dataEnd, partialAt, loading, awaitingStored, assets } =
-    useTftStatsList<UnitRow>({ endpoint: '/api/tft/units', field: 'units', initialFilters, initial });
+    useTftStatsList<UnitRow>({ endpoint: '/api/tft/units', field: 'units', initialFilters, initial, patchList });
   const [costFilter, setCostFilter] = useState<number | null>(null);
   const [traitFilter, setTraitFilter] = useState<string | null>(null);
 

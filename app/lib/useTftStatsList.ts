@@ -33,6 +33,7 @@ import {
   type Filters,
   type PatchInfo,
 } from './tft-filters';
+import { selectablePatch } from './tft-patch-pick';
 import type { StatsInitial } from './seo/initial-data';
 import { releaseStatsPending } from './seo/stats-pending';
 import { loadTftAssets, type TftAssetsBundle } from './tft-cdragon';
@@ -61,13 +62,16 @@ export function partialAtOf(filters: unknown): string | null {
   return typeof v === 'string' && Number.isFinite(Date.parse(v)) ? v : null;
 }
 
-export function useTftStatsList<Row>({ endpoint, field, initialFilters, initial, extraQuery = '', setStartRows }: {
+export function useTftStatsList<Row>({ endpoint, field, initialFilters, initial, patchList, extraQuery = '', setStartRows }: {
   /** z. B. '/api/tft/units' */
   endpoint: string;
   /** Feld der API-Antwort mit den Zeilen ('units' / 'items' / 'traits'). */
   field: string;
   initialFilters: Filters;
   initial: StatsInitial<Row> | null;
+  /** Patch-Liste der Server-Seite, auch ohne Startdaten: ein alter Patch aus
+   *  Adresse oder Speicher zeigt den aktuellen (tft-patch-pick.ts). */
+  patchList?: readonly PatchInfo[];
   /** Weitere Adress-Parameter der Seite (Items: `&item=…`). Der Hook bleibt
    *  einziger Schreiber der Adresse; Daten-Schluessel aendert das nicht. */
   extraQuery?: string;
@@ -115,7 +119,7 @@ export function useTftStatsList<Row>({ endpoint, field, initialFilters, initial,
   // Server-Ansicht ab, laden wir. Danach entscheidet React allein.
   useLayoutEffect(() => {
     if (initial) loaded.current.set(filtersDataKey(initialFilters), { rows: initial.payload.rows, patches: initial.payload.patches, dataEnd: dataEndOf(initial.payload.filters), partialAt: partialAtOf(initial.payload.filters), served: servedMetaOf(initial.payload, true) });
-    const mount = resolveMountFilters(initialFilters, new URLSearchParams(window.location.search));
+    const mount = resolveMountFilters(initialFilters, new URLSearchParams(window.location.search), p => selectablePatch(p, patchList ?? []));
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Absicht: Adresse und localStorage gibt es erst im Browser, Angleich vor dem ersten Zeichnen
     if (mount.change) setFilters(mount.filters);
     if (mount.change === 'data') setAwaitingStored(true);

@@ -17,7 +17,7 @@ import ItemTierRows from '../../components/tft/ItemTierRows';
 import ItemDetailPanel from '../../components/tft/ItemDetailPanel';
 import TftHero from '../../components/tft/TftHero';
 import { heroPatch } from '../../lib/tft-patch-label';
-import { filtersToQueryString, type Filters } from '../../lib/tft-filters';
+import { filtersToQueryString, type Filters, type PatchInfo } from '../../lib/tft-filters';
 import type { StatsInitial } from '../../lib/seo/initial-data';
 import { useTftStatsList } from '../../lib/useTftStatsList';
 import { usePatchDelta } from '../../lib/usePatchDelta';
@@ -40,10 +40,11 @@ const SHEET_QUERY = '(max-width: 1023.98px)';
 // rechnet dort 8 s live und kommt ohne Ergebnis zurueck.
 const noTrendRegion = (region: string) => region === 'west' || region === 'asia';
 
-export default function ItemsClient({ initialFilters, initial, initialItem = null, initialSort = 'avg', initialType = [], initialTexts = null }: {
+export default function ItemsClient({ initialFilters, initial, patchList, initialItem = null, initialSort = 'avg', initialType = [], initialTexts = null }: {
   // Vom Server (page.tsx), siehe UnitsClient.tsx.
   initialFilters: Filters;
   initial: StatsInitial<ItemRow> | null;
+  patchList?: readonly PatchInfo[];
   initialItem?: string | null;
   initialSort?: ItemSortBy;
   initialType?: readonly ItemKind[];
@@ -65,6 +66,7 @@ export default function ItemsClient({ initialFilters, initial, initialItem = nul
       field: 'items',
       initialFilters,
       initial,
+      patchList,
       extraQuery: itemExtraQuery({ item: selected, sort, type }),
       setStartRows: itemSetStartRows,
     });

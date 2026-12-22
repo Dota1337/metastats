@@ -12,7 +12,7 @@ export default async function Page({ searchParams }: {
     <>
       {/* Gespeicherte Filter (E3), siehe app/lib/seo/stats-pending.ts. */}
       <style dangerouslySetInnerHTML={{ __html: STATS_PENDING_CSS }} />
-      <TraitsClient initialFilters={start.filters} initial={start.data} />
+      <TraitsClient initialFilters={start.filters} initial={start.data} patchList={start.patchList} />
     </>
   );
 }

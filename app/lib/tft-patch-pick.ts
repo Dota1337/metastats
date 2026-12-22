@@ -1,7 +1,7 @@
 // Welche Patches das Auswahlfeld der Statistik-Listen anbietet — eine Regel fuer
-// das Feld (StatsFilterBar) und fuer Links/gespeicherte Filter (Comp-Seiten).
+// das Feld (StatsFilterBar) und fuer Links/gespeicherte Filter.
 //
-// Anlass 22.12.2026: die Comp-Listen aelterer Patches werden nicht vorgerechnet,
+// Anlass 22.12.2026: die Listen aelterer Patches werden nicht vorgerechnet,
 // ein alter Link oder gespeicherter Patch (19.1c) endete in „Daten nicht
 // erreichbar“. User: solche Links zeigen den aktuellen Patch.
 import { previousPatchOf } from './snapshot-matrix';

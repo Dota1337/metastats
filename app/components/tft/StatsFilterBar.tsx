@@ -92,8 +92,7 @@ export function PatchOptions({ patches }: { patches: PatchInfo[] }) {
   // (juengster frueherer Patch mit genug Datentagen — dieselbe Regel wie der
   // Server bei ?patch=previous). Ein dabei uebersprungener Kurz-Patch (18.3,
   // ein Datentag) bleibt als eigener Eintrag direkt waehlbar. Aeltere Patches
-  // erreicht nur ein Deep-Link mit dem konkreten Wert (Comp-Seiten: nicht
-  // mehr, dort zeigt er den aktuellen Patch — tft-patch-pick.ts).
+  // gibt es hier nicht; ein Link darauf zeigt den aktuellen (tft-patch-pick.ts).
   const { newest, skipped: skippedPatches, previous } = patchChoices(patches);
   return (
     <>

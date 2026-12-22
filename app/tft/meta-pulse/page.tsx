@@ -11,6 +11,7 @@ import StatsFilterBar, {
   type Filters,
   type PatchInfo,
 } from '../../components/tft/StatsFilterBar';
+import { selectablePatch } from '../../lib/tft-patch-pick';
 import { useI18n } from '../../lib/i18n';
 import { loadTftAssets, tftChampionTileUrl, tftLabel, type TftAssetsBundle } from '../../lib/tft-cdragon';
 import { dedupeByPrimaryCluster, primaryClusterKey, parseClusterKey } from '../../lib/tft-cluster';
@@ -67,7 +68,14 @@ export default function TftMetaPulsePage() {
     // Gleiche Adresse wie scripts/warm-tft-stats-cache.mjs (Edge-Cache).
     fetch(`/api/tft/meta-pulse?${qs}`)
       .then(r => r.json())
-      .then(d => { if (!cancelled) { setData(d); setLoading(false); } })
+      .then((d: MetaPulse) => {
+        if (cancelled) return;
+        // Alter Patch aus einem Link: aktueller Patch wie in den Listen, die
+        // Ladeanzeige bleibt bis zu dessen Antwort stehen.
+        const patch = selectablePatch(filters.patch, d.patches ?? []);
+        if (patch !== filters.patch) { setFilters(f => ({ ...f, patch })); return; }
+        setData(d); setLoading(false);
+      })
       .catch(() => { if (!cancelled) { setData(null); setLoading(false); } });
     // cmp nur, wenn vom Standard abweichend — sonst bleibt die URL wie bisher.
     const cmp = compareRegions.join(',') === REGION_COMPARE_DEFAULT.join(',') ? '' : `&cmp=${compareRegions.join(',')}`;

@@ -7,7 +7,7 @@ import Footer from '../../components/Footer';
 import EmptyData from '../../components/tft/EmptyData';
 import StatsListPending from '../../components/tft/StatsListPending';
 import StatsFilterBar from '../../components/tft/StatsFilterBar';
-import type { Filters } from '../../lib/tft-filters';
+import type { Filters, PatchInfo } from '../../lib/tft-filters';
 import type { StatsInitial } from '../../lib/seo/initial-data';
 import { useTftStatsList } from '../../lib/useTftStatsList';
 import { usePatchDelta } from '../../lib/usePatchDelta';
@@ -54,17 +54,18 @@ const traitSetStartRows = (assets: TftAssetsBundle, rows: TraitRow[]): TraitRow[
   id => ({ name: id, activation: 0, games: 0, avgPlacement: null, top4Rate: null, pickRate: null }),
 );
 
-export default function TraitsClient({ initialFilters, initial }: {
+export default function TraitsClient({ initialFilters, initial, patchList }: {
   // Vom Server (page.tsx), siehe UnitsClient.tsx.
   initialFilters: Filters;
   initial: StatsInitial<TraitRow> | null;
+  patchList?: readonly PatchInfo[];
 }) {
   const { withLang } = useI18n();
   const { t, lang } = useI18n();
   // Laden, Startdaten, gespeicherte Filter: gemeinsam mit Units/Items. Die
   // Liste zeigt keine Tier-Buchstaben → keine Grenzen laden.
   const { filters, setFilters, rows, hasData, patches, dataEnd, partialAt, loading, awaitingStored, assets, setStart, setStartPending } =
-    useTftStatsList<TraitRow>({ endpoint: '/api/tft/traits', field: 'traits', initialFilters, initial, setStartRows: traitSetStartRows });
+    useTftStatsList<TraitRow>({ endpoint: '/api/tft/traits', field: 'traits', initialFilters, initial, patchList, setStartRows: traitSetStartRows });
   // Vergleich „vs Vorpatch" (User 18.10.2026): eigene Abfrage, die Liste bleibt
   // dieselbe. Ohne Vorpatch-Paar (Set-Start, zu junger Patch) keine Spalte. Zum
   // Set-Start stammt das Paar noch aus dem alten Set → aus.

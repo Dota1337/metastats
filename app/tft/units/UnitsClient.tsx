@@ -6,7 +6,7 @@ import Footer from '../../components/Footer';
 import EmptyData from '../../components/tft/EmptyData';
 import StatsListPending from '../../components/tft/StatsListPending';
 import StatsFilterBar from '../../components/tft/StatsFilterBar';
-import type { Filters } from '../../lib/tft-filters';
+import type { Filters, PatchInfo } from '../../lib/tft-filters';
 import type { StatsInitial } from '../../lib/seo/initial-data';
 import { useTftStatsList } from '../../lib/useTftStatsList';
 import { usePatchDelta } from '../../lib/usePatchDelta';
@@ -33,18 +33,19 @@ import AppLink from '../../components/AppLink';
 export type { UnitItem, UnitRow };
 const TONE_COLOR: Record<Exclude<UnitItemTone, null>, string> = { better: '#3ecf8e', worse: 'var(--pos-loss-text)' };
 
-export default function UnitsClient({ initialFilters, initial }: {
+export default function UnitsClient({ initialFilters, initial, patchList }: {
   // Vom Server (page.tsx): Filter aus der Adresse + Standard-Rang, dazu die
   // fertige Standardansicht, falls der Zwischenstand sie hatte. Server und
   // erstes Client-Rendern nutzen dieselben Werte (sonst Hydration-Fehler).
   initialFilters: Filters;
   initial: StatsInitial<UnitRow> | null;
+  patchList?: readonly PatchInfo[];
 }) {
   const { withLang } = useI18n();
   const { t, lang } = useI18n();
   // Laden, Startdaten, gespeicherte Filter: gemeinsam mit Items/Traits.
   const { filters, setFilters, rows: units, hasData, patches, dataEnd, partialAt, loading, awaitingStored, assets, setStart, setStartPending } =
-    useTftStatsList<UnitRow>({ endpoint: '/api/tft/units', field: 'units', initialFilters, initial, setStartRows: unitSetStartRows });
+    useTftStatsList<UnitRow>({ endpoint: '/api/tft/units', field: 'units', initialFilters, initial, patchList, setStartRows: unitSetStartRows });
   // Vergleich „vs Vorpatch" (User 18.10.2026): eigene Abfrage, die Liste bleibt
   // dieselbe. Ohne Vorpatch-Paar (Set-Start, zu junger Patch) keine Spalte. Zum
   // Set-Start stammt das Paar noch aus dem alten Set → aus.

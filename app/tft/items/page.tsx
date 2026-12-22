@@ -22,6 +22,7 @@ export default async function Page({ searchParams }: {
       <ItemsClient
         initialFilters={start.filters}
         initial={start.data}
+        patchList={start.patchList}
         initialItem={item}
         initialSort={parseItemSort(sp.get('sort'))}
         initialType={parseItemTypes(sp.get('type'))}

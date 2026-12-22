@@ -3,10 +3,11 @@
 // scripts/compare-companion-parity.mjs, damit die App die Reihenfolge der Seite
 // zeigt. Eigene Datei ohne Test unter node --test: die Kerne importieren
 // './tft-tier-order' ohne Endung, das loest nur Vite/tsc auf.
-import type { CompanionComp, CompanionCompsResponse, CompanionItemListRow } from '../../../../app/lib/companion-types.ts';
+import type { CompanionComp, CompanionCompsResponse, CompanionDayTiles, CompanionItemListRow } from '../../../../app/lib/companion-types.ts';
 import { groupItemTierRows, type ItemCoreRow, type ItemRankedSort } from '../../../../app/lib/tft-item-tier-core.ts';
 import { atlasRows, type AtlasCoreRow, type AtlasGroup } from '../../../../app/lib/tft-atlas-core.ts';
 import { isTierLetter } from '../../../../app/lib/tft-tier-order.ts';
+import { dayDeltaOf, shownDayDelta } from '../../../../app/lib/tft-comp-day-delta.ts';
 import { atlasComps } from './comp-list.ts';
 
 export type ItemSort = ItemRankedSort | 'velocity';
@@ -33,4 +34,23 @@ export function itemTierRows(rows: readonly CompanionItemListRow[], sort: ItemSo
 export function atlasTileRows(shown: CompanionComp[], resp: CompanionCompsResponse | null | undefined, group: AtlasGroup): AtlasCoreRow<CompanionComp>[] {
   const tiles = atlasComps(shown, resp).filter(c => c.cost != null);
   return atlasRows(tiles, group, c => c.cost as number, c => (isTierLetter(c.tier) ? c.tier : null));
+}
+
+/** Pfeil einer Kachel: `d` roh (Trending), `shown` wie angezeigt, `strong` = groesser als der Zufall. */
+export interface TileDelta { d: number; shown: number; strong: boolean }
+
+/**
+ * Tages-Pfeile der Uebersicht wie die Website: letzter voller Tag gegen den Tag
+ * `n` Tage davor (n = Zeitfenster des Filters). undefined = keine gezeigte Comp
+ * hat einen Vergleich, oder die Liste endet an einem anderen Tag als die Tageswerte.
+ */
+export function dayTileDeltas(days: CompanionDayTiles | null, listEnd: string | undefined, n: number, comps: readonly CompanionComp[]): ((c: CompanionComp) => TileDelta | null) | undefined {
+  if (!days || (listEnd && listEnd !== days.days[0])) return undefined;
+  const byKey = new Map<string, TileDelta>();
+  for (const c of comps) {
+    const v = dayDeltaOf({ hasData: true, ...days }, c.key, n);
+    const shown = shownDayDelta(v);
+    if (v?.deltaAvgPlace != null && shown != null) byKey.set(c.key, { d: v.deltaAvgPlace, shown, strong: v.strong });
+  }
+  return byKey.size ? c => byKey.get(c.key) ?? null : undefined;
 }

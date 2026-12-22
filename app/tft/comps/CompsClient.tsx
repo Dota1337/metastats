@@ -18,7 +18,7 @@ import {
   type CompSearchChip, type CompSortBy,
 } from '../../lib/tft-comp-families';
 import CompSearchBox from '../../components/tft/CompSearchBox';
-import type { Filters } from '../../lib/tft-filters';
+import type { Filters, PatchInfo } from '../../lib/tft-filters';
 import type { CompsStartData } from '../../lib/tft-comps-start-pack';
 import { useCompDayDelta } from '../../lib/useCompDayDelta';
 import { dayArrowsOn, dayDeltaOf } from '../../lib/tft-comp-day-delta';
@@ -32,12 +32,13 @@ import AppLink from '../../components/AppLink';
 // three stats pages behave identically (patch / bucket / days / region).
 // Filter, Abruf und Familienbildung teilt die Liste mit der Uebersicht
 // (/tft/comps/atlas): useTftCompsData + tft-comp-families.
-export default function CompsClient({ initialFilters, initial }: {
+export default function CompsClient({ initialFilters, initial, patchList }: {
   // Vom Server (page.tsx): Filter aus der Adresse + Standard-Rang, dazu die
   // Zeilen der 40 gezeigten Familien, falls der Zwischenstand sie hatte.
   // Server und erstes Client-Rendern nutzen dieselben Werte.
   initialFilters: Filters;
   initial: CompsStartData | null;
+  patchList?: readonly PatchInfo[];
 }) {
   const { t, lang } = useI18n();
   const searchParams = useSearchParams();
@@ -59,7 +60,7 @@ export default function CompsClient({ initialFilters, initial }: {
     advCounts, hasData, patches, assets, loading, error, retry,
     currentPatchLabel, families, currentSetFamilies, topFamilyKeys,
     partial, awaitingStored, awaitingFull, dataEnd, partialAt, deltaView,
-  } = useTftCompsData({ initialFilters, initial, wantFull, extraQuery: chipsToQuery(chips) });
+  } = useTftCompsData({ initialFilters, initial, patchList, wantFull, extraQuery: chipsToQuery(chips) });
 
   // Tages-Pfeile (User 22.12.2026): letzter voller Tag gegen den Tag N Tage
   // davor, N = Zeitfenster. Nur beim laufenden Patch (dayArrowsOn).

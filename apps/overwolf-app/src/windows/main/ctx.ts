@@ -1,13 +1,13 @@
 // Gemeinsamer Zustand der Reiter im Hauptfenster. Jeder Reiter zeichnet sich
 // komplett neu ueber rerender(); Daten aus dem Netz landen hier, damit ein
 // Reiterwechsel nichts neu laedt.
-import type { CompanionComp, CompanionDeltaSide, CompanionLookups } from '../../../../../app/lib/companion-types.ts';
+import type { CompanionComp, CompanionDayTiles, CompanionDeltaSide, CompanionLookups } from '../../../../../app/lib/companion-types.ts';
 import { read, write, type DeltaEntity, type LoadName, type LoadState } from '../../lib/store.ts';
 import { t } from '../../lib/i18n.ts';
 import { h } from '../../lib/dom.ts';
 import { tellBackground } from '../../lib/ow.ts';
 import { withVariant } from '../../lib/comp-list.ts';
-import { statsSig, type StatsFilter } from '../../lib/stats-view.ts';
+import { deltaSig, statsSig, type StatsFilter } from '../../lib/stats-view.ts';
 
 export type Tab = 'ingame' | 'comps' | 'units' | 'unlocks' | 'items' | 'build' | 'tables' | 'history' | 'settings';
 // „Im Spiel“ steht nur waehrend einer TFT-Partie in der Seitenleiste. Early
@@ -83,13 +83,13 @@ export function loadState(name: LoadName): LoadState | null {
   return read('ms.loadState')[name] ?? null;
 }
 
+const deltaNow = (entity: DeltaEntity) => entryFor(read('ms.delta')[entity], deltaSig(entity, filterNow()));
+
 /** Δ-Seite einer Art zum aktuellen Filter (Rang, Region); null = noch nicht geladen. */
-export function deltaSide(entity: DeltaEntity, part: 'list' | 'tiles' = 'list'): CompanionDeltaSide | null {
-  const e = read('ms.delta')[entity];
-  const f = filterNow();
-  if (!e || e.sig !== `${f.bucket}|${f.region}`) return null;
-  return part === 'tiles' ? e.data.tiles ?? e.data.list : e.data.list;
-}
+export const deltaSide = (entity: DeltaEntity): CompanionDeltaSide | null => deltaNow(entity)?.list ?? null;
+
+/** Tageswerte der Comp-Uebersicht zum aktuellen Filter; null = keine oder noch nicht geladen. */
+export const dayTiles = (): CompanionDayTiles | null => deltaNow('comp')?.dayTiles ?? null;
 
 /**
  * Ladekreis, Fehler mit „Erneut laden" oder „—" fuer eine Liste des

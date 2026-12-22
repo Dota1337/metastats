@@ -24,9 +24,11 @@ export const unitDetailPath = (id: string, f: StatsFilter, lang: string) => `/ap
 // star 0 = alle Sterne, n 0 = alle Itemzahlen (der Server nimmt 1–4 bzw. 1–3, sonst „alle").
 export const unitBuildsPath = (id: string, f: StatsFilter, star: number | null, n: number | null) =>
   `/api/companion/v1/units?list=2&part=builds&id=${enc(id)}&star=${star ?? 0}&n=${n ?? 0}&bucket=${enc(f.bucket)}&region=${enc(f.region)}&days=${f.days}`;
-// Δ ohne Tage: immer der ganze aktuelle Patch gegen den vorigen.
-export const deltaPath = (entity: 'unit' | 'item' | 'comp', f: StatsFilter) => `/api/companion/v1/delta?entity=${entity}&bucket=${enc(f.bucket)}&region=${enc(f.region)}`;
-export const deltaSig = (f: StatsFilter): string => `${f.bucket}|${f.region}`;
+// Δ ohne Tage: der ganze aktuelle Patch gegen den vorigen. Comps bringen dazu die
+// Tageswerte der Uebersicht mit (tiles=days, alle sieben Zeitfenster in einer Antwort).
+export const deltaPath = (entity: 'unit' | 'item' | 'comp', f: StatsFilter) => `/api/companion/v1/delta?entity=${entity}&bucket=${enc(f.bucket)}&region=${enc(f.region)}${entity === 'comp' ? '&tiles=days' : ''}`;
+// Comps ab 0.11.2 mit eigener Kennung: eine gemerkte Antwort aus 0.11.1 traegt keine Tageswerte.
+export const deltaSig = (entity: 'unit' | 'item' | 'comp', f: StatsFilter): string => `${f.bucket}|${f.region}${entity === 'comp' ? '|days' : ''}`;
 export const tablesPath = (lang: string) => `/api/companion/v1/tables?lang=${enc(lang)}`;
 export const lookupsPath = (lang: string) => `/api/companion/v1/lookups?v=2&lang=${enc(lang)}&plants=1`;
 export const detailSig = (id: string, f: StatsFilter, lang: string): string => `${id}|${statsSig(f)}|${lang}`;

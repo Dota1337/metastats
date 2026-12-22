@@ -130,7 +130,7 @@ export const ITEM_NO_TREND_REGIONS: readonly string[] = ['west', 'asia'];
  * Das Paar je Art und Ansicht — eine Regel fuer die Hooks der Website
  * (usePatchDelta) und die Companion-Huelle (App: immer Patch `current`):
  *   - Items: nur gegen den Vorpatch, nicht in den Regionen west/asia.
- *   - prevOnly (Comp-Kacheln der App): nur gegen den Vorpatch.
+ *   - prevOnly (Comp-Kacheln der App bis 0.11.1): nur gegen den Vorpatch.
  *   - sonst (Units, Comp-Liste, Traits): gewaehltes Ziel, sonst das andere.
  */
 export function deltaPairFor(

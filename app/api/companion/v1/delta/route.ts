@@ -8,13 +8,16 @@
 // Abschalter: COMPANION_STATS_V2=0.
 import { NextRequest } from 'next/server';
 import { GET as patchDiffGET } from '../../../tft/patch-diff/route';
+import { GET as dayDeltaGET } from '../../../tft/comps/day-delta/route';
 import { COMPANION_API_VERSION, companionJson, companionListQuery, companionPreflight } from '../../../../lib/companion-api';
-import type { CompanionDeltaResponse, CompanionDeltaSide } from '../../../../lib/companion-types';
+import { dayDeltaQuery, type DayDeltaResponse } from '../../../../lib/tft-comp-day-delta';
+import type { CompanionDayTiles, CompanionDeltaResponse, CompanionDeltaSide } from '../../../../lib/companion-types';
 import { compDeltaFamilySums } from '../../../../lib/tft-comp-families';
 import {
   buildPatchDeltaIndex, deltaPairFor, patchDeltaOf, patchDeltaQuery,
   type PatchDeltaPair, type PatchDeltaResponse,
 } from '../../../../lib/tft-patch-delta';
+import { withTimeout } from '../../../../lib/og/frame';
 import { getAvailablePatches, resolveFilters } from '../../../../lib/tft-supabase-reader';
 
 export const maxDuration = 60;
@@ -58,6 +61,19 @@ async function side(
   return { pair, rows };
 }
 
+// Tageswerte der Uebersicht (App ab 0.11.2), dieselbe Antwort wie die Website.
+// Eigenes Zeitlimit: die Vorpatch-Spalte der Liste scheitert nie daran.
+const DAY_TILES_MS = 6000;
+async function dayTilesOf(request: NextRequest, bucket: string, region: string, end: string | null): Promise<CompanionDayTiles | null> {
+  if (!end) return null;
+  const url = new URL(dayDeltaQuery(region, bucket, end), request.nextUrl.origin);
+  const load = async () => {
+    const body = await (await dayDeltaGET(new NextRequest(url))).json() as DayDeltaResponse;
+    return body.hasData && body.days && body.comps ? { days: body.days, comps: body.comps } : null;
+  };
+  return withTimeout(load().catch(() => null), DAY_TILES_MS);
+}
+
 export async function GET(request: NextRequest) {
   if (process.env.COMPANION_STATS_V2 === '0') {
     return companionJson({ v: COMPANION_API_VERSION, error: 'disabled' }, { status: 404, ...FAIL });
@@ -79,8 +95,18 @@ export async function GET(request: NextRequest) {
       const out: CompanionDeltaResponse = { v: COMPANION_API_VERSION, entity, list };
       return companionJson(out, list.pending ? PENDING : CACHE);
     }
-    // Liste: Vorpatch, sonst Haupt-Patch. Kacheln: immer Vorpatch (nur App; Website: Tages-Pfeile).
+    // Liste: Vorpatch, sonst Haupt-Patch. Kacheln: Tageswerte
+    // (?tiles=days, App ab 0.11.2), fuer aeltere Apps immer Vorpatch.
     const listPair = deltaPairFor('comp', patches, 'current', { dataEnd });
+    if (sp.get('tiles') === 'days') {
+      const [list, dayTiles] = await Promise.all([
+        side(request, 'comp', q.bucket, q.region, listPair),
+        dayTilesOf(request, q.bucket, q.region, dataEnd),
+      ]);
+      if (!list) return companionJson({ v: COMPANION_API_VERSION, error: 'delta_unavailable' }, { status: 503, ...FAIL });
+      const out: CompanionDeltaResponse = { v: COMPANION_API_VERSION, entity, list, dayTiles };
+      return companionJson(out, list.pending || !dayTiles ? PENDING : CACHE);
+    }
     const tilesPair = deltaPairFor('comp', patches, 'current', { dataEnd, prevOnly: true });
     const same = JSON.stringify(listPair) === JSON.stringify(tilesPair);
     const [list, tiles] = await Promise.all([

@@ -164,8 +164,11 @@ export function loadInitialFilters(searchParams: URLSearchParams): Filters {
 export function resolveMountFilters(
   initial: Filters,
   params: URLSearchParams,
+  /** Comp-Seiten: nicht mehr waehlbaren Patch ersetzen (selectablePatch). */
+  fixPatch?: (patch: string) => string,
 ): { filters: Filters; change: 'data' | 'delta' | null } {
-  const actual = hasUrlFilters(params) ? filtersFromSearchParams(params) : loadInitialFilters(params);
+  const wanted = hasUrlFilters(params) ? filtersFromSearchParams(params) : loadInitialFilters(params);
+  const actual = fixPatch ? { ...wanted, patch: fixPatch(wanted.patch) } : wanted;
   if (filtersDataKey(actual) !== filtersDataKey(initial)) return { filters: actual, change: 'data' };
   if (actual.velocity !== initial.velocity || actual.deltaVs !== initial.deltaVs) return { filters: actual, change: 'delta' };
   return { filters: initial, change: null };

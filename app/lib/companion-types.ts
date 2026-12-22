@@ -90,9 +90,14 @@ export interface CompanionDeltaResponse {
   entity: 'unit' | 'item' | 'comp';
   /** Units/Items: das eine Paar der Seite. Comps: die Liste (Vorpatch, sonst Haupt-Patch). */
   list: CompanionDeltaSide;
-  /** Nur Comps: Kacheln der App-Uebersicht, immer gegen den Vorpatch (die Website zeigt dort seit 22.12.2026 Tages-Pfeile); fehlt = wie `list`. */
+  /** Nur Comps: Kacheln der App-Uebersicht bis 0.11.1, immer gegen den Vorpatch; fehlt = wie `list`. */
   tiles?: CompanionDeltaSide;
+  /** Ab 0.11.2 (?tiles=days, statt `tiles`): Tageswerte je Comp fuer die Pfeile der Uebersicht
+   *  wie auf der Website (tft-comp-day-delta.ts); null = gerade keine. */
+  dayTiles?: CompanionDayTiles | null;
 }
+/** days[0] = letzter voller Tag, days[n] = n Tage davor; je Comp [Spiele, Σ Platz] oder null = nicht vergleichbar. */
+export interface CompanionDayTiles { days: string[]; comps: Record<string, Array<[number, number] | null>> }
 
 /** Sortierungen der Comp-Liste wie /tft/comps (ohne Trend). Die Sortierung waehlt auch die gezeigte Variante. */
 export const COMPANION_LIST_SORTS = ['avg', 'top4', 'win', 'pick', 'games'] as const;
@@ -103,7 +108,8 @@ export interface CompanionCompsResponse {
   set: number | null;
   patch: string | null;
   /** `patch` = gewaehlter Patch (current/previous/„19.1b“), nur mit ?list=2. */
-  filters: { region: string; bucket: string; days: number; patch?: string };
+  /** `dataEnd` = letzter voller Tag der Zahlen (?list=2, seit 22.12.2026). */
+  filters: { region: string; bucket: string; days: number; patch?: string; dataEnd?: string };
   generatedAt: string;
   comps: CompanionComp[];
   /** 2 = Tier-Skala S+–C nach Ø (Abruf mit ?tiers=2, seit 20.10.2026). */

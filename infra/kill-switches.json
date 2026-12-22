@@ -303,7 +303,7 @@
       "name": "COMP_DAY_DELTA",
       "art": "notschalter",
       "dauer": "laeuft-ab",
-      "zweck": "AUS (=0): Comp-Liste und Comp-Uebersicht zeigen keine Tages-Pfeile, die Uebersicht auch kein „Trending“ (die Route day-delta antwortet ohne Daten).",
+      "zweck": "AUS (=0): Comp-Liste und Comp-Uebersicht zeigen keine Tages-Pfeile, die Uebersicht auch kein „Trending“; ebenso die Uebersicht der App ab 0.11.2 (die Route day-delta antwortet ohne Daten).",
       "eingefuehrt": "2026-12-22",
       "pruefen_ab": "2027-02-20",
       "gruppe": "comp-verlauf",

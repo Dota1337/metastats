@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { CompanionItemListRow, CompanionLookups, CompanionLootRow, CompanionUnitBuildsTable } from '../../../../app/lib/companion-types.ts';
 import {
-  buildSort, buildTableRows, buildsSig, compDelta, deltaPath, filterItems, filterUnits, fmtSigned, holderView, isFresh, lootBlocks,
+  buildSort, buildTableRows, buildsSig, compDelta, deltaPath, deltaSig, filterItems, filterUnits, fmtSigned, holderView, isFresh, lootBlocks,
   lootColumnCut, lootLeft, placeShares, retryAfterMs, rowDelta, statsSig, unitBuildsPath, unitCostOptions, unitDetailPath, unitLabel,
   unitListPath, unitTraitOptions,
 } from './stats-view.ts';
@@ -27,6 +27,9 @@ test('Adressen: feste Reihenfolge, Patch nie in der Adresse, Builds mit 0 = alle
   assert.equal(unitBuildsPath('DA_Jinx19', F, null, 3), '/api/companion/v1/units?list=2&part=builds&id=DA_Jinx19&star=0&n=3&bucket=all&region=all&days=3');
   assert.equal(unitBuildsPath('X', F, 2, null), '/api/companion/v1/units?list=2&part=builds&id=X&star=2&n=0&bucket=all&region=all&days=3');
   assert.equal(deltaPath('item', { ...F, days: 7 }), '/api/companion/v1/delta?entity=item&bucket=all&region=all');
+  assert.equal(deltaPath('comp', F), '/api/companion/v1/delta?entity=comp&bucket=all&region=all&tiles=days');
+  assert.equal(deltaSig('item', F), 'all|all');
+  assert.notEqual(deltaSig('comp', F), 'all|all');
   assert.notEqual(buildsSig('X', F, null, 3), buildsSig('X', F, null, null));
   assert.equal(statsSig(F), 'all|3|all');
 });

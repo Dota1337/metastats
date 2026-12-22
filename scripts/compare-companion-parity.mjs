@@ -54,6 +54,12 @@ try {
     const api = filtersToApiQueryString({ patch: 'current', bucket: f.bucket, days: f.days, region: f.region, velocity: 0 });
     const wq = `list=2&region=${f.region}&bucket=${f.bucket}&days=${f.days}`;
 
+    // Tages-Pfeile der Comp-Uebersicht (App ab 0.11.2): dieselbe Antwort wie die Website.
+    const [cl, cd] = await Promise.all([get(`/api/companion/v1/comps?${wq}&tiers=2`), get(`/api/companion/v1/delta?entity=comp&region=${f.region}&bucket=${f.bucket}&tiles=days`)]);
+    const wd = await get(`/api/tft/comps/day-delta?region=${f.region}&bucket=${f.bucket}&end=${cl.filters.dataEnd}`);
+    if (!wd.hasData) problems.push(`Tages-Pfeile ${tag}: Website ohne Daten — Filter taugt nicht als Probe`);
+    same(`Tages-Pfeile ${tag}`, { days: wd.days, comps: wd.comps }, cd.dayTiles);
+
     // Units (/tft/units): gezeigte Formen, Buchstaben zuerst, Buchstabe, Spiele.
     const [wu, cu] = await Promise.all([get(`/api/tft/units?${api}`), get(`/api/companion/v1/units?${wq}`)]);
     if (!(wu.units ?? []).length) problems.push(`units ${tag}: Website ohne Daten — Filter taugt nicht als Probe`);

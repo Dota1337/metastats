@@ -26,6 +26,7 @@ import type { SnapshotEndpoint } from '../snapshot-matrix';
 import { resolveFilters, getAvailablePatches } from '../tft-supabase-reader';
 import { snapshotFilterOpts, withDisplayPatch } from '../stats-patch-display';
 import { filtersFromSearchParams, filtersToApiQueryString, filtersDataKey, type Filters, type PatchInfo } from '../tft-filters';
+import { selectablePatch } from '../tft-patch-pick';
 import { sortUnitsRareLast } from '../tft-list-sort';
 import { parseClusterKey } from '../tft-cluster';
 import { shownFamilyRows, type CompApiRow } from '../tft-comp-families';
@@ -313,8 +314,18 @@ export function traitsStart<Row extends TraitListRow>(sp: URLSearchParams): Prom
 
 // ---------- Comps ----------
 
-export function compsStart<Row extends CompApiRow>(sp: URLSearchParams): Promise<StatsStart<Row>> {
-  return loadStart<Row>({
+const PATCH_LIST_BUDGET_MS = 800;
+// So viele Patches reichen fuer die Regel (neuester, Kurz-Patches, Vorpatch).
+const PATCH_LIST_MAX = 8;
+
+/** Dazu die Patch-Liste: ein nicht mehr waehlbarer Patch in der Adresse zeigt
+ *  den aktuellen (tft-patch-pick.ts), der Browser prueft den gespeicherten. */
+export async function compsStart<Row extends CompApiRow>(spIn: URLSearchParams): Promise<StatsStart<Row> & { patchList: PatchInfo[] }> {
+  const patchList = ((await withTimeout(getAvailablePatches().catch(() => []), PATCH_LIST_BUDGET_MS)) ?? []).slice(0, PATCH_LIST_MAX);
+  const sp = new URLSearchParams(spIn);
+  const asked = sp.get('patch');
+  if (asked) sp.set('patch', selectablePatch(asked, patchList));
+  const start = await loadStart<Row>({
     endpoint: 'comps',
     field: 'comps',
     // Erweitert-Filter und Trend-Sortierung rechnen auf der VOLLEN Liste —
@@ -362,4 +373,5 @@ export function compsStart<Row extends CompApiRow>(sp: URLSearchParams): Promise
       return subsetBundle(bundle, { champions, items, traitIds });
     },
   }, sp);
+  return { ...start, patchList };
 }

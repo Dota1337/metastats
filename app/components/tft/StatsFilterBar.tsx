@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { useI18n, type TranslationKey } from '../../lib/i18n';
 import { tftPatchLabel } from '../../lib/tft-patch-label';
 import { patchFamily, previousPatchOf } from '../../lib/snapshot-matrix';
+import { patchChoices } from '../../lib/tft-patch-pick';
 import { patchDeltaOptions } from '../../lib/tft-patch-delta';
 import type { Filters, PatchInfo } from '../../lib/tft-filters';
 import { TIER_BUCKETS, type TierBucket } from '../../lib/tft-tier-bucket';
@@ -91,11 +92,9 @@ export function PatchOptions({ patches }: { patches: PatchInfo[] }) {
   // (juengster frueherer Patch mit genug Datentagen — dieselbe Regel wie der
   // Server bei ?patch=previous). Ein dabei uebersprungener Kurz-Patch (18.3,
   // ein Datentag) bleibt als eigener Eintrag direkt waehlbar. Aeltere Patches
-  // erreicht nur ein Deep-Link mit dem konkreten Wert.
-  const newest = patches[0];
-  const previous = previousPatchOf(patches, newest?.patch);
-  const previousIdx = previous ? patches.indexOf(previous) : patches.length;
-  const skippedPatches = patches.slice(1, previousIdx);
+  // erreicht nur ein Deep-Link mit dem konkreten Wert (Comp-Seiten: nicht
+  // mehr, dort zeigt er den aktuellen Patch — tft-patch-pick.ts).
+  const { newest, skipped: skippedPatches, previous } = patchChoices(patches);
   return (
     <>
       <option value="current">

@@ -103,7 +103,7 @@ export async function GET(request: NextRequest) {
   }
   const body = await res.json() as {
     comps?: Parameters<typeof buildCompFamilies>[0];
-    filters?: { patch?: string; set?: number; bucket?: string; days?: number; region?: string };
+    filters?: { patch?: string; set?: number; bucket?: string; days?: number; region?: string; dataEnd?: string };
   };
   const families = currentSetFamilies(buildCompFamilies(body.comps ?? [], 'avg', assets), assets);
   const top = topFamilyKeys(families);
@@ -186,7 +186,7 @@ async function listV2(request: NextRequest) {
   }
   const body = await res.json() as {
     comps?: Parameters<typeof buildCompFamilies>[0];
-    filters?: { patch?: string; set?: number; bucket?: string; days?: number; region?: string };
+    filters?: { patch?: string; set?: number; bucket?: string; days?: number; region?: string; dataEnd?: string };
     patches?: PatchInfo[];
   };
   const rows = body.comps ?? [];
@@ -271,6 +271,7 @@ async function listV2(request: NextRequest) {
       bucket: body.filters?.bucket ?? q.bucket,
       days: body.filters?.days ?? q.days,
       patch: q.patch,
+      ...(body.filters?.dataEnd ? { dataEnd: body.filters.dataEnd } : {}),
     },
     generatedAt: new Date().toISOString(),
     comps,

@@ -22,7 +22,7 @@ export default async function Page({ searchParams }: {
       {/* Gespeicherte Filter (E3): blendet die Server-Kacheln aus, solange das
           Vorab-Skript im Wurzel-Layout ein Merkmal gesetzt hat. */}
       <style dangerouslySetInnerHTML={{ __html: STATS_PENDING_CSS }} />
-      <AtlasClient initialFilters={start.filters} initial={packCompsStart(start.data)} initialGroup={group} />
+      <AtlasClient initialFilters={start.filters} initial={packCompsStart(start.data)} patchList={start.patchList} initialGroup={group} />
     </>
   );
 }

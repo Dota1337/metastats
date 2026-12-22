@@ -173,10 +173,10 @@ export function loadTables(force = false): Promise<CompanionTablesResponse | nul
 export function loadDelta(entity: DeltaEntity, force = false): Promise<CompanionDeltaResponse | null> {
   const f = statsFilter();
   return loadList<CompanionDeltaResponse>({
-    name: `delta.${entity}`, sig: deltaSig(f), path: deltaPath(entity, f), ttl: COMPS_TTL, force,
+    name: `delta.${entity}`, sig: deltaSig(entity, f), path: deltaPath(entity, f), ttl: COMPS_TTL, force,
     get: () => read('ms.delta')[entity] ?? null,
     put: (sig, data) => write('ms.delta', { ...read('ms.delta'), [entity]: { sig, fetchedAt: Date.now(), data } }),
-    wanted: () => deltaSig(statsFilter()),
+    wanted: () => deltaSig(entity, statsFilter()),
   });
 }
 

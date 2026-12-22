@@ -24,7 +24,7 @@ import { atlasRows, type AtlasGroup } from '../../../lib/tft-atlas-core';
 import type { CompsStartData } from '../../../lib/tft-comps-start-pack';
 import { tipAttrs, tipEnabled } from '../../../lib/tft-tip';
 import UnitUnlockLock from '../../../components/tft/UnitUnlockLock';
-import type { Filters } from '../../../lib/tft-filters';
+import type { Filters, PatchInfo } from '../../../lib/tft-filters';
 import { useTftCompsData } from '../../../lib/useTftCompsData';
 
 // Comp-Uebersicht nach Unit-Kosten (User 2026-09-27, Vorbild tftable.cc/comps):
@@ -45,11 +45,12 @@ type AtlasRow =
 
 const prettyId = (s: string) => s.replace(/^(?:TFT\d*|Set\d+|DA)_(?:\d+_)?/, '');
 
-export default function AtlasClient({ initialFilters, initial, initialGroup = 'cost' }: {
+export default function AtlasClient({ initialFilters, initial, patchList, initialGroup = 'cost' }: {
   // Vom Server (page.tsx): Filter aus der Adresse + Standard-Rang, dazu die
   // Zeilen der 40 gezeigten Familien, falls der Zwischenstand sie hatte.
   initialFilters: Filters;
   initial: CompsStartData | null;
+  patchList?: readonly PatchInfo[];
   // Ansicht aus der Adresse (?group=tier), damit das erste HTML schon stimmt.
   initialGroup?: AtlasGroup;
 }) {
@@ -59,7 +60,7 @@ export default function AtlasClient({ initialFilters, initial, initialGroup = 'c
     filters, handleFiltersChange, sortBy, chooseSort,
     hasData, patches, assets, loading, currentPatchLabel, error, retry,
     currentSetFamilies, topFamilyKeys, awaitingStored, awaitingFull, dataEnd, partialAt,
-  } = useTftCompsData({ initialFilters, initial, noPatchDelta: true, extraQuery: group === 'tier' ? '&group=tier' : '' });
+  } = useTftCompsData({ initialFilters, initial, patchList, noPatchDelta: true, extraQuery: group === 'tier' ? '&group=tier' : '' });
 
   // Dieselben Tages-Pfeile wie die Liste (User 22.12.2026, vorher Vorpatch):
   // letzter voller Tag gegen den Tag N Tage davor, N = Zeitfenster.

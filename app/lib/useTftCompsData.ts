@@ -46,6 +46,7 @@ import {
 import { attachPatchDeltas, buildCompFamilies, currentSetFamilies, dataEndOf, TOP_FAMILY_LIMIT, topFamilyKeys, type CompApiRow, type CompSortBy } from './tft-comp-families';
 import { partialAtOf } from './useTftStatsList';
 import { usePatchDelta } from './usePatchDelta';
+import { selectablePatch } from './tft-patch-pick';
 
 // Volle Antwort bis 1,8 MB; ein Versuch darf auf langsamen Leitungen dauern.
 const FETCH_TIMEOUT_MS = 25_000;
@@ -63,11 +64,14 @@ interface Loaded {
 }
 
 
-export function useTftCompsData({ initialFilters, initial: initialData = null, wantFull = false, noPatchDelta = false, extraQuery = '' }: {
+export function useTftCompsData({ initialFilters, initial: initialData = null, wantFull = false, patchList, noPatchDelta = false, extraQuery = '' }: {
   /** Liste: Filter der Server-Ansicht (Adresse + vom Server bestimmter Rang). */
   initialFilters?: Filters;
   /** Startdaten der Server-Seite, gepackt (tft-comps-start-pack). */
   initial?: CompsStartData | null;
+  /** Patch-Liste der Server-Seite, auch ohne Startdaten: ein alter Patch aus
+   *  Adresse oder Speicher zeigt den aktuellen (tft-patch-pick.ts). */
+  patchList?: readonly PatchInfo[];
   /** Die Seite braucht die volle Liste (Suche, Vergleich aus der Adresse). */
   wantFull?: boolean;
   /** Uebersicht: nie der Vorpatch-Vergleich, auch nicht mit gespeichertem
@@ -157,7 +161,7 @@ export function useTftCompsData({ initialFilters, initial: initialData = null, w
           partialAt: partialAtOf(initial.payload.filters),
         });
       }
-      const mount = resolveMountFilters(initialFilters, params);
+      const mount = resolveMountFilters(initialFilters, params, p => selectablePatch(p, patchList ?? []));
       // eslint-disable-next-line react-hooks/set-state-in-effect -- Absicht: Adresse und localStorage gibt es erst im Browser, Angleich vor dem ersten Zeichnen
       if (mount.change) setFilters(mount.filters);
       if (mount.change === 'data' && initial) setAwaitingStored(true);

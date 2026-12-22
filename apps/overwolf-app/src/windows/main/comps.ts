@@ -12,10 +12,10 @@ import { filterBar } from '../../lib/filter-bar.ts';
 import { compLevelling, positioningView } from '../../lib/plan.ts';
 import { boardView } from '../../lib/board-view.ts';
 import { compDelta } from '../../lib/stats-view.ts';
-import { atlasTileRows } from '../../lib/stats-rows.ts';
+import { atlasTileRows, dayTileDeltas, type TileDelta } from '../../lib/stats-rows.ts';
 import type { AtlasGroup } from '../../../../../app/lib/tft-atlas-core.ts';
 import { h, clear, unitIcon, itemIcon, tierBadge, fmtAvg, fmtPct, compUnits, levelTabs, levellingText, costClass, LOCK_ICON } from '../../lib/dom.ts';
-import { nav, go, lookups, comps, backBtn, fetchSlot, slotFallback, itemName, rerender, deltaSide } from './ctx.ts';
+import { nav, go, lookups, comps, backBtn, fetchSlot, slotFallback, itemName, rerender, dayTiles, deltaSide } from './ctx.ts';
 import { earlyPanel } from './early.ts';
 
 type PanelKind = 'pos' | 'early';
@@ -144,9 +144,9 @@ function currentList() {
 // Ansicht des Reiters: Uebersicht (Kacheln) wie die Seite zuerst (F3), dann Liste.
 export const viewState = { mode: 'overview' as 'overview' | 'list', group: 'cost' as AtlasGroup };
 
-// Δ zum Vorpatch je Comp (Liste bzw. Kacheln); null = kein Paar oder zu wenig Spiele.
-function deltaOfComps(part: 'list' | 'tiles'): ((c: CompanionComp) => number | null) | undefined {
-  const side = deltaSide('comp', part);
+// Δ zum Vorpatch je Comp der Liste; null = kein Paar oder zu wenig Spiele.
+function deltaOfComps(): ((c: CompanionComp) => number | null) | undefined {
+  const side = deltaSide('comp');
   return side?.pair ? c => compDelta(side, c) : undefined;
 }
 
@@ -169,7 +169,7 @@ function listView(): HTMLElement {
   const lk = lookups();
   const pin = read('ms.pin');
   const { data } = currentList();
-  const deltaOf = deltaOfComps('list');
+  const deltaOf = deltaOfComps();
   const input = h('input', { class: 'search', type: 'search', 'data-keep': 'comps', placeholder: t('comps.search'), value: listState.query });
   const renderList = () => visibleComps(data, read('ms.compFilter'), listState.query, lk, deltaOf).map(c => compRow(c, lk, pin?.key ?? null, deltaOf ? deltaChip(deltaOf(c)) : null));
   input.addEventListener('input', () => {
@@ -188,15 +188,15 @@ function listView(): HTMLElement {
 
 // Kachel wie die Seite (AtlasClient): Sechseck in der Kostenfarbe des Carrys,
 // Ø unten rechts, Δ oben links, Name darunter; Klick oeffnet die Comp.
-function compTile(c: CompanionComp, lk: CompanionLookups | null, d: number | null): HTMLElement {
+function compTile(c: CompanionComp, lk: CompanionLookups | null, d: TileDelta | null): HTMLElement {
   const lead = c.carries[0] ?? c.units[0]?.id ?? '';
   const ch = lk?.champions[lead];
-  const r = d == null ? 0 : Number(d.toFixed(2));
+  const r = d?.shown ?? 0;
   return h('button', { class: 'atlas-tile', type: 'button', title: c.name, onclick: () => go('comps', { compKey: c.key }) },
     h('span', { class: `hex ${costClass(ch?.cost)}` }, h('span', { class: 'hex-in' }, ch?.icon ? h('img', { src: ch.icon, alt: '', loading: 'lazy' }) : null)),
     ch?.lock ? h('img', { class: 'tile-lock', src: LOCK_ICON, alt: '' }) : null,
     c.avg != null ? h('span', { class: 'tile-avg' }, c.avg.toFixed(2)) : null,
-    r !== 0 ? h('span', { class: r < 0 ? 'tile-delta up' : 'tile-delta down' }, r < 0 ? '▲' : '▼') : null,
+    r !== 0 ? h('span', { class: `tile-delta ${r < 0 ? 'up' : 'down'}${d?.strong ? '' : ' weak'}` }, r < 0 ? '▲' : '▼') : null,
     h('span', { class: 'tile-name' }, c.name),
   );
 }
@@ -207,9 +207,10 @@ function overviewView(): HTMLElement {
   const lk = lookups();
   const { data } = currentList();
   const f = read('ms.compFilter');
-  const deltaOf = deltaOfComps('list');
-  const tileDelta = deltaOfComps('tiles');
-  const shown = visibleComps(data, f, '', lk, deltaOf);
+  // Tages-Pfeile wie die Uebersicht der Website (User 22.12.2026); „Trending“
+  // sortiert hier danach, in der Liste weiter nach dem Vorpatch.
+  const tileDelta = dayTileDeltas(dayTiles(), data?.filters.dataEnd, f.days, visibleComps(data, f, '', lk));
+  const shown = visibleComps(data, f, '', lk, tileDelta ? c => tileDelta(c)?.d ?? null : undefined);
   const rows = data ? atlasTileRows(shown, data, viewState.group) : [];
   const groupTabs = h('div', { class: 'seg-tabs small', role: 'tablist' },
     (['cost', 'tier'] as const).map(g => h('button', {
@@ -217,7 +218,7 @@ function overviewView(): HTMLElement {
       onclick: () => { viewState.group = g; rerender(); },
     }, t(g === 'cost' ? 'comps.byCost' : 'comps.byTier'))));
   return h('section', { class: 'panel' },
-    filterBar(rerender, { wide: true, trend: !!deltaOf, lead: [modeTabs(), groupTabs] }),
+    filterBar(rerender, { wide: true, trend: !!tileDelta, lead: [modeTabs(), groupTabs] }),
     rows.length === 0 ? compsEmpty() : null,
     h('div', { class: 'atlas' }, rows.map(row => h('div', { class: 'atlas-row' },
       row.kind === 'cost'

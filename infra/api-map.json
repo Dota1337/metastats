@@ -323,7 +323,8 @@
       "used": true,
       "usedBy": [
         "apps/overwolf-app/src/lib/stats-view.test.ts",
-        "apps/overwolf-app/src/lib/stats-view.ts"
+        "apps/overwolf-app/src/lib/stats-view.ts",
+        "scripts/compare-companion-parity.mjs"
       ]
     },
     {
@@ -921,7 +922,8 @@
       ],
       "used": true,
       "usedBy": [
-        "app/lib/tft-comp-day-delta.ts"
+        "app/lib/tft-comp-day-delta.ts",
+        "scripts/compare-companion-parity.mjs"
       ]
     },
     {

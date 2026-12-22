@@ -626,6 +626,8 @@ svg.timeline { width: 100%; height: 160px; display: block; }
 .tile-avg { position: absolute; top: 46px; right: 4px; padding: 0 4px; border-radius: 4px; font-size: 10px; font-weight: 600; background: #0e1525e6; border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 .tile-delta { position: absolute; top: 2px; left: 6px; font-size: 10px; text-shadow: 0 0 2px #000; }
 .tile-delta.up { color: #3ecf8e; } .tile-delta.down { color: #ff6467; }
+/* Unterschied im Bereich des Zufalls: blass wie auf der Website (CompDayDelta). */
+.tile-delta.weak.up { color: #77c0ae; } .tile-delta.weak.down { color: #ce8f9c; }
 .tile-name { font-size: 11px; line-height: 1.2; text-align: center; color: #c3cddc; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; width: 100%; }
 
 /* Items: Reihen + Fenster */

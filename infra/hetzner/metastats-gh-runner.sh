@@ -65,8 +65,11 @@ network() {
   iptables -C INPUT -i "$BR" -j DROP && iptables -C DOCKER-USER -i "$BR" -d 169.254.0.0/16 -j DROP
 }
 
+# Node nimmt hoechstens etwa die Haelfte als eigenen Speicher (gemessen 22.12.2026:
+# 792 MB bei 1536 MB). Gleiche Sammler auf der Box brauchten zuletzt bis 988 MB.
+case "$lane" in kurz) mem=2048m ;; lang) mem=2560m ;; esac
 LIMITS=(--network "$NET" --cap-drop ALL --security-opt no-new-privileges
-  --memory "${RUNNER_MEMORY:-1536m}" --memory-swap "${RUNNER_MEMORY:-1536m}" --cpus 2 --cpu-shares 256
+  --memory "$mem" --memory-swap "$mem" --cpus 2 --cpu-shares 256
   --pids-limit 1024 --oom-score-adj 500 --log-driver none)
 
 case "$cmd" in

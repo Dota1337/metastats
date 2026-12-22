@@ -3,12 +3,15 @@
 // Browser-Code nutzt stattdessen `lib/supabase-client`.
 import 'server-only';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { supabaseClientFetch } from './fetch-limit';
+
+const options = { global: { fetch: supabaseClientFetch } };
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
 // Public client (read-only, respects RLS)
-export const supabase = createClient(supabaseUrl, supabaseKey);
+export const supabase = createClient(supabaseUrl, supabaseKey, options);
 
 // Server-side admin client (bypasses RLS, use only in API routes).
 //
@@ -30,7 +33,7 @@ function resolveAdmin(): SupabaseClient {
   if (adminClient) return adminClient;
 
   if (serviceRoleKey) {
-    adminClient = createClient(supabaseUrl, serviceRoleKey);
+    adminClient = createClient(supabaseUrl, serviceRoleKey, options);
     return adminClient;
   }
 

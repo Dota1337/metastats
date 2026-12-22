@@ -96,6 +96,9 @@ export async function GET(request: NextRequest) {
 
   const metatftOnly = searchParams.get('only') === 'metatft';
 
+  // Ein gescheiterter Leseweg: Antwort nur kurz cachen.
+  let dbFailed = false;
+
   // 1) Eigene Companion-Daten, je Unit sobald genug Partien da sind.
   if (clusters.length > 0 && !metatftOnly) {
     const r = await supabaseAdmin
@@ -103,6 +106,7 @@ export async function GET(request: NextRequest) {
       .select('cluster_key, unit, cell, observations, unit_matches')
       .in('cluster_key', clusters)
       .in('unit', units);
+    if (r.error) dbFailed = true;
     if (!r.error && r.data) {
       const enough = r.data.filter(d => Number(d.unit_matches) >= MIN_UNIT_MATCHES);
       for (const cluster of clusters) {
@@ -140,8 +144,9 @@ export async function GET(request: NextRequest) {
       .from('tft_position_unit_cell')
       .select('unit, cell, observations')
       .in('unit', missing);
+    if (r.error) dbFailed = true;
     if (r.error && used.size === 0) {
-      return cachedJson({ hasData: false, units: {}, error: publicError('tft/positions/by-units', r.error, 'db_error') });
+      return cachedJson({ hasData: false, units: {}, error: publicError('tft/positions/by-units', r.error, 'db_error') }, { degraded: true });
     }
     for (const [unit, cells] of Object.entries(toShares(r.data || []))) {
       result[unit] = cells;
@@ -154,5 +159,5 @@ export async function GET(request: NextRequest) {
     hasData: Object.keys(result).length > 0,
     source,
     units: result,
-  });
+  }, { degraded: dbFailed });
 }

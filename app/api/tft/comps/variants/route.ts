@@ -7,6 +7,7 @@ import { boardGroups } from '../../../../lib/tft-comp-build-group';
 import { serverBoardOptions } from '../../../../lib/tft-comp-list-units';
 import { COMP_ROW_FLOOR } from '../../../../lib/tft-comp-minor-rows';
 import { CURRENT_SET } from '../../../../lib/current-set';
+import { supaFetch } from '../../../../lib/fetch-limit';
 import { publicError } from '../../../../lib/public-error';
 
 // Variants-Switcher API: returns all sub-cluster variants of a comp family.
@@ -137,7 +138,7 @@ export async function GET(request: NextRequest) {
       params.set('limit', String(VARIANT_PAGE));
       params.set('offset', String(rows.length));
       const url = `${SUPA_URL}/rest/v1/tft_daily_comp_stats?${params.toString()}`;
-      const res = await fetch(url, {
+      const res = await supaFetch(url, {
         headers: {
           apikey: SUPA_KEY,
           Authorization: `Bearer ${SUPA_KEY}`,

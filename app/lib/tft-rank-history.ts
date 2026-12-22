@@ -37,6 +37,7 @@ import { CURRENT_SET, CURRENT_SET_STARTED_AT_MS } from './current-set';
 import {
   freezeOverSets, guardLockedRows, lockedFieldChanges, overlaySetRanks, rankBeats, type LockedRow,
 } from './tft-set-rank-merge';
+import { supaFetch } from './fetch-limit';
 import { loadSetRanks, loadSetStates, type SetStateRow } from './tft-set-state-server';
 import { runningSet, setEndedAt, setEndWindow, setIsOver } from './tft-set-state.mjs';
 
@@ -259,7 +260,7 @@ export function applyRankOverrides(puuid: string, rows: SeasonRank[], currentSet
 
 /** @param strict Fehler werfen statt [] — fuer den Schreibweg (refreshRankHistory). */
 async function loadRankHistoryRaw(puuid: string, strict = false): Promise<(SeasonRank & { fetched_at?: string | null })[]> {
-  const r = await fetch(
+  const r = await supaFetch(
     `${SUPA_URL}/rest/v1/tft_player_rank_history?puuid=eq.${encodeURIComponent(puuid)}&queue_id=eq.${STANDARD_RANKED_QUEUE}&select=*&order=set_number.desc`,
     { headers: supaHeaders() },
   );
@@ -278,7 +279,7 @@ function isRealTier(tier: string | null | undefined): boolean {
 }
 
 async function deleteRows(puuid: string, filter: string) {
-  const res = await fetch(
+  const res = await supaFetch(
     `${SUPA_URL}/rest/v1/tft_player_rank_history?puuid=eq.${encodeURIComponent(puuid)}&queue_id=eq.${STANDARD_RANKED_QUEUE}&${filter}`,
     { method: 'DELETE', headers: { ...supaHeaders(), Prefer: 'return=minimal' } },
   );
@@ -288,7 +289,7 @@ async function deleteRows(puuid: string, filter: string) {
 // ── Supabase wrappers ──────────────────────────────────────────────────────
 
 async function getBackfillState(puuid: string) {
-  const r = await fetch(
+  const r = await supaFetch(
     `${SUPA_URL}/rest/v1/tft_player_rank_backfill_state?puuid=eq.${encodeURIComponent(puuid)}&select=*`,
     { headers: supaHeaders() },
   );
@@ -300,7 +301,7 @@ async function getBackfillState(puuid: string) {
 async function upsertBackfillState(
   puuid: string, region: string, status: string, error: string | null,
 ) {
-  await fetch(
+  await supaFetch(
     `${SUPA_URL}/rest/v1/tft_player_rank_backfill_state?on_conflict=puuid`,
     {
       method: 'POST',
@@ -326,7 +327,7 @@ async function upsertRankHistoryRows(
   // Each row already has set_number, peak fields. Add puuid + region — bestehende
   // Zeilen tragen ihre eigene (freezeOverSets), nur neue bekommen die des Aufrufs.
   const payload = rows.map(r => ({ ...r, puuid, region: r.region || region, fetched_at: new Date().toISOString() }));
-  const res = await fetch(
+  const res = await supaFetch(
     `${SUPA_URL}/rest/v1/tft_player_rank_history?on_conflict=puuid,set_label,queue_id`,
     {
       method: 'POST',
@@ -810,7 +811,7 @@ export async function fillFromLogs(
 }
 
 async function patchRankRow(puuid: string, setLabel: string, patch: Partial<SeasonRank>) {
-  const res = await fetch(
+  const res = await supaFetch(
     `${SUPA_URL}/rest/v1/tft_player_rank_history?puuid=eq.${encodeURIComponent(puuid)}&set_label=eq.${encodeURIComponent(setLabel)}&queue_id=eq.${STANDARD_RANKED_QUEUE}`,
     { method: 'PATCH', headers: { ...supaHeaders(), 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify(patch) },
   );

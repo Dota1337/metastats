@@ -7,6 +7,7 @@
 
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { cookies } from 'next/headers';
+import { authFetch } from './fetch-limit';
 
 export async function getSupabaseServer() {
   const cookieStore = await cookies();
@@ -14,6 +15,7 @@ export async function getSupabaseServer() {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      global: { fetch: authFetch() },
       cookies: {
         getAll() { return cookieStore.getAll(); },
         setAll(items) {

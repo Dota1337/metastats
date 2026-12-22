@@ -52,6 +52,10 @@ export async function GET(request: NextRequest) {
   let patch: string | null = null;
   if (patchParam === 'current' || patchParam === 'previous') {
     const patches = await getAvailablePatches();
+    // Leer = Datenbank nicht erreichbar, nicht „kein Vorpatch“: kurz cachen.
+    if (patches.length === 0) {
+      return cachedJson({ hasData: false, days, bucket: bucketLabel, minGames, patch: null, comps: [] }, { degraded: true });
+    }
     patch = patchParam === 'current'
       ? patches[0]?.patch ?? null
       : previousPatchOf(patches, patches[0]?.patch)?.patch ?? null;

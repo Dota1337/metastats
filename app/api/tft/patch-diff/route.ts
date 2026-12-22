@@ -66,7 +66,7 @@ export async function GET(request: NextRequest) {
   try {
     const patches = await getAvailablePatches(180);
     if (patches.length === 0) {
-      return cachedJson({ hasData: false, winners: [], losers: [], patches: [], reason: 'no_patches' });
+      return cachedJson({ hasData: false, winners: [], losers: [], patches: [], reason: 'no_patches' }, { degraded: true });
     }
     // Nur real vorhandene Patches akzeptieren. Ein frei erfundener Wert
     // erzeugte sonst pro Aufruf eine eigene Abfrage samt eigenem Cache-Key.

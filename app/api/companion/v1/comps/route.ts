@@ -30,6 +30,8 @@ import { companionUnitComps } from '../../../../lib/companion-unit-detail';
 export const maxDuration = 60;
 
 const NO_STORE = { cdn: 'no-store', browser: 'no-store' };
+const CACHE = { cdn: 'public, s-maxage=1800, stale-while-revalidate=21600' };
+const VS_FAIL = { cdn: 'public, s-maxage=60, stale-while-revalidate=300' };
 
 export function OPTIONS() {
   return companionPreflight();
@@ -38,20 +40,21 @@ export function OPTIONS() {
 // Matchups zwischen den gezeigten Comps: dieselben Familien-Duelle je Rang wie
 // die Gegnerlisten der Detailseite. Solange das Fenster keine neuen Tage hat,
 // die alte Paar-Abfrage (ohne Rang, ab 10 Spielen je Sub-Cluster-Paar).
-// Scheitert beides, fehlen nur die Matchups.
+// Scheitert beides, fehlen nur die Matchups (null) und die Antwort wird nur
+// kurz zwischengespeichert (VS_FAIL).
 // opp: Gegner-Comps (ab 0.9 nur die Top 40, sonst waechst die Abfrage mit dem
 // Quadrat aller Comps); ohne = jede gegen jede.
 async function companionVs(
   comps: CompanionCompsResponse['comps'],
   filtersPromise: ReturnType<typeof resolveFilters>,
   opp: CompanionCompsResponse['comps'] | null = null,
-): Promise<ReturnType<typeof buildCompanionVs>> {
+): Promise<ReturnType<typeof buildCompanionVs> | null> {
   let f: Awaited<typeof filtersPromise>;
   try {
     f = await filtersPromise;
   } catch (e) {
     console.warn('[companion/comps] matchups skipped:', (e as Error).message);
-    return {};
+    return null;
   }
   const fams = [...new Set(comps.flatMap(c => c.members ?? [c.key]))];
   const oppFams = opp ? [...new Set(opp.flatMap(c => c.members ?? [c.key]))] : fams;
@@ -68,7 +71,7 @@ async function companionVs(
     return buildCompanionVs(comps, pairs);
   } catch (e) {
     console.warn('[companion/comps] pairs skipped:', (e as Error).message);
-    return {};
+    return null;
   }
 }
 
@@ -128,14 +131,14 @@ export async function GET(request: NextRequest) {
     ...(tierScale2 ? { tierScale: 2 as const } : {}),
   };
   const vs = await companionVs(out.comps, filtersPromise);
-  for (const c of out.comps) if (vs[c.key]) c.vs = vs[c.key];
+  for (const c of out.comps) if (vs?.[c.key]) c.vs = vs[c.key];
   // Anleitung: dieselbe Zuordnung wie die Comp-Zeile der Seite (am Brett der
   // Zeile). Die App schickt sie ans Detail mit (?guide=), damit Early Game,
   // Levelplan und Positionen dort aus derselben MetaTFT-Comp kommen. `guideId`
   // und `guides` misst der Abdeckungs-Vertrag (scripts/lib/guide-coverage.mjs).
   // Spielweise (Reroll / Fast 8) am Key-Carry wie die Comp-Zeile der Seite.
   attachGuides(out, shown);
-  return companionJson(out, { cdn: 'public, s-maxage=1800, stale-while-revalidate=21600' });
+  return companionJson(out, vs ? CACHE : VS_FAIL);
 }
 
 // Anleitung je Comp: dieselbe Zuordnung wie die Comp-Zeile der Seite (am Brett
@@ -196,8 +199,9 @@ async function listV2(request: NextRequest) {
     // Wie bis 0.8.5: Matchups unter den 40 meistgespielten Comps des Filters.
     const top = topFamilyKeys(families);
     const comps = families.filter(f => !top || top.has(f.familyKey)).map(f => toCompanionComp(f, assets));
-    const out: CompanionCompsVsResponse = { v: COMPANION_API_VERSION, vs: await companionVs(comps, filtersPromise) };
-    return companionJson(out, { cdn: 'public, s-maxage=1800, stale-while-revalidate=21600' });
+    const vs = await companionVs(comps, filtersPromise);
+    const out: CompanionCompsVsResponse = { v: COMPANION_API_VERSION, vs: vs ?? {} };
+    return companionJson(out, vs ? CACHE : VS_FAIL);
   }
 
   const guides = loadGuidesFromDisk();

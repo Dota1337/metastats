@@ -18,6 +18,7 @@
 
 import { NextResponse, userAgent, type NextFetchEvent, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
+import { MIDDLEWARE_AUTH_LIMIT_MS, authFetch, settleWithin } from './app/lib/fetch-limit';
 import { INTERNAL_COOKIE, verifyCookieValue, internalDashboardEnabled } from './app/lib/internal-auth';
 import { securityHeaderRecord } from './app/lib/security-headers';
 import { isUnknownDetailPath } from './app/lib/seo/not-found-gate';
@@ -239,6 +240,7 @@ export async function middleware(req: NextRequest, event: NextFetchEvent) {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      global: { fetch: authFetch(MIDDLEWARE_AUTH_LIMIT_MS) },
       cookies: {
         getAll() { return req.cookies.getAll(); },
         setAll(items) {
@@ -252,7 +254,9 @@ export async function middleware(req: NextRequest, event: NextFetchEvent) {
     },
   );
   // Just touching getUser refreshes the token if the cookie is stale.
-  await supabase.auth.getUser();
+  // Mit Obergrenze: auth-js wiederholt das Auffrischen sonst bis zu 30 s, und
+  // ohne Datenbank hinge jede Seite fuer Eingeloggte.
+  await settleWithin(supabase.auth.getUser(), MIDDLEWARE_AUTH_LIMIT_MS);
   return response;
 }
 

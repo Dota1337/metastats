@@ -75,9 +75,11 @@ export async function GET() {
   // Postgres (RPC 0029) so the build-time prerender doesn't have to pull
   // every (patch, day) row across the daily stats table.
   let dbPatches: { patch: string; first_day: string }[] = [];
+  let dbFailed = false;
   try {
-    const { data } = await supabaseAdmin
+    const { data, error } = await supabaseAdmin
       .rpc('get_tft_distinct_patches_for_set', { p_set: setNumber });
+    if (error) dbFailed = true;
     if (Array.isArray(data)) {
       dbPatches = data
         .filter((r: { patch: string | null }) => !!r.patch)
@@ -85,6 +87,7 @@ export async function GET() {
     }
   } catch {
     // DB unavailable — degrade to schedule-only patches
+    dbFailed = true;
   }
 
   // Merge: every scheduled major (whether already-live or future) + every DB
@@ -123,7 +126,8 @@ export async function GET() {
   }
 
   // 1h frisch reicht: ein Patch-Drop ist damit binnen einer Stunde in der
-  // Timeline. `degraded`, wenn weder Terminplan noch DB Patches geliefert haben —
+  // Timeline. `degraded`, wenn die DB nicht geantwortet hat (dann fehlen die
+  // Hotfix-Patches) oder weder Terminplan noch DB Patches geliefert haben —
   // dann waere die Timeline leer, und genau das darf sich nicht festsetzen.
   return cachedJson({
     setNumber,
@@ -134,5 +138,5 @@ export async function GET() {
     progressPct,
     currentPatch: tftSet.latestPatch,
     patches,
-  }, { cache: SLOW_CACHE_CONTROL, degraded: patches.length === 0 });
+  }, { cache: SLOW_CACHE_CONTROL, degraded: dbFailed || patches.length === 0 });
 }

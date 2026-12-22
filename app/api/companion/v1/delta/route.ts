@@ -88,6 +88,8 @@ export async function GET(request: NextRequest) {
       resolveFilters(new URLSearchParams({ patch: 'current', bucket: q.bucket, region: q.region, days: '3' })),
       getAvailablePatches(),
     ]);
+    // Leere Patchliste = Datenbank nicht erreichbar, nicht „kein Vorpatch“.
+    if (patches.length === 0) return companionJson({ v: COMPANION_API_VERSION, error: 'delta_unavailable' }, { status: 503, ...FAIL });
     const dataEnd = rf.dataEnd;
     if (entity !== 'comp') {
       const list = await side(request, entity, q.bucket, q.region, deltaPairFor(entity, patches, 'current', { dataEnd, region: q.region }));

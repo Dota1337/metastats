@@ -20,7 +20,10 @@ export async function GET(request: NextRequest) {
       getAvailablePatches(days, { allSets: searchParams.get('sets') === 'all' }),
       wantGames ? getPatchGames(days) : null,
     ]);
-    return cachedJson({ hasData: patches.length > 0, patches: games ? withPatchGames(patches, games) : patches });
+    return cachedJson({ hasData: patches.length > 0, patches: games ? withPatchGames(patches, games) : patches }, {
+      // Leere Liste = Datenbank gerade nicht erreichbar: nicht 6 h festschreiben.
+      degraded: patches.length === 0,
+    });
   } catch (e: any) {
     return NextResponse.json({ hasData: false, patches: [], error: publicError('tft/available-patches', e, 'stats_unavailable') }, { status: 502 });
   }

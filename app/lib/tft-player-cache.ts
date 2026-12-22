@@ -5,6 +5,7 @@
 
 import { getRegionalRouting } from './regions';
 import { riotFetch } from './riot-fetch';
+import { supaFetch } from './fetch-limit';
 import { CURRENT_SET_HISTORY_START_SEC } from './current-set';
 import { historyStartSec } from './tft-history-window.mjs';
 
@@ -203,7 +204,7 @@ async function refreshPlayerCacheOnce(
 // ── Supabase wrappers ──────────────────────────────────────────────────────
 
 async function fetchState(puuid: string, region: string) {
-  const r = await fetch(
+  const r = await supaFetch(
     `${SUPA_URL}/rest/v1/tft_player_fetch_state?puuid=eq.${encodeURIComponent(puuid)}&region=eq.${region}&select=*`,
     { headers: supaHeaders() },
   );
@@ -218,7 +219,7 @@ async function listCachedIds(puuid: string, idsToCheck: string[]): Promise<strin
   const found: string[] = [];
   for (let i = 0; i < idsToCheck.length; i += CHUNK) {
     const inFilter = `(${idsToCheck.slice(i, i + CHUNK).map(id => `"${id}"`).join(',')})`;
-    const r = await fetch(
+    const r = await supaFetch(
       `${SUPA_URL}/rest/v1/tft_player_match_cache?puuid=eq.${encodeURIComponent(puuid)}&match_id=in.${encodeURIComponent(inFilter)}&select=match_id`,
       { headers: supaHeaders() },
     );
@@ -230,7 +231,7 @@ async function listCachedIds(puuid: string, idsToCheck: string[]): Promise<strin
 }
 
 async function countCachedTotal(puuid: string): Promise<number> {
-  const r = await fetch(
+  const r = await supaFetch(
     `${SUPA_URL}/rest/v1/tft_player_match_cache?puuid=eq.${encodeURIComponent(puuid)}&select=match_id`,
     { headers: { ...supaHeaders(), Prefer: 'count=exact' } },
   );
@@ -250,7 +251,7 @@ async function upsertMatchRows(puuid: string, region: string, rows: CachedMatch[
   const BATCH = 200;
   for (let i = 0; i < rows.length; i += BATCH) {
     const batch = rows.slice(i, i + BATCH).map(r => ({ ...r, puuid, region }));
-    const res = await fetch(
+    const res = await supaFetch(
       `${SUPA_URL}/rest/v1/tft_player_match_cache?on_conflict=puuid,match_id`,
       {
         method: 'POST',
@@ -270,7 +271,7 @@ async function upsertMatchRows(puuid: string, region: string, rows: CachedMatch[
 
 /** checkedUntil null = Durchsicht mit Luecke: der gespeicherte Stand bleibt stehen. */
 async function upsertFetchState(puuid: string, region: string, latestMatchId: string | null, total: number, checkedUntil: string | null) {
-  const res = await fetch(
+  const res = await supaFetch(
     `${SUPA_URL}/rest/v1/tft_player_fetch_state?on_conflict=puuid,region`,
     {
       method: 'POST',
@@ -305,7 +306,7 @@ export async function listCachedSets(puuid: string): Promise<number[]> {
   // pull the set_number column with a server-side limit-20000 and dedupe
   // client-side. Per-puuid the row count stays under ~3000 in practice,
   // well below the page size.
-  const r = await fetch(
+  const r = await supaFetch(
     `${SUPA_URL}/rest/v1/tft_player_match_cache?puuid=eq.${encodeURIComponent(puuid)}&select=set_number`,
     { headers: { ...supaHeaders(), Range: '0-9999' } },
   );
@@ -330,7 +331,7 @@ export async function loadCachedMatches(
   if (filter.queueId != null) url += `&queue_id=eq.${filter.queueId}`;
   url += '&select=*&order=game_datetime.desc';
   // Default PostgREST page-size is 1000; we cap higher with Range to be safe.
-  const r = await fetch(url, {
+  const r = await supaFetch(url, {
     headers: { ...supaHeaders(), Range: '0-9999' },
   });
   if (!r.ok) return [];

@@ -112,6 +112,17 @@
         { "conditions": [{ "type": "user_agent", "op": "sub", "value": "meta-webindexer" }] }
       ],
       "action": { "mitigate": { "action": "deny", "rateLimit": null, "actionDuration": null, "redirect": null } }
+    },
+    {
+      "name": "Andelis AI gesperrt",
+      "description": "Sperre fuer das Rechenzentrums-Netz AS402944 (Andelis AI): Seitensammler mit Chrome-Kennung, laedt nur Seitentexte und missachtet robots.txt.",
+      "grund": "User 22.12.2026, Vercel-Kosten: 17.602 Abrufe in rund 3,5 h, alle von einer Adresse, keine Skripte/Bilder/Schnittstellen, ~2.000x /auth/login trotz robots.txt. Netz statt Adresse, damit ein Wechsel nicht hilft. Zurueck: active:false, dann --apply.",
+      "pruefen_ab": "2027-01-21",
+      "active": true,
+      "conditionGroup": [
+        { "conditions": [{ "type": "geo_as_number", "op": "inc", "value": ["402944"] }] }
+      ],
+      "action": { "mitigate": { "action": "deny", "rateLimit": null, "actionDuration": null, "redirect": null } }
     }
   ]
 }

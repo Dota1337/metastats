@@ -1353,9 +1353,9 @@
       "backend": "hetzner",
       "rejectsSeen": {
         "box": 0,
-        "supa": 3
+        "supa": 4
       },
-      "note": "User 02.12.2026: beendete Sets duerfen nicht mehr geaendert werden. Prueft in beiden Datenbanken, dass die Ausloeser da und an sind, dass alle Funktionen gleich sind und dass niemand versucht hat, ein abgeschlossenes Set zu aendern. Meldet der Vertrag Abweisungen: Schreiber finden, abstellen, dann rejectsSeen auf den neuen Zaehlerstand setzen. supa 3 seit 06.12.2026: 3 Abweisungen zwischen 03.12. 23:51 und 04.12. 23:04 UTC, alle Box-Schreiber per Journal ausgeschlossen; einziger Schreiber nur auf Supabase ist der Profilabruf (tft_player_rank_history). Ursache nicht belegt — wahrscheinlich Aufruf-Region auf alter Zeile oder Ladefehler; beides abgestellt (Commit 3669dc12, guardLockedRows). Neue Faelle stehen im Vercel-Log als [rank-history] set_lock_predicted."
+      "note": "User 02.12.2026: beendete Sets duerfen nicht mehr geaendert werden. Prueft in beiden Datenbanken, dass die Ausloeser da und an sind, dass alle Funktionen gleich sind und dass niemand versucht hat, ein abgeschlossenes Set zu aendern. Meldet der Vertrag Abweisungen: Schreiber finden, abstellen, dann rejectsSeen auf den neuen Zaehlerstand setzen. supa 3 seit 06.12.2026: 3 Abweisungen zwischen 03.12. 23:51 und 04.12. 23:04 UTC, alle Box-Schreiber per Journal ausgeschlossen; einziger Schreiber nur auf Supabase ist der Profilabruf (tft_player_rank_history). Ursache nicht belegt — wahrscheinlich Aufruf-Region auf alter Zeile oder Ladefehler; beides abgestellt (Commit 3669dc12, guardLockedRows). Neue Faelle stehen im Vercel-Log als [rank-history] set_lock_predicted. supa 4 seit 22.12.2026: eine Abweisung zwischen 17.12. 23:02 und 18.12. 23:03 UTC. Wahrscheinlich, nicht belegt: zwei gleichzeitige Profilaufrufe setzen peak_checked_at, der zweite kennt den Stand des ersten nicht (patchRankRow ohne Bedingung). Daten unveraendert."
     },
     {
       "id": "set-abschluss/zustand",

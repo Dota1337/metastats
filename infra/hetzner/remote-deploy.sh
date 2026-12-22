@@ -62,10 +62,13 @@ fi
 #   fatal: expected flush after ref listing
 # fehl — die Ref-Liste kam abgeschnitten an, git deutete das als
 # Auth-Aufforderung und wollte nach einem Passwort fragen, das es im
-# nicht-interaktiven Deploy nicht gibt. Das Repo ist oeffentlich, ein
+# nicht-interaktiven Deploy nicht gibt. Das Repo war damals oeffentlich, ein
 # Zugangsproblem lag also nie vor. Mit HTTP/1.1: 3 von 3 erfolgreich.
 # Vier Deploys hintereinander sind daran gescheitert, ohne dass die Box gemeldet
 # haette, dass sie auf altem Code sitzt.
+# Seit 22.12.2026 liest die Box per ssh mit einem Nur-Lese-Schluessel (Deploy key
+# „Hetzner-Box nur lesen“, core.sshCommand im Checkout, eigene known_hosts) — das
+# geht bei oeffentlichem und privatem Projekt. Die HTTP-Option ist dabei wirkungslos.
 # Der Retry bleibt trotzdem: ein einzelner Netzwerkhaenger soll den Deploy nicht
 # kosten.
 # Der Nachhol-Lauf (--deps-only) fasst git nicht an: er installiert genau den

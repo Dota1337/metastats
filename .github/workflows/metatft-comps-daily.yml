@@ -35,7 +35,7 @@ jobs:
   # hinterher, nachdem der Anstoss schon lief, entfaellt der Doppel-Lauf. Ohne Anstoss vom Server
   # (kein workflow_dispatch im Fenster) laeuft der Zeitplan wie bisher.
   gate:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_KURZ || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       actions: read
@@ -59,7 +59,7 @@ jobs:
   refresh:
     needs: gate
     if: needs.gate.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_KURZ || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -67,7 +67,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
-          cache: npm
+          cache: ${{ vars.RUNNER_KURZ == '' && 'npm' || '' }}
 
       - id: deps
         run: npm ci --no-audit --no-fund
@@ -88,8 +88,8 @@ jobs:
         # gescheitert ist (der hat seine Datei dann nicht angefasst).
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name "metastats-bot"
+          git config user.email "270148990+Dota1337@users.noreply.github.com"
           git add public/tft-metatft-*.json
           if git diff --staged --quiet; then
             echo "Keine Aenderungen an den Comp-Daten"

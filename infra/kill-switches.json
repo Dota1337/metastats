@@ -1539,6 +1539,30 @@
         "reference_discipline_hooks"
       ],
       "zweck": "AUS (=0): Werkzeug-Ausgaben werden nicht mehr geschwaerzt und Bash-Fehler nicht mehr ueber die EXIT-Falle umgeleitet — Geheimnisse landen wieder im Sitzungsprotokoll."
+    },
+    {
+      "name": "RUNNER_KURZ",
+      "art": "opt-in",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Rueckweg zu den GitHub-Rechnern, falls die Box oder ein Rechenplatz ausfaellt.",
+      "zweck": "Variable im GitHub-Projekt (nicht auf der Box): gesetzt auf ms-kurz laufen kurze GitHub-Laeufe auf dem eigenen Rechenplatz der Box; geloescht laufen sie wieder bei GitHub (danach wartende Laeufe abbrechen).",
+      "eingefuehrt": "2026-12-22",
+      "pruefen_ab": "2027-12-22",
+      "memory": [
+        "reference_gh_self_hosted_runner"
+      ]
+    },
+    {
+      "name": "RUNNER_LANG",
+      "art": "opt-in",
+      "dauer": "dauerhaft",
+      "dauerhaft_grund": "Rueckweg zu den GitHub-Rechnern, falls die Box oder ein Rechenplatz ausfaellt.",
+      "zweck": "Variable im GitHub-Projekt (nicht auf der Box): gesetzt auf ms-lang laufen lange GitHub-Laeufe auf dem eigenen Rechenplatz der Box; geloescht laufen sie wieder bei GitHub (danach wartende Laeufe abbrechen).",
+      "eingefuehrt": "2026-12-22",
+      "pruefen_ab": "2027-12-22",
+      "memory": [
+        "reference_gh_self_hosted_runner"
+      ]
     }
   ]
 }

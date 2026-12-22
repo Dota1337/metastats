@@ -38,6 +38,10 @@ export const KINDS = Object.freeze({
       title: 'Gesundheitspruefung gestoert',
       hint: 'Die Pruefung selbst kann nicht richtig arbeiten: ein Schluessel fehlt oder wird abgelehnt, oder die Datenbank-Probe ist falsch eingestellt. Ohne sie gibt es keinen automatischen Neustart.',
     },
+    'runner-stuck': {
+      title: 'GitHub-Laeufe warten auf den eigenen Rechenplatz',
+      hint: 'Ein Rechenplatz auf der Box nimmt keine Arbeit an: ms-kurz seit ueber 75 Minuten oder ms-lang seit ueber 10 Stunden. Auf der Box pruefen: systemctl status metastats-gh-runner-kurz metastats-gh-runner-lang. Schnellster Ausweg: die Repo-Variablen RUNNER_KURZ und RUNNER_LANG loeschen und die wartenden Laeufe abbrechen, dann rechnet GitHub wieder.',
+    },
     'web-down': {
       title: 'Seite antwortet nicht, Datenbank in Ordnung',
       hint: 'Die Seite liefert seit 15 Minuten keinen Erfolg, obwohl die Datenbank antwortet. Ein Datenbank-Neustart hilft hier nicht.',

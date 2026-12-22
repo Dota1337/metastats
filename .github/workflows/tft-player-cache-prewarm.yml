@@ -38,7 +38,7 @@ jobs:
   # hinterher, nachdem der Anstoss schon lief, entfaellt der Doppel-Lauf. Ohne Anstoss vom Server
   # (kein workflow_dispatch im Fenster) laeuft der Zeitplan wie bisher.
   gate:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_KURZ || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       actions: read
@@ -62,7 +62,7 @@ jobs:
   prewarm:
     needs: gate
     if: needs.gate.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LANG || 'ubuntu-latest' }}
     timeout-minutes: 350    # GHA hard cap is 360 — leaves buffer for cleanup
     strategy:
       fail-fast: false

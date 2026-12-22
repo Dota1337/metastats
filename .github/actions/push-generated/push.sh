@@ -23,8 +23,15 @@ set -uo pipefail
 : "${FILES:?FILES fehlt}"
 : "${MESSAGE:?MESSAGE fehlt}"
 ATTEMPTS="${ATTEMPTS:-3}"
-BOT_NAME="github-actions[bot]"
-BOT_EMAIL="github-actions[bot]@users.noreply.github.com"
+# Absender der Bot-Commits. Vercel baut bei einem privaten Projekt nur Commits,
+# deren Adresse zu einem Team-Mitglied gehoert, deshalb die noreply-Adresse des
+# Inhabers mit eigenem Namen. Gleich in allen Workflows (runner-lanes.test.mjs).
+BOT_NAME="metastats-bot"
+BOT_EMAIL="270148990+Dota1337@users.noreply.github.com"
+# Als Bot gilt nur Name UND Adresse: Aenderungen ueber die GitHub-Webseite tragen
+# dieselbe Adresse, aber den Namen des Inhabers. Zweite Zeile: Absender bis 22.12.2026.
+BOT_IDS="$BOT_NAME <$BOT_EMAIL>
+github-actions[bot] <github-actions[bot]@users.noreply.github.com>"
 
 read -r -a files <<< "$FILES"
 read -r -a protect <<< "${PROTECT:-}"
@@ -66,7 +73,7 @@ is_protected() {
 # Hat seit dem Checkout jemand ausser dem Bot die Datei auf main geaendert?
 human_changed() {
   git diff --quiet "$base" FETCH_HEAD -- "$1" && return 1
-  git log --format='%ae' "$base..FETCH_HEAD" -- "$1" | grep -qvxF "$BOT_EMAIL"
+  git log --format='%an <%ae>' "$base..FETCH_HEAD" -- "$1" | grep -qvxF "$BOT_IDS"
 }
 
 for attempt in $(seq 1 "$ATTEMPTS"); do

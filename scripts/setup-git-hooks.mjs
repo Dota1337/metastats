@@ -10,6 +10,7 @@
  *                    --git-path hooks; in einem Worktree ist .git eine Datei)
  *   2. Subagents     infra/claude-agents/*.md → .claude/agents/<filename>.md
  *   3. Claude hooks  infra/claude-settings/hooks.json → .claude/settings.json (merge)
+ *   4. gitleaks      feste Version fuer die Geheimnis-Suche (check-secrets.mjs)
  *
  * .claude/ is gitignored (lives per workstation), so subagents need to be
  * installed once per machine. Hooks use copyFile (not symlink) so they
@@ -93,6 +94,11 @@ const agentCount = install(
 
 console.log('[3/3] Claude hooks');
 const claudeHookCount = installClaudeHooks();
+
+// Programm der Geheimnis-Suche (pre-push). Klappt das Laden nicht, holt es der
+// erste Push nach — und blockt, wenn es auch dann fehlt.
+try { execFileSync(process.execPath, ['scripts/check-secrets.mjs', '--install'], { stdio: 'inherit' }); }
+catch { console.warn('  (warn) gitleaks nicht geladen'); }
 
 console.log(`setup-hooks: ${hookCount} git hook(s) + ${agentCount} subagent(s) + ${claudeHookCount} claude hook(s) installed.`);
 

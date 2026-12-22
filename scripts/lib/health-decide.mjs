@@ -230,10 +230,11 @@ export function recordOutcome(state, ok) {
  * nicht in Ordnung" zaehlt langsam und stumm zusammen; war es zwischendurch
  * stumm, heisst die Meldung db-down, sonst db-slow.
  */
-export function rawAlerts({ state, probes, stepResult, now, cfg = {}, saveFailed = false }) {
+export function rawAlerts({ state, probes, stepResult, now, cfg = {}, saveFailed = false, runnerStuck = false }) {
   const c = { ...HEALTH_CFG, canRestart: true, ...cfg };
   const out = new Set();
   if (saveFailed || state.stateLost) out.add('monitor-broken');
+  if (runnerStuck) out.add('runner-stuck');
   if (stepResult.boxNet) return out;
   if (state.dbBadSince != null && now - state.dbBadSince >= c.dbDownAlertMs) out.add(state.dbBadDown ? 'db-down' : 'db-slow');
   if (state.lastAttemptOk === false && state.dbBadSince != null) out.add('restart-failed');

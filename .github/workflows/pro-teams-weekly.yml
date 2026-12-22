@@ -35,7 +35,7 @@ concurrency:
 
 jobs:
   crawl:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LANG || 'ubuntu-latest' }}
     # Crawl ~96k Ergebniszeilen in ~190 Batches, dazu Logos (<= 15 Min) und
     # Kaderbilder (<= 25 Min).
     timeout-minutes: 90
@@ -45,7 +45,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
-          cache: npm
+          cache: ${{ vars.RUNNER_LANG == '' && 'npm' || '' }}
 
       - run: npm ci --no-audit --no-fund
 
@@ -98,8 +98,8 @@ jobs:
 
       - name: Aenderungen committen
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name "metastats-bot"
+          git config user.email "270148990+Dota1337@users.noreply.github.com"
           git add public/pro-teams.json
           if git diff --staged --quiet; then
             echo "Keine Aenderungen an den Team-Daten"

@@ -1250,7 +1250,7 @@
       "workflow": "failure-watch.yml",
       "branch": "main",
       "maxAgeHours": 2,
-      "note": "Totmann fuer den Fehler-Melder (seit 12.11.2026). Er meldet rote GitHub-Laeufe per Issue, die GitHub-Mails sind dafuer abgeschaltet; laeuft er selbst nicht, faellt kein Fehler mehr auf. Geprueft wird per oeffentlicher GitHub-API (ohne Schluessel) der juengste abgeschlossene, nicht abgebrochene Lauf von failure-watch.yml auf main: erfolgreich und juenger als 2 h. Die Box stoesst ihn alle 15 min an (scripts/gh-dispatch-due.mjs), dazu weckt ihn jeder fertige Workflow. Rot heisst: Box-Anstoss steht (Notaus /var/lib/metastats/gh-dispatch.off, GH_DISPATCH_TOKEN abgelaufen) oder der Melder bricht ab (Lauf-Log ansehen, node scripts/failure-watch.mjs --dry-run). GitHub nicht erreichbar = uebersprungen."
+      "note": "Totmann fuer den Fehler-Melder (seit 12.11.2026). Er meldet rote GitHub-Laeufe per Issue, die GitHub-Mails sind dafuer abgeschaltet; laeuft er selbst nicht, faellt kein Fehler mehr auf. Geprueft wird per GitHub-API (seit 22.12.2026 mit GH_TOKEN der Box, das Projekt kann privat sein) der juengste abgeschlossene, nicht abgebrochene Lauf von failure-watch.yml auf main: erfolgreich und juenger als 2 h. Die Box stoesst ihn alle 15 min an (scripts/gh-dispatch-due.mjs), dazu weckt ihn jeder fertige Workflow. Rot heisst: Box-Anstoss steht (Notaus /var/lib/metastats/gh-dispatch.off, GH_DISPATCH_TOKEN abgelaufen) oder der Melder bricht ab (Lauf-Log ansehen, node scripts/failure-watch.mjs --dry-run). GitHub nicht erreichbar = uebersprungen; Schluessel fehlt oder abgelehnt = rot. Steht der eigene Rechenplatz (ms-kurz), laeuft der Melder ebenfalls nicht: systemctl status metastats-gh-runner-kurz."
     },
     {
       "id": "box/tls-zertifikat",

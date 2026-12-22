@@ -246,6 +246,34 @@
       "persistent": false
     },
     {
+      "name": "metastats-gh-runner-kurz.service",
+      "kind": "service",
+      "description": "metastats eigener Rechenplatz ms-kurz fuer GitHub-Laeufe (Docker)",
+      "scripts": [
+        "infra/hetzner/metastats-gh-runner.sh"
+      ],
+      "After": [
+        "docker.service"
+      ],
+      "Requires": [
+        "docker.service"
+      ]
+    },
+    {
+      "name": "metastats-gh-runner-lang.service",
+      "kind": "service",
+      "description": "metastats eigener Rechenplatz ms-lang fuer GitHub-Laeufe (Docker)",
+      "scripts": [
+        "infra/hetzner/metastats-gh-runner.sh"
+      ],
+      "After": [
+        "docker.service"
+      ],
+      "Requires": [
+        "docker.service"
+      ]
+    },
+    {
       "name": "metastats-health.service",
       "kind": "service",
       "description": "metastats Health-Probe (API + Supabase) + Auto-Restart",
@@ -1416,7 +1444,10 @@
       "file": "secret-scan.yml",
       "name": "Geheimnis-Suche",
       "schedule": [],
-      "scripts": [],
+      "scripts": [
+        "scripts/check-secrets.mjs",
+        "scripts/lib/check-secrets.test.mjs"
+      ],
       "manualDispatch": true,
       "onPush": true
     },
@@ -1747,6 +1778,11 @@
       "from": "scripts/refresh-riot-key.mjs",
       "to": "metastats-mirror-lol-leaderboard.service",
       "via": "systemctl-start"
+    },
+    {
+      "from": "scripts/setup-git-hooks.mjs",
+      "to": "scripts/check-secrets.mjs",
+      "via": "spawn"
     },
     {
       "from": "scripts/shop-pool-parity.test.mjs",

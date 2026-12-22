@@ -36,7 +36,7 @@ jobs:
   # hinterher, nachdem der Anstoss schon lief, entfaellt der Doppel-Lauf. Ohne Anstoss vom Server
   # (kein workflow_dispatch im Fenster) laeuft der Zeitplan wie bisher.
   gate:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_KURZ || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       actions: read
@@ -60,7 +60,7 @@ jobs:
   warm:
     needs: gate
     if: needs.gate.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_KURZ || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7

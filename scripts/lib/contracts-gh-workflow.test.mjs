@@ -48,3 +48,22 @@ test('Vertrag im Register passt zum Workflow und zum Box-Anstoss', () => {
   assert.deepEqual(cronsOf(yml), ['*/15 * * * *']);
   assert.ok('failure-watch.yml' in DISPATCH, 'Box stoesst den Melder nicht an');
 });
+
+test('Abruf mit Schluessel: fehlend oder abgelehnt ist rot, nur Stoerungen bleiben unbekannt', async () => {
+  const { checkGhWorkflowFresh, ghHttpProblem } = await import('./contracts/gh-workflow.mjs');
+  const c = { repo: 'a/b', workflow: 'x.yml', maxAgeHours: 2 };
+  const r = (status, detail) => ({ status, detail });
+  const run = (status, headers = {}) => checkGhWorkflowFresh(c, r, {
+    token: 't',
+    fetchImpl: async (_u, o) => {
+      assert.equal(o.headers.authorization, 'Bearer t');
+      return { ok: status === 200, status, headers: new Headers(headers), json: async () => ({ workflow_runs: [{ status: 'completed', conclusion: 'success', updated_at: new Date().toISOString() }] }) };
+    },
+  });
+  assert.equal((await run(200)).status, 'ok');
+  for (const s of [401, 403, 404]) assert.equal((await run(s)).status, 'broken', String(s));
+  for (const s of [429, 500, 502]) assert.equal((await run(s)).status, 'skipped', String(s));
+  assert.equal((await run(403, { 'x-ratelimit-remaining': '0' })).status, 'skipped');
+  assert.equal((await checkGhWorkflowFresh(c, r, { token: '' })).status, 'broken');
+  assert.equal(ghHttpProblem({ status: 401 }, 'warn')[0], 'warn');
+});

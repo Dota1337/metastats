@@ -32,7 +32,7 @@ env:
 
 jobs:
   crawl:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LANG || 'ubuntu-latest' }}
     # Budget: Spielerseiten-Crawl ~3,5 min, Discovery ~1,5 min, Roster ~1,5 min,
     # Klassifikation ~2 min. Dazu die Turnier-Historie: Liquipedia erlaubt fuer
     # action=parse nur 1 Request / 30 s. Der flache Durchgang holt eine Seite

@@ -5,7 +5,9 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { loadToken } from '../gh-workflow-dispatch.mjs';
 import { isOnBox, REPO_ROOT } from './core.mjs';
+import { ghHttpProblem } from './gh-workflow.mjs';
 
 // ---------------------------------------------------------------- Box-Stand
 
@@ -69,7 +71,7 @@ export function evaluateBoxMain({ compare, dirty = false, deployPaths = [], now 
   const warn = (detail) => ({ status: 'warn', detail });
   const ok = (detail) => ({ status: 'ok', detail });
   if (dirty) return warn('Arbeitsbaum der Box hat lokale Aenderungen an versionierten Dateien — Box-Stand weicht von main ab');
-  if (compare?.notFound) return warn('Box-Stand ist auf GitHub unbekannt (Commit nur auf der Box?)');
+  if (compare?.notFound) return warn('Box-Stand ist auf GitHub unbekannt (Commit nur auf der Box, oder der Schluessel sieht das private Projekt nicht)');
   const ahead = Number(compare?.ahead_by) || 0;
   const behind = Number(compare?.behind_by) || 0;
   if (behind > 0) return warn(`Box hat ${behind} Commit(s), die nicht auf main liegen`);
@@ -173,14 +175,16 @@ export async function checkBoxMain(c, r) {
   const head = git('rev-parse', 'HEAD');
   const dirty = git('status', '--porcelain', '--untracked-files=no') !== '';
 
+  const token = loadToken();
+  if (!token) return r('warn', 'GitHub-Schluessel fehlt (GH_TOKEN) — Box-Stand unbekannt');
   let compare;
   try {
     const res = await fetch(`https://api.github.com/repos/${c.repo}/compare/${head}...${c.branch ?? 'main'}`, {
-      headers: { accept: 'application/vnd.github+json', 'user-agent': 'metastats-contracts' },
+      headers: { accept: 'application/vnd.github+json', 'user-agent': 'metastats-contracts', authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(20_000),
     });
     if (res.status === 404) compare = { notFound: true };
-    else if (!res.ok) return r('skipped', `GitHub antwortet HTTP ${res.status} — Box-Stand unbekannt`);
+    else if (!res.ok) return r(...ghHttpProblem(res, 'warn'));
     else compare = await res.json();
   } catch (e) {
     return r('skipped', `GitHub nicht erreichbar (${e.name}) — Box-Stand unbekannt`);

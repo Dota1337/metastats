@@ -34,7 +34,7 @@ env:
 
 jobs:
   crawl-and-deploy:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LANG || 'ubuntu-latest' }}
     timeout-minutes: 360
 
     steps:
@@ -80,7 +80,7 @@ jobs:
         if: steps.riotcheck.outputs.lol_key_ok == 'true'
         run: |
           mkdir -p ~/.ssh
-          printf '%s\n' "${{ secrets.HETZNER_SSH_KEY }}" > ~/.ssh/deploy_key
+          printf '%s\n' "${{ secrets.BOX_STATUS_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "${{ secrets.HETZNER_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
           chmod 644 ~/.ssh/known_hosts

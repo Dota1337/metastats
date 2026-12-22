@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   probe:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_KURZ || 'ubuntu-latest' }}
     timeout-minutes: 10
     env:
       RIOT_API_KEY_TFT: ${{ secrets.RIOT_API_KEY_TFT }}

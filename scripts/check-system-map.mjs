@@ -34,6 +34,7 @@ const STRICT = process.argv.includes('--strict');
 // Units, die das Betriebssystem stellt — nicht im Repo und das ist korrekt.
 const EXTERNAL_UNITS = new Set([
   'postgresql.service',
+  'docker.service', // eigene Rechenplaetze (metastats-gh-runner-*)
   'network-online.target',
   'systemd-networkd-wait-online.service',
 ]);

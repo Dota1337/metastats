@@ -47,7 +47,7 @@ jobs:
   # hinterher, nachdem der Anstoss schon lief, entfaellt der Doppel-Lauf. Ohne Anstoss vom Server
   # (kein workflow_dispatch im Fenster) laeuft der Zeitplan wie bisher.
   gate:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_KURZ || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       actions: read
@@ -71,7 +71,7 @@ jobs:
   refresh:
     needs: gate
     if: needs.gate.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_KURZ || 'ubuntu-latest' }}
     timeout-minutes: 30
     env:
       GH_TOKEN: ${{ github.token }}
@@ -164,8 +164,8 @@ jobs:
         env:
           NOTES_OUTCOME: ${{ steps.notes.outcome }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name "metastats-bot"
+          git config user.email "270148990+Dota1337@users.noreply.github.com"
           # Das Notes-Skript schreibt schon vor seinem Fehler-Exit.
           [ "$NOTES_OUTCOME" = "success" ] || git checkout -- public/tft-patch-notes-*.json 2>/dev/null || true
           # Je Muster ein Aufruf: ein Muster ohne Treffer (frisches Set, Zahlen-Datei vor

@@ -39,6 +39,10 @@
 #                                     Quelle in assets/brand/ passen
 #  17. Banner im Spielerkopf        — catches Banner-Bilder, die nicht zu
 #                                     assets/banners/ passen oder zu gross sind
+#  18. Geheimnis-Suche (laeuft zuerst) — catches Schluessel und Passwoerter in
+#                                     neuen Commits (gitleaks), auch wenn das
+#                                     Projekt privat ist und GitHub nicht mehr
+#                                     selbst abweist
 #
 # Ohne Riegel laufen ausserdem mit: der Memory-Reindex, der Wecker fuer die
 # vierteljaehrliche Sicherheitsdurchsicht, der Hinweis auf einen faelligen
@@ -56,6 +60,16 @@ set -e
 if [ -f infra/git-hooks/pre-push ] && ! node scripts/setup-git-hooks.mjs --check "$(dirname "$0")"; then
   echo ""
   echo "Installierte Hooks veraltet — push blocked."
+  exit 1
+fi
+
+# --- Geheimnis-Suche -------------------------------------------------------
+# Nur die Commits, die GitHub noch nicht hat. Steht vorn: ein Schluessel, der
+# einmal oben ist, gilt als verbrannt — da hilft kein spaeteres Gate.
+echo "[pre-push] Geheimnis-Suche in neuen Commits ..."
+if ! node scripts/check-secrets.mjs; then
+  echo ""
+  echo "Geheimnis-Suche nicht gruen — push blocked."
   exit 1
 fi
 

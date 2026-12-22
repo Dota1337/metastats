@@ -211,8 +211,8 @@ jobs:
         id: commit
         if: ${{ !cancelled() }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name "metastats-bot"
+          git config user.email "270148990+Dota1337@users.noreply.github.com"
           git add public/tft-set.json
           if git diff --staged --quiet; then
             echo "tft-set.json unveraendert"

@@ -28,7 +28,8 @@ import {
   classifyDb, classifyMgmt, classifyWeb, normalizeState, toFileState, step, recordAttempt, recordOutcome,
   rawAlerts, applyHysteresis, activeKinds, dispatchPlan, afterDispatch, UNREADABLE,
 } from './lib/health-decide.mjs';
-import { dispatchWorkflow, loadToken } from './lib/gh-workflow-dispatch.mjs';
+import { dispatchWorkflow, loadToken, REPO } from './lib/gh-workflow-dispatch.mjs';
+import { fetchOpenJobs, stuckLanes } from './lib/runner-lanes.mjs';
 import { BOX_ENV_FILE, readEnvObject } from './lib/env-file.mjs';
 
 const STATE_DIR = '/var/lib/metastats-health';
@@ -154,6 +155,14 @@ async function triggerRestart(token, ref) {
   }
 }
 
+// Warten GitHub-Jobs zu lange auf einen eigenen Rechenplatz? null = nicht lesbar
+// (kein Alarm: der Totmann github/fehler-melder meldet einen toten Schluessel).
+async function probeRunner(token) {
+  if (!token) return null;
+  try { return stuckLanes(await fetchOpenJobs({ repo: REPO, token }), Date.now()); }
+  catch (e) { console.error(`[rechenplatz] nicht lesbar: ${e?.name === 'TimeoutError' ? 'Zeitueberschreitung' : e?.message}`); return null; }
+}
+
 const fmtWeb = (w) => (w.error ? `${w.error}(${w.why})/${w.ms}ms` : `${w.status}/${w.ms}ms`);
 const fmtDb = (d) => (d.missing ? 'ohne-schluessel' : d.error ? `${d.error}(${d.why})/${d.ms}ms` : `${d.status}${d.code ? `:${d.code}` : ''}/${d.ms}ms`);
 const fmtMgmt = (m) => (m.off ? 'aus' : m.error ? `${m.error}/${m.ms}ms` : `${m.status}:${m.dbStatus || '-'}/${m.ms}ms`);
@@ -168,10 +177,11 @@ async function main() {
   const checkOnly = process.argv.includes('--check');
   const now = Date.now();
 
-  const [webR, dbR, mgmtR] = await Promise.all([
+  const [webR, dbR, mgmtR, lanes] = await Promise.all([
     probeWeb(probeUrl),
     probeDb(supaUrl, env.SUPABASE_SERVICE_ROLE_KEY),
     probeMgmt(mgmtToken, supaRef),
+    probeRunner(loadToken(env)),
   ]);
   const probes = {
     web: classifyWeb(webR),
@@ -179,6 +189,8 @@ async function main() {
     mgmt: classifyMgmt(mgmtR),
   };
   console.log(`[probe] web=${fmtWeb(webR)}→${probes.web} · db=${fmtDb(dbR)}→${probes.db} · verwaltung=${fmtMgmt(mgmtR)}→${probes.mgmt}`);
+
+  if (lanes?.length) console.log(`[rechenplatz] wartet: ${lanes.map((l) => `${l.label} seit ${l.minutes} min`).join(', ')}`);
 
   // Box-Netz: Seite und DB ohne Transport (Verbindungsfehler ODER eigene
   // Frist) und die Verwaltung ebenso (oder aus) — dann liegt es an der Box.
@@ -213,7 +225,7 @@ async function main() {
     }
   }
 
-  const raw = rawAlerts({ state, probes, stepResult: st, now, cfg, saveFailed });
+  const raw = rawAlerts({ state, probes, stepResult: st, now, cfg, saveFailed, runnerStuck: Boolean(lanes?.length) });
   state.alerts = applyHysteresis(state.alerts, raw, now);
   const active = activeKinds(state.alerts);
   let fp = dispatchPlan(state.dispatch, active, now);

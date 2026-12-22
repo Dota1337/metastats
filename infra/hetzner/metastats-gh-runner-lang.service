@@ -1,0 +1,44 @@
+[Unit]
+Description=metastats eigener Rechenplatz ms-lang fuer GitHub-Laeufe (Docker)
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+# Exit 78 = Projekt oeffentlich oder nicht angemeldet: nicht neu versuchen.
+ExecStart=/usr/local/bin/metastats-gh-runner.sh start lang
+ExecStop=/usr/bin/docker stop -t 60 ms-lang
+Restart=always
+RestartSec=30
+RestartPreventExitStatus=78
+TimeoutStopSec=90
+Environment=HOME=/tmp
+StandardOutput=journal
+StandardError=journal
+
+# --- BEGIN metastats-hardening-floor ---
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# --- END metastats-hardening-floor ---
+
+[Install]
+WantedBy=multi-user.target

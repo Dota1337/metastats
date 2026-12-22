@@ -101,6 +101,17 @@
         { "conditions": [{ "type": "geo_as_number", "op": "inc", "value": ["3257", "2914"] }, { "type": "user_agent", "op": "eq", "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" }] }
       ],
       "action": { "mitigate": { "action": "challenge", "rateLimit": null, "actionDuration": null, "redirect": null } }
+    },
+    {
+      "name": "Meta-Suchprogramm gesperrt",
+      "description": "Sperre fuer meta-webindexer (Metas Such-/KI-Index) nach Kennung. Linkvorschau (facebookexternalhit) und die uebrigen Meta-Programme bleiben frei.",
+      "grund": "User 22.12.2026, Vercel-Kosten: rund 316.000 Abrufe in 14 Tagen (~11 % aller Zugriffe), geschaetzt 4-5 $ im Monat. Die Kennung kam am 22.12. nur aus AS32934 (Facebook). Zurueck: active:false, dann --apply.",
+      "pruefen_ab": "2027-01-21",
+      "active": true,
+      "conditionGroup": [
+        { "conditions": [{ "type": "user_agent", "op": "sub", "value": "meta-webindexer" }] }
+      ],
+      "action": { "mitigate": { "action": "deny", "rateLimit": null, "actionDuration": null, "redirect": null } }
     }
   ]
 }

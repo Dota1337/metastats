@@ -39,6 +39,12 @@ function unitType(file) {
   return m[1];
 }
 
+// Rechenplaetze fuer GitHub-Laeufe (Docker): zwar Type=simple, aber der Dienst ist
+// nur der statisch gebaute docker-Aufruf ohne System-Bibliotheken. Ein Neustart
+// braechte nichts und wuerde einen bis zu 6 h langen Wochenlauf abbrechen.
+const isContainer = (file) => /^ExecStart=\/usr\/local\/bin\/metastats-gh-runner\.sh /m.test(lies(file));
+const mayRestart = (file) => unitType(file) === 'simple' && !isContainer(file);
+
 // needrestart vergleicht mit und ohne Endung (/usr/sbin/needrestart:437-453).
 const namesOf = (file) => [file, file.replace(/\.service$/, '')];
 
@@ -52,7 +58,7 @@ test('needrestart: Dateien vorhanden, Units gelesen', () => {
 test('needrestart: Einmal-Laeufe ausgenommen, Dauerdienste nicht', () => {
   const rs = rules();
   for (const file of unitFiles) {
-    const simple = unitType(file) === 'simple';
+    const simple = mayRestart(file);
     for (const name of namesOf(file)) {
       const hits = rs.filter((r) => r.re.test(name));
       if (simple) {
@@ -90,7 +96,7 @@ test('needrestart: perl laedt die Dateien und entscheidet wie erwartet', (t) => 
   assert.equal(r.status, 0, `perl: ${r.stderr}`);
   const got = new Map(r.stdout.trim().split('\n').map((l) => { const [n, restart, hits] = l.split(' '); return [n, { restart, hits: Number(hits) }]; }));
   for (const file of unitFiles) {
-    const simple = unitType(file) === 'simple';
+    const simple = mayRestart(file);
     for (const name of namesOf(file)) {
       const g = got.get(name);
       assert.ok(g, `perl hat ${name} nicht bewertet`);

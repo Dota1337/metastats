@@ -44,6 +44,11 @@ export const OPS_SERVICES: Record<string, OpsService> = {
   'metastats-explorer-api.service': { kind: 'persistent', text:
     'Dauerdienst des Data Explorers. Beantwortet dessen Abfragen aus einem eigenen Analyse-Speicher, nur von der Box selbst erreichbar.' },
 
+  'metastats-gh-runner-kurz.service': { kind: 'persistent', text:
+    'Eigener Rechenplatz fuer kurze GitHub-Ablaeufe (Fehler-Melder, Bilder-Kopie, TFT-Datenlauf), abgeschottet vom Rest der Box. Startet nur, wenn das GitHub-Projekt privat ist.' },
+  'metastats-gh-runner-lang.service': { kind: 'persistent', text:
+    'Eigener Rechenplatz fuer lange GitHub-Ablaeufe (Wochenlaeufe, Turniere, Vorwaermen der Spielerseiten), abgeschottet vom Rest der Box. Startet nur, wenn das GitHub-Projekt privat ist.' },
+
   'metastats-daily-crawl.service': { kind: 'oneshot', maxAgeMs: CRAWL_CHAIN, text:
     'Der Tageslauf. Holt die Partien aller Raenge in allen 15 aktiven Regionen und schreibt daraus die Tageswerte fuer Comps, Units, Items und Traits. Dauert rund 15 Stunden. Am Ende stoesst er die Vorab-Seiten, den Data-Explorer-Speicher, die Nachhol-Pruefung und den Marktwert-Lauf an.' },
   'metastats-tft-slice.service': { kind: 'oneshot', maxAgeMs: 10 * H, text:

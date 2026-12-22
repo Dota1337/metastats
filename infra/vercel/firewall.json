@@ -123,6 +123,17 @@
         { "conditions": [{ "type": "geo_as_number", "op": "inc", "value": ["402944"] }] }
       ],
       "action": { "mitigate": { "action": "deny", "rateLimit": null, "actionDuration": null, "redirect": null } }
+    },
+    {
+      "name": "Chrome-152-Sammler Pruefseite",
+      "description": "Pruefseite fuer die feste Kennung Chrome/152 unter Windows: Seitensammler, der nach der Netzsperre Andelis AI auf US-Privatanschluesse auswich.",
+      "grund": "User 22.12.2026, Vercel-Kosten: rund 2.500 Abrufe in 30 min aus Comcast, AT&T, Verizon u. a., gleicher TLS-Fingerabdruck und gleiches Muster wie AS402944. In den 14 h davor kam die Kennung 66-mal vor, aktuell ist Chrome 159. Pruefseite statt Sperre, damit echte Browser durchkommen. Zurueck: active:false, dann --apply.",
+      "pruefen_ab": "2027-01-21",
+      "active": true,
+      "conditionGroup": [
+        { "conditions": [{ "type": "user_agent", "op": "eq", "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36" }] }
+      ],
+      "action": { "mitigate": { "action": "challenge", "rateLimit": null, "actionDuration": null, "redirect": null } }
     }
   ]
 }

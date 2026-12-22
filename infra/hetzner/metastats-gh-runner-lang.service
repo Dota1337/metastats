@@ -13,6 +13,8 @@ ExecStop=/usr/bin/docker stop -t 60 ms-lang
 Restart=always
 RestartSec=30
 RestartPreventExitStatus=78
+# 143 = von systemctl stop beendet, kein Fehler.
+SuccessExitStatus=143
 TimeoutStopSec=90
 Environment=HOME=/tmp
 StandardOutput=journal

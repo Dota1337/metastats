@@ -33,6 +33,7 @@ import { applyAutofixUpdates, assertAutofixOk, augmentThings, autofixCovers, aut
 import { writeJsonIfChanged } from './lib/write-if-changed.mjs';
 import { isSourceDown } from './lib/source-down.mjs';
 import { cdragonHashToPath } from './lib/tft-image-paths.mjs';
+import { keepServableIcons } from './lib/tft-keep-icons.mjs';
 import { LISTING_URL, listingStamp, nextBundleStamp } from './lib/tft-data-freshness.mjs';
 import { activeItemsByEvidence, coversPrevious, fillAugmentIconsFromFamily, filterAugmentsByEvidence, markAugmentAliases, MECHANIC_ITEM_NAMES, MECHANIC_ITEMS_BY_SET, ttEvidence, ttTiers } from './lib/tft-tt-whitelist.mjs';
 import { TRAIT_TIERS_RIOT, markQuestTiers, questTraitIds, withSections } from './lib/tft-trait-tiers.mjs';
@@ -261,6 +262,11 @@ async function main() {
   let cdDown = null;
   try { cd = await fetchJSON(SOURCE_URL); } catch (e) { if (!isSourceDown(e)) throw e; cdDown = e; }
   if (cd) console.log('       items:', (cd.items || []).length, ' setData entries:', (cd.setData || []).length);
+  if (cd) {
+    // Pfade, die unsere Seite nicht ausliefern kann, sofort durch das bisherige Bild ersetzen.
+    const icons = keepServableIcons(cd.items, lastBundle, normalizeIconPath);
+    if (icons.kept || icons.emptied.length) console.log(`       bilder: ${icons.kept} nicht auslieferbare Pfade durch das bisherige Bild ersetzt, ${icons.emptied.length} ohne altes Bild`);
+  }
 
   let teamplanner = null;
   if (cd) {

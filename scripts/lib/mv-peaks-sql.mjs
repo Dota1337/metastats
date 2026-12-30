@@ -10,6 +10,12 @@
 // egal wie falsch die Schaetzung ist. Ergebnis gleich dem alten (Abnahme auf der
 // Box, Set 17/18/19, Fenster, Sperre, Warteliste).
 //
+// 30.12.2026: Auch die Vorauswahl `puuid in (select …)` ist weg. Sie war derselbe
+// quadratische Fall (Semi Join, Schaetzung 1 Zeile) und liess die Abendlaeufe ab
+// 18 Tsd. wartenden Spielern nach 15 min abbrechen. HAVING waehlt genau dieselben
+// Spieler. Gemessen auf der Box: Liste mit 20.007 Spielern 1,8 s, Fenster 2,7 s
+// statt 9,3 s, Pruefsummen gleich. Hier nie wieder Join oder Unterabfrage (Test).
+//
 // Alle Spalten einer Spitze kommen aus EINEM Aggregat (jsonb-Objekt), mit
 // eindeutiger Sortierung (… snapshot_date, region): getrennte array_agg je
 // Spalte koennten bei Gleichstand Werte aus verschiedenen Zeilen mischen. Kein
@@ -78,9 +84,6 @@ select s.puuid,
                     s.snapshot_date asc, s.region asc) filter (where ${rankIf}))[1], '{}'::jsonb) as doc
   from tft_player_marketvalue_snapshots s
  where s.set_number = $1 and s.rated${list}
-   and s.puuid in (select k.puuid from tft_player_marketvalue_snapshots k
-                    where k.set_number = $1 and k.sample_size >= $2 and k.rated
-                      and ($3::date is null or k.snapshot_date >= $3::date)${notClosed('k.region', closed)}${withList ? ' and k.puuid = any($4::text[])' : ''})
  group by s.puuid
 having count(*) filter (where ${peakIf}) > 0`;
 }

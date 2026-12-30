@@ -35,17 +35,27 @@ test('eindeutige Sortierung, kein row(...) is not null, Spitze aus einem Aggrega
   assert.match(sql, /having count\(\*\) filter \(where s\.sample_size >= \$2/);
 });
 
-test('Warteliste: $4 nur mit withList, in Kandidaten UND Zeilen', () => {
+test('Warteliste: $4 nur mit withList, genau einmal', () => {
   assert.doesNotMatch(peaksCalcSql(), /\$4/);
   const sql = peaksCalcSql({ withList: true });
-  assert.equal((sql.match(/= any\(\$4::text\[\]\)/g) || []).length, 2);
+  assert.equal((sql.match(/= any\(\$4::text\[\]\)/g) || []).length, 1);
+});
+
+test('ein Durchgang ohne Join und ohne Unterabfrage (sonst quadratisch am Set-Start)', () => {
+  for (const o of [{}, { withList: true }, { closed: ['euw1'] }, { withList: true, closed: ['euw1'] }]) {
+    const sql = peaksCalcSql(o);
+    assert.equal((sql.match(/\bselect\b/gi) || []).length, 1);
+    assert.equal((sql.match(/tft_player_marketvalue_snapshots/g) || []).length, 1);
+    assert.doesNotMatch(sql, /\bjoin\b/i);
+    assert.match(sql, /where s\.set_number = \$1 and s\.rated/); // nur bewertete Zeilen
+  }
 });
 
 test('Sperre: nur gueltige Kennungen, in Rechnung und Zusammenfuehren', () => {
   assert.equal(notClosed('r', []), '');
   assert.equal(notClosed('r', ["euw1'; drop table x; --", 'NA1', 'kr']), " and r <> all(array['kr']::text[])");
   const calc = peaksCalcSql({ closed: ['euw1', 'na1'] });
-  assert.equal((calc.match(/region <> all\(array\['euw1', 'na1'\]/g) || []).length, 4); // Kandidaten, peak, having, rpeak
+  assert.equal((calc.match(/region <> all\(array\['euw1', 'na1'\]/g) || []).length, 3); // peak, having, rpeak
   const up = peaksUpsertSql(fromJsonPackage(), ['euw1']);
   assert.match(up, new RegExp(`${PEAKS_TABLE}\\.region <> all\\(array\\['euw1'\\]::text\\[\\]\\)\\s*$`));
 });

@@ -44,12 +44,18 @@ test('jede Stoerung der Absprache → Fenster wie bisher', () => {
     'Fenster faellig': base({ windowMark: { at: iso(NOW - WINDOW_EVERY_MS), set: 18 } }),
     'Set gewechselt': base({ windowMark: { at: iso(NOW - H), set: 17 } }),
     'kaputte Datei': base({ pending: { files: ['f'], puuids: new Set(['a']), bad: 1 } }),
-    'zu gross': base({ pending: { files: ['f'], puuids: new Set(Array.from({ length: PENDING_MAX_PLAYERS + 1 }, (_, i) => `p${i}`)), bad: 0 } }),
+    'zu gross': base({ pending: { files: ['f'], puuids: new Set(Array.from({ length: PENDING_MAX_PLAYERS }, (_, i) => `p${i}`)), bad: 0 } }),
     'keine Liste gelesen': base({ pending: null }),
   };
   for (const [name, input] of Object.entries(cases)) {
     assert.equal(decidePeaksMode(input).mode, 'window', name);
   }
+});
+
+test('Grenze: 3.999 Spieler → Warteliste, 4.000 → Fenster', () => {
+  const n = (k) => decidePeaksMode(base({ pending: { files: ['f'], puuids: new Set(Array.from({ length: k }, (_, i) => `p${i}`)), bad: 0 } })).mode;
+  assert.equal(n(3_999), 'pending');
+  assert.equal(n(4_000), 'window');
 });
 
 test('Dateien: Warteliste, Herzschlag, Fenster-Marke — Runde und kaputte Liste', () => {

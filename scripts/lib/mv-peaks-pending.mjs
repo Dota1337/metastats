@@ -15,8 +15,8 @@
 //   den Herzschlag sync-heartbeat.json.
 // - Peaks liest beim Start alle Wartelisten und loescht nach dem Durchgang
 //   genau diese Dateien — eine waehrenddessen neu geschriebene bleibt liegen.
-// - Fenster-Lauf (alter Weg, alle Spieler der 7 Tage) einmal am Tag und immer,
-//   wenn an der Absprache etwas nicht stimmt (decidePeaksMode).
+// - Fenster-Lauf (alter Weg, alle Spieler der 7 Tage) mindestens einmal am Tag,
+//   ab PENDING_MAX_PLAYERS wartenden Spielern und immer, wenn an der Absprache etwas nicht stimmt (decidePeaksMode).
 
 import { join } from 'node:path';
 import { listFiles, readJsonOrNull, writeJsonAtomic } from './state-dir.mjs';
@@ -29,9 +29,9 @@ export const WINDOW_FILE = 'peaks-window.json';
 export const HEARTBEAT_MAX_AGE_MS = 12 * 3_600_000;
 // Fenster-Lauf taeglich (Peaks alle 6 h, 5 min Zufallsversatz → 22 h).
 export const WINDOW_EVERY_MS = 22 * 3_600_000;
-// Darueber ist die Liste als Abfrage-Parameter zu gross, und der Fenster-Lauf
-// ist ohnehin genauso teuer (erster Sync ohne Zustand schickt alle Spieler).
-export const PENDING_MAX_PLAYERS = 60_000;
+// Ab so vielen wartenden Spielern gleich der Fenster-Lauf (User-Vorgabe
+// 30.12.2026). Er rechnet eine Obermenge der Liste, es geht nichts verloren.
+export const PENDING_MAX_PLAYERS = 4_000;
 
 export function writePending(dir, puuids, { now = Date.now(), pid = process.pid, onError } = {}) {
   const list = [...new Set(puuids)].filter((p) => typeof p === 'string' && p);
@@ -80,7 +80,7 @@ export function decidePeaksMode({ enabled = true, stateDir, heartbeat, windowMar
   if (!windowMark || windowMark.set !== set) return { mode: 'window', reason: 'erster Fenster-Lauf in diesem Set' };
   if (ageMs(windowMark.at, now) >= WINDOW_EVERY_MS) return { mode: 'window', reason: 'taeglicher Fenster-Lauf' };
   if (!pending || pending.bad > 0) return { mode: 'window', reason: 'Warteliste unlesbar' };
-  if (pending.puuids.size > PENDING_MAX_PLAYERS) return { mode: 'window', reason: `Warteliste zu gross (${pending.puuids.size})` };
+  if (pending.puuids.size >= PENDING_MAX_PLAYERS) return { mode: 'window', reason: `Warteliste zu gross (${pending.puuids.size})` };
   if (pending.puuids.size === 0) return { mode: 'skip', reason: 'keine neuen Zeilen seit dem letzten Lauf' };
   return { mode: 'pending', reason: `${pending.puuids.size} Spieler aus ${pending.files.length} Warteliste(n)` };
 }

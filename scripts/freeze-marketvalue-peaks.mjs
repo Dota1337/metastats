@@ -56,8 +56,8 @@
  * regulaeren Laufs stehen. 14 Tage sind die Nachlaufzeit, in der der volle
  * Lauf das jede Nacht nachholt, auch wenn der Set-Bump-Tag selbst ausfaellt.
  *
- * Seit 23.11.2026 rechnet --auto das laufende Set nur noch einmal am Tag ueber
- * das ganze 7-Tage-Fenster, sonst nur fuer die Spieler, deren Snapshot-Zeilen
+ * Seit 23.11.2026 rechnet --auto das laufende Set mindestens einmal am Tag und
+ * ab 4.000 wartenden Spielern ueber das ganze 7-Tage-Fenster, sonst nur fuer die Spieler, deren Snapshot-Zeilen
  * der Marktwert-Sync seitdem neu oder geaendert nach Supabase geschickt hat
  * (Warteliste im gemeinsamen Zustandsordner, scripts/lib/mv-peaks-pending.mjs).
  * Fuer diese Spieler ist die Rechnung dieselbe (cand = altes cand ∩ Liste),
@@ -78,6 +78,8 @@
  * Faellt die Box-Datenbank aus, scheitert der Lauf — kein stiller Rueckfall
  * auf den Weg, der gerade die Zeitgrenze riss; Wartelisten bleiben liegen.
  * Zwei Laeufe zugleich (Timer + Handlauf) verhindert eine Sperre auf der Box.
+ * Scheitert ein --auto-Lauf (Netz, Datenbank kurz weg), folgen bis zu zwei neue
+ * Versuche im selben Lauf (scripts/lib/mv-peaks-retry.mjs, seit 30.12.2026).
  */
 
 import { readFileSync, existsSync } from 'node:fs';
@@ -90,6 +92,7 @@ import { ownStateDir, removeFiles } from './lib/state-dir.mjs';
 import {
   MV_SYNC_STATE_NAME, decidePeaksMode, readHeartbeat, readPending, readWindowMark, writeWindowMark,
 } from './lib/mv-peaks-pending.mjs';
+import { PEAKS_RETRY_WAITS_MS, runWithRetries } from './lib/mv-peaks-retry.mjs';
 import { BOX_ENV_FILE, fillProcessEnv } from './lib/env-file.mjs';
 
 const args = process.argv.slice(2);
@@ -326,6 +329,7 @@ async function runCurrentSetAuto() {
 
 async function closeAll() {
   await Promise.allSettled([sdb?.end(), box?.end()]);
+  sdb = null; box = null;
 }
 
 async function main() {
@@ -353,7 +357,13 @@ async function main() {
   await closeAll();
 }
 
-main().catch(async (err) => {
+// Wiederholt nur der Timer-Lauf: jeder Versuch verbindet neu, liest die Warteliste
+// neu und schreibt nur nach oben. --full/Set-Abschluss melden Fehler sofort weiter.
+runWithRetries(main, {
+  waitsMs: AUTO && !DRY_RUN ? PEAKS_RETRY_WAITS_MS : [],
+  cleanup: closeAll,
+  onRetry: (err, n, ms) => console.warn(`[peaks] Versuch ${n} gescheitert (${err.message}) — neuer Versuch in ${Math.round(ms / 1000)} s`),
+}).catch(async (err) => {
   console.error('FAIL:', err.message);
   await closeAll();
   process.exit(1);

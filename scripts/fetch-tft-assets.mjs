@@ -26,7 +26,8 @@ import { applyAugmentIconOverrides, fetchMissingAugmentIcons, needsOwnIcon } fro
 import { fixItemName } from './lib/tft-item-name-fixes.mjs';
 import { applyLocalizedNames } from './lib/tft-localized-names.mjs';
 import { SENTENCE_CORRECTIONS, TEXT_CORRECTIONS, applyValueTable, binHash, correctFromNotes, correctLangSentences, correctLangTexts, livePatchOf, loadSetNotes, notesFingerprint, patchesUpTo, pbeFromCorrections, textCorrectionNote } from './lib/tft-value-corrections.mjs';
-import { AUGMENTS_RIOT, applyRiotAugments, augmentStatusFromNotes, carryRiotTexts, loadRiotAugments, riotAugmentPool, riotSetGate, setTagged } from './lib/tft-riot-augments.mjs';
+import { AUGMENTS_RIOT, applyRiotAugments, augmentStatusFromNotes, carryRiotTexts, loadRiotAugments, riotAugmentPool, riotSetGate, setTagged, syncAugmentItems } from './lib/tft-riot-augments.mjs';
+import { dropOpenPlaceholders } from './lib/tft-open-placeholders.mjs';
 import { nameKey } from './lib/tft-riot-notes.mjs';
 import { fetchNotes } from './detect-tft-bpatches.mjs';
 import { applyAutofixUpdates, assertAutofixOk, augmentThings, autofixCovers, autofixFromNotes, notesCatalog, printAutofix, printCovered, traitThings, withPublishDates } from './lib/tft-notes-autofix.mjs';
@@ -1004,6 +1005,13 @@ async function main() {
   }
   console.log(`       Patch ${livePatch}: ${textFixed} Augment- und Synergie-Zahlen nach Riots Notes`);
   printCovered(textCovered);
+  // Stille Luecken sichtbar machen (30.12.2026: „Gain random Emblems and gold“).
+  const shownIds = new Set([...activeItems, ...activeAugments]);
+  const lostValues = itemSource.filter(it => shownIds.has(it.apiName))
+    .map(it => [it.apiName, unresolvedVars(it.desc, it.effects)]).filter(([, names]) => names.length);
+  if (lostValues.length) console.warn(`       WARN Texte: ${lostValues.length} aktive Eintraege mit Platzhalter ohne Zahl: ${lostValues.slice(0, 12).map(([id, names]) => `${id} (${names.join(', ')})`).join(', ')}`);
+  // CommunityDragon fuehrt Augments auch als Items: dieselbe Kennung, derselbe Text.
+  console.log(`       riot-augments: ${syncAugmentItems(items, augments, activeItems)} Item-Kopien an den Augment-Text angeglichen`);
 
   // Eigene Bilder fuer Augments, die bei CDragon nur den Platzhalter haben
   // (scripts/lib/tft-augment-icons.mjs). Geladen wird nur mit --augment-icons
@@ -1208,26 +1216,39 @@ function fmtNum(v) {
   const rounded = Math.round(v * 100) / 100;
   return rounded % 1 === 0 ? String(rounded) : String(rounded);
 }
-export function resolveDescPlaceholders(desc, vars) {
-  if (!desc) return desc;
+function valueLookup(vars) {
   const lookup = {};
   if (vars && typeof vars === 'object') {
     for (const [k, v] of Object.entries(vars)) lookup[k.toLowerCase()] = v;
   }
-  const valueOf = (key) => {
+  return (key) => {
     const direct = lookup[key.toLowerCase()];
     return direct !== undefined ? direct : lookup[binHash(key)];
   };
+}
+/** Namen der Platzhalter, zu denen die Quelle keine Zahl liefert (der Satz verliert sie). */
+export function unresolvedVars(desc, vars) {
+  const valueOf = valueLookup(vars);
+  const names = [...String(desc || '').matchAll(/@([\w.:\-+]+)(?:\*[\d.]+)?@/g)].map(m => m[1]);
+  return [...new Set(names)].filter(n => !Number.isFinite(Number(valueOf(n) ?? NaN)));
+}
+export function resolveDescPlaceholders(desc, vars) {
+  if (!desc) return desc;
+  const valueOf = valueLookup(vars);
   let out = desc;
-  out = out.replace(/@([A-Za-z0-9_]+)\*100@/g, (_, key) => {
+  // `+` gehoert zum Namen: die Plus-Stufen lesen eigene Werte (`@NumGold+@`).
+  // Nicht auf ganze Zahlen runden: 0.015 sind 1,5 %, nicht 2 %.
+  out = out.replace(/@([A-Za-z0-9_+]+)\*100@/g, (_, key) => {
     const v = valueOf(key);
-    return typeof v === 'number' ? String(Math.round(v * 100)) : '';
+    return typeof v === 'number' ? fmtNum(v * 100) : '';
   });
-  out = out.replace(/@([A-Za-z0-9_]+)@/g, (_, key) => {
+  out = out.replace(/@([A-Za-z0-9_+]+)@/g, (_, key) => {
     const v = valueOf(key);
     return v === undefined ? '' : fmtNum(typeof v === 'number' ? v : Number(v));
   });
   out = out.replace(/@[\w.:\-+*]+@/g, '');
+  // Vor der Leerzeichen-Regel unten, sonst wird `{A.B}` zu `{A. B}` und kein Filter kennt es mehr.
+  out = dropOpenPlaceholders(out);
   out = out.replace(/\s+/g, ' ')
            .replace(/\s+([,.;:])/g, '$1')
            .replace(/\(\s*\)/g, '')

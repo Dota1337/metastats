@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   applyRiotAugments, augmentStatusFromNotes, carryRiotTexts, cleanRiotText, compareNoteOrder, compareVersions,
-  loadRiotAugments, riotAugmentPool, riotSetGate, setTagged,
+  loadRiotAugments, riotAugmentPool, riotSetGate, setTagged, syncAugmentItems,
 } from './tft-riot-augments.mjs';
 import { parseRiotChanges, parseRiotStatus } from './tft-riot-notes.mjs';
 import { notesFromHtml } from '../detect-tft-bpatches.mjs';
@@ -187,4 +187,16 @@ test('Liste: neu nur aus unserem Pool, Kopien gehen mit ab, zu viele Neue auf ei
   const r2 = riotAugmentPool(['A'], { A: augments.A, ...many }, { add: Object.keys(many) });
   assert.deepEqual(r2.active, ['A']);
   assert.equal(r2.skipped.length, 10);
+});
+
+test('Item-Kopie bekommt den Riot-Text, echte Items und leere Texte bleiben', () => {
+  const it = (desc) => ({ name: 'Alt', desc, tags: ['{ce1fd21c}'] });
+  const items = { A: it('kaputt'), B: it('b'), C: it('c'), D: it('d'), E: it('gleich') };
+  const augments = {
+    A: { name: 'Neu', desc: 'sauber', riotText: true }, B: { desc: 'ohne Riot' }, C: { desc: '', riotText: true },
+    D: { desc: 'aktives Item', riotText: true }, E: { desc: 'gleich', riotText: true }, F: { desc: 'ohne Kopie', riotText: true },
+  };
+  assert.equal(syncAugmentItems(items, augments, ['D']), 1);
+  assert.deepEqual(items.A, { name: 'Alt', desc: 'sauber', tags: ['{ce1fd21c}'] });
+  assert.deepEqual([items.B.desc, items.C.desc, items.D.desc, items.F], ['b', 'c', 'd', undefined]);
 });

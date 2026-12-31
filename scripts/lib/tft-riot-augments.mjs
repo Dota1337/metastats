@@ -170,6 +170,23 @@ export function carryRiotTexts(augments, previous) {
   return carried;
 }
 
+/**
+ * CommunityDragon fuehrt Augments auch unter `items`. Diese Kopie bekommt Riots Text des
+ * Augments: nur gleiche Kennung mit `riotText`, nie ein aktives Item, nur `desc` (Name,
+ * Bild und Tags lesen andere Stellen). Rueckgabe: Zahl der geaenderten Kopien.
+ */
+export function syncAugmentItems(items, augments, activeItems = []) {
+  const active = new Set(activeItems);
+  let synced = 0;
+  for (const [id, a] of Object.entries(augments || {})) {
+    const it = items?.[id];
+    if (!it || !a?.riotText || !a.desc || active.has(id) || it.desc === a.desc) continue;
+    it.desc = a.desc;
+    synced++;
+  }
+  return synced;
+}
+
 // Reihenfolge von Notes-Zeilen: Patch, dann Hauptteil vor Mid-Patch, Mid-Patch nach Datum.
 const patchNum = p => String(p ?? '').split('.').map(Number);
 export function compareNoteOrder(a, b) {

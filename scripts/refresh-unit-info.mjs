@@ -43,6 +43,7 @@ import { TEXT_CORRECTIONS, correctLangTexts, correctStat, livePatchOf, loadSetCh
 import { overlayNumbers, releasePatch, unitSeries } from './lib/tft-unit-numbers.mjs';
 import { applyAutofixUpdates, assertAutofixOk, autofixCovers, autofixFromNotes, notesCatalog, printAutofix, printCovered, unitThings, withPublishDates } from './lib/tft-notes-autofix.mjs';
 import { writeJsonIfChanged } from './lib/write-if-changed.mjs';
+import { dropOpenPlaceholders } from './lib/tft-open-placeholders.mjs';
 import { readAssigned } from './lib/tft-metatft-source.mjs';
 
 const LANGS = ['en', 'de', 'ko', 'zh', 'es', 'fr'];
@@ -212,7 +213,8 @@ async function main() {
     for (const lang of LANGS) {
       const d = byLang[lang]?.[`${id}_desc`];
       if (typeof d !== 'string' || !d.trim()) continue;
-      desc[lang] = d;
+      // Die Faehigkeits-Anzeige (parseAbilityDesc) filtert offene Verweise nicht.
+      desc[lang] = dropOpenPlaceholders(d);
       const n = byLang[lang][`${id}_ability`];
       if (typeof n === 'string' && n.trim()) name[lang] = n.trim();
       counts[lang]++;

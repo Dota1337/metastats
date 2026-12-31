@@ -36,6 +36,8 @@ function staleTftStatsFiles(): string[] {
 
 const nextConfig: NextConfig = {
   devIndicators: false,
+  // Ab 16.5 schreibt `next dev` sonst einen zweiten Block mit Upgrade-Anweisungen in AGENTS.md.
+  experimental: { agentUpgrade: false },
   // Titel + canonical fuer Googlebot im <head> statt nachgestreamt im <body>
   // (app/lib/seo/html-limited-bots.ts). Besucher bleiben beim Nachstreamen.
   htmlLimitedBots: HTML_LIMITED_BOTS,

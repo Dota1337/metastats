@@ -47,6 +47,7 @@ test('wirksame Datenschutz-Einstellung ist genau die beschlossene', () => {
     databaseQueryData: false,
     queues: false,
     stackFrameVariables: false,
+    hostName: true,
     frameContextLines: 7,
   });
 });

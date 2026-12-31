@@ -78,6 +78,8 @@ export const sentryBaseOptions = {
     databaseQueryData: false,
     queues: false,
     stackFrameVariables: false,
+    // Servername des Rechners wie bisher mitschicken (Feld neu seit Sentry 11.30).
+    hostName: true,
     // Quelltext-Zeilen um die Fehlerstelle (Server-Code, kein Personenbezug);
     // Sentry 10 schickte 7.
     frameContextLines: 7,

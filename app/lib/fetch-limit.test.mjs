@@ -66,13 +66,15 @@ function expiredClient(url, fetchImpl) {
   return { client, removed };
 }
 
-test('Anmeldedienst mit 500: die Sitzung bleibt, gewartet wird begrenzt', async () => {
-  const fail = (_q, res) => { res.writeHead(500, { 'content-type': 'application/json' }); res.end('{"msg":"x"}'); };
+// 540 statt 500: seit auth-js 2.121 zaehlt 500 dort selbst als Netzfehler, 540/544/599 nicht (gemessen 31.12.2026).
+// Eine Schleife ueber beide haelt fest, dass der Schutz fuer alle 5xx gilt.
+for (const status of [500, 540]) test(`Anmeldedienst mit ${status}: die Sitzung bleibt, gewartet wird begrenzt`, async () => {
+  const fail = (_q, res) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end('{"msg":"x"}'); };
   await withServer(fail, async (url, hits) => {
     // Gegenprobe: ohne authFetch loescht auth-js das Cookie.
     const plain = expiredClient(url);
     await settleWithin(plain.client.auth.getUser(), 1500);
-    assert.deepEqual(plain.removed, ['sb-test']);
+    assert.deepEqual(plain.removed, status === 540 ? ['sb-test'] : []);
 
     const before = hits.length;
     const kept = expiredClient(url, authFetch(300));

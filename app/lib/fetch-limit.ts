@@ -34,7 +34,7 @@ export const supabaseClientFetch: typeof fetch = (input, init) =>
 
 /**
  * Fuer Sitzungs-Clients. auth-js loescht die Sitzung, wenn das Auffrischen mit
- * einem Fehler endet, den es nicht als Netzfehler kennt (500, 540, 544 …) — der
+ * einem Fehler endet, den es nicht als Netzfehler kennt (540, 544 …; 500 bis auth-js 2.106) — der
  * Besucher waere nach einem Ausfall ausgeloggt. Als geworfener Fehler zaehlt die
  * Antwort als Netzfehler, die Sitzung bleibt.
  */

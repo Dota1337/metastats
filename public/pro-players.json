@@ -1,7 +1,7 @@
 {
-  "updatedAt": "2026-12-31T01:20:25.494Z",
-  "totalPlayers": 1210,
-  "withAccounts": 1139,
+  "updatedAt": "2027-01-01T14:45:28.965Z",
+  "totalPlayers": 1207,
+  "withAccounts": 1136,
   "players": [
     {
       "proName": "JungleJuice",
@@ -6486,13 +6486,6 @@
       ]
     },
     {
-      "proName": "Dawn (Kim Jin-young)",
-      "team": "Hanwha Life Esports Academy",
-      "role": "Coach",
-      "country": "South Korea",
-      "accounts": []
-    },
-    {
       "proName": "SoaR",
       "team": "Hanwha Life Esports Academy",
       "role": "Coach",
@@ -6500,6 +6493,13 @@
       "accounts": [
         "SoaR"
       ]
+    },
+    {
+      "proName": "Dawn (Kim Jin-young)",
+      "team": "Hanwha Life Esports Academy",
+      "role": "Coach",
+      "country": "South Korea",
+      "accounts": []
     },
     {
       "proName": "Flint (Yoo Beom-gun)",
@@ -7270,15 +7270,6 @@
       ]
     },
     {
-      "proName": "Mercenario",
-      "team": "Invictus Team",
-      "role": "ADC",
-      "country": "Brazil",
-      "accounts": [
-        "Mercenario"
-      ]
-    },
-    {
       "proName": "Jadsz",
       "team": "Invokers",
       "role": "Manager",
@@ -7642,21 +7633,21 @@
       ]
     },
     {
-      "proName": "Khutso",
-      "team": "Juventus Gaming White",
-      "role": "ADC",
-      "country": "Brazil",
-      "accounts": [
-        "Khutso"
-      ]
-    },
-    {
       "proName": "NiuKo",
       "team": "Juventus Gaming White",
       "role": "ADC",
       "country": "Brazil",
       "accounts": [
         "NiuKo"
+      ]
+    },
+    {
+      "proName": "Khutso",
+      "team": "Juventus Gaming White",
+      "role": "ADC",
+      "country": "Brazil",
+      "accounts": [
+        "Khutso"
       ]
     },
     {
@@ -8756,21 +8747,22 @@
       ]
     },
     {
-      "proName": "Today",
-      "team": "LGD Gaming Young Team",
-      "role": "Support",
-      "country": "China",
+      "proName": "Humphreys",
+      "team": "Lane Zero Typhoon",
+      "role": "ADC",
+      "country": "United States",
       "accounts": [
-        "Today"
+        "Humphreys"
       ]
     },
     {
-      "proName": "Juliostito",
-      "team": "Liga Ace",
-      "role": "Analyst",
-      "country": "Chile",
+      "proName": "Alive (Daniel Binder)",
+      "team": "Lane Zero Typhoon",
+      "role": "Coach",
+      "country": "United States",
       "accounts": [
-        "Juliostito"
+        "Alive",
+        "Laftel"
       ]
     },
     {
@@ -9099,31 +9091,12 @@
       ]
     },
     {
-      "proName": "Neki",
-      "team": "LØS",
+      "proName": "TTobias",
+      "team": "LODIS (Polish Team)",
       "role": "Coach",
-      "country": "Brazil",
+      "country": "Poland",
       "accounts": [
-        "Neki"
-      ]
-    },
-    {
-      "proName": "Enatron",
-      "team": "LØS",
-      "role": "Coach",
-      "country": "Greece",
-      "accounts": [
-        "Enatron"
-      ]
-    },
-    {
-      "proName": "Brandão",
-      "team": "LØS",
-      "role": "Coach",
-      "country": "Brazil",
-      "accounts": [
-        "Brandão",
-        "Self:Brandão"
+        "TTobias"
       ]
     },
     {
@@ -9740,6 +9713,44 @@
       ]
     },
     {
+      "proName": "Moriphite",
+      "team": "ManpQ",
+      "role": "Coach",
+      "country": "Japan",
+      "accounts": [
+        "Moriphite"
+      ]
+    },
+    {
+      "proName": "HRK",
+      "team": "ManpQ",
+      "role": "Jungle",
+      "country": "Japan",
+      "accounts": [
+        "Curep",
+        "Ganq",
+        "HRK"
+      ]
+    },
+    {
+      "proName": "Daemi",
+      "team": "ManpQ",
+      "role": "Mid",
+      "country": "South Korea",
+      "accounts": [
+        "Daemi"
+      ]
+    },
+    {
+      "proName": "R0se",
+      "team": "ManpQ",
+      "role": "Support",
+      "country": "South Korea",
+      "accounts": [
+        "R0se"
+      ]
+    },
+    {
       "proName": "Colorado",
       "team": "Marere Academy",
       "role": "ADC",
@@ -9955,21 +9966,21 @@
       ]
     },
     {
-      "proName": "Crydi",
-      "team": "mCon esports",
-      "role": "Coach",
-      "country": "France",
-      "accounts": [
-        "Crydi"
-      ]
-    },
-    {
       "proName": "Octopus",
       "team": "mCon esports",
       "role": "Coach",
       "country": "Egypt",
       "accounts": [
         "Octopus"
+      ]
+    },
+    {
+      "proName": "Crydi",
+      "team": "mCon esports",
+      "role": "Coach",
+      "country": "France",
+      "accounts": [
+        "Crydi"
       ]
     },
     {
@@ -10637,17 +10648,6 @@
       ]
     },
     {
-      "proName": "Suga",
-      "team": "MVK Esports",
-      "role": "Coach",
-      "country": "Vietnam",
-      "accounts": [
-        "AuC",
-        "Higo",
-        "Suga"
-      ]
-    },
-    {
       "proName": "SofM",
       "team": "MVK Esports",
       "role": "Coach",
@@ -10661,12 +10661,14 @@
       ]
     },
     {
-      "proName": "SanSan",
+      "proName": "Suga",
       "team": "MVK Esports",
-      "role": "Jungle",
+      "role": "Coach",
       "country": "Vietnam",
       "accounts": [
-        "SanSan"
+        "AuC",
+        "Higo",
+        "Suga"
       ]
     },
     {
@@ -10676,6 +10678,15 @@
       "country": "Vietnam",
       "accounts": [
         "Gury"
+      ]
+    },
+    {
+      "proName": "SanSan",
+      "team": "MVK Esports",
+      "role": "Jungle",
+      "country": "Vietnam",
+      "accounts": [
+        "SanSan"
       ]
     },
     {
@@ -11220,44 +11231,6 @@
       "country": "Romania",
       "accounts": [
         "CoolSystem"
-      ]
-    },
-    {
-      "proName": "Marfz",
-      "team": "Nexus Academy",
-      "role": "Owner",
-      "country": "Brazil",
-      "accounts": [
-        "Marf",
-        "Marfz"
-      ]
-    },
-    {
-      "proName": "Tima",
-      "team": "Night Cap",
-      "role": "Jungle",
-      "country": "Japan",
-      "accounts": [
-        "Tima"
-      ]
-    },
-    {
-      "proName": "Strode",
-      "team": "Nightbirds",
-      "role": "ADC",
-      "country": "Czech Republic",
-      "accounts": [
-        "Strode"
-      ]
-    },
-    {
-      "proName": "Phantomles",
-      "team": "Nightbirds",
-      "role": "Coach",
-      "country": "Sweden",
-      "accounts": [
-        "Phantomles",
-        "Phantomless"
       ]
     }
   ]

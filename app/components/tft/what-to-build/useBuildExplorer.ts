@@ -16,7 +16,7 @@ export const queryKey = (q: ExplorerQuery) => serializeExplorerQuery(q, { forApi
 const RETRY_DEFAULT_MS = 5_000;
 const RETRY_MAX_MS = 15_000;
 
-async function fetchWithRetry(q: ExplorerQuery): Promise<ExplorerResponse> {
+export async function fetchWithRetry(q: ExplorerQuery): Promise<ExplorerResponse> {
   try {
     return await fetchExplorer(q);
   } catch (err) {

@@ -61,15 +61,20 @@ const tierOf = (v: number): BuildTier => (v >= TIER_S ? 'S' : v >= 0.25 ? 'A' : 
 
 // Stufen vergeben: unter den Zeilen mit genug Spielen, gestreckt, bis
 // mindestens MIN_S Zeilen S sind (MetaTFT Rt).
-function assignTiers<T extends ScoreRow>(list: Scored<T>[]): void {
-  const ok = list.filter(s => s.row.games >= MIN_TIER_GAMES && s.pc != null);
-  const vals = ok.map(s => s.score).sort((a, b) => b - a);
+const rated = <T extends ScoreRow>(list: readonly Scored<T>[]) => list.filter(s => s.row.games >= MIN_TIER_GAMES && s.pc != null);
+
+function stretchOf<T extends ScoreRow>(list: readonly Scored<T>[]): number {
+  const vals = rated(list).map(s => s.score).sort((a, b) => b - a);
   let f = 1;
   if (vals.length && vals.filter(v => v >= TIER_S).length < MIN_S) {
     const n = vals[Math.min(MIN_S, vals.length) - 1];
     if (n > 0 && vals[0] > 0) f = TIER_S / n;
   }
-  for (const s of ok) s.tier = tierOf(s.score * f);
+  return f;
+}
+
+function assignTiers<T extends ScoreRow>(list: Scored<T>[], f = stretchOf(list)): void {
+  for (const s of rated(list)) s.tier = tierOf(s.score * f);
 }
 
 const raw = (pc: number | null, damp: number, games: number, maxGames: number) =>
@@ -100,8 +105,24 @@ export function scoreItems<T extends ScoreRow>(rows: readonly T[], ref: ScoreRef
  * Kleine Builds zaehlen weniger ((Itemzahl/3)²), Diebeshandschuhe ÷ 30.
  */
 export function scoreBuilds<T extends ScoreRow>(rows: readonly T[], ref: ScoreRef, maxItemGames: number): Scored<T>[] {
+  const out = scoreBuildRows(rows, ref, maxItemGames);
+  assignTiers(out);
+  return out.sort((a, b) => b.score - a.score);
+}
+
+/**
+ * Weitere Builds im Massstab einer schon bewerteten Liste (Item-Suche): dieselbe
+ * Streckung wie dort. Allein bewertet bekaeme eine kurze Trefferliste zu gute Stufen.
+ */
+export function scoreBuildsLike<T extends ScoreRow>(rows: readonly T[], base: readonly Scored<T>[], ref: ScoreRef, maxItemGames: number): Scored<T>[] {
+  const out = scoreBuildRows(rows, ref, maxItemGames);
+  assignTiers(out, stretchOf(base));
+  return out.sort((a, b) => b.score - a.score);
+}
+
+function scoreBuildRows<T extends ScoreRow>(rows: readonly T[], ref: ScoreRef, maxItemGames: number): Scored<T>[] {
   const c = ref.games;
-  const out = rows.map(row => {
+  return rows.map(row => {
     const share = c > 0 ? row.games / c : 0;
     const pc = placeChange(row, ref);
     const items = row.key.split('|');
@@ -110,8 +131,6 @@ export function scoreBuilds<T extends ScoreRow>(rows: readonly T[], ref: ScoreRe
     if (isThiefsGlovesBuild(row.key)) damp /= 30;
     return { row, pc, share, score: raw(pc, damp, row.games, maxItemGames), tier: null as BuildTier | null };
   });
-  assignTiers(out);
-  return out.sort((a, b) => b.score - a.score);
 }
 
 export const isThiefsGlovesBuild = (key: string) => /ThiefsGloves/i.test(key);

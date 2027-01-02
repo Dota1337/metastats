@@ -16,7 +16,10 @@ import {
   unitBuildSortFor, unitBuildSorter, unitBuildsDerive, unitStarOptions,
   type UnitBuildSort, type UnitBuildsTab,
 } from '../../../lib/tft-unit-builds-view';
-import { unitFilterOf, type UnitExplorerFilters, type UnitExplorerState } from './useUnitExplorer';
+import { buildHasAll, itemOptions, matchItems, unitExtraBuilds } from '../../../lib/tft-unit-item-search';
+import UnitItemSearch from './UnitItemSearch';
+import { useUnitBuildSearch } from './useUnitBuildSearch';
+import { unitExplorerQueries, unitFilterOf, type UnitExplorerFilters, type UnitExplorerState } from './useUnitExplorer';
 import type { ExplorerError } from '../../../lib/useTftExplorer';
 
 type View = UnitBuildsTab;
@@ -47,7 +50,9 @@ export default function UnitBuilds({
   const { t, lang, withLang } = useI18n();
   const [chosenView, setView] = useState<View>('builds');
   const [kind, setKind] = useState<Kind>('all');
-  const [withItem, setWithItem] = useState<string | null>(null);
+  const [searchText, setSearchText] = useState('');
+  // Festgehaltene Items: der Build enthaelt alle (nur Reiter Builds).
+  const [picks, setPicks] = useState<string[]>([]);
   const [chosenSort, setSort] = useState<SortKey>('score');
   // Ohne Explorer gibt es weder Stufe noch Place Change noch Siegrate: nach Spielen.
   const sort: SortKey = unitBuildSortFor(!!basic, chosenSort);
@@ -65,17 +70,45 @@ export default function UnitBuilds({
   );
   const view: View = views.includes(chosenView) ? chosenView : 'items';
 
+  const latest = data.latestPatch;
+  const { star, itemCount } = filters;
+  const patch = filters.patch && filters.patch !== latest ? filters.patch : null;
+  const buildsQuery = useMemo(
+    () => unitExplorerQueries(unitId, region, bucket, patch, { star, itemCount }).builds,
+    [unitId, region, bucket, patch, star, itemCount],
+  );
+  // Seltene Items stehen nicht in den geladenen Builds: gezielt nachladen, erst
+  // wenn die Grundansicht zu den aktuellen Filtern fertig ist.
+  const more = useUnitBuildSearch({
+    unitId, query: buildsQuery, builds, picks,
+    enabled: !basic && view === 'builds' && !data.loading && !data.error && (itemCount == null || picks.length <= itemCount),
+  });
+  const allBuilds = useMemo(
+    () => [...scoredBuilds, ...(basic ? [] : unitExtraBuilds({ items, builds, itemCount }, scoredBuilds, more.extra, picks))],
+    [scoredBuilds, basic, items, builds, itemCount, more.extra, picks],
+  );
+
+  const labelOf = (id: string) => tftLabel(assets?.items[id], lang) ?? id;
+  const options = useMemo(
+    () => itemOptions(scoredItems, scoredBuilds, id => tftLabel(assets?.items[id], lang), id => assets?.items[id]?.name),
+    [scoredItems, scoredBuilds, assets, lang],
+  );
+  const matches = useMemo(() => matchItems(options, searchText), [options, searchText]);
+  const hit = useMemo(() => (matches ? new Set(matches.map(o => o.id)) : null), [matches]);
+
   const sorter = unitBuildSorter(sort);
   const tableRows = (view === 'builds'
-    ? scoredBuilds.filter(s => !withItem || s.row.key.split('|').includes(withItem))
-    : scoredItems.filter(s => kind === 'all' || kindOf(s.row.key) === kind)
+    ? allBuilds.filter(s => buildHasAll(s.row.key, picks) && (!hit || s.row.key.split('|').some(id => hit.has(id))))
+    : scoredItems.filter(s => (kind === 'all' || kindOf(s.row.key) === kind) && (!hit || hit.has(s.row.key)))
   ).slice().sort(sorter);
+  // Text trifft ein Item, aber keinen geladenen Build: das Item zum Festhalten anbieten.
+  const offer = view === 'builds' && !tableRows.length && !picks.length && matches ? matches.slice(0, 8) : [];
+  const searched = [...(view === 'builds' ? picks.map(labelOf) : []), searchText.trim()].filter(Boolean).join(' + ');
   const ref = basic ?? (view === 'builds' ? builds : items);
 
   const patchOptions = basic ? [] : (data.stars?.meta.patches ?? []).map(p => p.patch);
   // 4★ nur, wenn es die Stufe fuer diese Unit in den Daten gibt (Review 19.10.).
   const starOptions = unitStarOptions(data.stars, unitId);
-  const latest = data.latestPatch;
   const explorerHref = (tab: View, its?: string[]) => withLang(buildExplorerUrl({
     units: [unitFilterOf(unitId, filters, its)],
     focus: its?.length ? undefined : unitId,
@@ -83,7 +116,8 @@ export default function UnitBuilds({
     bucket, region,
     patch: filters.patch && filters.patch !== latest ? filters.patch : undefined,
   }));
-  const pickItem = (id: string) => { setWithItem(id); setView('builds'); setShown(PAGE); };
+  const choosePicks = (next: string[]) => { setPicks(next); setSearchText(''); setShown(PAGE); };
+  const pickItem = (id: string) => { choosePicks([id]); setView('builds'); };
   const stale = !basic && data.loading && !!items;
 
   return (
@@ -137,6 +171,17 @@ export default function UnitBuilds({
 
         {/* Filterzeile */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 border-b border-border-subtle text-[12px]">
+          <UnitItemSearch
+            text={searchText}
+            // Die gewaehlte Item-Art wuerde Treffer verstecken.
+            onText={v => { setSearchText(v); setShown(PAGE); if (v) setKind('all'); }}
+            picks={picks}
+            onPicks={choosePicks}
+            matches={matches}
+            labelOf={labelOf}
+            picking={view === 'builds'}
+            assets={assets}
+          />
           {patchOptions.length > 0 && (
             <label className="inline-flex items-center gap-1.5 text-fg-muted">
               {t('tft.unit.patch')}
@@ -175,18 +220,6 @@ export default function UnitBuilds({
               render={k => t(`tft.item.bucket.${k}` as TranslationKey)}
               onChange={k => { setKind(k); setShown(PAGE); }}
             />
-          )}
-          {view === 'builds' && withItem && (
-            <button
-              type="button"
-              onClick={() => setWithItem(null)}
-              className="inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-full border border-accent-a60 bg-accent-a10 text-white"
-              title={t('tft.explorer.x.remove')}
-            >
-              <TftItemIcon apiName={withItem} assets={assets} className="w-5 h-5" tip={false} />
-              <span className="max-w-[10rem] truncate">{tftLabel(assets?.items[withItem], lang) ?? withItem}</span>
-              <span aria-hidden="true" className="text-fg-muted">✕</span>
-            </button>
           )}
           <a
             href={explorerHref(view)}
@@ -265,6 +298,30 @@ export default function UnitBuilds({
                 })}
               </tbody>
             </table>
+            {offer.length > 0 && (
+              <div className="flex flex-wrap gap-2 p-3">
+                {offer.map(o => (
+                  <button
+                    key={o.id}
+                    type="button"
+                    onClick={() => pickItem(o.id)}
+                    className="inline-flex items-center gap-1.5 pl-1 pr-2 py-1 rounded border border-border-subtle text-[12px] text-fg-secondary hover:border-accent-a60 hover:text-white"
+                  >
+                    <TftItemIcon apiName={o.id} assets={assets} className="w-6 h-6" tip={false} />
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {more.loading && (
+              <div className="p-3 space-y-2" aria-busy="true">
+                {Array.from({ length: 3 }, (_, i) => <div key={i} className="h-10 rounded bg-surface-raised animate-pulse" />)}
+              </div>
+            )}
+            {more.error && <ExplorerFailure error={more.error} retry={more.retry} t={t} />}
+            {searched && !tableRows.length && !offer.length && !more.loading && !more.error && !stale && (
+              <div className="p-6 text-center text-[13px] text-fg-secondary">{t('tft.search.noResults').replace('{q}', () => searched)}</div>
+            )}
             {tableRows.length > PAGE && (
               <div className="flex justify-center py-2.5 border-t border-border-subtle">
                 <button

@@ -3,6 +3,7 @@
 // „und" legt sie in die Hauptliste, „oder" fasst sie mit dem vorigen Baustein
 // in einem Kasten zusammen (Kasten = eins davon). Reine Funktionen, damit
 // Zerlegen, Treffer und Einfuegen getestet werden koennen.
+import { normText } from '../../../lib/tft-norm-text';
 import {
   EXPLORER_LIMITS, filterCount, groupSize,
   type ExplorerQuery, type FilterGroup, type ItemFilter, type TraitFilter, type UnitFilter,
@@ -36,10 +37,7 @@ const OR_LANG: Record<string, string[]> = { ko: ['또는'], zh: ['或'], es: ['o
 // Auch fuer die Suchleiste von „What to build" (app/lib/tft-what-to-build.ts).
 export { AND_BASE as AND_WORDS_BASE, OR_BASE as OR_WORDS_BASE, AND_LANG as AND_WORDS_LANG, OR_LANG as OR_WORDS_LANG };
 
-/** Kleinschreibung, ohne Akzente, Apostrophe und Punkte — „Kog'Maw" = „kogmaw". */
-export const normText = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-  .replace(/œ/g, 'oe').replace(/æ/g, 'ae') // Franzoesisch: „Cœur“ = „coeur“
-  .replace(/['’`.\-]/g, '').replace(/\s+/g, ' ').trim();
+export { normText };
 
 export interface PhraseTerm { op: Op | null; text: string }
 

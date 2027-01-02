@@ -42,6 +42,9 @@ export interface UnitBuildsDerived {
   kinds: ItemBucket[];
 }
 
+/** Meistgespieltes Einzel-Item der Items-Antwort (Massstab der Build-Bewertung). */
+export const maxItemGamesOf = (items: ExplorerResponse | null) => Math.max(0, ...(items?.rows ?? []).map(r => r.games));
+
 export function unitBuildsDerive(src: UnitBuildsSource, assets: TftAssetsBundle | null): UnitBuildsDerived {
   const { basic, items, builds } = src;
   const kindOf = (id: string): ItemBucket => itemBucketOf(id, assets);
@@ -50,7 +53,7 @@ export function unitBuildsDerive(src: UnitBuildsSource, assets: TftAssetsBundle 
   if (basic) scoredItems = basic.items.filter(s => !isAugmentGranted(s.row.key));
   else if (!items?.rows || !items.summary.avg) scoredItems = [];
   else scoredItems = scoreItems(items.rows.filter(r => !isAugmentGranted(r.key)), { games: items.summary.games, avg: items.summary.avg });
-  const maxItemGames = Math.max(0, ...(items?.rows ?? []).map(r => r.games));
+  const maxItemGames = maxItemGamesOf(items);
   let scoredBuilds: Scored<UnitBuildRow>[];
   if (basic) scoredBuilds = basic.builds.filter(s => !s.row.key.split('|').some(isAugmentGranted));
   else if (!builds?.rows || !builds.summary.avg) scoredBuilds = [];
